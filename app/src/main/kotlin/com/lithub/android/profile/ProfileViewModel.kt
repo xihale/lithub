@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.UserProfileDetail
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -19,10 +22,19 @@ import javax.inject.Inject
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val authState: AuthState = AuthState.Restoring,
+    val profileDetail: UserProfileDetail? = null,
+    val recentRepos: List<RepoSummary> = emptyList(),
     val cachedRepoCount: Int = 0,
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
     val statusMessage: String? = null,
+)
+
+private data class ProfileMetaBundle(
+    val cachedRepoCount: Int,
+    val unreadNotificationCount: Int,
+    val recentRepos: List<RepoSummary>,
+    val profileDetail: UserProfileDetail?,
 )
 
 @HiltViewModel
@@ -33,26 +45,60 @@ class ProfileViewModel @Inject constructor(
 
     private val isSyncing = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val profileDetail = MutableStateFlow<UserProfileDetail?>(null)
 
-    private val cacheCountsFlow = combine(
+    init {
+        viewModelScope.launch {
+            authRepository.authState
+                .map { state -> (state as? AuthState.SignedIn)?.user?.login }
+                .distinctUntilChanged()
+                .collect { login ->
+                    if (login.isNullOrBlank()) {
+                        profileDetail.value = null
+                    } else {
+                        repository.getUserProfile(login)
+                            .onSuccess { detail -> profileDetail.value = detail }
+                    }
+                }
+        }
+    }
+
+    private val recentReposFlow = combine(
+        repository.observePinnedRepos(),
+        repository.observeAllRepos(),
+    ) { pinned, all ->
+        val source = if (pinned.isNotEmpty()) pinned else all
+        source.take(5)
+    }
+
+    private val metaBundleFlow = combine(
         repository.observeAllRepos().map { it.size },
         repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } },
-    ) { repos, unread ->
-        repos to unread
+        recentReposFlow,
+        profileDetail,
+    ) { repos, unread, recent, detail ->
+        ProfileMetaBundle(
+            cachedRepoCount = repos,
+            unreadNotificationCount = unread,
+            recentRepos = recent,
+            profileDetail = detail,
+        )
     }
 
     val uiState: StateFlow<ProfileUiState> = combine(
         repository.observeThemeMode(),
         authRepository.authState,
-        cacheCountsFlow,
+        metaBundleFlow,
         isSyncing,
         statusMessage,
-    ) { themeMode, authState, (repos, unread), syncing, message ->
+    ) { themeMode, authState, meta, syncing, message ->
         ProfileUiState(
             themeMode = themeMode,
             authState = authState,
-            cachedRepoCount = repos,
-            unreadNotificationCount = unread,
+            profileDetail = meta.profileDetail,
+            recentRepos = meta.recentRepos,
+            cachedRepoCount = meta.cachedRepoCount,
+            unreadNotificationCount = meta.unreadNotificationCount,
             isSyncing = syncing,
             statusMessage = message,
         )
@@ -73,6 +119,11 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             isSyncing.value = true
             val result = repository.refreshAll()
+            val login = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+            if (!login.isNullOrBlank()) {
+                repository.getUserProfile(login)
+                    .onSuccess { detail -> profileDetail.value = detail }
+            }
             isSyncing.value = false
             statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
         }

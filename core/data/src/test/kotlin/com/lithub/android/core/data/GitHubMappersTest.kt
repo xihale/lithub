@@ -1,0 +1,139 @@
+package com.lithub.android.core.data
+
+import com.lithub.android.core.network.GitHubCommitAuthorDto
+import com.lithub.android.core.network.GitHubCommitDto
+import com.lithub.android.core.network.GitHubCommitInnerDto
+import com.lithub.android.core.network.GitHubEventDto
+import com.lithub.android.core.network.GitHubEventNumberRefDto
+import com.lithub.android.core.network.GitHubEventPayloadDto
+import com.lithub.android.core.network.GitHubEventRepoDto
+import com.lithub.android.core.network.GitHubGistDto
+import com.lithub.android.core.network.GitHubGistFileDto
+import com.lithub.android.core.network.GitHubIssueDto
+import com.lithub.android.core.network.GitHubLabelDto
+import com.lithub.android.core.network.GitHubMilestoneDto
+import com.lithub.android.core.network.GitHubOwnerDto
+import com.lithub.android.core.network.GitHubReactionsDto
+import com.lithub.android.core.network.GitHubReleaseAssetDto
+import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubUserDto
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubMappersTest {
+
+    @Test
+    fun `maps user dto to profile detail with fallback name and flags`() {
+        val dto = GitHubUserDto(
+            id = 42,
+            login = "octocat",
+            name = null,
+            avatarUrl = "https://avatars.example/octocat.png",
+            bio = "GitHub mascot",
+            type = "Organization",
+            company = "@github",
+            location = "San Francisco",
+            blog = "https://github.blog",
+            email = "octo@github.com",
+            twitterUsername = "github",
+            publicRepos = 12,
+            publicGists = 5,
+            followers = 999,
+            following = 10,
+            createdAt = "2011-01-25T18:44:36Z",
+        )
+
+        val profile = dto.toUserProfileDetail(isFollowing = true, isCurrentUser = false)
+        assertEquals("octocat", profile.login)
+        assertEquals("octocat", profile.name)
+        assertEquals("Organization", profile.type)
+        assertEquals(5, profile.publicGists)
+        assertEquals(10, profile.following)
+        assertTrue(profile.isFollowing)
+        assertFalse(profile.isCurrentUser)
+    }
+
+    @Test
+    fun `splits commit message into headline and body with 7-char short sha`() {
+        val dto = GitHubCommitDto(
+            sha = "abcdef1234567890",
+            commit = GitHubCommitInnerDto(
+                message = "feat: add commit viewer\n\nSupports unified diff hunks.\nIncludes stats.",
+                author = GitHubCommitAuthorDto(name = "Ada", date = "2026-01-01T00:00:00Z"),
+            ),
+            author = GitHubOwnerDto(login = "ada", avatarUrl = "https://avatars.example/ada.png"),
+        )
+
+        val summary = dto.toCommitSummary()
+        assertEquals("abcdef1", summary.shortSha)
+        assertEquals("feat: add commit viewer", summary.messageHeadline)
+        assertEquals("Supports unified diff hunks.\nIncludes stats.", summary.messageBody)
+        assertEquals("Ada", summary.authorName)
+        assertEquals("ada", summary.authorLogin)
+    }
+
+    @Test
+    fun `maps issue dto and non-zero reactions cleanly`() {
+        val dto = GitHubIssueDto(
+            id = 101,
+            number = 7,
+            title = "Fix dark mode contrast",
+            body = "Details here",
+            state = "closed",
+            user = GitHubOwnerDto(login = "dev", avatarUrl = "https://avatars.example/dev.png"),
+            labels = listOf(GitHubLabelDto(name = "bug"), GitHubLabelDto(name = "ui")),
+            assignees = listOf(GitHubOwnerDto(login = "maintainer")),
+            milestone = GitHubMilestoneDto(title = "v1.2"),
+            comments = 3,
+            pullRequest = JsonObject(emptyMap()),
+            reactions = GitHubReactionsDto(plusOne = 4, heart = 2, rocket = 0),
+        )
+
+        val summary = dto.toIssueSummary(owner = "org", repo = "app")
+        assertEquals("CLOSED", summary.state)
+        assertTrue(summary.isPullRequest)
+        assertEquals(listOf("bug", "ui"), summary.labels)
+
+        val detail = dto.toIssueDetail(owner = "org", repo = "app")
+        assertEquals(listOf("maintainer"), detail.assignees)
+        assertEquals("v1.2", detail.milestone)
+        assertEquals(mapOf("+1" to 4, "heart" to 2), detail.reactions)
+    }
+
+    @Test
+    fun `maps event, gist, and release dtos`() {
+        val event = GitHubEventDto(
+            id = "e1",
+            type = "PullRequestEvent",
+            actor = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/a.png"),
+            repo = GitHubEventRepoDto(name = "org/repo"),
+            payload = GitHubEventPayloadDto(action = "opened", pullRequest = GitHubEventNumberRefDto(number = 15)),
+        ).toGitHubEventItem()
+        assertEquals("opened pull request #15 in org/repo", event.summary)
+
+        val gist = GitHubGistDto(
+            id = "g1",
+            description = "Snippet",
+            public = false,
+            comments = 2,
+            files = mapOf("Main.kt" to GitHubGistFileDto(filename = "Main.kt", language = "Kotlin", size = 42, content = "fun main() {}")),
+        ).toGistSummary()
+        assertFalse(gist.isPublic)
+        assertEquals(1, gist.files.size)
+        assertEquals("fun main() {}", gist.files.single().content)
+
+        val release = GitHubReleaseDto(
+            id = 9,
+            tagName = "v2.0.0",
+            name = "",
+            prerelease = true,
+            assets = listOf(GitHubReleaseAssetDto(name = "app.apk", size = 1024, downloadCount = 50, browserDownloadUrl = "https://example/app.apk")),
+        ).toReleaseItem()
+        assertEquals("v2.0.0", release.name)
+        assertTrue(release.isPrerelease)
+        assertEquals("app.apk", release.assets.single().name)
+    }
+}

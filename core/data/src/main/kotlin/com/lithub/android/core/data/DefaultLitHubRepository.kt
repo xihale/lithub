@@ -9,35 +9,65 @@ import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CommitDetail
+import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.CreatedIssue
+import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.GistFileItem
+import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PrCheckRun
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.ReleaseAsset
+import com.lithub.android.core.model.ReleaseItem
+import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.network.GitHubApiService
+import com.lithub.android.core.network.GitHubBranchDto
 import com.lithub.android.core.network.GitHubCheckRunDto
+import com.lithub.android.core.network.GitHubCommitDto
 import com.lithub.android.core.network.GitHubContentItemDto
 import com.lithub.android.core.network.GitHubCreateCommentRequestDto
 import com.lithub.android.core.network.GitHubCreateIssueRequestDto
+import com.lithub.android.core.network.GitHubCreatePullRequestCommentRequestDto
+import com.lithub.android.core.network.GitHubCreateReactionRequestDto
+import com.lithub.android.core.network.GitHubCreateRepoRequestDto
 import com.lithub.android.core.network.GitHubCreateReviewRequestDto
 import com.lithub.android.core.network.GitHubEventDto
+import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
+import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
+import com.lithub.android.core.network.GitHubReactionsDto
+import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubRepoDto
+import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
+import com.lithub.android.core.network.GitHubTagDto
+import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
+import com.lithub.android.core.network.GitHubUpdateIssueRequestDto
+import com.lithub.android.core.network.GitHubUpdatePullRequestRequestDto
+import com.lithub.android.core.network.GitHubUserDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -138,16 +168,35 @@ class DefaultLitHubRepository @Inject constructor(
         }
     }
 
-    override fun searchRepos(query: String): Flow<List<RepoSummary>> {
+    override fun searchRepos(query: String): Flow<List<RepoSummary>> =
+        searchRepos(query = query, sort = null)
+
+    override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return flowOf(emptyList())
         return flow {
             val results = runCatching {
-                apiService.searchRepositories(query = trimmed, perPage = 20).items.map { dto ->
+                apiService.searchRepositories(query = trimmed, perPage = 20, sort = sort).items.map { dto ->
                     dto.toSummary(isPinned = false)
                 }
             }.getOrElse { error ->
+                if (error is CancellationException) throw error
                 Timber.w(error, "GitHub repository search failed for query=%s", trimmed)
+                emptyList()
+            }
+            emit(results)
+        }
+    }
+
+    override fun searchUsers(query: String, sort: String?): Flow<List<UserSummary>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return flowOf(emptyList())
+        return flow {
+            val results = runCatching {
+                apiService.searchUsers(query = trimmed, sort = sort, perPage = 20).items.map { it.toUserSummary() }
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "GitHub user search failed for query=%s", trimmed)
                 emptyList()
             }
             emit(results)
@@ -157,6 +206,7 @@ class DefaultLitHubRepository @Inject constructor(
     override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? {
         if (owner.isBlank() || name.isBlank()) return null
         val existing = repoDao.observeByFullName(owner, name).first()
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
         return coroutineScope {
             val repoDeferred = async {
                 runCatching { apiService.getRepo(owner, name) }
@@ -175,18 +225,34 @@ class DefaultLitHubRepository @Inject constructor(
                     Timber.d(error, "No README available for %s/%s", owner, name)
                 }.getOrNull()
             }
+            val subscriptionDeferred = async {
+                if (!hasToken) {
+                    false
+                } else {
+                    runCatching {
+                        val response = apiService.getRepoSubscription(owner, name)
+                        response.isSuccessful && response.body()?.subscribed == true
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.d(error, "No subscription info for %s/%s", owner, name)
+                    }.getOrDefault(false)
+                }
+            }
 
             val remoteRepo = repoDeferred.await()
             if (remoteRepo == null) {
                 readmeDeferred.cancel()
+                subscriptionDeferred.cancel()
                 return@coroutineScope existing?.toModel()
             }
             val readmeText = readmeDeferred.await() ?: existing?.readmePreview.orEmpty()
+            val isWatching = subscriptionDeferred.await()
 
             val summary = remoteRepo.toSummary(
                 isPinned = existing?.isPinned ?: false,
                 isStarred = existing?.isStarred ?: false,
                 readmePreview = readmeText,
+                isWatching = isWatching,
             )
             repoDao.upsertAll(listOf(summary.toEntity()))
             summary
@@ -698,6 +764,526 @@ class DefaultLitHubRepository @Inject constructor(
         diffFilesCache.value = emptyMap()
         activityEventsFlow.value = emptyList()
     }
+
+    // --- Users & Social ---
+
+    override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = runCatching {
+        val cleanUsername = username.trim()
+        require(cleanUsername.isNotEmpty()) { "Username is required" }
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        coroutineScope {
+            val userDeferred = async { apiService.getUser(cleanUsername) }
+            val cachedUserDeferred = async { preferences.cachedUserFlow.first() }
+            val followingDeferred = async {
+                if (!hasToken) {
+                    false
+                } else {
+                    runCatching {
+                        apiService.checkFollowingUser(cleanUsername).code() == 204
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.d(error, "Failed to check follow status for %s", cleanUsername)
+                    }.getOrDefault(false)
+                }
+            }
+
+            val userDto = userDeferred.await()
+            val currentLogin = cachedUserDeferred.await()?.login
+            val isCurrentUser = !currentLogin.isNullOrBlank() &&
+                userDto.login.equals(currentLogin, ignoreCase = true)
+            val isFollowing = if (isCurrentUser) false else followingDeferred.await()
+
+            userDto.toUserProfileDetail(
+                isFollowing = isFollowing,
+                isCurrentUser = isCurrentUser,
+            )
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch user profile for %s", username)
+    }
+
+    override suspend fun getUserRepos(
+        username: String,
+        sort: String,
+    ): Result<List<RepoSummary>> = runCatching {
+        apiService.getPublicUserRepos(username = username.trim(), sort = sort, perPage = 30)
+            .map { it.toSummary(isPinned = false) }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch repos for user %s", username)
+    }
+
+    override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> = runCatching {
+        apiService.getUserStarredRepos(username = username.trim(), perPage = 30)
+            .map { it.toSummary(isPinned = false, isStarred = true) }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch starred repos for user %s", username)
+    }
+
+    override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to view your starred repositories" }
+        apiService.getAuthenticatedUserStarredRepos(perPage = 30)
+            .map { it.toSummary(isPinned = false, isStarred = true) }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch authenticated user's starred repos")
+    }
+
+    override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = runCatching {
+        apiService.getUserFollowers(username = username.trim(), perPage = 30)
+            .map { it.toUserSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch followers for %s", username)
+    }
+
+    override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = runCatching {
+        apiService.getUserFollowing(username = username.trim(), perPage = 30)
+            .map { it.toUserSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch following for %s", username)
+    }
+
+    override suspend fun getUserPublicEvents(username: String): Result<List<GitHubEventItem>> = runCatching {
+        apiService.getUserPublicEvents(username = username.trim(), perPage = 30)
+            .map { it.toGitHubEventItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch public events for %s", username)
+    }
+
+    override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = runCatching {
+        val resolvedLogin = username?.trim()?.takeIf { it.isNotEmpty() }
+            ?: preferences.cachedUserFlow.first()?.login
+            ?: apiService.getAuthenticatedUser().login
+        require(resolvedLogin.isNotBlank()) { "Unable to resolve GitHub username" }
+        apiService.getUserReceivedEvents(username = resolvedLogin, perPage = 30)
+            .map { it.toGitHubEventItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch received events for %s", username)
+    }
+
+    override suspend fun getUserGists(username: String): Result<List<GistSummary>> = runCatching {
+        apiService.getUserGists(username = username.trim(), perPage = 30)
+            .map { it.toGistSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch gists for %s", username)
+    }
+
+    override suspend fun getGistDetail(gistId: String): Result<GistSummary> = runCatching {
+        apiService.getGist(gistId.trim()).toGistSummary()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch gist %s", gistId)
+    }
+
+    override suspend fun followUser(username: String): Result<Unit> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to follow users" }
+        val response = apiService.followUser(username.trim())
+        if (!response.isSuccessful) {
+            error("Failed to follow user (HTTP ${response.code()})")
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to follow user %s", username)
+    }
+
+    override suspend fun unfollowUser(username: String): Result<Unit> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to unfollow users" }
+        val response = apiService.unfollowUser(username.trim())
+        if (!response.isSuccessful) {
+            error("Failed to unfollow user (HTTP ${response.code()})")
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to unfollow user %s", username)
+    }
+
+    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = runCatching {
+        val trimmedName = request.name.trim()
+        require(trimmedName.isNotEmpty()) { "Repository name is required" }
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to create repositories" }
+        val dto = apiService.createRepository(
+            GitHubCreateRepoRequestDto(
+                name = trimmedName,
+                description = request.description.trim(),
+                private = request.isPrivate,
+                autoInit = request.autoInit,
+            ),
+        )
+        CreatedRepo(
+            name = dto.name.ifBlank { trimmedName },
+            description = dto.description.orEmpty(),
+            isPrivate = dto.private,
+            fullName = dto.fullName.ifBlank { "${dto.owner.login}/$trimmedName" },
+            owner = dto.owner.login,
+            htmlUrl = dto.htmlUrl,
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to create repository %s", request.name)
+    }
+
+    // --- Repository Deep Dive ---
+
+    override suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>> = runCatching {
+        apiService.getRepoBranches(owner = owner, repo = repo, perPage = 50)
+            .map { it.toRepoBranchItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch branches for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> = runCatching {
+        apiService.getRepoTags(owner = owner, repo = repo, perPage = 50)
+            .map { it.toRepoBranchItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch tags for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoCommits(
+        owner: String,
+        repo: String,
+        branch: String?,
+    ): Result<List<CommitSummary>> = runCatching {
+        apiService.getRepoCommits(owner = owner, repo = repo, sha = branch, perPage = 30)
+            .map { it.toCommitSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch commits for %s/%s", owner, repo)
+    }
+
+    override suspend fun getCommitDetail(
+        owner: String,
+        repo: String,
+        sha: String,
+    ): Result<CommitDetail> = runCatching {
+        val dto = apiService.getRepoCommit(owner = owner, repo = repo, ref = sha)
+        CommitDetail(
+            summary = dto.toCommitSummary(),
+            additions = dto.stats?.additions ?: dto.files.sumOf { it.additions },
+            deletions = dto.stats?.deletions ?: dto.files.sumOf { it.deletions },
+            files = dto.files.map { it.toDiffFile(isViewed = false) },
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch commit %s for %s/%s", sha, owner, repo)
+    }
+
+    override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> = runCatching {
+        apiService.getRepoReleases(owner = owner, repo = repo, perPage = 20)
+            .map { it.toReleaseItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch releases for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = runCatching {
+        apiService.getRepoContributors(owner = owner, repo = repo, perPage = 30)
+            .map { it.toUserSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch contributors for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> = runCatching {
+        apiService.getRepoStargazers(owner = owner, repo = repo, perPage = 30)
+            .map { it.toUserSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch stargazers for %s/%s", owner, repo)
+    }
+
+    override suspend fun setRepoWatching(
+        owner: String,
+        repo: String,
+        watch: Boolean,
+    ): Result<Boolean> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to watch repositories" }
+        if (watch) {
+            val dto = apiService.setRepoSubscription(
+                owner = owner,
+                repo = repo,
+                request = GitHubRepoSubscriptionRequestDto(subscribed = true),
+            )
+            dto.subscribed
+        } else {
+            val response = apiService.deleteRepoSubscription(owner = owner, repo = repo)
+            if (!response.isSuccessful && response.code() != 404) {
+                error("Failed to unwatch repository (HTTP ${response.code()})")
+            }
+            false
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to update watch state for %s/%s", owner, repo)
+    }
+
+    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to fork repositories" }
+        apiService.forkRepository(owner = owner, repo = repo).toSummary(isPinned = false)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fork %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoIssues(
+        owner: String,
+        repo: String,
+        state: String,
+        includePullRequests: Boolean,
+    ): Result<List<IssueSummary>> = runCatching {
+        apiService.getRepoIssues(owner = owner, repo = repo, state = state, perPage = 30)
+            .filter { includePullRequests || it.pullRequest == null }
+            .map { it.toIssueSummary(owner = owner, repo = repo) }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch issues for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoPullRequests(
+        owner: String,
+        repo: String,
+        state: String,
+    ): Result<List<PullRequestDetail>> = runCatching {
+        apiService.getPullRequests(owner = owner, repo = repo, state = state, perPage = 30)
+            .map { dto ->
+                dto.toPullRequestDetail(
+                    repoFullName = "$owner/$repo",
+                    comments = emptyList(),
+                    checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+                )
+            }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch pull requests for %s/%s", owner, repo)
+    }
+
+    // --- Issues & PR Write Actions ---
+
+    override suspend fun getIssueDetail(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<IssueDetail> = runCatching {
+        coroutineScope {
+            val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
+            val commentsDeferred = async {
+                runCatching {
+                    apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
+                        .map { it.toTimelineComment() }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch comments for issue %s/%s#%d", owner, repo, number)
+                }.getOrDefault(emptyList())
+            }
+            val issueDto = issueDeferred.await()
+            val comments = commentsDeferred.await()
+            issueDto.toIssueDetail(owner = owner, repo = repo, comments = comments)
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch issue detail %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun updateIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        title: String?,
+        body: String?,
+        state: String?,
+    ): Result<IssueDetail> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to update issues" }
+        val updatedDto = apiService.updateIssue(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            request = GitHubUpdateIssueRequestDto(
+                title = title?.trim(),
+                body = body,
+                state = state?.lowercase(),
+            ),
+        )
+        val comments = runCatching {
+            apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
+                .map { it.toTimelineComment() }
+        }.onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(emptyList())
+        updatedDto.toIssueDetail(owner = owner, repo = repo, comments = comments)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to update issue %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun postIssueComment(
+        owner: String,
+        repo: String,
+        number: Int,
+        body: String,
+    ): Result<TimelineComment> = runCatching {
+        val trimmed = body.trim()
+        require(trimmed.isNotEmpty()) { "Comment cannot be empty" }
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to post comments" }
+        apiService.createIssueComment(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            request = GitHubCreateCommentRequestDto(body = trimmed),
+        ).toTimelineComment()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to post comment on issue %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun addIssueReaction(
+        owner: String,
+        repo: String,
+        number: Int,
+        content: String,
+    ): Result<Unit> = runCatching {
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to add reactions" }
+        val response = apiService.createIssueReaction(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            request = GitHubCreateReactionRequestDto(content = content.trim()),
+        )
+        if (!response.isSuccessful) {
+            error("Failed to add reaction (HTTP ${response.code()})")
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to add reaction on %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun updatePullRequest(
+        repoFullName: String,
+        prNumber: Int,
+        title: String?,
+        body: String?,
+        state: String?,
+    ): Result<PullRequestDetail> = runCatching {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: error("Invalid repository name: $repoFullName")
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to update pull requests" }
+        val updatedDto = apiService.updatePullRequest(
+            owner = owner,
+            repo = repo,
+            pullNumber = prNumber,
+            request = GitHubUpdatePullRequestRequestDto(
+                title = title?.trim(),
+                body = body,
+                state = state?.lowercase(),
+            ),
+        )
+        val key = prCacheKey("$owner/$repo", prNumber)
+        val cached = prDetailsCache.value[key]
+        val detail = updatedDto.toPullRequestDetail(
+            repoFullName = "$owner/$repo",
+            comments = cached?.comments.orEmpty(),
+            checks = cached?.checks ?: PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+        )
+        prDetailsCache.update { it + (key to detail) }
+        pullRequestsFlow.update { list ->
+            list.map { pr ->
+                if (pr.repoFullName.equals("$owner/$repo", ignoreCase = true) && pr.number == prNumber) {
+                    detail
+                } else {
+                    pr
+                }
+            }
+        }
+        detail
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to update PR %s#%d", repoFullName, prNumber)
+    }
+
+    override suspend fun getPullRequestCommits(
+        repoFullName: String,
+        prNumber: Int,
+    ): Result<List<CommitSummary>> = runCatching {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: error("Invalid repository name: $repoFullName")
+        apiService.getPullRequestCommits(owner = owner, repo = repo, pullNumber = prNumber, perPage = 50)
+            .map { it.toCommitSummary() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch commits for PR %s#%d", repoFullName, prNumber)
+    }
+
+    override suspend fun createPullRequestInlineComment(
+        repoFullName: String,
+        prNumber: Int,
+        body: String,
+        commitId: String,
+        path: String,
+        line: Int,
+        side: String,
+    ): Result<InlineReviewComment> = runCatching {
+        val trimmedBody = body.trim()
+        require(trimmedBody.isNotEmpty()) { "Comment cannot be empty" }
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: error("Invalid repository name: $repoFullName")
+        val token = preferences.getAccessToken()
+        require(!token.isNullOrBlank()) { "Sign in to GitHub to post review comments" }
+        val dto = apiService.createPullRequestComment(
+            owner = owner,
+            repo = repo,
+            pullNumber = prNumber,
+            request = GitHubCreatePullRequestCommentRequestDto(
+                body = trimmedBody,
+                commitId = commitId,
+                path = path,
+                line = line,
+                side = side,
+            ),
+        )
+        InlineReviewComment(
+            id = dto.id.toString(),
+            lineNumber = dto.line ?: line,
+            authorLogin = dto.user.login,
+            body = dto.body.ifBlank { trimmedBody },
+            createdAtRelative = formatRelativeIsoTime(dto.createdAt).ifBlank { "Just now" },
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to post inline review comment on %s#%d", repoFullName, prNumber)
+    }
+
+    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = runCatching {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (hasToken) {
+            val response = apiService.setNotificationThreadSubscription(
+                threadId = threadId,
+                request = GitHubThreadSubscriptionRequestDto(ignored = true),
+            )
+            if (!response.isSuccessful) {
+                error("Failed to mute notification thread (HTTP ${response.code()})")
+            }
+        }
+        notificationDao.markDone(threadId)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to mute notification thread %s", threadId)
+    }
 }
 
 private fun prCacheKey(repoFullName: String, number: Int): String =
@@ -817,6 +1403,7 @@ private fun GitHubRepoDto.toSummary(
     isPinned: Boolean,
     isStarred: Boolean = false,
     readmePreview: String = "",
+    isWatching: Boolean = false,
 ): RepoSummary {
     val lang = language ?: "Unknown"
     return RepoSummary(
@@ -836,6 +1423,11 @@ private fun GitHubRepoDto.toSummary(
         isPrivate = private,
         updatedAtRelative = formatRelativeIsoTime(updatedAt),
         readmePreview = readmePreview,
+        isWatching = isWatching,
+        ownerAvatarUrl = owner.avatarUrl,
+        licenseName = license?.spdxId?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
+            ?: license?.name?.takeIf { it.isNotBlank() },
+        homepage = homepage?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -1092,4 +1684,185 @@ private fun NotificationEntity.toModel() = NotificationItem(
     isSaved = isSaved,
     isDone = isDone,
     groupSection = groupSection,
+)
+
+internal fun GitHubUserDto.toUserProfileDetail(
+    isFollowing: Boolean = false,
+    isCurrentUser: Boolean = false,
+): UserProfileDetail = UserProfileDetail(
+    login = login,
+    name = name?.takeIf { it.isNotBlank() } ?: login,
+    avatarUrl = avatarUrl,
+    bio = bio.orEmpty(),
+    type = type.ifBlank { "User" },
+    company = company.orEmpty(),
+    location = location.orEmpty(),
+    blog = blog.orEmpty(),
+    email = email.orEmpty(),
+    twitterUsername = twitterUsername.orEmpty(),
+    publicRepos = publicRepos,
+    publicGists = publicGists,
+    followers = followers,
+    following = following,
+    createdAt = createdAt,
+    isFollowing = isFollowing,
+    isCurrentUser = isCurrentUser,
+)
+
+internal fun GitHubUserDto.toUserSummary(): UserSummary = UserSummary(
+    login = login,
+    name = name?.takeIf { it.isNotBlank() } ?: login,
+    avatarUrl = avatarUrl,
+    type = type.ifBlank { "User" },
+    bio = bio.orEmpty(),
+)
+
+internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
+    val action = payload?.action
+    val prNumber = payload?.pullRequest?.number
+    val issueNumber = payload?.issue?.number
+    val ref = payload?.ref?.removePrefix("refs/heads/")?.removePrefix("refs/tags/")
+
+    val summary = when (type) {
+        "PushEvent" -> "pushed to ${ref ?: "main"} in ${repo.name}"
+        "PullRequestEvent" -> "${action ?: "updated"} pull request ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "IssuesEvent" -> "${action ?: "updated"} issue ${issueNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "IssueCommentEvent" -> "commented on ${issueNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "PullRequestReviewEvent" -> "reviewed PR ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "PullRequestReviewCommentEvent" -> "commented on PR ${prNumber?.let { "#$it " }.orEmpty()}in ${repo.name}"
+        "WatchEvent" -> "starred ${repo.name}"
+        "ForkEvent" -> "forked ${repo.name}"
+        "CreateEvent" -> "created ${payload?.refType ?: "branch"} ${ref.orEmpty()} in ${repo.name}".replace("  ", " ")
+        "DeleteEvent" -> "deleted ${payload?.refType ?: "branch"} ${ref.orEmpty()} in ${repo.name}".replace("  ", " ")
+        "ReleaseEvent" -> "published a release in ${repo.name}"
+        "PublicEvent" -> "made ${repo.name} public"
+        else -> "${type.removeSuffix("Event").lowercase()} on ${repo.name}"
+    }.trim()
+
+    return GitHubEventItem(
+        id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
+        type = type,
+        actorLogin = actor.login,
+        actorAvatarUrl = actor.avatarUrl,
+        repoFullName = repo.name,
+        summary = summary,
+        createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    )
+}
+
+internal fun GitHubGistDto.toGistSummary(): GistSummary = GistSummary(
+    id = id,
+    description = description.orEmpty(),
+    isPublic = public,
+    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+    commentsCount = comments,
+    files = files.values.map { file ->
+        GistFileItem(
+            filename = file.filename,
+            language = file.language.orEmpty(),
+            size = file.size,
+            rawUrl = file.rawUrl,
+            content = file.content,
+        )
+    },
+    htmlUrl = htmlUrl,
+)
+
+internal fun GitHubBranchDto.toRepoBranchItem(): RepoBranchItem = RepoBranchItem(
+    name = name,
+    sha = commit.sha,
+    isProtected = protected,
+)
+
+internal fun GitHubTagDto.toRepoBranchItem(): RepoBranchItem = RepoBranchItem(
+    name = name,
+    sha = commit.sha,
+    isProtected = false,
+)
+
+internal fun GitHubCommitDto.toCommitSummary(): CommitSummary {
+    val lines = commit.message.trim().lines()
+    val headline = lines.firstOrNull().orEmpty()
+    val body = lines.drop(1).joinToString("\n").trim()
+    return CommitSummary(
+        sha = sha,
+        shortSha = sha.take(7),
+        messageHeadline = headline,
+        messageBody = body,
+        authorName = commit.author.name.ifBlank { author?.login.orEmpty() },
+        authorLogin = author?.login.orEmpty(),
+        authorAvatarUrl = author?.avatarUrl.orEmpty(),
+        authoredAt = formatRelativeIsoTime(commit.author.date).ifBlank { commit.author.date },
+    )
+}
+
+internal fun GitHubReleaseDto.toReleaseItem(): ReleaseItem = ReleaseItem(
+    id = id.toString(),
+    tagName = tagName,
+    name = name?.takeIf { it.isNotBlank() } ?: tagName,
+    body = body.orEmpty(),
+    authorLogin = author?.login.orEmpty(),
+    publishedAt = formatRelativeIsoTime(publishedAt ?: createdAt).ifBlank { publishedAt ?: createdAt },
+    isPrerelease = prerelease,
+    isDraft = draft,
+    htmlUrl = htmlUrl,
+    assets = assets.map { asset ->
+        ReleaseAsset(
+            name = asset.name,
+            sizeBytes = asset.size,
+            downloadCount = asset.downloadCount,
+            downloadUrl = asset.browserDownloadUrl,
+        )
+    },
+)
+
+internal fun GitHubReactionsDto?.toReactionMap(): Map<String, Int> {
+    if (this == null) return emptyMap()
+    return buildMap {
+        if (plusOne > 0) put("+1", plusOne)
+        if (minusOne > 0) put("-1", minusOne)
+        if (laugh > 0) put("laugh", laugh)
+        if (hooray > 0) put("hooray", hooray)
+        if (confused > 0) put("confused", confused)
+        if (heart > 0) put("heart", heart)
+        if (rocket > 0) put("rocket", rocket)
+        if (eyes > 0) put("eyes", eyes)
+    }
+}
+
+internal fun GitHubIssueDto.toIssueSummary(owner: String, repo: String): IssueSummary = IssueSummary(
+    id = id.toString(),
+    owner = owner,
+    repo = repo,
+    number = number,
+    title = title,
+    state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
+    author = user.login,
+    authorAvatarUrl = user.avatarUrl,
+    labels = labels.map { it.name },
+    commentsCount = comments,
+    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+    isPullRequest = pullRequest != null,
+)
+
+internal fun GitHubIssueDto.toIssueDetail(
+    owner: String,
+    repo: String,
+    comments: List<TimelineComment> = emptyList(),
+): IssueDetail = IssueDetail(
+    owner = owner,
+    repo = repo,
+    number = number,
+    title = title,
+    body = body.orEmpty(),
+    state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
+    author = user.login,
+    authorAvatarUrl = user.avatarUrl,
+    labels = labels.map { it.name },
+    assignees = assignees.map { it.login },
+    milestone = milestone?.title?.takeIf { it.isNotBlank() },
+    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+    comments = comments,
+    reactions = reactions.toReactionMap(),
 )

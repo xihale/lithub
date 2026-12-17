@@ -81,6 +81,7 @@ fun LitHubGroupedCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val shape = MaterialTheme.shapes.large // 14dp
+    val border = BorderStroke(0.5.dp, extended.cardBorder)
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -91,6 +92,7 @@ fun LitHubGroupedCard(
                 .lithubPressScale(interactionSource),
             shape = shape,
             color = extended.cardSurface,
+            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             interactionSource = interactionSource,
@@ -102,6 +104,7 @@ fun LitHubGroupedCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = extended.cardSurface,
+            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {

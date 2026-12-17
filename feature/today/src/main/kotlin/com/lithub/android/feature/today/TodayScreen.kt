@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -73,18 +74,26 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
@@ -98,6 +107,7 @@ fun TodayScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenSearch: () -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
+    onUserClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -138,14 +148,6 @@ fun TodayScreen(
             ) {
                 item(key = "today-header", contentType = "header") {
                     TodayHeader(
-                        isDark = isDark,
-                        onToggleTheme = {
-                            if (onToggleTheme != null) {
-                                onToggleTheme()
-                            } else {
-                                viewModel.toggleTheme(isDark)
-                            }
-                        },
                         onOpenSearch = onOpenSearch,
                     )
                 }
@@ -183,64 +185,40 @@ fun TodayScreen(
                     }
                 }
 
+                val displayRepos = uiState.pinnedRepos.ifEmpty { uiState.allRepos.take(5) }
                 if (uiState.isLoading) {
                     item(key = "today-loading-state", contentType = "loading") {
-                        LitHubGroupedCard(
+                        LitHubListSkeleton(
+                            itemCount = 5,
                             modifier = Modifier
                                 .padding(top = 18.dp)
                                 .animateItem(),
-                            contentPadding = PaddingValues(20.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = "Loading workspace…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        )
                     }
                 } else if (
                     uiState.activePullRequests.isEmpty() &&
-                    uiState.pinnedRepos.isEmpty() &&
+                    displayRepos.isEmpty() &&
+                    uiState.followingEvents.isEmpty() &&
                     uiState.recentActivity.isEmpty()
                 ) {
                     item(key = "today-empty-state", contentType = "empty") {
-                        LitHubGroupedCard(
+                        LitHubEmptyState(
+                            title = "All clear",
+                            subtitle = "No open pull requests, repositories, or recent activity yet.",
+                            icon = LitHubIcons.WbSunny,
+                            actionLabel = "Refresh from GitHub",
+                            onAction = viewModel::refresh,
                             modifier = Modifier
                                 .padding(top = 18.dp)
                                 .animateItem(),
-                            contentPadding = PaddingValues(20.dp),
-                        ) {
-                            Text(
-                                text = "All clear",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "No open pull requests or recent activity yet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(
-                                onClick = viewModel::refresh,
-                                contentPadding = PaddingValues(horizontal = 0.dp),
-                            ) {
-                                Text("Refresh from GitHub")
-                            }
-                        }
+                        )
                     }
                 } else if (uiState.activePullRequests.isNotEmpty()) {
+                    val visiblePrs = if (uiState.showAllPrs) {
+                        uiState.activePullRequests
+                    } else {
+                        uiState.activePullRequests.take(4)
+                    }
                     item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
@@ -250,33 +228,49 @@ fun TodayScreen(
                             trailing = {
                                 Text(
                                     text = "${uiState.openPrCount} open",
-                                    style = LitHubMonoMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.outline,
+                                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                                    color = extended.textTertiary,
                                 )
                             },
                         )
                     }
-                    itemsIndexed(
-                        items = uiState.activePullRequests,
-                        key = { _, pr -> "pr-${pr.id}" },
-                        contentType = { _, _ -> "pr-row" },
-                    ) { index, pr ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(),
-                            shape = groupedItemShape(index, uiState.activePullRequests.size),
-                            color = extended.cardSurface,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
+                    item(key = "active-prs-card", contentType = "pr-card") {
+                        LitHubGroupedCard(
+                            modifier = Modifier.animateItem(),
                         ) {
-                            Column {
+                            visiblePrs.forEachIndexed { index, pr ->
                                 ActivePrRow(
                                     pr = pr,
                                     onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                 )
-                                if (index < uiState.activePullRequests.lastIndex) {
+                                if (index < visiblePrs.lastIndex || uiState.openPrCount > 4) {
                                     LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
+                                }
+                            }
+                            if (uiState.openPrCount > 4) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(onClick = viewModel::toggleShowAllPrs)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (uiState.showAllPrs) {
+                                            "Show fewer"
+                                        } else {
+                                            "View all ${uiState.openPrCount} open"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Icon(
+                                        imageVector = LitHubIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
@@ -301,43 +295,64 @@ fun TodayScreen(
                     }
                 }
 
-                if (uiState.pinnedRepos.isNotEmpty()) {
+                if (displayRepos.isNotEmpty()) {
                     item(key = "pinned-repos-header", contentType = "section-header") {
                         LitHubSectionHeader(
-                            title = "PINNED REPOSITORIES",
+                            title = if (uiState.pinnedRepos.isNotEmpty()) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 6.dp)
                                 .animateItem(),
                         )
                     }
-                    itemsIndexed(
-                        items = uiState.pinnedRepos,
-                        key = { _, repo -> "repo-${repo.id}" },
-                        contentType = { _, _ -> "repo-row" },
-                    ) { index, repo ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(),
-                            shape = groupedItemShape(index, uiState.pinnedRepos.size),
-                            color = extended.cardSurface,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
+                    item(key = "pinned-repos-card", contentType = "repo-card") {
+                        LitHubGroupedCard(
+                            modifier = Modifier.animateItem(),
                         ) {
-                            Column {
+                            displayRepos.forEachIndexed { index, repo ->
                                 PinnedRepoRow(
                                     repo = repo,
                                     onClick = { onOpenRepo(repo.owner, repo.name) },
+                                    onOwnerClick = { onUserClick(repo.owner) },
                                 )
-                                if (index < uiState.pinnedRepos.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 36.dp, endIndent = 14.dp)
+                                if (index < displayRepos.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 48.dp, endIndent = 14.dp)
                                 }
                             }
                         }
                     }
                 }
 
-                if (uiState.recentActivity.isNotEmpty()) {
+                if (uiState.followingEvents.isNotEmpty()) {
+                    item(key = "following-activity-header", contentType = "section-header") {
+                        LitHubSectionHeader(
+                            title = "FOLLOWING ACTIVITY",
+                            modifier = Modifier
+                                .padding(top = 18.dp, bottom = 6.dp)
+                                .animateItem(),
+                        )
+                    }
+                    item(key = "following-activity-card", contentType = "following-card") {
+                        LitHubGroupedCard(
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            uiState.followingEvents.forEachIndexed { index, event ->
+                                FollowingEventRow(
+                                    event = event,
+                                    onActorClick = { onUserClick(event.actorLogin) },
+                                    onRepoClick = {
+                                        val parts = event.repoFullName.split("/")
+                                        if (parts.size == 2) {
+                                            onOpenRepo(parts[0], parts[1])
+                                        }
+                                    },
+                                )
+                                if (index < uiState.followingEvents.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
+                                }
+                            }
+                        }
+                    }
+                } else if (uiState.recentActivity.isNotEmpty()) {
                     item(key = "recent-activity-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "RECENT ACTIVITY",
@@ -346,23 +361,14 @@ fun TodayScreen(
                                 .animateItem(),
                         )
                     }
-                    itemsIndexed(
-                        items = uiState.recentActivity,
-                        key = { _, event -> "activity-${event.id}" },
-                        contentType = { _, _ -> "activity-row" },
-                    ) { index, event ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(),
-                            shape = groupedItemShape(index, uiState.recentActivity.size),
-                            color = extended.cardSurface,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
+                    item(key = "recent-activity-card", contentType = "activity-card") {
+                        LitHubGroupedCard(
+                            modifier = Modifier.animateItem(),
                         ) {
-                            Column {
+                            uiState.recentActivity.forEachIndexed { index, event ->
                                 ActivityEventRow(
                                     event = event,
+                                    onActorClick = { onUserClick(event.actorLogin) },
                                     onClick = {
                                         val prNum = event.targetRef
                                             .removePrefix("#")
@@ -428,6 +434,7 @@ fun TodayScreen(
             TodayQuickActionSheetContent(
                 topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
                 onNewIssue = viewModel::onNewIssueSelected,
+                onCreateRepo = viewModel::onCreateRepoSelected,
                 onJumpToRepo = { repo ->
                     viewModel.dismissQuickActions()
                     onOpenRepo(repo.owner, repo.name)
@@ -435,6 +442,34 @@ fun TodayScreen(
                 onQuickSearch = {
                     viewModel.dismissQuickActions()
                     onOpenSearch()
+                },
+            )
+        }
+    }
+
+    if (uiState.isCreateRepoSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissCreateRepoSheet,
+            sheetState = sheetState,
+            containerColor = LitHubTheme.extendedColors.cardSurface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        ) {
+            CreateRepoSheetContent(
+                name = uiState.repoNameDraft,
+                description = uiState.repoDescriptionDraft,
+                isPrivate = uiState.repoIsPrivate,
+                autoInit = uiState.repoAutoInit,
+                isCreating = uiState.isCreatingRepo,
+                onNameChange = viewModel::updateRepoNameDraft,
+                onDescriptionChange = viewModel::updateRepoDescriptionDraft,
+                onPrivateChange = viewModel::updateRepoIsPrivate,
+                onAutoInitChange = viewModel::updateRepoAutoInit,
+                onCancel = viewModel::dismissCreateRepoSheet,
+                onSubmit = {
+                    viewModel.submitCreateRepo { owner, name ->
+                        onOpenRepo(owner, name)
+                    }
                 },
             )
         }
@@ -464,15 +499,11 @@ fun TodayScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TodayHeader(
-    isDark: Boolean,
-    onToggleTheme: () -> Unit,
     onOpenSearch: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val motionScheme = MaterialTheme.motionScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -497,37 +528,13 @@ private fun TodayHeader(
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onToggleTheme) {
-                AnimatedContent(
-                    targetState = isDark,
-                    transitionSpec = {
-                        (fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(
-                            initialScale = 0.8f,
-                            animationSpec = motionScheme.fastSpatialSpec(),
-                        )) togetherWith (fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
-                            targetScale = 0.8f,
-                            animationSpec = motionScheme.fastSpatialSpec(),
-                        ))
-                    },
-                    label = "todayThemeIcon",
-                ) { dark ->
-                    Icon(
-                        imageVector = if (dark) LitHubIcons.LightMode else LitHubIcons.DarkMode,
-                        contentDescription = if (dark) "Switch to light mode" else "Switch to dark mode",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            IconButton(onClick = onOpenSearch) {
-                Icon(
-                    imageVector = LitHubIcons.Search,
-                    contentDescription = "Quick search",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+        IconButton(onClick = onOpenSearch) {
+            Icon(
+                imageVector = LitHubIcons.Search,
+                contentDescription = "Quick search",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -594,9 +601,9 @@ private fun ActivePrRow(
                         .padding(end = 10.dp),
                 )
                 Text(
-                    text = pr.createdAtRelative.removeSuffix(" ago"),
-                    style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.outline,
+                    text = formatRelativeTime(pr.createdAtRelative).removeSuffix(" ago"),
+                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                    color = extended.textTertiary,
                     maxLines = 1,
                 )
             }
@@ -606,8 +613,15 @@ private fun ActivePrRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch) {
+                    listOfNotNull(
+                        pr.repoFullName.takeIf { it.isNotBlank() },
+                        "#${pr.number}",
+                        pr.sourceBranch.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                }
                 Text(
-                    text = "#${pr.number} · ${pr.sourceBranch}",
+                    text = metaSubtitle,
                     style = LitHubMonoMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -617,37 +631,25 @@ private fun ActivePrRow(
                         .padding(end = 8.dp),
                 )
 
-                if (pr.checks.total > 0) {
-                    when (pr.checks.status) {
-                        CheckStatus.PASSING -> LitHubStatusPill(
-                            label = "Passing",
-                            tone = LitHubStatusTone.OPEN,
-                        )
-                        CheckStatus.FAILING -> LitHubStatusPill(
-                            label = "Failing",
-                            tone = LitHubStatusTone.CLOSED,
-                        )
-                        CheckStatus.RUNNING, CheckStatus.PENDING -> Unit
+                when {
+                    pr.state == PrState.DRAFT -> LitHubStatusPill(
+                        label = "Draft",
+                        tone = LitHubStatusTone.DRAFT,
+                    )
+                    pr.checks.total > 0 -> {
+                        val (ciLabel, ciTone) = when (pr.checks.status) {
+                            CheckStatus.PASSING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.OPEN
+                            CheckStatus.FAILING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.CLOSED
+                            CheckStatus.RUNNING, CheckStatus.PENDING -> "${pr.checks.passed}/${pr.checks.total}" to LitHubStatusTone.INFO
+                        }
+                        LitHubStatusPill(label = ciLabel, tone = ciTone)
                     }
-                } else {
-                    when (pr.state) {
-                        PrState.OPEN -> LitHubStatusPill(
-                            label = "Open",
-                            tone = LitHubStatusTone.OPEN,
-                        )
-                        PrState.DRAFT -> LitHubStatusPill(
-                            label = "Draft",
-                            tone = LitHubStatusTone.NEUTRAL,
-                        )
-                        PrState.MERGED -> LitHubStatusPill(
-                            label = "Merged",
-                            tone = LitHubStatusTone.MERGED,
-                        )
-                        PrState.CLOSED -> LitHubStatusPill(
-                            label = "Closed",
-                            tone = LitHubStatusTone.CLOSED,
-                        )
-                    }
+                    else -> Icon(
+                        imageVector = LitHubIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = extended.textTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
@@ -692,8 +694,12 @@ private fun ActivePrRow(
 private fun PinnedRepoRow(
     repo: RepoSummary,
     onClick: () -> Unit,
+    onOwnerClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val avatarUrl = remember(repo.owner, repo.ownerAvatarUrl) {
+        repo.ownerAvatarUrl.ifBlank { "https://github.com/${repo.owner}.png?size=64" }
+    }
     val repoTitle = buildAnnotatedString {
         withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
             append("${repo.owner} / ")
@@ -715,12 +721,12 @@ private fun PinnedRepoRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(Color(repo.languageColorHex)),
+        LitHubAvatar(
+            avatarUrl = avatarUrl,
+            fallbackName = repo.owner,
+            size = 22.dp,
+            modifier = Modifier.padding(top = 2.dp),
+            onClick = onOwnerClick,
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -729,7 +735,7 @@ private fun PinnedRepoRow(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = repoTitle,
@@ -746,6 +752,20 @@ private fun PinnedRepoRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (repo.primaryLanguage.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    LitHubLanguageDot(language = repo.primaryLanguage, size = 8.dp)
+                    Text(
+                        text = repo.primaryLanguage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         Row(
@@ -761,8 +781,84 @@ private fun PinnedRepoRow(
             )
             Text(
                 text = formatCompactCount(repo.starsCount),
-                style = LitHubMonoMetaTextStyle,
+                style = LitHubMonoMetaTextStyle.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FollowingEventRow(
+    event: GitHubEventItem,
+    onActorClick: () -> Unit,
+    onRepoClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val avatarUrl = remember(event.actorLogin, event.actorAvatarUrl) {
+        event.actorAvatarUrl.ifBlank { "https://github.com/${event.actorLogin}.png?size=64" }
+    }
+    val relativeTime = remember(event.createdAt) {
+        formatRelativeTime(event.createdAt).removeSuffix(" ago")
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onRepoClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        LitHubAvatar(
+            avatarUrl = avatarUrl,
+            fallbackName = event.actorLogin,
+            size = 28.dp,
+            onClick = onActorClick,
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ) {
+                        append(event.actorLogin)
+                    }
+                    append(" ")
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        append(event.summary)
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = event.repoFullName,
+                style = LitHubMonoMetaTextStyle,
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (relativeTime.isNotBlank()) {
+            Text(
+                text = relativeTime,
+                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                color = extended.textTertiary,
+                maxLines = 1,
             )
         }
     }
@@ -771,6 +867,7 @@ private fun PinnedRepoRow(
 @Composable
 private fun ActivityEventRow(
     event: ActivityEvent,
+    onActorClick: () -> Unit,
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -826,20 +923,12 @@ private fun ActivityEventRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+        LitHubAvatar(
+            avatarUrl = "https://github.com/${event.actorLogin}.png?size=64",
+            fallbackName = event.actorLogin,
+            size = 28.dp,
+            onClick = onActorClick,
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -877,6 +966,7 @@ private fun ActivityEventRow(
 private fun TodayQuickActionSheetContent(
     topRepo: RepoSummary?,
     onNewIssue: () -> Unit,
+    onCreateRepo: () -> Unit,
     onJumpToRepo: (RepoSummary) -> Unit,
     onQuickSearch: () -> Unit,
 ) {
@@ -906,8 +996,17 @@ private fun TodayQuickActionSheetContent(
                     ?: "Pick a repository to create a GitHub issue",
                 onClick = onNewIssue,
             )
+            LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
+            QuickActionRow(
+                icon = LitHubIcons.Add,
+                iconContainer = extended.purpleContainer,
+                iconTint = extended.purple,
+                title = "New Repository",
+                subtitle = "Create a new public or private GitHub repository",
+                onClick = onCreateRepo,
+            )
             if (topRepo != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+                LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
                 QuickActionRow(
                     icon = LitHubIcons.FolderOpen,
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
@@ -917,7 +1016,7 @@ private fun TodayQuickActionSheetContent(
                     onClick = { onJumpToRepo(topRepo) },
                 )
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
             QuickActionRow(
                 icon = LitHubIcons.Search,
                 iconContainer = extended.amberContainer,
@@ -1100,15 +1199,153 @@ private fun NewIssueSheetContent(
     }
 }
 
+@Composable
+private fun CreateRepoSheetContent(
+    name: String,
+    description: String,
+    isPrivate: Boolean,
+    autoInit: Boolean,
+    isCreating: Boolean,
+    onNameChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
+    onPrivateChange: (Boolean) -> Unit,
+    onAutoInitChange: (Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Create Repository",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Repository name") },
+            placeholder = { Text("e.g. awesome-kotlin-app") },
+            singleLine = true,
+            enabled = !isCreating,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = extended.hairline,
+            ),
+        )
+
+        OutlinedTextField(
+            value = description,
+            onValueChange = onDescriptionChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Description (optional)") },
+            placeholder = { Text("Short summary of your repository…") },
+            minLines = 2,
+            maxLines = 4,
+            enabled = !isCreating,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = extended.hairline,
+            ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Private repository",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Only you and invited collaborators can see it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = isPrivate,
+                onCheckedChange = onPrivateChange,
+                enabled = !isCreating,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Initialize with README",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Creates an initial commit so you can clone immediately",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = autoInit,
+                onCheckedChange = onAutoInitChange,
+                enabled = !isCreating,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onCancel,
+                enabled = !isCreating,
+            ) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onSubmit,
+                enabled = !isCreating && name.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                if (isCreating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(if (isCreating) "Creating…" else "Create Repository")
+            }
+        }
+    }
+}
+
 private fun groupedItemShape(index: Int, count: Int): Shape = when {
     count <= 1 -> RoundedCornerShape(12.dp)
     index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     index == count - 1 -> RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
     else -> RectangleShape
-}
-
-private fun formatCompactCount(count: Int): String = when {
-    count >= 1_000_000 -> String.format(Locale.US, "%.1fm", count / 1_000_000f)
-    count >= 1_000 -> String.format(Locale.US, "%.1fk", count / 1_000f)
-    else -> count.toString()
 }

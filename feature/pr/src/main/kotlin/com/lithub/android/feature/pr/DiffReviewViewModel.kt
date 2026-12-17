@@ -77,6 +77,8 @@ private data class DiffLocalState(
     val reviewSummaryDraft: String = "",
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val resolvedCommentIds: Set<String> = emptySet(),
+    val headCommitSha: String? = null,
+    val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
 )
@@ -143,10 +145,19 @@ class DiffReviewViewModel @Inject constructor(
         val next = DiffKey(repoFullName, prNumber)
         if (diffKey.value != next) {
             diffKey.value = next
-            localState.update { it.copy(isLoading = true) }
+            localState.update { it.copy(isLoading = true, headCommitSha = null) }
             viewModelScope.launch {
                 repository.getDiffFiles(repoFullName, prNumber)
                 localState.update { it.copy(isLoading = false) }
+            }
+            viewModelScope.launch {
+                repository.getPullRequestCommits(repoFullName, prNumber)
+                    .onSuccess { commits ->
+                        val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
+                        if (headSha != null) {
+                            localState.update { it.copy(headCommitSha = headSha) }
+                        }
+                    }
             }
         }
     }
@@ -157,6 +168,15 @@ class DiffReviewViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getDiffFiles(key.repoFullName, key.prNumber)
             localState.update { it.copy(isLoading = false) }
+        }
+        viewModelScope.launch {
+            repository.getPullRequestCommits(key.repoFullName, key.prNumber)
+                .onSuccess { commits ->
+                    val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
+                    if (headSha != null) {
+                        localState.update { it.copy(headCommitSha = headSha) }
+                    }
+                }
         }
     }
 
@@ -224,27 +244,63 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun submitInlineComment() {
+        val key = diffKey.value ?: return
         val currentFile = uiState.value.currentFile ?: return
         val lineNumber = localState.value.activeComposerLine ?: return
         val body = localState.value.composerDraft.trim()
-        if (body.isEmpty()) return
+        if (body.isEmpty() || localState.value.isSubmittingInlineComment) return
 
-        val newComment = InlineReviewComment(
-            id = "inline-${System.currentTimeMillis()}",
-            lineNumber = lineNumber,
-            authorLogin = "you",
-            body = body,
-            createdAtRelative = "Just now",
-            isResolved = false,
-        )
-        localState.update { state ->
-            val existing = state.addedInlineComments[currentFile.path].orEmpty()
-            state.copy(
-                addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + newComment)),
-                activeComposerLine = null,
-                composerDraft = "",
-                snackbarMessage = "Comment added on line $lineNumber",
+        val commitId = localState.value.headCommitSha
+        if (commitId.isNullOrBlank()) {
+            val localComment = InlineReviewComment(
+                id = "inline-${System.currentTimeMillis()}",
+                lineNumber = lineNumber,
+                authorLogin = "you",
+                body = body,
+                createdAtRelative = "just now",
+                isResolved = false,
             )
+            localState.update { state ->
+                val existing = state.addedInlineComments[currentFile.path].orEmpty()
+                state.copy(
+                    addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + localComment)),
+                    activeComposerLine = null,
+                    composerDraft = "",
+                    snackbarMessage = "Saved locally on line $lineNumber (PR commit SHA unavailable)",
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            localState.update { it.copy(isSubmittingInlineComment = true) }
+            repository.createPullRequestInlineComment(
+                repoFullName = key.repoFullName,
+                prNumber = key.prNumber,
+                body = body,
+                commitId = commitId,
+                path = currentFile.path,
+                line = lineNumber,
+                side = "RIGHT",
+            ).onSuccess { posted ->
+                localState.update { state ->
+                    val existing = state.addedInlineComments[currentFile.path].orEmpty()
+                    state.copy(
+                        isSubmittingInlineComment = false,
+                        addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + posted)),
+                        activeComposerLine = null,
+                        composerDraft = "",
+                        snackbarMessage = "Inline comment posted on line $lineNumber",
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isSubmittingInlineComment = false,
+                        snackbarMessage = error.message ?: "Failed to post inline comment",
+                    )
+                }
+            }
         }
     }
 

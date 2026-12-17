@@ -105,6 +105,7 @@ dependencies {
     implementation(project(":feature:repo"))
     implementation(project(":feature:pr"))
     implementation(project(":feature:search"))
+    implementation(project(":feature:user"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.CreateRepoRequest
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
@@ -25,9 +27,11 @@ import javax.inject.Inject
 @Immutable
 data class TodayUiState(
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
+    val showAllPrs: Boolean = false,
     val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val allRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val recentActivity: ImmutableList<ActivityEvent> = persistentListOf(),
+    val followingEvents: ImmutableList<GitHubEventItem> = persistentListOf(),
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val isQuickActionSheetOpen: Boolean = false,
     val isNewIssueSheetOpen: Boolean = false,
@@ -35,6 +39,12 @@ data class TodayUiState(
     val issueTitleDraft: String = "",
     val issueBodyDraft: String = "",
     val isSubmittingIssue: Boolean = false,
+    val isCreateRepoSheetOpen: Boolean = false,
+    val repoNameDraft: String = "",
+    val repoDescriptionDraft: String = "",
+    val repoIsPrivate: Boolean = false,
+    val repoAutoInit: Boolean = true,
+    val isCreatingRepo: Boolean = false,
     val quickFeedbackMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -44,12 +54,20 @@ data class TodayUiState(
 }
 
 private data class TodayLocalState(
+    val showAllPrs: Boolean = false,
+    val followingEvents: List<GitHubEventItem> = emptyList(),
     val isQuickActionSheetOpen: Boolean = false,
     val isNewIssueSheetOpen: Boolean = false,
     val selectedIssueRepoFullName: String? = null,
     val issueTitleDraft: String = "",
     val issueBodyDraft: String = "",
     val isSubmittingIssue: Boolean = false,
+    val isCreateRepoSheetOpen: Boolean = false,
+    val repoNameDraft: String = "",
+    val repoDescriptionDraft: String = "",
+    val repoIsPrivate: Boolean = false,
+    val repoAutoInit: Boolean = true,
+    val isCreatingRepo: Boolean = false,
     val quickFeedbackMessage: String? = null,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -81,9 +99,11 @@ class TodayViewModel @Inject constructor(
             ?: availableRepos.firstOrNull()?.fullName.orEmpty()
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
+            showAllPrs = local.showAllPrs,
             pinnedRepos = pinnedRepos.toImmutableList(),
             allRepos = availableRepos.toImmutableList(),
             recentActivity = activity.toImmutableList(),
+            followingEvents = local.followingEvents.toImmutableList(),
             themeMode = themeMode,
             isQuickActionSheetOpen = local.isQuickActionSheetOpen,
             isNewIssueSheetOpen = local.isNewIssueSheetOpen,
@@ -91,6 +111,12 @@ class TodayViewModel @Inject constructor(
             issueTitleDraft = local.issueTitleDraft,
             issueBodyDraft = local.issueBodyDraft,
             isSubmittingIssue = local.isSubmittingIssue,
+            isCreateRepoSheetOpen = local.isCreateRepoSheetOpen,
+            repoNameDraft = local.repoNameDraft,
+            repoDescriptionDraft = local.repoDescriptionDraft,
+            repoIsPrivate = local.repoIsPrivate,
+            repoAutoInit = local.repoAutoInit,
+            isCreatingRepo = local.isCreatingRepo,
             quickFeedbackMessage = local.quickFeedbackMessage,
             isLoading = false,
             isRefreshing = local.isRefreshing,
@@ -102,11 +128,29 @@ class TodayViewModel @Inject constructor(
         initialValue = TodayUiState(),
     )
 
+    init {
+        loadFollowingEvents()
+    }
+
+    private fun loadFollowingEvents() {
+        viewModelScope.launch {
+            repository.getReceivedEvents()
+                .onSuccess { events ->
+                    localState.update { it.copy(followingEvents = events.take(15)) }
+                }
+        }
+    }
+
     fun refresh() {
         if (localState.value.isRefreshing) return
         viewModelScope.launch {
             localState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            repository.refreshAll()
+            val refreshResult = repository.refreshAll()
+            repository.getReceivedEvents()
+                .onSuccess { events ->
+                    localState.update { it.copy(followingEvents = events.take(15)) }
+                }
+            refreshResult
                 .onSuccess {
                     localState.update { it.copy(isRefreshing = false, errorMessage = null) }
                 }
@@ -120,6 +164,10 @@ class TodayViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    fun toggleShowAllPrs() {
+        localState.update { it.copy(showAllPrs = !it.showAllPrs) }
     }
 
     fun toggleTheme(currentlyDark: Boolean) {
@@ -205,6 +253,75 @@ class TodayViewModel @Inject constructor(
                     it.copy(
                         isSubmittingIssue = false,
                         quickFeedbackMessage = error.message ?: "Failed to create issue",
+                    )
+                }
+            }
+        }
+    }
+
+    fun onCreateRepoSelected() {
+        localState.update {
+            it.copy(
+                isQuickActionSheetOpen = false,
+                isCreateRepoSheetOpen = true,
+            )
+        }
+    }
+
+    fun dismissCreateRepoSheet() {
+        localState.update { it.copy(isCreateRepoSheetOpen = false) }
+    }
+
+    fun updateRepoNameDraft(name: String) {
+        localState.update { it.copy(repoNameDraft = name) }
+    }
+
+    fun updateRepoDescriptionDraft(description: String) {
+        localState.update { it.copy(repoDescriptionDraft = description) }
+    }
+
+    fun updateRepoIsPrivate(isPrivate: Boolean) {
+        localState.update { it.copy(repoIsPrivate = isPrivate) }
+    }
+
+    fun updateRepoAutoInit(autoInit: Boolean) {
+        localState.update { it.copy(repoAutoInit = autoInit) }
+    }
+
+    fun submitCreateRepo(onCreated: (owner: String, name: String) -> Unit = { _, _ -> }) {
+        val state = localState.value
+        val name = state.repoNameDraft.trim()
+        if (name.isEmpty() || state.isCreatingRepo) return
+
+        viewModelScope.launch {
+            localState.update { it.copy(isCreatingRepo = true) }
+            repository.createRepository(
+                CreateRepoRequest(
+                    name = name,
+                    description = state.repoDescriptionDraft.trim(),
+                    isPrivate = state.repoIsPrivate,
+                    autoInit = state.repoAutoInit,
+                ),
+            ).onSuccess { created ->
+                localState.update {
+                    it.copy(
+                        isCreatingRepo = false,
+                        isCreateRepoSheetOpen = false,
+                        repoNameDraft = "",
+                        repoDescriptionDraft = "",
+                        repoIsPrivate = false,
+                        repoAutoInit = true,
+                        quickFeedbackMessage = "Created repository ${created.fullName}",
+                    )
+                }
+                if (created.owner.isNotBlank() && created.name.isNotBlank()) {
+                    onCreated(created.owner, created.name)
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isCreatingRepo = false,
+                        quickFeedbackMessage = error.message ?: "Failed to create repository",
                     )
                 }
             }

@@ -1,0 +1,112 @@
+package com.lithub.android.core.designsystem.component
+
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.util.Locale
+
+private val ShortDateSameYearFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val ShortDateOtherYearFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+
+/**
+ * Formats integer counts compactly for GitHub stats:
+ * - `42` -> `"42"`
+ * - `1_000` -> `"1k"`
+ * - `12_430` -> `"12.4k"`
+ * - `1_250_000` -> `"1.3M"`
+ */
+fun formatCompactCount(count: Int): String = formatCompactCount(count.toLong())
+
+fun formatCompactCount(count: Long): String {
+    val absCount = kotlin.math.abs(count)
+    val sign = if (count < 0L) "-" else ""
+    return when {
+        absCount < 1_000L -> "$sign$absCount"
+        absCount < 1_000_000L -> {
+            val value = absCount / 1_000.0
+            "$sign${formatOneDecimal(value)}k"
+        }
+        absCount < 1_000_000_000L -> {
+            val value = absCount / 1_000_000.0
+            "$sign${formatOneDecimal(value)}M"
+        }
+        else -> {
+            val value = absCount / 1_000_000_000.0
+            "$sign${formatOneDecimal(value)}B"
+        }
+    }
+}
+
+private fun formatOneDecimal(value: Double): String {
+    val rounded = String.format(Locale.US, "%.1f", value)
+    return if (rounded.endsWith(".0")) rounded.dropLast(2) else rounded
+}
+
+/**
+ * Formats an ISO-8601 timestamp (e.g. `2026-12-17T03:00:00Z`) into a concise
+ * human-readable relative string (`"just now"`, `"5m ago"`, `"2h ago"`, `"3d ago"`,
+ * `"Dec 12"`, or `"Dec 12, 2024"`). Already-relative or non-ISO strings are
+ * passed through unchanged.
+ */
+fun formatRelativeTime(
+    raw: String,
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+
+    val parsed = parseIsoInstantOrNull(trimmed) ?: return trimmed
+    val seconds = Duration.between(parsed, now).seconds
+
+    if (seconds < 0L) {
+        val futureMinutes = (-seconds) / 60L
+        return when {
+            futureMinutes < 1L -> "just now"
+            futureMinutes < 60L -> "in ${futureMinutes}m"
+            futureMinutes < 1_440L -> "in ${futureMinutes / 60L}h"
+            else -> formatShortDate(parsed, now, zoneId)
+        }
+    }
+
+    return when {
+        seconds < 45L -> "just now"
+        seconds < 3_600L -> "${(seconds / 60L).coerceAtLeast(1L)}m ago"
+        seconds < 86_400L -> "${seconds / 3_600L}h ago"
+        seconds < 604_800L -> "${seconds / 86_400L}d ago"
+        seconds < 2_592_000L -> "${seconds / 604_800L}w ago"
+        else -> formatShortDate(parsed, now, zoneId)
+    }
+}
+
+private fun formatShortDate(instant: Instant, now: Instant, zoneId: ZoneId): String {
+    val targetDate = instant.atZone(zoneId)
+    val nowDate = now.atZone(zoneId)
+    return if (targetDate.year == nowDate.year) {
+        ShortDateSameYearFormatter.format(targetDate)
+    } else {
+        ShortDateOtherYearFormatter.format(targetDate)
+    }
+}
+
+private fun parseIsoInstantOrNull(text: String): Instant? {
+    // Fast-path reject strings that clearly aren't ISO-8601 timestamps (e.g. "2h ago")
+    if (text.length < 10 || !text[0].isDigit() || text[4] != '-') return null
+    return try {
+        Instant.parse(text)
+    } catch (_: DateTimeParseException) {
+        try {
+            OffsetDateTime.parse(text).toInstant()
+        } catch (_: DateTimeParseException) {
+            try {
+                ZonedDateTime.parse(text).toInstant()
+            } catch (_: DateTimeParseException) {
+                null
+            }
+        }
+    }
+}

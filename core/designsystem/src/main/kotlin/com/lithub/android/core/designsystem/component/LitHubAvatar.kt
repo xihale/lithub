@@ -1,0 +1,122 @@
+package com.lithub.android.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.lithub.android.core.designsystem.theme.LitHubSansFamily
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+
+private val LightMonogramPalette = listOf(
+    Color(0xFFE6F0FD) to Color(0xFF1A56B8),
+    Color(0xFFE6F6EE) to Color(0xFF157347),
+    Color(0xFFF2ECFC) to Color(0xFF6342A8),
+    Color(0xFFFEF5E4) to Color(0xFFA86400),
+    Color(0xFFFDECEE) to Color(0xFFB8323B),
+    Color(0xFFE4F4F7) to Color(0xFF0E6D82),
+)
+
+private val DarkMonogramPalette = listOf(
+    Color(0xFF1A2F4B) to Color(0xFF79B8FF),
+    Color(0xFF132E21) to Color(0xFF56D364),
+    Color(0xFF281E3E) to Color(0xFFB892FF),
+    Color(0xFF332610) to Color(0xFFE3B341),
+    Color(0xFF3A1A1E) to Color(0xFFFF7B72),
+    Color(0xFF132D35) to Color(0xFF56D4DD),
+)
+
+/**
+ * Circular user/organization avatar powered by Coil 3 with exact pixel sizing,
+ * subtle 0.5dp hairline ring, and deterministic tonal monogram fallback.
+ */
+@Composable
+fun LitHubAvatar(
+    avatarUrl: String?,
+    fallbackName: String,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+
+    val palette = if (extended.isDark) DarkMonogramPalette else LightMonogramPalette
+    val (bgColor, fgColor) = remember(fallbackName, extended.isDark) {
+        val index = Math.floorMod(fallbackName.trim().lowercase().hashCode(), palette.size)
+        palette[index]
+    }
+    val initial = remember(fallbackName) {
+        fallbackName.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
+    }
+    val fontSize = remember(size) {
+        (size.value * 0.42f).coerceIn(10f, 32f).sp
+    }
+
+    val clickableModifier = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bgColor)
+            .then(clickableModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            color = fgColor,
+            fontFamily = LitHubSansFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = fontSize,
+            maxLines = 1,
+        )
+
+        if (!avatarUrl.isNullOrBlank()) {
+            val request = remember(avatarUrl, sizePx, context) {
+                ImageRequest.Builder(context)
+                    .data(avatarUrl)
+                    .size(sizePx, sizePx)
+                    .crossfade(true)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = fallbackName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Crisp 0.5dp hairline ring above the image so light avatars never blend into cards
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(0.5.dp, extended.cardBorder, CircleShape),
+        )
+    }
+}

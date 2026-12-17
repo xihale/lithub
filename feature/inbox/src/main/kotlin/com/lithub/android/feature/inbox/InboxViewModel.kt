@@ -185,6 +185,22 @@ class InboxViewModel @Inject constructor(
         }
     }
 
+    fun muteThread(item: NotificationItem) {
+        pendingDoneIds.update { it + item.id }
+        viewModelScope.launch {
+            repository.muteNotificationThread(item.id)
+                .onSuccess {
+                    statusState.update { it.copy(snackbarMessage = "Muted notifications for this thread") }
+                }
+                .onFailure { error ->
+                    pendingDoneIds.update { it - item.id }
+                    statusState.update {
+                        it.copy(snackbarMessage = error.message ?: "Failed to mute thread")
+                    }
+                }
+        }
+    }
+
     fun clearSnackbar() {
         statusState.update { it.copy(snackbarMessage = null) }
     }

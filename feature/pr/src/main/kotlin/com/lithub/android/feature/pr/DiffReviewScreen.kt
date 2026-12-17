@@ -67,14 +67,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubFloatingDock
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
@@ -370,13 +374,24 @@ private fun DiffStickyHeader(
                         .padding(end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        text = file?.fileName ?: "Diff Review",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (file != null) {
+                            DiffStatusBadge(status = file.status)
+                        }
+                        Text(
+                            text = file?.let { smartTruncatePath(it.path) } ?: "Diff Review",
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (file != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -384,22 +399,22 @@ private fun DiffStickyHeader(
                         ) {
                             Text(
                                 text = "${fileIndex + 1}/$totalFiles ·",
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.outline,
+                                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                                color = extended.textTertiary,
                             )
                             Text(
                                 text = "+${file.additions}",
-                                style = LitHubMonoMetaTextStyle,
+                                style = LitHubMonoMetaTextStyle.tabularNumbers(),
                                 color = extended.emerald,
                             )
                             Text(
                                 text = "-${file.deletions}",
-                                style = LitHubMonoMetaTextStyle,
+                                style = LitHubMonoMetaTextStyle.tabularNumbers(),
                                 color = extended.coral,
                             )
                             Text(
                                 text = "· $viewedCount/$totalFiles viewed",
-                                style = LitHubMonoMetaTextStyle.copy(fontSize = 11.5.sp),
+                                style = LitHubMonoMetaTextStyle.copy(fontSize = 11.5.sp).tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -610,17 +625,17 @@ private fun DiffHunkCard(
                 .fillMaxWidth()
                 .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
         ) {
-            // Hunk header
+            // Hunk header in subtle primaryContainer strip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(extended.subtlePill.copy(alpha = 0.65f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Text(
                     text = hunk.header,
                     style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -741,27 +756,44 @@ private fun UnifiedCodeRun(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
                     .background(rowBackground)
                     .clickable(enabled = effectiveLineNum != null) {
                         if (effectiveLineNum != null) {
                             onLineClick(effectiveLineNum)
                         }
                     }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.Top,
             ) {
+                // Dual mono gutter line numbers (old | new) + 0.5dp hairline
                 Text(
-                    text = (effectiveLineNum?.toString() ?: "").padStart(4, ' '),
-                    style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.width(36.dp),
+                    text = (line.oldLineNumber?.toString() ?: "").padStart(4, ' '),
+                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
+                    color = extended.textTertiary,
+                    modifier = Modifier.width(30.dp),
                     maxLines = 1,
                 )
+                Text(
+                    text = (line.newLineNumber?.toString() ?: "").padStart(4, ' '),
+                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
+                    color = extended.textTertiary,
+                    modifier = Modifier.width(30.dp),
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(extended.hairline),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = marker,
                     style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
                     color = markerColor,
-                    modifier = Modifier.width(16.dp),
+                    modifier = Modifier.width(14.dp),
                     maxLines = 1,
                 )
                 Text(
@@ -904,20 +936,15 @@ private fun InlineReviewCommentCard(
     onToggleResolve: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val annotatedBody = remember(comment.body, extended.subtlePill, onSurface) {
-        parseInlineMarkdown(
-            text = comment.body,
-            codeBackground = extended.subtlePill,
-            codeInk = onSurface,
-            boldInk = onSurface,
-        )
+    val relativeTime = remember(comment.createdAtRelative) {
+        formatRelativeTime(comment.createdAtRelative)
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = extended.cardSurface,
+        border = BorderStroke(0.5.dp, extended.cardBorder),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -936,17 +963,23 @@ private fun InlineReviewCommentCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AuthorAvatar(login = comment.authorLogin, size = 24.dp)
+                    LitHubAvatar(
+                        avatarUrl = githubAvatarUrl(comment.authorLogin),
+                        fallbackName = comment.authorLogin,
+                        size = 24.dp,
+                    )
                     Text(
                         text = comment.authorLogin,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = "· ${comment.createdAtRelative}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
+                    if (relativeTime.isNotBlank()) {
+                        Text(
+                            text = "· $relativeTime",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                        )
+                    }
                 }
 
                 if (comment.isResolved) {
@@ -964,14 +997,8 @@ private fun InlineReviewCommentCard(
                 }
             }
 
-            Text(
-                text = annotatedBody,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                color = if (comment.isResolved) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+            LitHubMarkdown(
+                markdown = comment.body,
             )
 
             Row(
@@ -1481,4 +1508,40 @@ private fun SubmitReviewBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun DiffStatusBadge(status: String) {
+    val extended = LitHubTheme.extendedColors
+    val (letter, bgColor, fgColor) = when (status.lowercase()) {
+        "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
+        "deleted", "removed" -> Triple("D", extended.coralContainer, extended.coral)
+        "renamed" -> Triple("R", extended.purpleContainer, extended.purple)
+        else -> Triple("M", extended.amberContainer, extended.amber)
+    }
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(bgColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            style = LitHubMonoMetaTextStyle.copy(
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = fgColor,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun smartTruncatePath(path: String): String {
+    val trimmed = path.trim()
+    if (trimmed.length <= 34) return trimmed
+    val parts = trimmed.split('/')
+    if (parts.size <= 2) return trimmed
+    return "…/${parts[parts.lastIndex - 1]}/${parts.last()}"
 }

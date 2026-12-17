@@ -26,3 +26,9 @@ sealed interface LitHubRoute : NavKey {
     @Serializable
     data class DiffReview(val repoFullName: String, val number: Int) : LitHubRoute
 }
+
+@Serializable
+data class UserProfileRoute(val username: String) : LitHubRoute
+
+@Serializable
+data class IssueDetailRoute(val owner: String, val repo: String, val number: Int) : LitHubRoute

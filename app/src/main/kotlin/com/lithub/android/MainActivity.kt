@@ -1,11 +1,15 @@
 package com.lithub.android
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -58,11 +63,15 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
+import com.lithub.android.feature.pr.IssueDetailScreen
 import com.lithub.android.feature.pr.PrDetailScreen
 import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
+import com.lithub.android.feature.user.UserProfileScreen
+import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
+import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -220,9 +229,41 @@ private fun LitHubApp(authRepository: AuthRepository) {
     }
 }
 
+private fun openUrl(context: Context, rawUrl: String) {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return
+    val normalized = if (trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+        trimmed
+    } else {
+        "https://$trimmed"
+    }
+    val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return
+    try {
+        CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(context, uri)
+    } catch (_: ActivityNotFoundException) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    } catch (_: Exception) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubAppShell() {
+    val context = LocalContext.current
     val backStack = remember { mutableStateListOf<LitHubRoute>(LitHubRoute.Today) }
     val currentRoute = backStack.lastOrNull() ?: LitHubRoute.Today
     val showBottomBar = currentRoute is LitHubRoute.Today ||
@@ -260,7 +301,7 @@ private fun LitHubAppShell() {
                 Column {
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = LitHubTheme.extendedColors.hairline,
+                        color = LitHubTheme.extendedColors.cardBorder,
                     )
                     ShortNavigationBar(
                         containerColor = LitHubTheme.extendedColors.cardSurface,
@@ -345,6 +386,11 @@ private fun LitHubAppShell() {
                                     backStack.add(LitHubRoute.Explore)
                                 }
                             },
+                            onUserClick = { username ->
+                                if (username.isNotBlank()) {
+                                    backStack.add(UserProfileRoute(username))
+                                }
+                            },
                         )
                     }
                 }
@@ -361,6 +407,9 @@ private fun LitHubAppShell() {
                             },
                             onOpenRepo = { owner, name ->
                                 backStack.add(LitHubRoute.Repo(owner, name))
+                            },
+                            onIssueClick = { owner, repo, number ->
+                                backStack.add(IssueDetailRoute(owner, repo, number))
                             },
                         )
                     }
@@ -379,6 +428,14 @@ private fun LitHubAppShell() {
                             onOpenPr = { repoFullName, number ->
                                 backStack.add(LitHubRoute.PrDetail(repoFullName, number))
                             },
+                            onUserClick = { username ->
+                                if (username.isNotBlank()) {
+                                    backStack.add(UserProfileRoute(username))
+                                }
+                            },
+                            onIssueClick = { owner, repo, number ->
+                                backStack.add(IssueDetailRoute(owner, repo, number))
+                            },
                         )
                     }
                 }
@@ -389,7 +446,17 @@ private fun LitHubAppShell() {
                             .statusBarsPadding()
                             .padding(bottom = bottomBarPadding),
                     ) {
-                        ProfileScreen()
+                        ProfileScreen(
+                            onOpenUserProfile = { username ->
+                                if (username.isNotBlank()) {
+                                    backStack.add(UserProfileRoute(username))
+                                }
+                            },
+                            onOpenRepo = { owner, name ->
+                                backStack.add(LitHubRoute.Repo(owner, name))
+                            },
+                            onOpenUrl = { url -> openUrl(context, url) },
+                        )
                     }
                 }
                 entry<LitHubRoute.Repo> { route ->
@@ -403,6 +470,15 @@ private fun LitHubAppShell() {
                         onOpenCode = { _, _ ->
                             backStack.add(LitHubRoute.Explore)
                         },
+                        onUserClick = { username ->
+                            if (username.isNotBlank()) {
+                                backStack.add(UserProfileRoute(username))
+                            }
+                        },
+                        onIssueClick = { owner, repo, number ->
+                            backStack.add(IssueDetailRoute(owner, repo, number))
+                        },
+                        onOpenUrl = { url -> openUrl(context, url) },
                     )
                 }
                 entry<LitHubRoute.PrDetail> { route ->
@@ -413,6 +489,12 @@ private fun LitHubAppShell() {
                         onOpenDiff = { repoFullName, number ->
                             backStack.add(LitHubRoute.DiffReview(repoFullName, number))
                         },
+                        onUserClick = { username ->
+                            if (username.isNotBlank()) {
+                                backStack.add(UserProfileRoute(username))
+                            }
+                        },
+                        onOpenUrl = { url -> openUrl(context, url) },
                     )
                 }
                 entry<LitHubRoute.DiffReview> { route ->
@@ -420,6 +502,38 @@ private fun LitHubAppShell() {
                         repoFullName = route.repoFullName,
                         prNumber = route.number,
                         onBack = popBack,
+                    )
+                }
+                entry<IssueDetailRoute> { route ->
+                    IssueDetailScreen(
+                        owner = route.owner,
+                        repo = route.repo,
+                        issueNumber = route.number,
+                        onBack = popBack,
+                        onUserClick = { username ->
+                            if (username.isNotBlank()) {
+                                backStack.add(UserProfileRoute(username))
+                            }
+                        },
+                        onRepoClick = { owner, name ->
+                            backStack.add(LitHubRoute.Repo(owner, name))
+                        },
+                        onOpenUrl = { url -> openUrl(context, url) },
+                    )
+                }
+                entry<UserProfileRoute> { route ->
+                    UserProfileScreen(
+                        username = route.username,
+                        onBack = popBack,
+                        onRepoClick = { owner, name ->
+                            backStack.add(LitHubRoute.Repo(owner, name))
+                        },
+                        onUserClick = { username ->
+                            if (username.isNotBlank() && !username.equals(route.username, ignoreCase = true)) {
+                                backStack.add(UserProfileRoute(username))
+                            }
+                        },
+                        onOpenUrl = { url -> openUrl(context, url) },
                     )
                 }
             },

@@ -60,6 +60,10 @@ data class RepoSummary(
     val isPrivate: Boolean = false,
     val updatedAtRelative: String = "",
     val readmePreview: String = "",
+    val isWatching: Boolean = false,
+    val ownerAvatarUrl: String = "",
+    val licenseName: String? = null,
+    val homepage: String? = null,
 ) {
     val fullName: String get() = "$owner/$name"
 }
@@ -212,5 +216,168 @@ data class RepoContentItem(
 data class CreatedIssue(
     val number: Int,
     val title: String,
+    val htmlUrl: String = "",
+)
+
+@Serializable
+data class UserProfileDetail(
+    val login: String,
+    val name: String,
+    val avatarUrl: String,
+    val bio: String = "",
+    val type: String = "User",
+    val company: String = "",
+    val location: String = "",
+    val blog: String = "",
+    val email: String = "",
+    val twitterUsername: String = "",
+    val publicRepos: Int = 0,
+    val publicGists: Int = 0,
+    val followers: Int = 0,
+    val following: Int = 0,
+    val createdAt: String = "",
+    val isFollowing: Boolean = false,
+    val isCurrentUser: Boolean = false,
+)
+
+@Serializable
+data class UserSummary(
+    val login: String,
+    val name: String = "",
+    val avatarUrl: String = "",
+    val type: String = "User",
+    val bio: String = "",
+)
+
+@Serializable
+data class GitHubEventItem(
+    val id: String,
+    val type: String,
+    val actorLogin: String,
+    val actorAvatarUrl: String = "",
+    val repoFullName: String,
+    val summary: String,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class GistFileItem(
+    val filename: String,
+    val language: String = "",
+    val size: Long = 0L,
+    val rawUrl: String = "",
+    val content: String? = null,
+)
+
+@Serializable
+data class GistSummary(
+    val id: String,
+    val description: String = "",
+    val isPublic: Boolean = true,
+    val updatedAt: String = "",
+    val commentsCount: Int = 0,
+    val files: List<GistFileItem> = emptyList(),
+    val htmlUrl: String = "",
+)
+
+@Serializable
+data class RepoBranchItem(
+    val name: String,
+    val sha: String,
+    val isProtected: Boolean = false,
+)
+
+@Serializable
+data class CommitSummary(
+    val sha: String,
+    val shortSha: String,
+    val messageHeadline: String,
+    val messageBody: String = "",
+    val authorName: String,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val authoredAt: String = "",
+)
+
+@Serializable
+data class CommitDetail(
+    val summary: CommitSummary,
+    val additions: Int = 0,
+    val deletions: Int = 0,
+    val files: List<DiffFile> = emptyList(),
+)
+
+@Serializable
+data class ReleaseAsset(
+    val name: String,
+    val sizeBytes: Long = 0L,
+    val downloadCount: Int = 0,
+    val downloadUrl: String = "",
+)
+
+@Serializable
+data class ReleaseItem(
+    val id: String,
+    val tagName: String,
+    val name: String,
+    val body: String = "",
+    val authorLogin: String = "",
+    val publishedAt: String = "",
+    val isPrerelease: Boolean = false,
+    val isDraft: Boolean = false,
+    val htmlUrl: String = "",
+    val assets: List<ReleaseAsset> = emptyList(),
+)
+
+@Serializable
+data class IssueSummary(
+    val id: String,
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val title: String,
+    val state: String, // "OPEN" / "CLOSED"
+    val author: String,
+    val authorAvatarUrl: String = "",
+    val labels: List<String> = emptyList(),
+    val commentsCount: Int = 0,
+    val updatedAt: String = "",
+    val isPullRequest: Boolean = false,
+)
+
+@Serializable
+data class IssueDetail(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val title: String,
+    val body: String = "",
+    val state: String, // "OPEN" / "CLOSED"
+    val author: String,
+    val authorAvatarUrl: String = "",
+    val labels: List<String> = emptyList(),
+    val assignees: List<String> = emptyList(),
+    val milestone: String? = null,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val comments: List<TimelineComment> = emptyList(),
+    val reactions: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+data class CreateRepoRequest(
+    val name: String,
+    val description: String = "",
+    val isPrivate: Boolean = false,
+    val autoInit: Boolean = true,
+)
+
+@Serializable
+data class CreatedRepo(
+    val name: String,
+    val description: String = "",
+    val isPrivate: Boolean = false,
+    val fullName: String,
+    val owner: String,
     val htmlUrl: String = "",
 )

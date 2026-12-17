@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -25,6 +26,12 @@ enum class PrReviewAction(val label: String) {
     APPROVE("Approve"),
     REQUEST_CHANGES("Request Changes"),
     SQUASH_AND_MERGE("Squash & Merge"),
+}
+
+enum class PrMergeMethod(val apiValue: String, val label: String, val subtitle: String) {
+    MERGE("merge", "Create a merge commit", "All commits will be added to the base branch via a merge commit."),
+    SQUASH("squash", "Squash and merge", "All commits will be combined into one commit in the base branch."),
+    REBASE("rebase", "Rebase and merge", "All commits will be rebased and added to the base branch."),
 }
 
 @Immutable
@@ -48,6 +55,14 @@ data class PrDetailUiState(
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val replyToAuthor: String? = null,
+    val isMergeSheetOpen: Boolean = false,
+    val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
+    val isMerging: Boolean = false,
+    val isCommitsSheetOpen: Boolean = false,
+    val commits: List<CommitSummary> = emptyList(),
+    val isLoadingCommits: Boolean = false,
+    val commitsError: String? = null,
+    val isUpdatingState: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -72,6 +87,14 @@ private data class PrLocalOverrides(
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val replyToAuthor: String? = null,
+    val isMergeSheetOpen: Boolean = false,
+    val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
+    val isMerging: Boolean = false,
+    val isCommitsSheetOpen: Boolean = false,
+    val commits: List<CommitSummary> = emptyList(),
+    val isLoadingCommits: Boolean = false,
+    val commitsError: String? = null,
+    val isUpdatingState: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -110,6 +133,14 @@ class PrDetailViewModel @Inject constructor(
             isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
             replyToAuthor = local.replyToAuthor,
+            isMergeSheetOpen = local.isMergeSheetOpen,
+            selectedMergeMethod = local.selectedMergeMethod,
+            isMerging = local.isMerging,
+            isCommitsSheetOpen = local.isCommitsSheetOpen,
+            commits = local.commits,
+            isLoadingCommits = local.isLoadingCommits,
+            commitsError = local.commitsError,
+            isUpdatingState = local.isUpdatingState,
             snackbarMessage = local.snackbarMessage,
             isLoading = local.isLoading && pr == null,
             isRefreshing = local.isRefreshing,
@@ -125,7 +156,9 @@ class PrDetailViewModel @Inject constructor(
         val next = PrKey(repoFullName, prNumber)
         if (prKey.value != next) {
             prKey.value = next
-            localState.update { it.copy(isLoading = true, errorMessage = null) }
+            localState.update {
+                PrLocalOverrides(isLoading = true)
+            }
             viewModelScope.launch {
                 val loaded = repository.getPullRequestDetail(repoFullName, prNumber)
                 localState.update {
@@ -148,6 +181,7 @@ class PrDetailViewModel @Inject constructor(
                 it.copy(
                     isRefreshing = false,
                     isLoading = false,
+                    stateOverride = null,
                     errorMessage = if (loaded == null) "Unable to refresh PR #${key.prNumber}" else null,
                 )
             }
@@ -159,9 +193,9 @@ class PrDetailViewModel @Inject constructor(
     }
 
     fun toggleReaction(targetId: String, emoji: String, baseReactions: Map<String, Int>) {
+        val key = "$targetId::$emoji"
+        val alreadyReacted = key in localState.value.userReactedKeys
         localState.update { state ->
-            val key = "$targetId::$emoji"
-            val alreadyReacted = key in state.userReactedKeys
             val nextKeys = if (alreadyReacted) {
                 state.userReactedKeys - key
             } else {
@@ -184,6 +218,28 @@ class PrDetailViewModel @Inject constructor(
                     reactionOverrides = state.reactionOverrides + (targetId to current),
                     userReactedKeys = nextKeys,
                 )
+            }
+        }
+
+        // Fire real GitHub reaction API when reacting on the PR itself
+        if (!alreadyReacted && targetId == DESCRIPTION_REACTION_ID) {
+            val activeKey = prKey.value ?: return
+            val repoFullName = uiState.value.pr?.repoFullName ?: activeKey.repoFullName
+            val parts = repoFullName.split("/")
+            val apiContent = emojiToGitHubReaction(emoji)
+            if (parts.size == 2 && apiContent != null) {
+                viewModelScope.launch {
+                    repository.addIssueReaction(
+                        owner = parts[0],
+                        repo = parts[1],
+                        number = uiState.value.pr?.number ?: activeKey.prNumber,
+                        content = apiContent,
+                    ).onFailure { error ->
+                        localState.update {
+                            it.copy(snackbarMessage = error.message ?: "Failed to sync reaction")
+                        }
+                    }
+                }
             }
         }
     }
@@ -241,15 +297,143 @@ class PrDetailViewModel @Inject constructor(
         }
     }
 
+    fun openMergeSheet() {
+        localState.update { it.copy(isMergeSheetOpen = true) }
+    }
+
+    fun dismissMergeSheet() {
+        localState.update { it.copy(isMergeSheetOpen = false) }
+    }
+
+    fun selectMergeMethod(method: PrMergeMethod) {
+        localState.update { it.copy(selectedMergeMethod = method) }
+    }
+
+    fun confirmMerge() {
+        val key = prKey.value ?: return
+        if (localState.value.isMerging) return
+        val pr = uiState.value.pr
+        val repoName = pr?.repoFullName ?: key.repoFullName
+        val number = pr?.number ?: key.prNumber
+        val method = localState.value.selectedMergeMethod
+
+        viewModelScope.launch {
+            localState.update { it.copy(isMerging = true) }
+            repository.mergePullRequest(
+                repoFullName = repoName,
+                prNumber = number,
+                mergeMethod = method.apiValue,
+            ).onSuccess {
+                localState.update {
+                    it.copy(
+                        isMerging = false,
+                        isMergeSheetOpen = false,
+                        stateOverride = PrState.MERGED,
+                        reviewDecision = PrReviewAction.SQUASH_AND_MERGE,
+                        snackbarMessage = "Merged #$number (${method.label})",
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isMerging = false,
+                        snackbarMessage = error.message ?: "Failed to merge PR #$number",
+                    )
+                }
+            }
+        }
+    }
+
+    fun togglePullRequestState() {
+        val key = prKey.value ?: return
+        if (localState.value.isUpdatingState) return
+        val currentState = uiState.value.effectivePrState
+        if (currentState == PrState.MERGED) return
+
+        val repoName = uiState.value.pr?.repoFullName ?: key.repoFullName
+        val number = uiState.value.pr?.number ?: key.prNumber
+        val nextApiState = if (currentState == PrState.CLOSED) "open" else "closed"
+        val nextPrState = if (nextApiState == "open") PrState.OPEN else PrState.CLOSED
+
+        viewModelScope.launch {
+            localState.update { it.copy(isUpdatingState = true) }
+            repository.updatePullRequest(
+                repoFullName = repoName,
+                prNumber = number,
+                state = nextApiState,
+            ).onSuccess {
+                localState.update {
+                    it.copy(
+                        isUpdatingState = false,
+                        stateOverride = nextPrState,
+                        snackbarMessage = if (nextApiState == "closed") {
+                            "Closed PR #$number"
+                        } else {
+                            "Reopened PR #$number"
+                        },
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isUpdatingState = false,
+                        snackbarMessage = error.message ?: "Failed to update PR #$number",
+                    )
+                }
+            }
+        }
+    }
+
+    fun openCommitsSheet() {
+        val key = prKey.value ?: return
+        val repoName = uiState.value.pr?.repoFullName ?: key.repoFullName
+        val number = uiState.value.pr?.number ?: key.prNumber
+        localState.update {
+            it.copy(
+                isCommitsSheetOpen = true,
+                isLoadingCommits = true,
+                commitsError = null,
+            )
+        }
+        viewModelScope.launch {
+            repository.getPullRequestCommits(repoName, number)
+                .onSuccess { loaded ->
+                    localState.update {
+                        it.copy(
+                            commits = loaded,
+                            isLoadingCommits = false,
+                            commitsError = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    localState.update {
+                        it.copy(
+                            isLoadingCommits = false,
+                            commitsError = error.message ?: "Unable to load commits",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissCommitsSheet() {
+        localState.update { it.copy(isCommitsSheetOpen = false) }
+    }
+
     fun performReviewAction(action: PrReviewAction) {
         val key = prKey.value ?: return
         val pr = uiState.value.pr
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
 
-        viewModelScope.launch {
-            when (action) {
-                PrReviewAction.APPROVE -> {
+        when (action) {
+            PrReviewAction.SQUASH_AND_MERGE -> {
+                openMergeSheet()
+                return
+            }
+            PrReviewAction.APPROVE -> {
+                viewModelScope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,
                         prNumber = number,
@@ -268,7 +452,9 @@ class PrDetailViewModel @Inject constructor(
                         }
                     }
                 }
-                PrReviewAction.REQUEST_CHANGES -> {
+            }
+            PrReviewAction.REQUEST_CHANGES -> {
+                viewModelScope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,
                         prNumber = number,
@@ -287,25 +473,6 @@ class PrDetailViewModel @Inject constructor(
                         }
                     }
                 }
-                PrReviewAction.SQUASH_AND_MERGE -> {
-                    repository.mergePullRequest(
-                        repoFullName = repoName,
-                        prNumber = number,
-                        mergeMethod = "squash",
-                    ).onSuccess {
-                        localState.update {
-                            it.copy(
-                                stateOverride = PrState.MERGED,
-                                reviewDecision = PrReviewAction.SQUASH_AND_MERGE,
-                                snackbarMessage = "Squashed & merged #$number",
-                            )
-                        }
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(snackbarMessage = error.message ?: "Failed to merge PR #$number")
-                        }
-                    }
-                }
             }
         }
     }
@@ -317,6 +484,15 @@ class PrDetailViewModel @Inject constructor(
     companion object {
         const val DESCRIPTION_REACTION_ID = "pr-description"
     }
+}
+
+private fun emojiToGitHubReaction(emoji: String): String? = when (emoji) {
+    "👍", "+1" -> "+1"
+    "❤️", "heart" -> "heart"
+    "🎉", "hooray" -> "hooray"
+    "🚀", "rocket" -> "rocket"
+    "👀", "eyes" -> "eyes"
+    else -> null
 }
 
 private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =

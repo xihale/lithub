@@ -1,0 +1,854 @@
+package com.lithub.android.feature.pr
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubLabelChip
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubStatusPill
+import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.TimelineComment
+
+private data class ReactionSpec(
+    val apiContent: String,
+    val emoji: String,
+)
+
+private val IssueReactionSpecs = listOf(
+    ReactionSpec("+1", "👍"),
+    ReactionSpec("heart", "❤️"),
+    ReactionSpec("hooray", "🎉"),
+    ReactionSpec("rocket", "🚀"),
+    ReactionSpec("eyes", "👀"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun IssueDetailScreen(
+    owner: String,
+    repo: String,
+    issueNumber: Int,
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit = {},
+    onRepoClick: (String, String) -> Unit = { _, _ -> },
+    onOpenUrl: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+    viewModel: IssueDetailViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(owner, repo, issueNumber) {
+        viewModel.bind(owner, repo, issueNumber)
+    }
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearSnackbar()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            IssueDetailTopBar(
+                owner = owner,
+                repo = repo,
+                issueNumber = issueNumber,
+                isOpen = uiState.isOpen,
+                hasIssue = uiState.issue != null,
+                isUpdatingState = uiState.isUpdatingState,
+                onBack = onBack,
+                onRepoClick = { onRepoClick(owner, repo) },
+                onEditClick = viewModel::openEditSheet,
+                onToggleStateClick = viewModel::toggleIssueState,
+            )
+
+            PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.weight(1f),
+            ) {
+                when {
+                    uiState.isLoading && uiState.issue == null -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            item { LitHubListSkeleton(itemCount = 4) }
+                        }
+                    }
+
+                    uiState.issue == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubErrorState(
+                                title = "Unable to load issue #$issueNumber",
+                                message = uiState.errorMessage ?: "Check your connection and try again.",
+                                onRetry = viewModel::refresh,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val issue = uiState.issue!!
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = 104.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            item(key = "issue-header") {
+                                IssueHeaderCard(
+                                    issue = issue,
+                                    onUserClick = onUserClick,
+                                )
+                            }
+
+                            item(key = "issue-body") {
+                                IssueBodyCard(
+                                    issue = issue,
+                                    reactionCounts = uiState.reactionCounts,
+                                    userReactedContents = uiState.userReactedContents,
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
+                                    onReact = viewModel::addReaction,
+                                )
+                            }
+
+                            item(key = "issue-comments-header") {
+                                LitHubSectionHeader(
+                                    title = if (issue.comments.isEmpty()) {
+                                        "Discussion"
+                                    } else {
+                                        "Discussion (${issue.comments.size})"
+                                    },
+                                )
+                            }
+
+                            if (issue.comments.isEmpty()) {
+                                item(key = "issue-no-comments") {
+                                    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                                        Text(
+                                            text = "No comments yet. Start the conversation below.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    items = issue.comments,
+                                    key = { it.id },
+                                ) { comment ->
+                                    IssueCommentCard(
+                                        comment = comment,
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        onReplyClick = { viewModel.startReply(comment.authorLogin) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.issue != null) {
+            IssueFloatingCommentBar(
+                draft = uiState.commentDraft,
+                isPosting = uiState.isPostingComment,
+                onDraftChange = viewModel::updateCommentDraft,
+                onSend = viewModel::postComment,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding(),
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+        ) { data ->
+            LitHubSnackbar(snackbarData = data)
+        }
+    }
+
+    if (uiState.isEditSheetOpen) {
+        EditIssueBottomSheet(
+            titleDraft = uiState.editTitleDraft,
+            bodyDraft = uiState.editBodyDraft,
+            isSaving = uiState.isSavingEdit,
+            onTitleChange = viewModel::updateEditTitle,
+            onBodyChange = viewModel::updateEditBody,
+            onDismiss = viewModel::dismissEditSheet,
+            onSave = viewModel::saveIssueEdit,
+        )
+    }
+}
+
+@Composable
+private fun IssueDetailTopBar(
+    owner: String,
+    repo: String,
+    issueNumber: Int,
+    isOpen: Boolean,
+    hasIssue: Boolean,
+    isUpdatingState: Boolean,
+    onBack: () -> Unit,
+    onRepoClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onToggleStateClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = LitHubIcons.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onRepoClick)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "$owner/$repo",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "#$issueNumber",
+                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+
+            if (hasIssue) {
+                LitHubStatusPill(
+                    label = if (isOpen) "Open" else "Closed",
+                    tone = if (isOpen) LitHubStatusTone.OPEN else LitHubStatusTone.CLOSED,
+                )
+
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = LitHubIcons.MoreVert,
+                            contentDescription = "Issue actions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = extended.cardSurface,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit Issue") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LitHubIcons.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEditClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (isOpen) "Close Issue" else "Reopen Issue",
+                                    color = if (isOpen) extended.coral else extended.emerald,
+                                )
+                            },
+                            enabled = !isUpdatingState,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                                    contentDescription = null,
+                                    tint = if (isOpen) extended.coral else extended.emerald,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleStateClick()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(extended.hairline),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IssueHeaderCard(
+    issue: IssueDetail,
+    onUserClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
+    val avatarUrl = remember(issue.author, issue.authorAvatarUrl) {
+        issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
+    }
+
+    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+        Text(
+            text = issue.title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = avatarUrl,
+                fallbackName = issue.author,
+                size = 28.dp,
+                onClick = { onUserClick(issue.author) },
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = issue.author,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clickable { onUserClick(issue.author) },
+                )
+                val openedText = listOfNotNull(
+                    "Opened",
+                    relativeTime.takeIf { it.isNotBlank() },
+                ).joinToString(" ")
+                Text(
+                    text = openedText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+            }
+        }
+
+        if (issue.labels.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                issue.labels.forEach { label ->
+                    LitHubLabelChip(name = label)
+                }
+            }
+        }
+
+        if (issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                issue.assignees.forEach { assignee ->
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(extended.surfaceInset)
+                            .border(0.5.dp, extended.cardBorder, CircleShape)
+                            .clickable { onUserClick(assignee) }
+                            .padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LitHubAvatar(
+                            avatarUrl = githubAvatarUrl(assignee),
+                            fallbackName = assignee,
+                            size = 18.dp,
+                        )
+                        Text(
+                            text = assignee,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                issue.milestone?.takeIf { it.isNotBlank() }?.let { milestone ->
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(extended.surfaceInset)
+                            .border(0.5.dp, extended.cardBorder, CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.LocalOffer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = milestone,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IssueBodyCard(
+    issue: IssueDetail,
+    reactionCounts: Map<String, Int>,
+    userReactedContents: Set<String>,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReact: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+
+    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+        if (issue.body.isBlank()) {
+            Text(
+                text = "No description provided.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = extended.textTertiary,
+            )
+        } else {
+            LitHubMarkdown(
+                markdown = issue.body,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(extended.hairline),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IssueReactionSpecs.forEach { spec ->
+                val count = reactionCounts[spec.apiContent] ?: reactionCounts[spec.emoji] ?: 0
+                val reacted = spec.apiContent in userReactedContents
+                Surface(
+                    onClick = { onReact(spec.apiContent) },
+                    shape = CircleShape,
+                    color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
+                    border = BorderStroke(
+                        width = 0.5.dp,
+                        color = if (reacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else extended.cardBorder,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 30.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(text = spec.emoji, fontSize = 13.sp)
+                        if (count > 0) {
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                color = if (reacted) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IssueCommentCard(
+    comment: TimelineComment,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReplyClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(comment.createdAtRelative) { formatRelativeTime(comment.createdAtRelative) }
+
+    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = githubAvatarUrl(comment.authorLogin),
+                fallbackName = comment.authorLogin,
+                size = 28.dp,
+                onClick = { onUserClick(comment.authorLogin) },
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = comment.authorLogin,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                    )
+                    if (comment.authorRole.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(extended.surfaceInset)
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = comment.authorRole,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (relativeTime.isNotBlank()) {
+                    Text(
+                        text = relativeTime,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+
+            TextButton(
+                onClick = onReplyClick,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LitHubMarkdown(
+            markdown = comment.body,
+            onLinkClick = onOpenUrl,
+            onUserClick = onUserClick,
+        )
+    }
+}
+
+@Composable
+private fun IssueFloatingCommentBar(
+    draft: String,
+    isPosting: Boolean,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = extended.cardSurface,
+        border = BorderStroke(0.5.dp, extended.cardBorder),
+        shadowElevation = 4.dp,
+        tonalElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier.weight(1f),
+                placeholder = {
+                    Text(
+                        text = "Write a comment…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.textTertiary,
+                    )
+                },
+                maxLines = 4,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+
+            Button(
+                onClick = onSend,
+                enabled = draft.isNotBlank() && !isPosting,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                if (isPosting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text(
+                        text = "Send",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditIssueBottomSheet(
+    titleDraft: String,
+    bodyDraft: String,
+    isSaving: Boolean,
+    onTitleChange: (String) -> Unit,
+    onBodyChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = extended.cardSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Edit Issue",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            OutlinedTextField(
+                value = titleDraft,
+                onValueChange = onTitleChange,
+                label = { Text("Title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            )
+
+            OutlinedTextField(
+                value = bodyDraft,
+                onValueChange = onBodyChange,
+                label = { Text("Description (Markdown)") },
+                minLines = 5,
+                maxLines = 10,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onSave,
+                    enabled = titleDraft.isNotBlank() && !isSaving,
+                    shape = CircleShape,
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text("Save Changes")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+internal fun githubAvatarUrl(login: String): String {
+    val cleaned = login.trim().removePrefix("@")
+    return if (cleaned.isNotEmpty() && !cleaned.equals("you", ignoreCase = true)) {
+        "https://github.com/$cleaned.png?size=96"
+    } else {
+        ""
+    }
+}

@@ -27,37 +27,76 @@ val LitHubMonoMetaTextStyle = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
+/**
+ * Tabular-numeral sans-serif style for KPI counters, dates, badges, and table numbers.
+ */
+val LitHubNumericTextStyle = TextStyle(
+    fontFamily = LitHubSansFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 13.sp,
+    lineHeight = 17.sp,
+    letterSpacing = (-0.1).sp,
+    fontFeatureSettings = "tnum",
+)
+
+/**
+ * Enables tabular numerals (`tnum`) on any [TextStyle] so counts, timestamps,
+ * and line numbers align cleanly without jitter.
+ */
+fun TextStyle.tabularNumbers(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 val LitHubTypography = Typography(
-    // Screen Title: 26sp / 32sp, Bold, -0.4sp
+    displaySmall = TextStyle(
+        fontFamily = LitHubSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = LitHubSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    // Screen Title: 26sp / 32sp, Bold, -0.5sp optical tracking
     headlineMedium = TextStyle(
         fontFamily = LitHubSansFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
     ),
-    // Section Heading: 18sp / 24sp, SemiBold, -0.2sp
+    headlineSmall = TextStyle(
+        fontFamily = LitHubSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    // Section Heading: 18sp / 24sp, SemiBold, -0.25sp
     titleLarge = TextStyle(
         fontFamily = LitHubSansFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.25).sp,
     ),
-    // Card / Item Title: 15.5sp / 21sp, SemiBold/Medium, -0.1sp
+    // Card / Item Title: 15.5sp / 21sp, Medium, -0.15sp
     titleMedium = TextStyle(
         fontFamily = LitHubSansFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.5.sp,
         lineHeight = 21.sp,
-        letterSpacing = (-0.1).sp,
+        letterSpacing = (-0.15).sp,
     ),
     titleSmall = TextStyle(
         fontFamily = LitHubSansFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 19.sp,
-        letterSpacing = 0.sp,
+        letterSpacing = (-0.05).sp,
     ),
     // Body Prose: 14.5sp / 22sp, Regular
     bodyLarge = TextStyle(
@@ -82,7 +121,7 @@ val LitHubTypography = Typography(
         lineHeight = 17.sp,
         letterSpacing = 0.sp,
     ),
-    // Pill / Chip Label: 12sp / 15sp, Medium, +0.1sp
+    // Pill / Chip Label: 13sp / 18sp, Medium
     labelLarge = TextStyle(
         fontFamily = LitHubSansFamily,
         fontWeight = FontWeight.Medium,

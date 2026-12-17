@@ -3,6 +3,7 @@ package com.lithub.android.core.network
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -20,14 +21,31 @@ data class GitHubUserDto(
     val name: String? = null,
     @SerialName("avatar_url") val avatarUrl: String = "",
     val bio: String? = null,
+    val type: String = "User",
+    val company: String? = null,
+    val location: String? = null,
+    val blog: String? = null,
+    val email: String? = null,
+    @SerialName("twitter_username") val twitterUsername: String? = null,
     @SerialName("public_repos") val publicRepos: Int = 0,
+    @SerialName("public_gists") val publicGists: Int = 0,
     val followers: Int = 0,
+    val following: Int = 0,
+    @SerialName("created_at") val createdAt: String = "",
 )
 
 @Serializable
 data class GitHubOwnerDto(
     val login: String = "",
     @SerialName("avatar_url") val avatarUrl: String = "",
+    val type: String = "User",
+)
+
+@Serializable
+data class GitHubLicenseDto(
+    val key: String = "",
+    val name: String = "",
+    @SerialName("spdx_id") val spdxId: String? = null,
 )
 
 @Serializable
@@ -44,6 +62,9 @@ data class GitHubRepoDto(
     @SerialName("default_branch") val defaultBranch: String = "main",
     val private: Boolean = false,
     @SerialName("updated_at") val updatedAt: String = "",
+    val homepage: String? = null,
+    val license: GitHubLicenseDto? = null,
+    @SerialName("html_url") val htmlUrl: String = "",
 )
 
 @Serializable
@@ -285,6 +306,200 @@ data class GitHubContentItemDto(
     val encoding: String? = null,
 )
 
+@Serializable
+data class GitHubSearchUsersResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val items: List<GitHubUserDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubGistFileDto(
+    val filename: String = "",
+    val language: String? = null,
+    val size: Long = 0L,
+    @SerialName("raw_url") val rawUrl: String = "",
+    val content: String? = null,
+)
+
+@Serializable
+data class GitHubGistDto(
+    val id: String = "",
+    val description: String? = null,
+    val public: Boolean = true,
+    @SerialName("updated_at") val updatedAt: String = "",
+    val comments: Int = 0,
+    val files: Map<String, GitHubGistFileDto> = emptyMap(),
+    @SerialName("html_url") val htmlUrl: String = "",
+)
+
+@Serializable
+data class GitHubBranchCommitRefDto(
+    val sha: String = "",
+)
+
+@Serializable
+data class GitHubBranchDto(
+    val name: String = "",
+    val commit: GitHubBranchCommitRefDto = GitHubBranchCommitRefDto(),
+    val protected: Boolean = false,
+)
+
+@Serializable
+data class GitHubTagDto(
+    val name: String = "",
+    val commit: GitHubBranchCommitRefDto = GitHubBranchCommitRefDto(),
+)
+
+@Serializable
+data class GitHubCommitAuthorDto(
+    val name: String = "",
+    val email: String = "",
+    val date: String = "",
+)
+
+@Serializable
+data class GitHubCommitInnerDto(
+    val message: String = "",
+    val author: GitHubCommitAuthorDto = GitHubCommitAuthorDto(),
+)
+
+@Serializable
+data class GitHubCommitStatsDto(
+    val total: Int = 0,
+    val additions: Int = 0,
+    val deletions: Int = 0,
+)
+
+@Serializable
+data class GitHubCommitDto(
+    val sha: String = "",
+    val commit: GitHubCommitInnerDto = GitHubCommitInnerDto(),
+    val author: GitHubOwnerDto? = null,
+    val stats: GitHubCommitStatsDto? = null,
+    val files: List<GitHubPullRequestFileDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubReleaseAssetDto(
+    val name: String = "",
+    val size: Long = 0L,
+    @SerialName("download_count") val downloadCount: Int = 0,
+    @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+)
+
+@Serializable
+data class GitHubReleaseDto(
+    val id: Long = 0,
+    @SerialName("tag_name") val tagName: String = "",
+    val name: String? = null,
+    val body: String? = null,
+    val author: GitHubOwnerDto? = null,
+    @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    val prerelease: Boolean = false,
+    val draft: Boolean = false,
+    @SerialName("html_url") val htmlUrl: String = "",
+    val assets: List<GitHubReleaseAssetDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubRepoSubscriptionDto(
+    val subscribed: Boolean = false,
+    val ignored: Boolean = false,
+)
+
+@Serializable
+data class GitHubRepoSubscriptionRequestDto(
+    val subscribed: Boolean,
+    val ignored: Boolean = false,
+)
+
+@Serializable
+data class GitHubThreadSubscriptionRequestDto(
+    val ignored: Boolean,
+)
+
+@Serializable
+data class GitHubMilestoneDto(
+    val title: String = "",
+)
+
+@Serializable
+data class GitHubReactionsDto(
+    @SerialName("+1") val plusOne: Int = 0,
+    @SerialName("-1") val minusOne: Int = 0,
+    val laugh: Int = 0,
+    val hooray: Int = 0,
+    val confused: Int = 0,
+    val heart: Int = 0,
+    val rocket: Int = 0,
+    val eyes: Int = 0,
+)
+
+@Serializable
+data class GitHubIssueDto(
+    val id: Long = 0,
+    val number: Int = 0,
+    val title: String = "",
+    val body: String? = null,
+    val state: String = "open",
+    val user: GitHubOwnerDto = GitHubOwnerDto(),
+    val labels: List<GitHubLabelDto> = emptyList(),
+    val assignees: List<GitHubOwnerDto> = emptyList(),
+    val milestone: GitHubMilestoneDto? = null,
+    val comments: Int = 0,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+    @SerialName("pull_request") val pullRequest: JsonObject? = null,
+    val reactions: GitHubReactionsDto? = null,
+)
+
+@Serializable
+data class GitHubUpdateIssueRequestDto(
+    val title: String? = null,
+    val body: String? = null,
+    val state: String? = null,
+)
+
+@Serializable
+data class GitHubCreateReactionRequestDto(
+    val content: String,
+)
+
+@Serializable
+data class GitHubUpdatePullRequestRequestDto(
+    val title: String? = null,
+    val body: String? = null,
+    val state: String? = null,
+)
+
+@Serializable
+data class GitHubCreatePullRequestCommentRequestDto(
+    val body: String,
+    @SerialName("commit_id") val commitId: String,
+    val path: String,
+    val line: Int,
+    val side: String,
+)
+
+@Serializable
+data class GitHubPullRequestReviewCommentDto(
+    val id: Long = 0,
+    val user: GitHubOwnerDto = GitHubOwnerDto(),
+    val body: String = "",
+    val path: String = "",
+    val line: Int? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class GitHubCreateRepoRequestDto(
+    val name: String,
+    val description: String = "",
+    val private: Boolean,
+    @SerialName("auto_init") val autoInit: Boolean,
+)
+
 interface GitHubApiService {
     @GET("user")
     suspend fun getAuthenticatedUser(): GitHubUserDto
@@ -364,7 +579,15 @@ interface GitHubApiService {
     suspend fun searchRepositories(
         @Query("q") query: String,
         @Query("per_page") perPage: Int = 20,
+        @Query("sort") sort: String? = null,
     ): GitHubSearchReposResponseDto
+
+    @GET("search/users")
+    suspend fun searchUsers(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("per_page") perPage: Int = 20,
+    ): GitHubSearchUsersResponseDto
 
     @Headers("Accept: application/vnd.github.text-match+json")
     @GET("search/code")
@@ -457,4 +680,224 @@ interface GitHubApiService {
     suspend fun executeGraphQl(
         @Body request: GraphQlRequestDto,
     ): JsonObject
+
+    // --- Users & Social ---
+
+    @GET("users/{username}")
+    suspend fun getUser(
+        @Path("username") username: String,
+    ): GitHubUserDto
+
+    @GET("users/{username}/repos")
+    suspend fun getPublicUserRepos(
+        @Path("username") username: String,
+        @Query("sort") sort: String = "updated",
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubRepoDto>
+
+    @GET("users/{username}/starred")
+    suspend fun getUserStarredRepos(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubRepoDto>
+
+    @GET("users/{username}/followers")
+    suspend fun getUserFollowers(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubUserDto>
+
+    @GET("users/{username}/following")
+    suspend fun getUserFollowing(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubUserDto>
+
+    @GET("users/{username}/events/public")
+    suspend fun getUserPublicEvents(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubEventDto>
+
+    @GET("users/{username}/received_events")
+    suspend fun getUserReceivedEvents(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubEventDto>
+
+    @GET("users/{username}/gists")
+    suspend fun getUserGists(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubGistDto>
+
+    @GET("gists/{gist_id}")
+    suspend fun getGist(
+        @Path("gist_id") gistId: String,
+    ): GitHubGistDto
+
+    @GET("user/following/{username}")
+    suspend fun checkFollowingUser(
+        @Path("username") username: String,
+    ): Response<Unit>
+
+    @PUT("user/following/{username}")
+    suspend fun followUser(
+        @Path("username") username: String,
+    ): Response<Unit>
+
+    @DELETE("user/following/{username}")
+    suspend fun unfollowUser(
+        @Path("username") username: String,
+    ): Response<Unit>
+
+    @GET("user/starred")
+    suspend fun getAuthenticatedUserStarredRepos(
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubRepoDto>
+
+    @POST("user/repos")
+    suspend fun createRepository(
+        @Body request: GitHubCreateRepoRequestDto,
+    ): GitHubRepoDto
+
+    // --- Repository Deep Dive ---
+
+    @GET("repos/{owner}/{repo}/branches")
+    suspend fun getRepoBranches(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubBranchDto>
+
+    @GET("repos/{owner}/{repo}/tags")
+    suspend fun getRepoTags(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubTagDto>
+
+    @GET("repos/{owner}/{repo}/commits")
+    suspend fun getRepoCommits(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("sha") sha: String? = null,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubCommitDto>
+
+    @GET("repos/{owner}/{repo}/commits/{ref}")
+    suspend fun getRepoCommit(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("ref") ref: String,
+    ): GitHubCommitDto
+
+    @GET("repos/{owner}/{repo}/releases")
+    suspend fun getRepoReleases(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 20,
+    ): List<GitHubReleaseDto>
+
+    @GET("repos/{owner}/{repo}/contributors")
+    suspend fun getRepoContributors(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubUserDto>
+
+    @GET("repos/{owner}/{repo}/stargazers")
+    suspend fun getRepoStargazers(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubUserDto>
+
+    @GET("repos/{owner}/{repo}/subscription")
+    suspend fun getRepoSubscription(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    ): Response<GitHubRepoSubscriptionDto>
+
+    @PUT("repos/{owner}/{repo}/subscription")
+    suspend fun setRepoSubscription(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubRepoSubscriptionRequestDto = GitHubRepoSubscriptionRequestDto(subscribed = true),
+    ): GitHubRepoSubscriptionDto
+
+    @DELETE("repos/{owner}/{repo}/subscription")
+    suspend fun deleteRepoSubscription(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    ): Response<Unit>
+
+    @POST("repos/{owner}/{repo}/forks")
+    suspend fun forkRepository(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    ): GitHubRepoDto
+
+    @GET("repos/{owner}/{repo}/issues")
+    suspend fun getRepoIssues(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("state") state: String = "open",
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubIssueDto>
+
+    // --- Issues & PR Write Actions ---
+
+    @GET("repos/{owner}/{repo}/issues/{issue_number}")
+    suspend fun getIssue(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+    ): GitHubIssueDto
+
+    @PATCH("repos/{owner}/{repo}/issues/{issue_number}")
+    suspend fun updateIssue(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: GitHubUpdateIssueRequestDto,
+    ): GitHubIssueDto
+
+    @POST("repos/{owner}/{repo}/issues/{issue_number}/reactions")
+    suspend fun createIssueReaction(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: GitHubCreateReactionRequestDto,
+    ): Response<Unit>
+
+    @PATCH("repos/{owner}/{repo}/pulls/{pull_number}")
+    suspend fun updatePullRequest(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Body request: GitHubUpdatePullRequestRequestDto,
+    ): GitHubPullRequestDto
+
+    @GET("repos/{owner}/{repo}/pulls/{pull_number}/commits")
+    suspend fun getPullRequestCommits(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubCommitDto>
+
+    @POST("repos/{owner}/{repo}/pulls/{pull_number}/comments")
+    suspend fun createPullRequestComment(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Body request: GitHubCreatePullRequestCommentRequestDto,
+    ): GitHubPullRequestReviewCommentDto
+
+    @PUT("notifications/threads/{thread_id}/subscription")
+    suspend fun setNotificationThreadSubscription(
+        @Path("thread_id") threadId: String,
+        @Body request: GitHubThreadSubscriptionRequestDto = GitHubThreadSubscriptionRequestDto(ignored = true),
+    ): Response<Unit>
 }

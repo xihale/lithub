@@ -6,51 +6,55 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Light Mode (Primary — Things 3 Airy Canvas)
-val ThingsLightCanvas = Color(0xFFF5F6F8)
+// Light Mode (Primary — Things 3 Airy 4-Tier Canvas)
+val ThingsLightCanvas = Color(0xFFF2F4F7)
 val ThingsLightCard = Color(0xFFFFFFFF)
-val ThingsLightCodeWell = Color(0xFFF8F9FB)
-val ThingsLightSubtlePill = Color(0xFFECEFF3)
-val ThingsLightHairline = Color(0x0A0F172A) // rgba(15, 23, 42, 0.04)
-val ThingsLightPrimaryInk = Color(0xFF1B2128)
-val ThingsLightSecondaryInk = Color(0xFF5E6B78)
-val ThingsLightMutedInk = Color(0xFF94A0AD)
-val ThingsBlue = Color(0xFF2B7DE9)
-val ThingsBlueContainer = Color(0xFFEBF3FD)
-val ThingsBlueOnContainer = Color(0xFF174EA6)
+val ThingsLightInset = Color(0xFFE9EEF4)
+val ThingsLightCodeWell = Color(0xFFE9EEF4)
+val ThingsLightSubtlePill = Color(0xFFE9EEF4)
+val ThingsLightCardBorder = Color(0x120F172A) // #0F172A12 subtle 0.5dp card hairline
+val ThingsLightHairline = Color(0x120F172A)
+val ThingsLightPrimaryInk = Color(0xFF0F172A)
+val ThingsLightSecondaryInk = Color(0xFF475569)
+val ThingsLightMutedInk = Color(0xFF8896A8)
+val ThingsBlue = Color(0xFF2574E8)
+val ThingsBlueContainer = Color(0xFFE6F0FD)
+val ThingsBlueOnContainer = Color(0xFF154CA1)
 
 // Semantic Tokens (Light)
-val LitHubEmeraldLight = Color(0xFF1E9E5A)
-val LitHubEmeraldContainerLight = Color(0xFFE9F7EF)
-val LitHubCoralLight = Color(0xFFD94848)
-val LitHubCoralContainerLight = Color(0xFFFDEEEE)
-val LitHubAmberLight = Color(0xFFD48806)
-val LitHubAmberContainerLight = Color(0xFFFEF7E6)
-val LitHubPurpleLight = Color(0xFF7C5CBF)
-val LitHubPurpleContainerLight = Color(0xFFF3EFFB)
+val LitHubEmeraldLight = Color(0xFF1A8754)
+val LitHubEmeraldContainerLight = Color(0xFFE6F6EE)
+val LitHubCoralLight = Color(0xFFD63E46)
+val LitHubCoralContainerLight = Color(0xFFFDECEE)
+val LitHubAmberLight = Color(0xFFC97A00)
+val LitHubAmberContainerLight = Color(0xFFFEF5E4)
+val LitHubPurpleLight = Color(0xFF7552BF)
+val LitHubPurpleContainerLight = Color(0xFFF2ECFC)
 
-// Dark Mode (Harmonious Counterpart — Things 3 Dark Slate)
-val ThingsDarkCanvas = Color(0xFF181B20)
-val ThingsDarkCard = Color(0xFF21252C)
-val ThingsDarkCodeWell = Color(0xFF14171B)
-val ThingsDarkSubtlePill = Color(0xFF292E37)
-val ThingsDarkHairline = Color(0x0FFFFFFF) // rgba(255, 255, 255, 0.06)
-val ThingsDarkPrimaryInk = Color(0xFFE8ECF0)
-val ThingsDarkSecondaryInk = Color(0xFF9AA5B1)
-val ThingsDarkMutedInk = Color(0xFF6B7785)
-val ThingsBlueDark = Color(0xFF5BA0F5)
-val ThingsBlueContainerDark = Color(0x295BA0F5) // rgba(91, 160, 245, 0.16)
-val ThingsBlueOnContainerDark = Color(0xFFD2E5FF)
+// Dark Mode (Harmonious Counterpart — Things 3 Deep Obsidian Slate 4-Tier)
+val ThingsDarkCanvas = Color(0xFF0E1116)
+val ThingsDarkCard = Color(0xFF161B22)
+val ThingsDarkInset = Color(0xFF212832)
+val ThingsDarkCodeWell = Color(0xFF212832)
+val ThingsDarkSubtlePill = Color(0xFF212832)
+val ThingsDarkCardBorder = Color(0x14FFFFFF) // #FFFFFF14 crisp 0.5dp card edge
+val ThingsDarkHairline = Color(0x14FFFFFF)
+val ThingsDarkPrimaryInk = Color(0xFFF0F6FC)
+val ThingsDarkSecondaryInk = Color(0xFF8B949E)
+val ThingsDarkMutedInk = Color(0xFF6E7681)
+val ThingsBlueDark = Color(0xFF58A6FF)
+val ThingsBlueContainerDark = Color(0xFF1A2F4B)
+val ThingsBlueOnContainerDark = Color(0xFFCDE4FF)
 
 // Semantic Tokens (Dark)
-val LitHubEmeraldDark = Color(0xFF34C77B)
-val LitHubEmeraldContainerDark = Color(0xFF153224)
-val LitHubCoralDark = Color(0xFFF26B6B)
-val LitHubCoralContainerDark = Color(0xFF3B1A1E)
-val LitHubAmberDark = Color(0xFFF0B429)
-val LitHubAmberContainerDark = Color(0xFF362A13)
-val LitHubPurpleDark = Color(0xFFA78BFA)
-val LitHubPurpleContainerDark = Color(0xFF271F3A)
+val LitHubEmeraldDark = Color(0xFF3FB950)
+val LitHubEmeraldContainerDark = Color(0xFF122B1E)
+val LitHubCoralDark = Color(0xFFF85149)
+val LitHubCoralContainerDark = Color(0xFF36181C)
+val LitHubAmberDark = Color(0xFFD29922)
+val LitHubAmberContainerDark = Color(0xFF302410)
+val LitHubPurpleDark = Color(0xFFA371F7)
+val LitHubPurpleContainerDark = Color(0xFF241B38)
 
 val LitHubLightColorScheme = lightColorScheme(
     primary = ThingsBlue,
@@ -73,20 +77,20 @@ val LitHubLightColorScheme = lightColorScheme(
     onBackground = ThingsLightPrimaryInk,
     surface = ThingsLightCanvas,
     onSurface = ThingsLightPrimaryInk,
-    surfaceVariant = ThingsLightSubtlePill,
+    surfaceVariant = ThingsLightInset,
     onSurfaceVariant = ThingsLightSecondaryInk,
     surfaceContainerLowest = ThingsLightCard,
-    surfaceContainerLow = ThingsLightCodeWell,
+    surfaceContainerLow = ThingsLightCanvas,
     surfaceContainer = ThingsLightCanvas,
-    surfaceContainerHigh = ThingsLightSubtlePill,
-    surfaceContainerHighest = Color(0xFFE3E7ED),
+    surfaceContainerHigh = ThingsLightInset,
+    surfaceContainerHighest = Color(0xFFDDE4EE),
     outline = ThingsLightMutedInk,
     outlineVariant = ThingsLightHairline,
 )
 
 val LitHubDarkColorScheme = darkColorScheme(
     primary = ThingsBlueDark,
-    onPrimary = Color(0xFF0A1F3D),
+    onPrimary = Color(0xFF071B36),
     primaryContainer = ThingsBlueContainerDark,
     onPrimaryContainer = ThingsBlueOnContainerDark,
     secondary = ThingsDarkSecondaryInk,
@@ -94,24 +98,24 @@ val LitHubDarkColorScheme = darkColorScheme(
     secondaryContainer = ThingsDarkSubtlePill,
     onSecondaryContainer = ThingsDarkPrimaryInk,
     tertiary = LitHubPurpleDark,
-    onTertiary = Color(0xFF1E1333),
+    onTertiary = Color(0xFF1B1030),
     tertiaryContainer = LitHubPurpleContainerDark,
     onTertiaryContainer = LitHubPurpleDark,
     error = LitHubCoralDark,
-    onError = Color(0xFF3D0C0C),
+    onError = Color(0xFF3B0B0E),
     errorContainer = LitHubCoralContainerDark,
     onErrorContainer = LitHubCoralDark,
     background = ThingsDarkCanvas,
     onBackground = ThingsDarkPrimaryInk,
     surface = ThingsDarkCanvas,
     onSurface = ThingsDarkPrimaryInk,
-    surfaceVariant = ThingsDarkSubtlePill,
+    surfaceVariant = ThingsDarkInset,
     onSurfaceVariant = ThingsDarkSecondaryInk,
     surfaceContainerLowest = ThingsDarkCard,
-    surfaceContainerLow = ThingsDarkCodeWell,
+    surfaceContainerLow = ThingsDarkCanvas,
     surfaceContainer = ThingsDarkCanvas,
-    surfaceContainerHigh = ThingsDarkSubtlePill,
-    surfaceContainerHighest = Color(0xFF323842),
+    surfaceContainerHigh = ThingsDarkInset,
+    surfaceContainerHighest = Color(0xFF2B3340),
     outline = ThingsDarkMutedInk,
     outlineVariant = ThingsDarkHairline,
 )
@@ -133,6 +137,12 @@ data class LitHubExtendedColors(
     val diffAddBackground: Color,
     val diffDeleteBackground: Color,
     val matchHighlightBackground: Color,
+    val surfaceInset: Color = subtlePill,
+    val textTertiary: Color = ThingsLightMutedInk,
+    val cardBorder: Color = hairline,
+    val shimmerBase: Color = subtlePill,
+    val shimmerHighlight: Color = cardSurface,
+    val isDark: Boolean = false,
 )
 
 val LightLitHubExtendedColors = LitHubExtendedColors(
@@ -151,6 +161,12 @@ val LightLitHubExtendedColors = LitHubExtendedColors(
     diffAddBackground = LitHubEmeraldContainerLight,
     diffDeleteBackground = LitHubCoralContainerLight,
     matchHighlightBackground = LitHubAmberContainerLight,
+    surfaceInset = ThingsLightInset,
+    textTertiary = ThingsLightMutedInk,
+    cardBorder = ThingsLightCardBorder,
+    shimmerBase = Color(0xFFE6ECF3),
+    shimmerHighlight = Color(0xFFF6F8FB),
+    isDark = false,
 )
 
 val DarkLitHubExtendedColors = LitHubExtendedColors(
@@ -169,6 +185,12 @@ val DarkLitHubExtendedColors = LitHubExtendedColors(
     diffAddBackground = LitHubEmeraldContainerDark,
     diffDeleteBackground = LitHubCoralContainerDark,
     matchHighlightBackground = LitHubAmberContainerDark,
+    surfaceInset = ThingsDarkInset,
+    textTertiary = ThingsDarkMutedInk,
+    cardBorder = ThingsDarkCardBorder,
+    shimmerBase = Color(0xFF1E242D),
+    shimmerHighlight = Color(0xFF2B3442),
+    isDark = true,
 )
 
 val LocalLitHubExtendedColors = staticCompositionLocalOf { LightLitHubExtendedColors }

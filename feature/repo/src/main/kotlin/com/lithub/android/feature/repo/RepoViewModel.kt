@@ -5,14 +5,22 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.CommitDetail
+import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.ReleaseItem
+import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.UserSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,13 +31,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class RepoBranch(
-    val name: String,
-    val commitsCount: Int,
-    val updatedRelative: String,
-    val isDefault: Boolean = false,
-)
 
 data class RepoWorkflowRun(
     val id: String,
@@ -48,30 +49,97 @@ data class RepoCodeBrowserState(
     val errorMessage: String? = null,
 )
 
+data class RepoBranchSheetState(
+    val isOpen: Boolean = false,
+    val selectedTab: Int = 0, // 0 = Branches, 1 = Tags
+    val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val tags: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val isLoadingBranches: Boolean = false,
+    val isLoadingTags: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+data class RepoIssuesSheetState(
+    val isOpen: Boolean = false,
+    val filterState: String = "open", // "open" | "closed"
+    val issues: ImmutableList<IssueSummary> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val isComposerOpen: Boolean = false,
+    val isCreatingIssue: Boolean = false,
+)
+
+data class RepoPullRequestsSheetState(
+    val isOpen: Boolean = false,
+    val filterState: String = "open", // "open" | "closed"
+    val pullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+data class RepoCommitsSheetState(
+    val isOpen: Boolean = false,
+    val loadedBranch: String? = null,
+    val commits: ImmutableList<CommitSummary> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val selectedCommitSha: String? = null,
+    val commitDetail: CommitDetail? = null,
+    val isLoadingDetail: Boolean = false,
+    val detailErrorMessage: String? = null,
+)
+
+data class RepoReleasesSheetState(
+    val isOpen: Boolean = false,
+    val releases: ImmutableList<ReleaseItem> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+data class RepoPeopleSheetState(
+    val isOpen: Boolean = false,
+    val selectedTab: Int = 0, // 0 = Contributors, 1 = Stargazers
+    val contributors: ImmutableList<UserSummary> = persistentListOf(),
+    val stargazers: ImmutableList<UserSummary> = persistentListOf(),
+    val isLoadingContributors: Boolean = false,
+    val isLoadingStargazers: Boolean = false,
+    val errorMessage: String? = null,
+)
+
 data class RepoUiState(
     val repo: RepoSummary? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
-    val licenseName: String = "",
-    val selectedBranch: String = "main",
-    val branches: ImmutableList<RepoBranch> = persistentListOf(),
+    val activeBranch: String = "main",
+    val readmeOverride: String? = null,
+    val isLoadingReadme: Boolean = false,
     val isWatching: Boolean = false,
+    val isTogglingWatch: Boolean = false,
+    val isForking: Boolean = false,
     val extraForks: Int = 0,
     val hasForked: Boolean = false,
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val workflowRuns: ImmutableList<RepoWorkflowRun> = persistentListOf(),
-    val selectedStarList: String = "Starred",
     val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
+    val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
+    val issuesSheet: RepoIssuesSheetState = RepoIssuesSheetState(),
+    val pullRequestsSheet: RepoPullRequestsSheetState = RepoPullRequestsSheetState(),
+    val commitsSheet: RepoCommitsSheetState = RepoCommitsSheetState(),
+    val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
+    val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
 ) {
-    val selectedBranchInfo: RepoBranch?
-        get() = branches.firstOrNull { it.name == selectedBranch } ?: branches.firstOrNull()
-
     val effectiveForksCount: Int
         get() = (repo?.forksCount ?: 0) + extraForks
 
-    val primaryPrNumber: Int?
-        get() = activePullRequests.firstOrNull()?.number
+    val effectiveReadme: String
+        get() = readmeOverride ?: repo?.readmePreview.orEmpty()
+
+    val effectiveLicenseName: String?
+        get() = repo?.licenseName?.takeIf { it.isNotBlank() && !it.equals("NOASSERTION", ignoreCase = true) }
+
+    val effectiveOpenPrsCount: Int
+        get() = maxOf(repo?.openPrsCount ?: 0, activePullRequests.size)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,19 +151,32 @@ class RepoViewModel @Inject constructor(
     private data class RepoKey(val owner: String, val name: String)
 
     private data class LocalOverrides(
-        val selectedBranch: String? = null,
-        val isWatching: Boolean = false,
+        val activeBranch: String? = null,
+        val readmeOverride: String? = null,
+        val isLoadingReadme: Boolean = false,
+        val isWatchingOverride: Boolean? = null,
+        val isTogglingWatch: Boolean = false,
+        val isForking: Boolean = false,
         val extraForks: Int = 0,
         val hasForked: Boolean = false,
-        val selectedStarList: String = "Starred",
         val isRefreshing: Boolean = false,
         val errorMessage: String? = null,
+    )
+
+    private data class SheetStates(
+        val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
+        val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
+        val issuesSheet: RepoIssuesSheetState = RepoIssuesSheetState(),
+        val pullRequestsSheet: RepoPullRequestsSheetState = RepoPullRequestsSheetState(),
+        val commitsSheet: RepoCommitsSheetState = RepoCommitsSheetState(),
+        val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
+        val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
     )
 
     private val repoKey = MutableStateFlow<RepoKey?>(null)
     private val isFetching = MutableStateFlow(true)
     private val localOverrides = MutableStateFlow(LocalOverrides())
-    private val codeBrowserState = MutableStateFlow(RepoCodeBrowserState())
+    private val sheetStates = MutableStateFlow(SheetStates())
 
     private val repoFlow = repoKey
         .filterNotNull()
@@ -108,8 +189,8 @@ class RepoViewModel @Inject constructor(
         repository.observeActivePullRequests(),
         localOverrides,
         isFetching,
-        codeBrowserState,
-    ) { repo, pullRequests, overrides, fetching, browser ->
+        sheetStates,
+    ) { repo, pullRequests, overrides, fetching, sheets ->
         val repoPrs = if (repo != null) {
             pullRequests
                 .filter { it.repoFullName.equals(repo.fullName, ignoreCase = true) }
@@ -118,34 +199,32 @@ class RepoViewModel @Inject constructor(
             persistentListOf()
         }
 
-        val branchList = if (repo != null) {
-            persistentListOf(
-                RepoBranch(
-                    name = repo.defaultBranch.ifBlank { "main" },
-                    commitsCount = 0,
-                    updatedRelative = repo.updatedAtRelative,
-                    isDefault = true,
-                ),
-            )
-        } else {
-            persistentListOf()
-        }
+        val defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main"
+        val resolvedBranch = overrides.activeBranch ?: defaultBranch
+        val resolvedWatching = overrides.isWatchingOverride ?: repo?.isWatching ?: false
 
         RepoUiState(
             repo = repo,
             isLoading = fetching && repo == null,
             isRefreshing = overrides.isRefreshing,
             errorMessage = overrides.errorMessage,
-            licenseName = "",
-            selectedBranch = overrides.selectedBranch ?: repo?.defaultBranch?.ifBlank { "main" } ?: "main",
-            branches = branchList,
-            isWatching = overrides.isWatching,
+            activeBranch = resolvedBranch,
+            readmeOverride = overrides.readmeOverride,
+            isLoadingReadme = overrides.isLoadingReadme,
+            isWatching = resolvedWatching,
+            isTogglingWatch = overrides.isTogglingWatch,
+            isForking = overrides.isForking,
             extraForks = overrides.extraForks,
             hasForked = overrides.hasForked,
             activePullRequests = repoPrs,
             workflowRuns = persistentListOf(),
-            selectedStarList = overrides.selectedStarList,
-            codeBrowser = browser,
+            codeBrowser = sheets.codeBrowser,
+            branchSheet = sheets.branchSheet,
+            issuesSheet = sheets.issuesSheet,
+            pullRequestsSheet = sheets.pullRequestsSheet,
+            commitsSheet = sheets.commitsSheet,
+            releasesSheet = sheets.releasesSheet,
+            peopleSheet = sheets.peopleSheet,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -159,7 +238,7 @@ class RepoViewModel @Inject constructor(
         if (repoKey.value != next) {
             repoKey.value = next
             localOverrides.value = LocalOverrides()
-            codeBrowserState.value = RepoCodeBrowserState()
+            sheetStates.value = SheetStates()
             viewModelScope.launch {
                 isFetching.value = true
                 val loaded = repository.getRepoOverview(next.owner, next.name)
@@ -177,41 +256,204 @@ class RepoViewModel @Inject constructor(
         viewModelScope.launch {
             localOverrides.update { it.copy(isRefreshing = true, errorMessage = null) }
             val loaded = repository.getRepoOverview(key.owner, key.name)
+            val activeBranch = localOverrides.value.activeBranch
+            if (loaded != null && activeBranch != null && activeBranch != loaded.defaultBranch) {
+                refreshReadmeForBranch(key.owner, key.name, activeBranch)
+            }
             localOverrides.update {
                 it.copy(
                     isRefreshing = false,
+                    isWatchingOverride = null,
                     errorMessage = if (loaded == null) "Unable to refresh repository" else null,
                 )
             }
         }
     }
 
-    fun openCodeBrowser(initialPath: String = "") {
-        codeBrowserState.update {
+    // --- Hero Actions ---
+
+    fun toggleStar() {
+        val repo = uiState.value.repo ?: return
+        viewModelScope.launch {
+            repository.toggleStar(repo.owner, repo.name)
+        }
+    }
+
+    fun toggleWatch(onResult: (Result<Boolean>) -> Unit = {}) {
+        val key = repoKey.value ?: return
+        if (localOverrides.value.isTogglingWatch) return
+        val targetWatch = !uiState.value.isWatching
+        localOverrides.update { it.copy(isWatchingOverride = targetWatch, isTogglingWatch = true) }
+        viewModelScope.launch {
+            val result = repository.setRepoWatching(key.owner, key.name, targetWatch)
+            result.onSuccess { watching ->
+                localOverrides.update {
+                    it.copy(isWatchingOverride = watching, isTogglingWatch = false)
+                }
+            }.onFailure {
+                localOverrides.update {
+                    it.copy(isWatchingOverride = !targetWatch, isTogglingWatch = false)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    fun forkRepo(onResult: (Result<RepoSummary>) -> Unit = {}) {
+        val key = repoKey.value ?: return
+        if (localOverrides.value.isForking) return
+        localOverrides.update { it.copy(isForking = true) }
+        viewModelScope.launch {
+            val result = repository.forkRepository(key.owner, key.name)
+            result.onSuccess {
+                localOverrides.update { current ->
+                    current.copy(
+                        isForking = false,
+                        hasForked = true,
+                        extraForks = if (current.hasForked) current.extraForks else current.extraForks + 1,
+                    )
+                }
+            }.onFailure {
+                localOverrides.update { it.copy(isForking = false) }
+            }
+            onResult(result)
+        }
+    }
+
+    // --- Branch & Tag Switcher ---
+
+    fun openBranchSheet() {
+        val current = sheetStates.value.branchSheet
+        sheetStates.update { it.copy(branchSheet = current.copy(isOpen = true, errorMessage = null)) }
+        if (current.branches.isEmpty() && !current.isLoadingBranches) {
+            loadBranchesAndTags()
+        }
+    }
+
+    fun dismissBranchSheet() {
+        sheetStates.update { it.copy(branchSheet = it.branchSheet.copy(isOpen = false)) }
+    }
+
+    fun selectBranchSheetTab(tabIndex: Int) {
+        sheetStates.update { it.copy(branchSheet = it.branchSheet.copy(selectedTab = tabIndex)) }
+        val current = sheetStates.value.branchSheet
+        if (tabIndex == 0 && current.branches.isEmpty() && !current.isLoadingBranches) {
+            loadBranchesAndTags()
+        } else if (tabIndex == 1 && current.tags.isEmpty() && !current.isLoadingTags) {
+            loadBranchesAndTags()
+        }
+    }
+
+    fun loadBranchesAndTags() {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    branchSheet = it.branchSheet.copy(
+                        isLoadingBranches = true,
+                        isLoadingTags = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            coroutineScope {
+                val branchesDeferred = async { repository.getRepoBranches(key.owner, key.name) }
+                val tagsDeferred = async { repository.getRepoTags(key.owner, key.name) }
+                val branchesResult = branchesDeferred.await()
+                val tagsResult = tagsDeferred.await()
+
+                val error = branchesResult.exceptionOrNull()?.message
+                    ?: tagsResult.exceptionOrNull()?.message
+
+                sheetStates.update {
+                    it.copy(
+                        branchSheet = it.branchSheet.copy(
+                            branches = branchesResult.getOrNull()?.toImmutableList() ?: it.branchSheet.branches,
+                            tags = tagsResult.getOrNull()?.toImmutableList() ?: it.branchSheet.tags,
+                            isLoadingBranches = false,
+                            isLoadingTags = false,
+                            errorMessage = if (branchesResult.isFailure && tagsResult.isFailure) error else null,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectBranch(branchName: String) {
+        val key = repoKey.value ?: return
+        val trimmed = branchName.trim()
+        if (trimmed.isBlank()) return
+        val defaultBranch = uiState.value.repo?.defaultBranch?.ifBlank { "main" } ?: "main"
+        localOverrides.update {
             it.copy(
-                isOpen = true,
-                selectedFile = null,
-                errorMessage = null,
+                activeBranch = trimmed,
+                readmeOverride = if (trimmed == defaultBranch) null else it.readmeOverride,
+            )
+        }
+        sheetStates.update {
+            it.copy(
+                branchSheet = it.branchSheet.copy(isOpen = false),
+                commitsSheet = it.commitsSheet.copy(loadedBranch = null, commits = persistentListOf()),
+            )
+        }
+        if (trimmed != defaultBranch || uiState.value.repo?.readmePreview.isNullOrBlank()) {
+            viewModelScope.launch {
+                refreshReadmeForBranch(key.owner, key.name, trimmed)
+            }
+        }
+    }
+
+    private suspend fun refreshReadmeForBranch(owner: String, repo: String, branch: String) {
+        localOverrides.update { it.copy(isLoadingReadme = true) }
+        val result = repository.getRepoFileContent(owner, repo, "README.md", ref = branch)
+            .recoverCatching {
+                repository.getRepoFileContent(owner, repo, "readme.md", ref = branch).getOrThrow()
+            }
+        result.onSuccess { codeFile ->
+            localOverrides.update {
+                it.copy(
+                    readmeOverride = codeFile.lines.joinToString("\n"),
+                    isLoadingReadme = false,
+                )
+            }
+        }.onFailure {
+            localOverrides.update { it.copy(isLoadingReadme = false) }
+        }
+    }
+
+    // --- Code Browser ---
+
+    fun openCodeBrowser(initialPath: String = "") {
+        sheetStates.update {
+            it.copy(
+                codeBrowser = it.codeBrowser.copy(
+                    isOpen = true,
+                    selectedFile = null,
+                    errorMessage = null,
+                ),
             )
         }
         loadDirectory(initialPath)
     }
 
     fun dismissCodeBrowser() {
-        codeBrowserState.update { it.copy(isOpen = false) }
+        sheetStates.update { it.copy(codeBrowser = it.codeBrowser.copy(isOpen = false)) }
     }
 
     fun loadDirectory(path: String) {
         val key = repoKey.value ?: return
-        val branch = uiState.value.selectedBranch.ifBlank { null }
+        val branch = uiState.value.activeBranch.ifBlank { null }
         val cleanPath = path.trim().trim('/')
         viewModelScope.launch {
-            codeBrowserState.update {
+            sheetStates.update {
                 it.copy(
-                    currentPath = cleanPath,
-                    selectedFile = null,
-                    isLoading = true,
-                    errorMessage = null,
+                    codeBrowser = it.codeBrowser.copy(
+                        currentPath = cleanPath,
+                        selectedFile = null,
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
                 )
             }
             repository.getRepoDirectoryContents(
@@ -220,18 +462,22 @@ class RepoViewModel @Inject constructor(
                 path = cleanPath,
                 ref = branch,
             ).onSuccess { items ->
-                codeBrowserState.update {
+                sheetStates.update {
                     it.copy(
-                        entries = items.toImmutableList(),
-                        isLoading = false,
-                        errorMessage = null,
+                        codeBrowser = it.codeBrowser.copy(
+                            entries = items.toImmutableList(),
+                            isLoading = false,
+                            errorMessage = null,
+                        ),
                     )
                 }
             }.onFailure { error ->
-                codeBrowserState.update {
+                sheetStates.update {
                     it.copy(
-                        isLoading = false,
-                        errorMessage = error.message ?: "Failed to load directory",
+                        codeBrowser = it.codeBrowser.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Failed to load directory",
+                        ),
                     )
                 }
             }
@@ -244,12 +490,14 @@ class RepoViewModel @Inject constructor(
             return
         }
         val key = repoKey.value ?: return
-        val branch = uiState.value.selectedBranch.ifBlank { null }
+        val branch = uiState.value.activeBranch.ifBlank { null }
         viewModelScope.launch {
-            codeBrowserState.update {
+            sheetStates.update {
                 it.copy(
-                    isLoading = true,
-                    errorMessage = null,
+                    codeBrowser = it.codeBrowser.copy(
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
                 )
             }
             repository.getRepoFileContent(
@@ -258,18 +506,22 @@ class RepoViewModel @Inject constructor(
                 path = item.path,
                 ref = branch,
             ).onSuccess { codeFile ->
-                codeBrowserState.update {
+                sheetStates.update {
                     it.copy(
-                        selectedFile = codeFile,
-                        isLoading = false,
-                        errorMessage = null,
+                        codeBrowser = it.codeBrowser.copy(
+                            selectedFile = codeFile,
+                            isLoading = false,
+                            errorMessage = null,
+                        ),
                     )
                 }
             }.onFailure { error ->
-                codeBrowserState.update {
+                sheetStates.update {
                     it.copy(
-                        isLoading = false,
-                        errorMessage = error.message ?: "Failed to load file",
+                        codeBrowser = it.codeBrowser.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Failed to load file",
+                        ),
                     )
                 }
             }
@@ -277,9 +529,11 @@ class RepoViewModel @Inject constructor(
     }
 
     fun navigateUpInCodeBrowser() {
-        val browser = codeBrowserState.value
+        val browser = sheetStates.value.codeBrowser
         if (browser.selectedFile != null) {
-            codeBrowserState.update { it.copy(selectedFile = null, errorMessage = null) }
+            sheetStates.update {
+                it.copy(codeBrowser = it.codeBrowser.copy(selectedFile = null, errorMessage = null))
+            }
             return
         }
         if (browser.currentPath.isNotEmpty()) {
@@ -289,7 +543,7 @@ class RepoViewModel @Inject constructor(
     }
 
     fun retryCodeBrowser() {
-        val browser = codeBrowserState.value
+        val browser = sheetStates.value.codeBrowser
         val selectedFile = browser.selectedFile
         if (selectedFile != null) {
             openContentItem(
@@ -304,32 +558,433 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun toggleStar() {
-        val repo = uiState.value.repo ?: return
-        viewModelScope.launch {
-            repository.toggleStar(repo.owner, repo.name)
+    // --- Issues Sheet ---
+
+    fun openIssuesSheet() {
+        val current = sheetStates.value.issuesSheet
+        sheetStates.update {
+            it.copy(issuesSheet = current.copy(isOpen = true, isComposerOpen = false, errorMessage = null))
+        }
+        loadIssues(current.filterState)
+    }
+
+    fun dismissIssuesSheet() {
+        sheetStates.update {
+            it.copy(issuesSheet = it.issuesSheet.copy(isOpen = false, isComposerOpen = false))
         }
     }
 
-    fun toggleWatch() {
-        localOverrides.update { it.copy(isWatching = !it.isWatching) }
+    fun setIssuesFilter(state: String) {
+        if (sheetStates.value.issuesSheet.filterState == state && sheetStates.value.issuesSheet.issues.isNotEmpty()) return
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(filterState = state)) }
+        loadIssues(state)
     }
 
-    fun forkRepo() {
-        localOverrides.update { current ->
-            if (current.hasForked) {
-                current
-            } else {
-                current.copy(hasForked = true, extraForks = current.extraForks + 1)
+    fun loadIssues(state: String = sheetStates.value.issuesSheet.filterState) {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    issuesSheet = it.issuesSheet.copy(
+                        filterState = state,
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            repository.getRepoIssues(
+                owner = key.owner,
+                repo = key.name,
+                state = state,
+                includePullRequests = false,
+            ).onSuccess { issues ->
+                sheetStates.update {
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            issues = issues.toImmutableList(),
+                            isLoading = false,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                sheetStates.update {
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Failed to load issues",
+                        ),
+                    )
+                }
             }
         }
     }
 
-    fun selectBranch(branchName: String) {
-        localOverrides.update { it.copy(selectedBranch = branchName) }
+    fun openIssueComposer() {
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isComposerOpen = true)) }
     }
 
-    fun selectStarList(listName: String) {
-        localOverrides.update { it.copy(selectedStarList = listName) }
+    fun dismissIssueComposer() {
+        sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isComposerOpen = false)) }
+    }
+
+    fun createIssue(
+        title: String,
+        body: String,
+        onResult: (Result<Int>) -> Unit = {},
+    ) {
+        val key = repoKey.value ?: return
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || sheetStates.value.issuesSheet.isCreatingIssue) return
+        viewModelScope.launch {
+            sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isCreatingIssue = true)) }
+            val result = repository.createIssue(
+                owner = key.owner,
+                repo = key.name,
+                title = cleanTitle,
+                body = body.trim(),
+            )
+            result.onSuccess { created ->
+                sheetStates.update {
+                    it.copy(
+                        issuesSheet = it.issuesSheet.copy(
+                            isCreatingIssue = false,
+                            isComposerOpen = false,
+                            filterState = "open",
+                        ),
+                    )
+                }
+                loadIssues("open")
+                onResult(Result.success(created.number))
+            }.onFailure { error ->
+                sheetStates.update { it.copy(issuesSheet = it.issuesSheet.copy(isCreatingIssue = false)) }
+                onResult(Result.failure(error))
+            }
+        }
+    }
+
+    // --- Pull Requests Sheet ---
+
+    fun openPullRequestsSheet() {
+        val current = sheetStates.value.pullRequestsSheet
+        sheetStates.update {
+            it.copy(pullRequestsSheet = current.copy(isOpen = true, errorMessage = null))
+        }
+        loadPullRequests(current.filterState)
+    }
+
+    fun dismissPullRequestsSheet() {
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isOpen = false)) }
+    }
+
+    fun setPullRequestsFilter(state: String) {
+        if (sheetStates.value.pullRequestsSheet.filterState == state &&
+            sheetStates.value.pullRequestsSheet.pullRequests.isNotEmpty()
+        ) return
+        sheetStates.update { it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(filterState = state)) }
+        loadPullRequests(state)
+    }
+
+    fun loadPullRequests(state: String = sheetStates.value.pullRequestsSheet.filterState) {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    pullRequestsSheet = it.pullRequestsSheet.copy(
+                        filterState = state,
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            repository.getRepoPullRequests(
+                owner = key.owner,
+                repo = key.name,
+                state = state,
+            ).onSuccess { prs ->
+                sheetStates.update {
+                    it.copy(
+                        pullRequestsSheet = it.pullRequestsSheet.copy(
+                            pullRequests = prs.toImmutableList(),
+                            isLoading = false,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                sheetStates.update {
+                    it.copy(
+                        pullRequestsSheet = it.pullRequestsSheet.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Failed to load pull requests",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Commits Sheet & Detail ---
+
+    fun openCommitsSheet() {
+        val branch = uiState.value.activeBranch
+        val current = sheetStates.value.commitsSheet
+        sheetStates.update {
+            it.copy(
+                commitsSheet = current.copy(
+                    isOpen = true,
+                    selectedCommitSha = null,
+                    commitDetail = null,
+                    detailErrorMessage = null,
+                ),
+            )
+        }
+        if (current.loadedBranch != branch || current.commits.isEmpty()) {
+            loadCommits(branch)
+        }
+    }
+
+    fun dismissCommitsSheet() {
+        sheetStates.update {
+            it.copy(
+                commitsSheet = it.commitsSheet.copy(
+                    isOpen = false,
+                    selectedCommitSha = null,
+                    commitDetail = null,
+                    detailErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun loadCommits(branch: String = uiState.value.activeBranch) {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    commitsSheet = it.commitsSheet.copy(
+                        isLoading = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            repository.getRepoCommits(
+                owner = key.owner,
+                repo = key.name,
+                branch = branch.ifBlank { null },
+            ).onSuccess { commits ->
+                sheetStates.update {
+                    it.copy(
+                        commitsSheet = it.commitsSheet.copy(
+                            loadedBranch = branch,
+                            commits = commits.toImmutableList(),
+                            isLoading = false,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                sheetStates.update {
+                    it.copy(
+                        commitsSheet = it.commitsSheet.copy(
+                            isLoading = false,
+                            errorMessage = error.message ?: "Failed to load commits",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun openCommitDetail(sha: String) {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    commitsSheet = it.commitsSheet.copy(
+                        selectedCommitSha = sha,
+                        commitDetail = null,
+                        isLoadingDetail = true,
+                        detailErrorMessage = null,
+                    ),
+                )
+            }
+            repository.getCommitDetail(key.owner, key.name, sha)
+                .onSuccess { detail ->
+                    sheetStates.update {
+                        it.copy(
+                            commitsSheet = it.commitsSheet.copy(
+                                commitDetail = detail,
+                                isLoadingDetail = false,
+                                detailErrorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    sheetStates.update {
+                        it.copy(
+                            commitsSheet = it.commitsSheet.copy(
+                                isLoadingDetail = false,
+                                detailErrorMessage = error.message ?: "Failed to load commit diff",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun closeCommitDetail() {
+        sheetStates.update {
+            it.copy(
+                commitsSheet = it.commitsSheet.copy(
+                    selectedCommitSha = null,
+                    commitDetail = null,
+                    isLoadingDetail = false,
+                    detailErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    // --- Releases Sheet ---
+
+    fun openReleasesSheet() {
+        val current = sheetStates.value.releasesSheet
+        sheetStates.update { it.copy(releasesSheet = current.copy(isOpen = true, errorMessage = null)) }
+        if (current.releases.isEmpty() && !current.isLoading) {
+            loadReleases()
+        }
+    }
+
+    fun dismissReleasesSheet() {
+        sheetStates.update { it.copy(releasesSheet = it.releasesSheet.copy(isOpen = false)) }
+    }
+
+    fun loadReleases() {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(releasesSheet = it.releasesSheet.copy(isLoading = true, errorMessage = null))
+            }
+            repository.getRepoReleases(key.owner, key.name)
+                .onSuccess { releases ->
+                    sheetStates.update {
+                        it.copy(
+                            releasesSheet = it.releasesSheet.copy(
+                                releases = releases.toImmutableList(),
+                                isLoading = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    sheetStates.update {
+                        it.copy(
+                            releasesSheet = it.releasesSheet.copy(
+                                isLoading = false,
+                                errorMessage = error.message ?: "Failed to load releases",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    // --- People Sheet (Contributors & Stargazers) ---
+
+    fun openPeopleSheet(initialTab: Int = 0) {
+        val current = sheetStates.value.peopleSheet
+        sheetStates.update {
+            it.copy(
+                peopleSheet = current.copy(
+                    isOpen = true,
+                    selectedTab = initialTab,
+                    errorMessage = null,
+                ),
+            )
+        }
+        if (initialTab == 0 && current.contributors.isEmpty() && !current.isLoadingContributors) {
+            loadContributors()
+        } else if (initialTab == 1 && current.stargazers.isEmpty() && !current.isLoadingStargazers) {
+            loadStargazers()
+        }
+    }
+
+    fun dismissPeopleSheet() {
+        sheetStates.update { it.copy(peopleSheet = it.peopleSheet.copy(isOpen = false)) }
+    }
+
+    fun selectPeopleTab(tabIndex: Int) {
+        sheetStates.update { it.copy(peopleSheet = it.peopleSheet.copy(selectedTab = tabIndex, errorMessage = null)) }
+        val current = sheetStates.value.peopleSheet
+        if (tabIndex == 0 && current.contributors.isEmpty() && !current.isLoadingContributors) {
+            loadContributors()
+        } else if (tabIndex == 1 && current.stargazers.isEmpty() && !current.isLoadingStargazers) {
+            loadStargazers()
+        }
+    }
+
+    fun loadContributors() {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(peopleSheet = it.peopleSheet.copy(isLoadingContributors = true, errorMessage = null))
+            }
+            repository.getRepoContributors(key.owner, key.name)
+                .onSuccess { users ->
+                    sheetStates.update {
+                        it.copy(
+                            peopleSheet = it.peopleSheet.copy(
+                                contributors = users.toImmutableList(),
+                                isLoadingContributors = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    sheetStates.update {
+                        it.copy(
+                            peopleSheet = it.peopleSheet.copy(
+                                isLoadingContributors = false,
+                                errorMessage = error.message ?: "Failed to load contributors",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadStargazers() {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(peopleSheet = it.peopleSheet.copy(isLoadingStargazers = true, errorMessage = null))
+            }
+            repository.getRepoStargazers(key.owner, key.name)
+                .onSuccess { users ->
+                    sheetStates.update {
+                        it.copy(
+                            peopleSheet = it.peopleSheet.copy(
+                                stargazers = users.toImmutableList(),
+                                isLoadingStargazers = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    sheetStates.update {
+                        it.copy(
+                            peopleSheet = it.peopleSheet.copy(
+                                isLoadingStargazers = false,
+                                errorMessage = error.message ?: "Failed to load stargazers",
+                            ),
+                        )
+                    }
+                }
+        }
     }
 }
