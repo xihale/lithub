@@ -27,6 +27,12 @@ class UserPreferencesDataStore @Inject constructor(
     private val tokenCrypto: TokenCrypto,
 ) : TokenProvider {
 
+    @Volatile
+    private var cachedToken: String? = null
+
+    @Volatile
+    private var tokenLoaded: Boolean = false
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ENCRYPTED_ACCESS_TOKEN = stringPreferencesKey("encrypted_access_token")
@@ -77,14 +83,17 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setAccessToken(token: String?) {
+        val normalized = token?.takeIf { it.isNotBlank() }
         context.litHubDataStore.edit { prefs ->
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
-            if (token.isNullOrBlank()) {
+            if (normalized == null) {
                 prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
             } else {
-                prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(token)
+                prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized)
             }
         }
+        cachedToken = normalized
+        tokenLoaded = true
     }
 
     suspend fun setOAuthClientId(clientId: String?) {
@@ -119,6 +128,8 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun clearAuthSession() {
+        cachedToken = null
+        tokenLoaded = true
         context.litHubDataStore.edit { prefs ->
             prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
@@ -131,13 +142,25 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    override fun getCachedAccessToken(): String? = cachedToken
+
+    override fun isTokenCacheReady(): Boolean = tokenLoaded
+
     override suspend fun getAccessToken(): String? {
+        if (tokenLoaded) return cachedToken
         val prefs = context.litHubDataStore.data.first()
         val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
-        if (encrypted.isNullOrBlank()) return null
+        if (encrypted.isNullOrBlank()) {
+            cachedToken = null
+            tokenLoaded = true
+            return null
+        }
         val decrypted = tokenCrypto.decrypt(encrypted)
         if (decrypted == null) {
             clearAuthSession()
+        } else {
+            cachedToken = decrypted
+            tokenLoaded = true
         }
         return decrypted
     }

@@ -38,6 +38,9 @@ import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -154,74 +157,103 @@ class DefaultLitHubRepository @Inject constructor(
     override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? {
         if (owner.isBlank() || name.isBlank()) return null
         val existing = repoDao.observeByFullName(owner, name).first()
-        val remoteRepo = runCatching {
-            apiService.getRepo(owner, name)
-        }.getOrElse { error ->
-            Timber.w(error, "Failed to fetch repo overview for %s/%s", owner, name)
-            return existing?.toModel()
-        }
+        return coroutineScope {
+            val repoDeferred = async {
+                runCatching { apiService.getRepo(owner, name) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch repo overview for %s/%s", owner, name)
+                    }
+                    .getOrNull()
+            }
+            val readmeDeferred = async {
+                runCatching {
+                    val dto = apiService.getRepoReadme(owner, name)
+                    decodeGitHubBase64(dto.content, dto.encoding)
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.d(error, "No README available for %s/%s", owner, name)
+                }.getOrNull()
+            }
 
-        val readmeText = runCatching {
-            val dto = apiService.getRepoReadme(owner, name)
-            decodeGitHubBase64(dto.content, dto.encoding)
-        }.getOrElse { error ->
-            Timber.d(error, "No README available for %s/%s", owner, name)
-            existing?.readmePreview.orEmpty()
-        }
+            val remoteRepo = repoDeferred.await()
+            if (remoteRepo == null) {
+                readmeDeferred.cancel()
+                return@coroutineScope existing?.toModel()
+            }
+            val readmeText = readmeDeferred.await() ?: existing?.readmePreview.orEmpty()
 
-        val summary = remoteRepo.toSummary(
-            isPinned = existing?.isPinned ?: false,
-            isStarred = existing?.isStarred ?: false,
-            readmePreview = readmeText,
-        )
-        repoDao.upsertAll(listOf(summary.toEntity()))
-        return summary
+            val summary = remoteRepo.toSummary(
+                isPinned = existing?.isPinned ?: false,
+                isStarred = existing?.isStarred ?: false,
+                readmePreview = readmeText,
+            )
+            repoDao.upsertAll(listOf(summary.toEntity()))
+            summary
+        }
     }
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? {
         val (owner, repo) = splitRepoFullName(repoFullName) ?: return null
-        val prDto = runCatching {
-            apiService.getPullRequest(owner, repo, number)
-        }.getOrElse { error ->
-            Timber.w(error, "Failed to fetch PR %s#%d", repoFullName, number)
-            return prDetailsCache.value[prCacheKey(repoFullName, number)]
-        }
-
-        val comments = runCatching {
-            apiService.getIssueComments(owner, repo, number, perPage = 50).map { it.toTimelineComment() }
-        }.getOrElse { error ->
-            Timber.w(error, "Failed to fetch comments for %s#%d", repoFullName, number)
-            emptyList()
-        }
-
-        val checkSummary = if (prDto.head.sha.isNotBlank()) {
-            runCatching {
-                val runsDto = apiService.getCheckRuns(owner, repo, prDto.head.sha, perPage = 50)
-                runsDto.checkRuns.toCheckSummary()
-            }.getOrElse { error ->
-                Timber.w(error, "Failed to fetch check runs for %s#%d", repoFullName, number)
-                PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+        return coroutineScope {
+            val prDeferred = async {
+                runCatching { apiService.getPullRequest(owner, repo, number) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch PR %s#%d", repoFullName, number)
+                    }
+                    .getOrNull()
             }
-        } else {
-            PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
-        }
-
-        val detail = prDto.toPullRequestDetail(
-            repoFullName = "$owner/$repo",
-            comments = comments,
-            checks = checkSummary,
-        )
-        val key = prCacheKey("$owner/$repo", number)
-        prDetailsCache.update { it + (key to detail) }
-        pullRequestsFlow.update { list ->
-            val exists = list.any { it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number }
-            if (exists) {
-                list.map { if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number) detail else it }
-            } else {
-                list
+            val commentsDeferred = async {
+                runCatching {
+                    apiService.getIssueComments(owner, repo, number, perPage = 50)
+                        .map { it.toTimelineComment() }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch comments for %s#%d", repoFullName, number)
+                }.getOrDefault(emptyList())
             }
+
+            val prDto = prDeferred.await()
+            if (prDto == null) {
+                commentsDeferred.cancel()
+                return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
+            }
+
+            val checkSummaryDeferred = async {
+                if (prDto.head.sha.isNotBlank()) {
+                    runCatching {
+                        val runsDto = apiService.getCheckRuns(owner, repo, prDto.head.sha, perPage = 50)
+                        runsDto.checkRuns.toCheckSummary()
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch check runs for %s#%d", repoFullName, number)
+                    }.getOrDefault(PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING))
+                } else {
+                    PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+                }
+            }
+
+            val comments = commentsDeferred.await()
+            val checkSummary = checkSummaryDeferred.await()
+
+            val detail = prDto.toPullRequestDetail(
+                repoFullName = "$owner/$repo",
+                comments = comments,
+                checks = checkSummary,
+            )
+            val key = prCacheKey("$owner/$repo", number)
+            prDetailsCache.update { it + (key to detail) }
+            pullRequestsFlow.update { list ->
+                val exists = list.any { it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number }
+                if (exists) {
+                    list.map { if (it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number) detail else it }
+                } else {
+                    list
+                }
+            }
+            detail
         }
-        return detail
     }
 
     override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> {
@@ -546,95 +578,113 @@ class DefaultLitHubRepository @Inject constructor(
             return@runCatching
         }
 
-        var firstFailure: Throwable? = null
-
-        val remoteRepos = runCatching {
-            apiService.getUserRepos(sort = "updated", perPage = 20)
-        }.onFailure { error ->
-            if (firstFailure == null) firstFailure = error
-            Timber.w(error, "Failed to fetch GitHub user repositories")
-        }.getOrNull()
-
-        if (remoteRepos != null) {
-            val existingById = repoDao.observeAll().first().associateBy { it.id }
-            repoDao.deleteAll()
-            if (remoteRepos.isNotEmpty()) {
-                repoDao.upsertAll(
-                    remoteRepos.mapIndexed { index, dto ->
-                        val prev = existingById[dto.id.toString()]
-                        dto.toSummary(
-                            isPinned = index < 6,
-                            isStarred = prev?.isStarred ?: false,
-                            readmePreview = prev?.readmePreview.orEmpty(),
-                        ).toEntity()
-                    },
-                )
+        coroutineScope {
+            val reposDeferred = async {
+                runCatching {
+                    apiService.getUserRepos(sort = "updated", perPage = 20)
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch GitHub user repositories")
+                }
             }
-        }
 
-        val remoteNotifs = runCatching {
-            apiService.getNotifications(all = true, perPage = 30)
-        }.onFailure { error ->
-            if (firstFailure == null) firstFailure = error
-            Timber.w(error, "Failed to fetch GitHub notifications")
-        }.getOrNull()
-
-        if (remoteNotifs != null) {
-            notificationDao.deleteAll()
-            if (remoteNotifs.isNotEmpty()) {
-                notificationDao.upsertAll(
-                    remoteNotifs.map { dto ->
-                        NotificationEntity(
-                            id = dto.id,
-                            repoFullName = dto.repository.fullName,
-                            title = dto.subject.title,
-                            subjectType = dto.subject.type,
-                            subjectNumber = dto.subject.url?.substringAfterLast("/")?.toIntOrNull(),
-                            reason = mapNotificationReason(dto.reason).name,
-                            authorLogin = dto.repository.owner.login,
-                            updatedAtRelative = formatRelativeIsoTime(dto.updatedAt),
-                            isUnread = dto.unread,
-                            isSaved = false,
-                            isDone = false,
-                            groupSection = notificationGroupSection(dto.updatedAt),
-                        )
-                    },
-                )
+            val notifsDeferred = async {
+                runCatching {
+                    apiService.getNotifications(all = true, perPage = 30)
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch GitHub notifications")
+                }
             }
-        }
 
-        val remotePrs = runCatching {
-            apiService.searchIssues(
-                query = "is:pr is:open involves:@me",
-                perPage = 10,
-            ).items.map { it.toPullRequestSummary() }
-        }.onFailure { error ->
-            if (firstFailure == null) firstFailure = error
-            Timber.w(error, "Failed to fetch active GitHub pull requests")
-        }.getOrNull()
+            val prsDeferred = async {
+                runCatching {
+                    apiService.searchIssues(
+                        query = "is:pr is:open involves:@me",
+                        perPage = 10,
+                    ).items.map { it.toPullRequestSummary() }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch active GitHub pull requests")
+                }
+            }
 
-        if (remotePrs != null) {
-            pullRequestsFlow.value = remotePrs
-        }
+            val eventsDeferred = async {
+                val login = preferences.cachedUserFlow.first()?.login
+                    ?: runCatching { apiService.getAuthenticatedUser().login }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
+                if (!login.isNullOrBlank()) {
+                    runCatching {
+                        apiService.getUserEvents(username = login, perPage = 15)
+                            .map { it.toActivityEvent() }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch recent GitHub activity for %s", login)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+            }
 
-        if (remoteRepos == null && remoteNotifs == null && remotePrs == null) {
-            throw (firstFailure ?: IllegalStateException("Unable to sync with GitHub"))
-        }
+            val reposResult = reposDeferred.await()
+            val notifsResult = notifsDeferred.await()
+            val prsResult = prsDeferred.await()
 
-        val login = preferences.cachedUserFlow.first()?.login
-            ?: runCatching { apiService.getAuthenticatedUser().login }.getOrNull()
-        if (!login.isNullOrBlank()) {
-            val remoteEvents = runCatching {
-                apiService.getUserEvents(username = login, perPage = 15).map { it.toActivityEvent() }
-            }.onFailure { error ->
-                Timber.w(error, "Failed to fetch recent GitHub activity for %s", login)
-            }.getOrNull()
+            val remoteRepos = reposResult.getOrNull()
+            if (remoteRepos != null) {
+                val existingById = repoDao.observeAll().first().associateBy { it.id }
+                val entities = remoteRepos.mapIndexed { index, dto ->
+                    val prev = existingById[dto.id.toString()]
+                    dto.toSummary(
+                        isPinned = index < 6,
+                        isStarred = prev?.isStarred ?: false,
+                        readmePreview = prev?.readmePreview.orEmpty(),
+                    ).toEntity()
+                }
+                repoDao.replaceAll(entities)
+            }
 
+            val remoteNotifs = notifsResult.getOrNull()
+            if (remoteNotifs != null) {
+                val entities = remoteNotifs.map { dto ->
+                    NotificationEntity(
+                        id = dto.id,
+                        repoFullName = dto.repository.fullName,
+                        title = dto.subject.title,
+                        subjectType = dto.subject.type,
+                        subjectNumber = dto.subject.url?.substringAfterLast("/")?.toIntOrNull(),
+                        reason = mapNotificationReason(dto.reason).name,
+                        authorLogin = dto.repository.owner.login,
+                        updatedAtRelative = formatRelativeIsoTime(dto.updatedAt),
+                        isUnread = dto.unread,
+                        isSaved = false,
+                        isDone = false,
+                        groupSection = notificationGroupSection(dto.updatedAt),
+                    )
+                }
+                notificationDao.replaceAll(entities)
+            }
+
+            val remotePrs = prsResult.getOrNull()
+            if (remotePrs != null) {
+                pullRequestsFlow.value = remotePrs
+            }
+
+            val remoteEvents = eventsDeferred.await()
             if (remoteEvents != null) {
                 activityEventsFlow.value = remoteEvents
             }
+
+            if (remoteRepos == null && remoteNotifs == null && remotePrs == null) {
+                val firstFailure = reposResult.exceptionOrNull()
+                    ?: notifsResult.exceptionOrNull()
+                    ?: prsResult.exceptionOrNull()
+                throw (firstFailure ?: IllegalStateException("Unable to sync with GitHub"))
+            }
         }
     }.onFailure { error ->
+        if (error is CancellationException) throw error
         Timber.w(error, "GitHub sync failed; serving cached data")
     }
 

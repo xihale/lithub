@@ -22,22 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Adjust
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Merge
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,22 +45,26 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.NotificationItem
@@ -138,25 +135,30 @@ fun InboxScreen(
                     top = 8.dp,
                     bottom = 32.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item(key = "inbox-header") {
+                item(key = "inbox-header", contentType = "header") {
                     InboxHeader(
                         hasUnread = uiState.unreadCount > 0,
                         onMarkAllRead = viewModel::markAllRead,
                     )
                 }
 
-                item(key = "inbox-filter-bar") {
+                item(key = "inbox-filter-bar", contentType = "filter-bar") {
                     InboxFilterSegmentedBar(
                         selectedFilter = uiState.selectedFilter,
                         onSelectFilter = viewModel::selectFilter,
+                        modifier = Modifier.padding(top = 16.dp),
                     )
                 }
 
                 if (uiState.errorMessage != null) {
-                    item(key = "inbox-error-banner") {
-                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                    item(key = "inbox-error-banner", contentType = "banner") {
+                        LitHubGroupedCard(
+                            modifier = Modifier
+                                .padding(top = 16.dp)
+                                .animateItem(),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -183,8 +185,13 @@ fun InboxScreen(
                 }
 
                 if (uiState.isLoading) {
-                    item(key = "inbox-loading-state") {
-                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                    item(key = "inbox-loading-state", contentType = "loading") {
+                        LitHubGroupedCard(
+                            modifier = Modifier
+                                .padding(top = 16.dp)
+                                .animateItem(),
+                            contentPadding = PaddingValues(20.dp),
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -203,36 +210,37 @@ fun InboxScreen(
                         }
                     }
                 } else if (uiState.isEmpty) {
-                    item(key = "inbox-empty-state") {
+                    item(key = "inbox-empty-state", contentType = "empty") {
                         InboxAllClearState(
                             selectedFilter = uiState.selectedFilter,
                             hasOtherNotifications = uiState.totalActiveCount > 0,
                             onShowAll = { viewModel.selectFilter(InboxFilter.ALL) },
+                            modifier = Modifier
+                                .padding(top = 16.dp)
+                                .animateItem(),
                         )
                     }
                 } else {
                     if (uiState.newNotifications.isNotEmpty()) {
-                        item(key = "inbox-new-section") {
-                            NotificationGroupSection(
-                                title = "NEW",
-                                unreadBadgeCount = uiState.newNotifications.count { it.isUnread },
-                                notifications = uiState.newNotifications,
-                                onClick = openNotification,
-                                onSwipeDone = viewModel::requestMarkDone,
-                            )
-                        }
+                        notificationGroupItems(
+                            sectionKey = "inbox-new",
+                            title = "NEW",
+                            unreadBadgeCount = uiState.newNotifications.count { it.isUnread },
+                            notifications = uiState.newNotifications,
+                            onClick = openNotification,
+                            onSwipeDone = viewModel::requestMarkDone,
+                        )
                     }
 
                     if (uiState.earlierNotifications.isNotEmpty()) {
-                        item(key = "inbox-earlier-section") {
-                            NotificationGroupSection(
-                                title = "EARLIER",
-                                unreadBadgeCount = 0,
-                                notifications = uiState.earlierNotifications,
-                                onClick = openNotification,
-                                onSwipeDone = viewModel::requestMarkDone,
-                            )
-                        }
+                        notificationGroupItems(
+                            sectionKey = "inbox-earlier",
+                            title = "EARLIER",
+                            unreadBadgeCount = 0,
+                            notifications = uiState.earlierNotifications,
+                            onClick = openNotification,
+                            onSwipeDone = viewModel::requestMarkDone,
+                        )
                     }
                 }
             }
@@ -244,13 +252,7 @@ fun InboxScreen(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = RoundedCornerShape(12.dp),
-                containerColor = MaterialTheme.colorScheme.onSurface,
-                contentColor = LitHubTheme.extendedColors.cardSurface,
-                actionColor = MaterialTheme.colorScheme.primaryContainer,
-            )
+            LitHubSnackbar(snackbarData = data)
         }
     }
 }
@@ -272,7 +274,7 @@ private fun InboxHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Inbox,
+                imageVector = LitHubIcons.Inbox,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(26.dp),
@@ -302,16 +304,19 @@ private fun InboxHeader(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InboxFilterSegmentedBar(
     selectedFilter: InboxFilter,
     onSelectFilter: (InboxFilter) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val motionScheme = MaterialTheme.motionScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .background(extended.subtlePill)
             .padding(3.dp),
@@ -320,12 +325,18 @@ private fun InboxFilterSegmentedBar(
     ) {
         InboxFilter.entries.forEach { filter ->
             val selected = filter == selectedFilter
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) extended.cardSurface else Color.Transparent,
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "filterBgColor",
+            )
             val textColor by animateColorAsState(
                 targetValue = if (selected) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                animationSpec = motionScheme.fastEffectsSpec(),
                 label = "filterTextColor",
             )
 
@@ -335,7 +346,7 @@ private fun InboxFilterSegmentedBar(
                     .weight(1f)
                     .fillMaxHeight(),
                 shape = CircleShape,
-                color = if (selected) extended.cardSurface else Color.Transparent,
+                color = containerColor,
                 shadowElevation = if (selected) 1.dp else 0.dp,
                 tonalElevation = 0.dp,
             ) {
@@ -354,17 +365,20 @@ private fun InboxFilterSegmentedBar(
     }
 }
 
-@Composable
-private fun NotificationGroupSection(
+private fun LazyListScope.notificationGroupItems(
+    sectionKey: String,
     title: String,
     unreadBadgeCount: Int,
     notifications: ImmutableList<NotificationItem>,
     onClick: (NotificationItem) -> Unit,
     onSwipeDone: (NotificationItem) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    item(key = "$sectionKey-header", contentType = "section-header") {
         LitHubSectionHeader(
             title = title,
+            modifier = Modifier
+                .padding(top = 16.dp, bottom = 6.dp)
+                .animateItem(),
             trailing = if (unreadBadgeCount > 0) {
                 {
                     Text(
@@ -377,18 +391,31 @@ private fun NotificationGroupSection(
                 null
             },
         )
+    }
 
-        LitHubGroupedCard {
-            notifications.forEachIndexed { index, item ->
-                key(item.id) {
-                    SwipeableNotificationRow(
-                        item = item,
-                        onClick = { onClick(item) },
-                        onSwipeDone = { onSwipeDone(item) },
-                    )
-                }
+    itemsIndexed(
+        items = notifications,
+        key = { _, item -> item.id },
+        contentType = { _, _ -> "notification-row" },
+    ) { index, item ->
+        val extended = LitHubTheme.extendedColors
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateItem(),
+            shape = groupedItemShape(index, notifications.size),
+            color = extended.cardSurface,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+        ) {
+            Column {
+                SwipeableNotificationRow(
+                    item = item,
+                    onClick = { onClick(item) },
+                    onSwipeDone = { onSwipeDone(item) },
+                )
                 if (index < notifications.lastIndex) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 14.dp)
                 }
             }
         }
@@ -427,7 +454,7 @@ private fun SwipeableNotificationRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = LitHubIcons.Check,
                     contentDescription = "Mark as done",
                     tint = extended.emerald,
                     modifier = Modifier.size(18.dp),
@@ -450,27 +477,29 @@ private fun SwipeableNotificationRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotificationRowContent(
     item: NotificationItem,
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val motionScheme = MaterialTheme.motionScheme
     val (statusIcon, iconTint) = when {
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.STATE_CHANGE ->
-            Icons.Rounded.Merge to extended.purple
+            LitHubIcons.Merge to extended.purple
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.REVIEW_REQUESTED ->
-            Icons.AutoMirrored.Rounded.CallSplit to MaterialTheme.colorScheme.primary
+            LitHubIcons.CallSplit to MaterialTheme.colorScheme.primary
         item.subjectType.equals("PullRequest", ignoreCase = true) ->
-            Icons.AutoMirrored.Rounded.CallSplit to extended.emerald
+            LitHubIcons.CallSplit to extended.emerald
         item.subjectType.equals("Issue", ignoreCase = true) ->
-            Icons.Rounded.Adjust to extended.coral
+            LitHubIcons.Adjust to extended.coral
         item.subjectType.equals("CheckSuite", ignoreCase = true) ->
-            Icons.Rounded.CheckCircleOutline to extended.emerald
+            LitHubIcons.CheckCircleOutline to extended.emerald
         else ->
-            Icons.Rounded.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
+            LitHubIcons.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     val subtitle = buildString {
@@ -535,8 +564,8 @@ private fun NotificationRowContent(
 
         AnimatedVisibility(
             visible = item.isUnread,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
+            enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
             modifier = Modifier.padding(top = 6.dp),
         ) {
             Box(
@@ -554,6 +583,7 @@ private fun InboxAllClearState(
     selectedFilter: InboxFilter,
     hasOtherNotifications: Boolean,
     onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val (headline, subtitle) = when (selectedFilter) {
@@ -563,7 +593,7 @@ private fun InboxAllClearState(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -577,7 +607,7 @@ private fun InboxAllClearState(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.DoneAll,
+                imageVector = LitHubIcons.DoneAll,
                 contentDescription = null,
                 tint = extended.emerald,
                 modifier = Modifier.size(28.dp),
@@ -610,6 +640,13 @@ private fun InboxAllClearState(
             }
         }
     }
+}
+
+private fun groupedItemShape(index: Int, count: Int): Shape = when {
+    count <= 1 -> RoundedCornerShape(12.dp)
+    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    index == count - 1 -> RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
+    else -> RectangleShape
 }
 
 private fun reasonDisplayLabel(reason: NotificationReason): String = when (reason) {

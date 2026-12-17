@@ -1,11 +1,16 @@
 package com.lithub.android.feature.pr
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,19 +39,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.AddReaction
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Merge
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -87,15 +80,18 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubFloatingDock
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -107,7 +103,7 @@ import com.lithub.android.core.model.TimelineComment
 
 private val QuickReactionOptions = listOf("👍", "🚀", "🎉", "👀", "❤️")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrDetailScreen(
     repoFullName: String,
@@ -135,6 +131,13 @@ fun PrDetailScreen(
     val pr = uiState.pr
     val effectiveRepo = pr?.repoFullName ?: repoFullName
     val effectiveNumber = pr?.number ?: prNumber
+    val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val defaultSpatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    var lastNonNullPr by remember { mutableStateOf(pr) }
+    if (pr != null) {
+        lastNonNullPr = pr
+    }
 
     Box(
         modifier = modifier
@@ -154,147 +157,176 @@ fun PrDetailScreen(
                 onToggleChecks = viewModel::toggleChecksExpanded,
             )
 
-            if (pr == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (uiState.isLoading) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val contentState = when {
+                pr != null -> "content"
+                uiState.isLoading -> "loading"
+                else -> "error"
+            }
+
+            AnimatedContent(
+                targetState = contentState,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                },
+                label = "prDetailContent",
+            ) { target ->
+                when (target) {
+                    "loading" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = "Loading pull request…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
-                            Text(
-                                text = "Pull request unavailable",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = uiState.errorMessage ?: "Could not load #$effectiveNumber from GitHub.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(
-                                onClick = viewModel::refresh,
-                                contentPadding = PaddingValues(horizontal = 0.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text("Retry")
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Loading pull request…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
-                }
-            } else {
-                PullToRefreshBox(
-                    isRefreshing = uiState.isRefreshing,
-                    onRefresh = viewModel::refresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
-                            bottom = 112.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (uiState.errorMessage != null) {
-                            item(key = "pr-error-banner") {
-                                LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = uiState.errorMessage.orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LitHubTheme.extendedColors.coral,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = viewModel::refresh) {
-                                            Text("Retry")
-                                        }
-                                    }
+
+                    "error" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                                Text(
+                                    text = "Pull request unavailable",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = uiState.errorMessage ?: "Could not load #$effectiveNumber from GitHub.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TextButton(
+                                    onClick = viewModel::refresh,
+                                    contentPadding = PaddingValues(horizontal = 0.dp),
+                                ) {
+                                    Text("Retry")
                                 }
                             }
                         }
+                    }
 
-                        item(key = "pr-header") {
-                            PrHeaderBlock(
-                                pr = pr,
-                                effectiveState = uiState.effectivePrState,
-                                reviewDecision = uiState.reviewDecision,
-                            )
-                        }
+                    else -> {
+                        val loadedPr = pr ?: return@AnimatedContent
+                        PullToRefreshBox(
+                            isRefreshing = uiState.isRefreshing,
+                            onRefresh = viewModel::refresh,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp,
+                                    bottom = 112.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (uiState.errorMessage != null) {
+                                    item(key = "pr-error-banner", contentType = "error-banner") {
+                                        LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = uiState.errorMessage.orEmpty(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = LitHubTheme.extendedColors.coral,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                TextButton(onClick = viewModel::refresh) {
+                                                    Text("Retry")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
 
-                        item(key = "ci-checks") {
-                            PrChecksCard(
-                                summary = pr.checks,
-                                checkRuns = uiState.checkRuns,
-                                expanded = uiState.checksExpanded,
-                                onToggleExpand = viewModel::toggleChecksExpanded,
-                            )
-                        }
-
-                        item(key = "pr-description") {
-                            PrDescriptionCard(
-                                pr = pr,
-                                reactions = uiState.descriptionReactions,
-                                isReactedByUser = { emoji ->
-                                    uiState.isReactedByUser(
-                                        PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                        emoji,
+                                item(key = "pr-header", contentType = "pr-header") {
+                                    PrHeaderBlock(
+                                        pr = loadedPr,
+                                        effectiveState = uiState.effectivePrState,
+                                        reviewDecision = uiState.reviewDecision,
                                     )
-                                },
-                                onToggleReaction = { emoji ->
-                                    viewModel.toggleReaction(
-                                        targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                        emoji = emoji,
-                                        baseReactions = uiState.descriptionReactions,
-                                    )
-                                },
-                            )
-                        }
+                                }
 
-                        items(
-                            items = pr.comments,
-                            key = { it.id },
-                        ) { comment ->
-                            val reactions = uiState.reactionsFor(comment.id, comment.reactions)
-                            TimelineCommentCard(
-                                comment = comment,
-                                reactions = reactions,
-                                isReactedByUser = { emoji ->
-                                    uiState.isReactedByUser(comment.id, emoji)
-                                },
-                                onToggleReaction = { emoji ->
-                                    viewModel.toggleReaction(
-                                        targetId = comment.id,
-                                        emoji = emoji,
-                                        baseReactions = comment.reactions,
+                                item(key = "ci-checks", contentType = "ci-checks") {
+                                    PrChecksCard(
+                                        summary = loadedPr.checks,
+                                        checkRuns = uiState.checkRuns,
+                                        expanded = uiState.checksExpanded,
+                                        onToggleExpand = viewModel::toggleChecksExpanded,
                                     )
-                                },
-                                onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
-                            )
+                                }
+
+                                item(key = "pr-description", contentType = "pr-description") {
+                                    PrDescriptionCard(
+                                        pr = loadedPr,
+                                        reactions = uiState.descriptionReactions,
+                                        isReactedByUser = { emoji ->
+                                            uiState.isReactedByUser(
+                                                PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                                emoji,
+                                            )
+                                        },
+                                        onToggleReaction = { emoji ->
+                                            viewModel.toggleReaction(
+                                                targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                                emoji = emoji,
+                                                baseReactions = uiState.descriptionReactions,
+                                            )
+                                        },
+                                    )
+                                }
+
+                                items(
+                                    items = loadedPr.comments,
+                                    key = { it.id },
+                                    contentType = { "timeline-comment" },
+                                ) { comment ->
+                                    val reactions = uiState.reactionsFor(comment.id, comment.reactions)
+                                    TimelineCommentCard(
+                                        comment = comment,
+                                        reactions = reactions,
+                                        isReactedByUser = { emoji ->
+                                            uiState.isReactedByUser(comment.id, emoji)
+                                        },
+                                        onToggleReaction = { emoji ->
+                                            viewModel.toggleReaction(
+                                                targetId = comment.id,
+                                                emoji = emoji,
+                                                baseReactions = comment.reactions,
+                                            )
+                                        },
+                                        onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -307,19 +339,28 @@ fun PrDetailScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 80.dp, start = 16.dp, end = 16.dp),
-        )
+        ) { data ->
+            LitHubSnackbar(snackbarData = data)
+        }
 
-        if (pr != null) {
-            PrActionFloatingDock(
-                additions = pr.additions,
-                deletions = pr.deletions,
-                effectiveState = uiState.effectivePrState,
-                reviewDecision = uiState.reviewDecision,
-                onCommentClick = { viewModel.openCommentSheet() },
-                onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
-                onReviewAction = viewModel::performReviewAction,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+        AnimatedVisibility(
+            visible = pr != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(defaultSpatialOffsetSpec) { it } + fadeIn(fastEffectsFloatSpec),
+            exit = slideOutVertically(defaultSpatialOffsetSpec) { it } + fadeOut(fastEffectsFloatSpec),
+        ) {
+            val dockPr = pr ?: lastNonNullPr
+            if (dockPr != null) {
+                PrActionFloatingDock(
+                    additions = dockPr.additions,
+                    deletions = dockPr.deletions,
+                    effectiveState = uiState.effectivePrState,
+                    reviewDecision = uiState.reviewDecision,
+                    onCommentClick = { viewModel.openCommentSheet() },
+                    onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
+                    onReviewAction = viewModel::performReviewAction,
+                )
+            }
         }
     }
 
@@ -354,13 +395,16 @@ private fun PrDetailTopBar(
     ) {
         IconButton(onClick = onBack) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                imageVector = LitHubIcons.ArrowBack,
                 contentDescription = "Back",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
 
         Surface(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(horizontal = 4.dp),
             shape = CircleShape,
             color = extended.subtlePill,
             tonalElevation = 0.dp,
@@ -385,7 +429,7 @@ private fun PrDetailTopBar(
         Box {
             IconButton(onClick = { menuExpanded = true }) {
                 Icon(
-                    imageVector = Icons.Rounded.MoreVert,
+                    imageVector = LitHubIcons.MoreVert,
                     contentDescription = "More options",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
@@ -547,10 +591,14 @@ private fun PrChecksCard(
     }
     val density = LocalDensity.current
     val strokePx = with(density) { 2.dp.toPx() }
+    val progressStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "checks_chevron",
     )
+    val expandSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val expandFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     val (dotColor, trailingStatusText, progressColor) = when (summary.status) {
         CheckStatus.RUNNING -> Triple(
@@ -622,7 +670,7 @@ private fun PrChecksCard(
                         color = MaterialTheme.colorScheme.outline,
                     )
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
+                        imageVector = LitHubIcons.ChevronRight,
                         contentDescription = if (expanded) "Collapse checks" else "Expand checks",
                         tint = MaterialTheme.colorScheme.outline,
                         modifier = Modifier
@@ -639,8 +687,8 @@ private fun PrChecksCard(
                     .height(6.dp),
                 color = progressColor,
                 trackColor = extended.subtlePill,
-                stroke = Stroke(width = strokePx, cap = StrokeCap.Round),
-                trackStroke = Stroke(width = strokePx, cap = StrokeCap.Round),
+                stroke = progressStroke,
+                trackStroke = progressStroke,
                 amplitude = { if (summary.status == CheckStatus.RUNNING) 0.75f else 0f },
                 wavelength = 18.dp,
             )
@@ -648,8 +696,8 @@ private fun PrChecksCard(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = expandVertically(expandSizeSpec) + fadeIn(expandFadeSpec),
+            exit = shrinkVertically(expandSizeSpec) + fadeOut(expandFadeSpec),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -668,10 +716,10 @@ private fun PrChecksCard(
 private fun CheckRunRow(item: PrCheckRunItem) {
     val extended = LitHubTheme.extendedColors
     val (icon, tint) = when (item.status) {
-        CheckStatus.PASSING -> Icons.Rounded.CheckCircle to extended.emerald
-        CheckStatus.RUNNING -> Icons.Rounded.Sync to MaterialTheme.colorScheme.primary
-        CheckStatus.FAILING -> Icons.Rounded.ErrorOutline to extended.coral
-        CheckStatus.PENDING -> Icons.Rounded.Schedule to extended.amber
+        CheckStatus.PASSING -> LitHubIcons.CheckCircle to extended.emerald
+        CheckStatus.RUNNING -> LitHubIcons.Sync to MaterialTheme.colorScheme.primary
+        CheckStatus.FAILING -> LitHubIcons.ErrorOutline to extended.coral
+        CheckStatus.PENDING -> LitHubIcons.Schedule to extended.amber
     }
 
     Row(
@@ -799,6 +847,7 @@ private fun TimelineCommentCard(
     isReactedByUser: (String) -> Boolean,
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -812,6 +861,7 @@ private fun TimelineCommentCard(
     }
 
     LitHubGroupedCard(
+        modifier = modifier,
         contentPadding = PaddingValues(16.dp),
     ) {
         Row(
@@ -879,14 +929,21 @@ private fun TimelineCommentCard(
 private fun HighlightedCodeSnippetBlock(code: String) {
     val extended = LitHubTheme.extendedColors
     val shape = RoundedCornerShape(10.dp)
-    val highlighted = highlightKotlinCode(
-        code = code,
-        keywordColor = MaterialTheme.colorScheme.primary,
-        stringColor = extended.emerald,
-        commentColor = MaterialTheme.colorScheme.outline,
-        numberColor = extended.amber,
-        defaultColor = MaterialTheme.colorScheme.onSurface,
-    )
+    val keywordColor = MaterialTheme.colorScheme.primary
+    val stringColor = extended.emerald
+    val commentColor = MaterialTheme.colorScheme.outline
+    val numberColor = extended.amber
+    val defaultColor = MaterialTheme.colorScheme.onSurface
+    val highlighted = remember(code, keywordColor, stringColor, commentColor, numberColor, defaultColor) {
+        highlightKotlinCode(
+            code = code,
+            keywordColor = keywordColor,
+            stringColor = stringColor,
+            commentColor = commentColor,
+            numberColor = numberColor,
+            defaultColor = defaultColor,
+        )
+    }
 
     // Uses LitHubCodeBlock styling & horizontalScroll with syntax-highlighted AnnotatedString
     Box(
@@ -901,12 +958,13 @@ private fun HighlightedCodeSnippetBlock(code: String) {
         Text(
             text = highlighted,
             style = LitHubCodeTextStyle,
+            color = defaultColor,
             softWrap = false,
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReactionBar(
     reactions: Map<String, Int>,
@@ -915,6 +973,7 @@ private fun ReactionBar(
     onReply: (() -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     var pickerExpanded by remember { mutableStateOf(false) }
 
     FlowRow(
@@ -924,6 +983,24 @@ private fun ReactionBar(
     ) {
         reactions.forEach { (emoji, count) ->
             val selected = isReactedByUser(emoji)
+            val chipBg by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    extended.subtlePill
+                },
+                animationSpec = colorSpec,
+                label = "reactionBg_$emoji",
+            )
+            val chipTextColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                animationSpec = colorSpec,
+                label = "reactionText_$emoji",
+            )
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -935,11 +1012,7 @@ private fun ReactionBar(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        extended.subtlePill
-                    },
+                    color = chipBg,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -953,11 +1026,7 @@ private fun ReactionBar(
                         Text(
                             text = count.toString(),
                             style = LitHubMonoMetaTextStyle,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            color = chipTextColor,
                         )
                     }
                 }
@@ -978,7 +1047,7 @@ private fun ReactionBar(
                 color = extended.subtlePill,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.AddReaction,
+                    imageVector = LitHubIcons.AddReaction,
                     contentDescription = "Add reaction",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -1031,6 +1100,7 @@ private fun ReactionBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PrActionFloatingDock(
     additions: Int,
@@ -1044,17 +1114,24 @@ private fun PrActionFloatingDock(
 ) {
     val extended = LitHubTheme.extendedColors
     var splitMenuExpanded by remember { mutableStateOf(false) }
+    val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     val primaryActionLabel = when {
         effectiveState == PrState.MERGED -> "Merged"
         reviewDecision == PrReviewAction.APPROVE -> "Approved"
         else -> "Approve"
     }
-    val primaryContainerColor = when {
+    val targetPrimaryContainerColor = when {
         effectiveState == PrState.MERGED -> extended.purple
         reviewDecision == PrReviewAction.APPROVE -> extended.emerald
         else -> MaterialTheme.colorScheme.primary
     }
+    val primaryContainerColor by animateColorAsState(
+        targetValue = targetPrimaryContainerColor,
+        animationSpec = fastEffectsColorSpec,
+        label = "prDockPrimaryColor",
+    )
 
     LitHubFloatingDock(modifier = modifier) {
         // Comment button
@@ -1068,7 +1145,7 @@ private fun PrActionFloatingDock(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Chat,
+                imageVector = LitHubIcons.Chat,
                 contentDescription = "Comment",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(18.dp),
@@ -1133,11 +1210,19 @@ private fun PrActionFloatingDock(
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = primaryActionLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                        )
+                        AnimatedContent(
+                            targetState = primaryActionLabel,
+                            transitionSpec = {
+                                fadeIn(fastEffectsFloatSpec) togetherWith fadeOut(fastEffectsFloatSpec)
+                            },
+                            label = "prDockPrimaryLabel",
+                        ) { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -1158,7 +1243,7 @@ private fun PrActionFloatingDock(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            imageVector = LitHubIcons.KeyboardArrowDown,
                             contentDescription = "More review actions",
                             modifier = Modifier.size(20.dp),
                         )
@@ -1175,7 +1260,7 @@ private fun PrActionFloatingDock(
                     text = { Text("Approve") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = LitHubIcons.CheckCircle,
                             contentDescription = null,
                             tint = extended.emerald,
                             modifier = Modifier.size(18.dp),
@@ -1190,7 +1275,7 @@ private fun PrActionFloatingDock(
                     text = { Text("Request Changes") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.EditNote,
+                            imageVector = LitHubIcons.EditNote,
                             contentDescription = null,
                             tint = extended.amber,
                             modifier = Modifier.size(18.dp),
@@ -1205,7 +1290,7 @@ private fun PrActionFloatingDock(
                     text = { Text("Squash & Merge") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Merge,
+                            imageVector = LitHubIcons.Merge,
                             contentDescription = null,
                             tint = extended.purple,
                             modifier = Modifier.size(18.dp),
@@ -1284,25 +1369,35 @@ private fun QuickCommentBottomSheet(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
                         shape = CircleShape,
                         color = extended.subtlePill,
+                        modifier = Modifier.heightIn(min = 36.dp),
                     ) {
-                        Text(
-                            text = "LGTM",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "LGTM",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     Surface(
                         onClick = { onDraftChange("$draft`code`") },
                         shape = CircleShape,
                         color = extended.subtlePill,
+                        modifier = Modifier.heightIn(min = 36.dp),
                     ) {
-                        Text(
-                            text = "`code`",
-                            style = LitHubMonoMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "`code`",
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 

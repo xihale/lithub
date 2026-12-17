@@ -1,5 +1,7 @@
 package com.lithub.android.core.network.di
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubAuthInterceptor
 import com.lithub.android.core.network.GitHubOAuthApi
@@ -9,6 +11,7 @@ import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
@@ -39,13 +42,20 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(
         authInterceptor: GitHubAuthInterceptor,
+        @ApplicationContext context: Context,
     ): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
+        val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
-            .addInterceptor(logging)
+            .apply {
+                if (isDebug) {
+                    addInterceptor(
+                        HttpLoggingInterceptor().apply {
+                            level = HttpLoggingInterceptor.Level.BASIC
+                        },
+                    )
+                }
+            }
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
@@ -70,11 +80,11 @@ object NetworkModule {
     @Singleton
     @GitHubOAuthRetrofit
     fun provideOAuthRetrofit(
+        baseOkHttpClient: OkHttpClient,
         json: Json,
+        @ApplicationContext context: Context,
     ): Retrofit {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
+        val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val acceptJsonInterceptor = Interceptor { chain ->
             val request = chain.request().newBuilder()
                 .header("Accept", "application/json")
@@ -82,12 +92,18 @@ object NetworkModule {
                 .build()
             chain.proceed(request)
         }
-        val oauthClient = OkHttpClient.Builder()
-            .addInterceptor(acceptJsonInterceptor)
-            .addInterceptor(logging)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+        val oauthClient = baseOkHttpClient.newBuilder()
+            .apply {
+                interceptors().clear()
+                addInterceptor(acceptJsonInterceptor)
+                if (isDebug) {
+                    addInterceptor(
+                        HttpLoggingInterceptor().apply {
+                            level = HttpLoggingInterceptor.Level.BASIC
+                        },
+                    )
+                }
+            }
             .build()
         val contentType = "application/json".toMediaType()
         return Retrofit.Builder()

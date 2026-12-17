@@ -1,8 +1,13 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +22,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -42,6 +55,23 @@ enum class LitHubStatusTone {
     NEUTRAL,
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun Modifier.lithubPressScale(
+    interactionSource: InteractionSource,
+    pressedScale: Float = 0.985f,
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "lithubPressScale",
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 @Composable
 fun LitHubGroupedCard(
     modifier: Modifier = Modifier,
@@ -53,13 +83,17 @@ fun LitHubGroupedCard(
     val shape = MaterialTheme.shapes.large // 14dp
 
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .lithubPressScale(interactionSource),
             shape = shape,
             color = extended.cardSurface,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
+            interactionSource = interactionSource,
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
@@ -147,6 +181,7 @@ fun LitHubStatusPill(
             style = MaterialTheme.typography.labelMedium,
             color = content,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -193,6 +228,7 @@ fun LitHubFloatingDock(
             .heightIn(min = 52.dp),
         shape = CircleShape,
         color = extended.cardSurface,
+        border = BorderStroke(0.5.dp, extended.hairline),
         shadowElevation = 2.dp,
         tonalElevation = 1.dp,
     ) {
@@ -203,4 +239,21 @@ fun LitHubFloatingDock(
             content = content,
         )
     }
+}
+
+@Composable
+fun LitHubSnackbar(
+    snackbarData: SnackbarData,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Snackbar(
+        snackbarData = snackbarData,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        containerColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = extended.cardSurface,
+        actionColor = MaterialTheme.colorScheme.primaryContainer,
+        dismissActionContentColor = extended.cardSurface,
+    )
 }

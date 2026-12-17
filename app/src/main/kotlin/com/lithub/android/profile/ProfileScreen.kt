@@ -1,7 +1,11 @@
 package com.lithub.android.profile
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,18 +16,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -34,16 +37,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
@@ -126,11 +135,7 @@ fun ProfileScreen(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                containerColor = LitHubTheme.extendedColors.cardSurface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
+            LitHubSnackbar(snackbarData = data)
         }
     }
 }
@@ -138,6 +143,14 @@ fun ProfileScreen(
 @Composable
 private fun IdentityCard(user: GitHubUser) {
     val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val avatarRequest = remember(context, user.avatarUrl) {
+        ImageRequest.Builder(context)
+            .data(user.avatarUrl)
+            .crossfade(true)
+            .size(192)
+            .build()
+    }
 
     LitHubGroupedCard {
         Row(
@@ -156,14 +169,14 @@ private fun IdentityCard(user: GitHubUser) {
             ) {
                 if (user.avatarUrl.isNotBlank()) {
                     AsyncImage(
-                        model = user.avatarUrl,
+                        model = avatarRequest,
                         contentDescription = user.login,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Person,
+                        imageVector = LitHubIcons.Person,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(26.dp),
@@ -253,6 +266,7 @@ private fun StatCell(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsGroupCard(
     themeMode: ThemeMode,
@@ -262,12 +276,15 @@ private fun SettingsGroupCard(
     onSelectTheme: (ThemeMode) -> Unit,
     onSyncNow: () -> Unit,
 ) {
+    val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
     LitHubGroupedCard {
         // Row 1: Appearance
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -300,27 +317,35 @@ private fun SettingsGroupCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isSyncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.8.dp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedContent(
+                targetState = isSyncing,
+                transitionSpec = {
+                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
+                },
+                label = "sync-row-state",
+            ) { syncing ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = if (syncing) "Syncing…" else "Sync now",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (syncing) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
                     )
                 }
-                Text(
-                    text = if (isSyncing) "Syncing…" else "Sync now",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSyncing) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    maxLines = 1,
-                )
             }
         }
 
@@ -350,12 +375,14 @@ private fun SettingsGroupCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThemeSegmentedControl(
     selected: ThemeMode,
     onSelect: (ThemeMode) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val colorAnimSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     val options = listOf(
         ThemeMode.SYSTEM to "System",
         ThemeMode.LIGHT to "Light",
@@ -372,12 +399,29 @@ private fun ThemeSegmentedControl(
     ) {
         options.forEach { (mode, label) ->
             val isSelected = selected == mode
+            val pillBackground by animateColorAsState(
+                targetValue = if (isSelected) {
+                    extended.cardSurface
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                },
+                animationSpec = colorAnimSpec,
+                label = "theme-segment-bg",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = colorAnimSpec,
+                label = "theme-segment-text",
+            )
             Box(
                 modifier = Modifier
+                    .heightIn(min = 36.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(
-                        if (isSelected) extended.cardSurface else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                    )
+                    .background(pillBackground)
                     .clickable(role = Role.RadioButton) { onSelect(mode) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -387,11 +431,7 @@ private fun ThemeSegmentedControl(
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = labelColor,
                     maxLines = 1,
                 )
             }

@@ -8,6 +8,7 @@ import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.OAuthClientIdProvider
 import com.lithub.android.core.network.PkceHelper
+import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ import javax.inject.Singleton
 
 @Singleton
 class DefaultAuthRepository @Inject constructor(
-    private val oauthApi: GitHubOAuthApi,
+    private val oauthApi: Lazy<GitHubOAuthApi>,
     private val apiService: GitHubApiService,
     private val preferences: UserPreferencesDataStore,
     private val litHubRepository: LitHubRepository,
@@ -105,7 +106,7 @@ class DefaultAuthRepository @Inject constructor(
 
         _authState.value = AuthState.RequestingCode
         val deviceCode = runCatching {
-            oauthApi.requestDeviceCode(clientId = clientId)
+            oauthApi.get().requestDeviceCode(clientId = clientId)
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Device code request failed")
@@ -151,7 +152,7 @@ class DefaultAuthRepository @Inject constructor(
         while (scope.isActive && System.currentTimeMillis() < deadlineMs) {
             delay(intervalSec * 1_000L)
             val response = runCatching {
-                oauthApi.pollDeviceToken(
+                oauthApi.get().pollDeviceToken(
                     clientId = clientId,
                     deviceCode = deviceCode,
                 )
@@ -241,7 +242,7 @@ class DefaultAuthRepository @Inject constructor(
         _authState.value = AuthState.SigningIn
 
         val tokenResponse = runCatching {
-            oauthApi.exchangePkceCode(
+            oauthApi.get().exchangePkceCode(
                 clientId = session.clientId,
                 code = code,
                 redirectUri = session.redirectUri,

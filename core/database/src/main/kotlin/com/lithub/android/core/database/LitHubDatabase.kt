@@ -8,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "repos")
@@ -68,6 +69,14 @@ interface RepoDao {
 
     @Query("DELETE FROM repos")
     suspend fun deleteAll()
+
+    @Transaction
+    suspend fun replaceAll(repos: List<RepoEntity>) {
+        deleteAll()
+        if (repos.isNotEmpty()) {
+            upsertAll(repos)
+        }
+    }
 }
 
 @Dao
@@ -95,6 +104,14 @@ interface NotificationDao {
 
     @Query("DELETE FROM notifications")
     suspend fun deleteAll()
+
+    @Transaction
+    suspend fun replaceAll(notifications: List<NotificationEntity>) {
+        deleteAll()
+        if (notifications.isNotEmpty()) {
+            upsertAll(notifications)
+        }
+    }
 }
 
 @Database(

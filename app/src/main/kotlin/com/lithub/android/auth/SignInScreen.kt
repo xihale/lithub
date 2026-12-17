@@ -7,8 +7,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -24,19 +28,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -78,11 +75,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
@@ -93,7 +92,7 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignInScreen(
     modifier: Modifier = Modifier,
@@ -102,6 +101,7 @@ fun SignInScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showPatSheet by rememberSaveable { mutableStateOf(false) }
@@ -155,7 +155,9 @@ fun SignInScreen(
 
                 AnimatedContent(
                     targetState = uiState.authState,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                    },
                     contentKey = { state ->
                         when (state) {
                             is AuthState.AwaitingDeviceApproval -> "device"
@@ -276,11 +278,7 @@ fun SignInScreen(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                containerColor = LitHubTheme.extendedColors.cardSurface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
+            LitHubSnackbar(snackbarData = data)
         }
     }
 
@@ -409,7 +407,12 @@ private fun DeviceApprovalCard(
             cap = StrokeCap.Round,
         )
     }
-    val thingsBlue = Color(0xFF2B7DE9)
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val motionScheme = MaterialTheme.motionScheme
+    val fastEffectsColorSpec = motionScheme.fastEffectsSpec<Color>()
+    val fastEffectsFloatSpec = motionScheme.fastEffectsSpec<Float>()
+    val fastSpatialFloatSpec = motionScheme.fastSpatialSpec<Float>()
     var copied by remember(state.userCode) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -424,22 +427,32 @@ private fun DeviceApprovalCard(
         copied = true
     }
 
+    val codeBorderColor by animateColorAsState(
+        targetValue = if (copied) primary else Color.Transparent,
+        animationSpec = fastEffectsColorSpec,
+        label = "code-border-color",
+    )
+    val copyButtonBorderColor by animateColorAsState(
+        targetValue = if (copied) primary else Color.Transparent,
+        animationSpec = fastEffectsColorSpec,
+        label = "copy-button-border-color",
+    )
+    val copyButtonContentColor by animateColorAsState(
+        targetValue = if (copied) primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = fastEffectsColorSpec,
+        label = "copy-button-content-color",
+    )
+
     LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(extended.codeWell)
-                .then(
-                    if (copied) {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = thingsBlue,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                    } else {
-                        Modifier
-                    },
+                .border(
+                    width = 1.dp,
+                    color = codeBorderColor,
+                    shape = RoundedCornerShape(12.dp),
                 )
                 .clickable(onClick = handleCopy),
             contentAlignment = Alignment.Center,
@@ -457,14 +470,18 @@ private fun DeviceApprovalCard(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 20.dp, horizontal = 12.dp),
             )
-            if (copied) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = copied,
+                enter = fadeIn(fastEffectsFloatSpec),
+                exit = fadeOut(fastEffectsFloatSpec),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
                 Text(
                     text = "Copied",
                     style = MaterialTheme.typography.labelSmall,
-                    color = thingsBlue,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = primary,
                 )
             }
         }
@@ -481,24 +498,37 @@ private fun DeviceApprovalCard(
                     .weight(1f)
                     .height(48.dp),
                 shape = RoundedCornerShape(10.dp),
-                border = if (copied) BorderStroke(1.dp, thingsBlue) else null,
+                border = BorderStroke(1.dp, copyButtonBorderColor),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.codeWell,
-                    contentColor = if (copied) thingsBlue else MaterialTheme.colorScheme.onSurface,
+                    contentColor = copyButtonContentColor,
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
-                Icon(
-                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text(
-                    text = if (copied) "Copied" else "Copy",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                )
+                AnimatedContent(
+                    targetState = copied,
+                    transitionSpec = {
+                        (fadeIn(fastEffectsFloatSpec) + scaleIn(initialScale = 0.85f, animationSpec = fastSpatialFloatSpec)) togetherWith
+                            (fadeOut(fastEffectsFloatSpec) + scaleOut(targetScale = 0.85f, animationSpec = fastSpatialFloatSpec))
+                    },
+                    label = "copy-button-content",
+                ) { isCopied ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isCopied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (isCopied) "Copied" else "Copy",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
 
             Button(
@@ -508,13 +538,13 @@ private fun DeviceApprovalCard(
                     .height(48.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = thingsBlue,
-                    contentColor = Color.White,
+                    containerColor = primary,
+                    contentColor = onPrimary,
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    imageVector = LitHubIcons.OpenInNew,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -566,7 +596,7 @@ private fun MoreSignInOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = LitHubTheme.extendedColors.cardSurface,
+        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(
             modifier = Modifier
@@ -584,13 +614,13 @@ private fun MoreSignInOptionsSheet(
 
             LitHubGroupedCard {
                 OptionRow(
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    icon = LitHubIcons.OpenInNew,
                     title = "Browser OAuth (PKCE)",
                     onClick = onBrowserPkce,
                 )
                 LitHubHairlineDivider(startIndent = 48.dp)
                 OptionRow(
-                    icon = Icons.Rounded.Key,
+                    icon = LitHubIcons.Key,
                     title = "Personal Access Token",
                     onClick = onPersonalAccessToken,
                 )
@@ -646,6 +676,7 @@ private fun ClientIdBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -701,6 +732,7 @@ private fun PersonalAccessTokenBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -719,7 +751,7 @@ private fun PersonalAccessTokenBottomSheet(
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(
-                            imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            imageVector = if (visible) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
                             contentDescription = if (visible) "Hide token" else "Show token",
                         )
                     }

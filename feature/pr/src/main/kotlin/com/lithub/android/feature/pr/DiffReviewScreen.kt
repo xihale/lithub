@@ -1,21 +1,29 @@
 package com.lithub.android.feature.pr
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,23 +31,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.WrapText
-import androidx.compose.material.icons.rounded.AddComment
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,11 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubFloatingDock
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -79,7 +81,7 @@ import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.InlineReviewComment
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DiffReviewScreen(
     repoFullName: String,
@@ -127,75 +129,103 @@ fun DiffReviewScreen(
             )
 
             val currentFile = uiState.currentFile
-            if (currentFile == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (uiState.isLoading) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            val contentTargetKey = when {
+                currentFile != null -> "file:${currentFile.path}"
+                uiState.isLoading -> "loading"
+                else -> "empty"
+            }
+
+            AnimatedContent(
+                targetState = contentTargetKey,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                },
+                label = "diffFileSwitch",
+            ) { targetKey ->
+                when {
+                    targetKey == "loading" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = "Loading diff files…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "No diff files available.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = viewModel::retry) {
-                                Text("Retry")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Loading diff files…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = 12.dp,
-                        bottom = 112.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    itemsIndexed(
-                        items = currentFile.hunks,
-                        key = { idx, hunk -> "${currentFile.path}-hunk-$idx-${hunk.header}" },
-                    ) { _, hunk ->
-                        DiffHunkCard(
-                            hunk = hunk,
-                            diffMode = uiState.diffMode,
-                            wrapLines = uiState.wrapLines,
-                            activeComposerLine = uiState.activeComposerLine,
-                            composerDraft = uiState.composerDraft,
-                            onLineClick = { lineNum -> viewModel.openLineComposer(lineNum) },
-                            onReplyToComment = { comment ->
-                                viewModel.openLineComposer(comment.lineNumber, replyTo = comment.authorLogin)
-                            },
-                            onToggleResolve = viewModel::toggleResolveComment,
-                            onComposerDraftChange = viewModel::updateComposerDraft,
-                            onDismissComposer = viewModel::dismissLineComposer,
-                            onSubmitInlineComment = viewModel::submitInlineComment,
-                        )
+
+                    targetKey == "empty" || currentFile == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "No diff files available.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = viewModel::retry) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 12.dp,
+                                bottom = 112.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            itemsIndexed(
+                                items = currentFile.hunks,
+                                key = { idx, hunk -> "${currentFile.path}-hunk-$idx-${hunk.header}" },
+                                contentType = { _, _ -> "diff-hunk" },
+                            ) { _, hunk ->
+                                DiffHunkCard(
+                                    hunk = hunk,
+                                    diffMode = uiState.diffMode,
+                                    wrapLines = uiState.wrapLines,
+                                    activeComposerLine = uiState.activeComposerLine,
+                                    composerDraft = uiState.composerDraft,
+                                    onLineClick = { lineNum -> viewModel.openLineComposer(lineNum) },
+                                    onReplyToComment = { comment ->
+                                        viewModel.openLineComposer(comment.lineNumber, replyTo = comment.authorLogin)
+                                    },
+                                    onToggleResolve = viewModel::toggleResolveComment,
+                                    onComposerDraftChange = viewModel::updateComposerDraft,
+                                    onDismissComposer = viewModel::dismissLineComposer,
+                                    onSubmitInlineComment = viewModel::submitInlineComment,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -207,7 +237,9 @@ fun DiffReviewScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
-        )
+        ) { data ->
+            LitHubSnackbar(snackbarData = data)
+        }
 
         DiffReviewFloatingDock(
             canGoPrev = uiState.canGoPrev,
@@ -245,6 +277,7 @@ fun DiffReviewScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DiffStickyHeader(
     file: DiffFile?,
@@ -260,13 +293,63 @@ private fun DiffStickyHeader(
 ) {
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val viewedContainerColor by animateColorAsState(
+        targetValue = if (isViewed) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            extended.subtlePill
+        },
+        animationSpec = colorSpec,
+        label = "viewedPillBg",
+    )
+    val viewedIconTint by animateColorAsState(
+        targetValue = if (isViewed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = colorSpec,
+        label = "viewedPillIcon",
+    )
+    val viewedTextColor by animateColorAsState(
+        targetValue = if (isViewed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = colorSpec,
+        label = "viewedPillText",
+    )
+    val wrapContainerColor by animateColorAsState(
+        targetValue = if (wrapLines) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            extended.subtlePill
+        },
+        animationSpec = colorSpec,
+        label = "wrapPillBg",
+    )
+    val wrapContentColor by animateColorAsState(
+        targetValue = if (wrapLines) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = colorSpec,
+        label = "wrapPillContent",
+    )
 
     Surface(
         color = MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -275,7 +358,7 @@ private fun DiffStickyHeader(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = LitHubIcons.ArrowBack,
                         contentDescription = "Back",
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
@@ -338,11 +421,7 @@ private fun DiffStickyHeader(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isViewed) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            extended.subtlePill
-                        },
+                        color = viewedContainerColor,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -351,16 +430,12 @@ private fun DiffStickyHeader(
                         ) {
                             Icon(
                                 imageVector = if (isViewed) {
-                                    Icons.Rounded.CheckCircle
+                                    LitHubIcons.CheckCircle
                                 } else {
-                                    Icons.Rounded.RadioButtonUnchecked
+                                    LitHubIcons.RadioButtonUnchecked
                                 },
                                 contentDescription = null,
-                                tint = if (isViewed) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = viewedIconTint,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
@@ -368,11 +443,7 @@ private fun DiffStickyHeader(
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                                color = if (isViewed) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                color = viewedTextColor,
                             )
                         }
                     }
@@ -398,24 +469,39 @@ private fun DiffStickyHeader(
                     ) {
                         DiffViewMode.entries.forEach { mode ->
                             val selected = diffMode == mode
+                            val segmentBg by animateColorAsState(
+                                targetValue = if (selected) extended.cardSurface else Color.Transparent,
+                                animationSpec = colorSpec,
+                                label = "diffModeBg_${mode.name}",
+                            )
+                            val segmentTextColor by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = colorSpec,
+                                label = "diffModeText_${mode.name}",
+                            )
                             Surface(
                                 onClick = { onSelectDiffMode(mode) },
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (selected) extended.cardSurface else Color.Transparent,
+                                color = segmentBg,
                                 shadowElevation = 0.dp,
+                                modifier = Modifier.heightIn(min = 36.dp),
                             ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                Box(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = segmentTextColor,
+                                    )
+                                }
                             }
                         }
                     }
@@ -425,11 +511,8 @@ private fun DiffStickyHeader(
                 Surface(
                     onClick = onToggleWrap,
                     shape = RoundedCornerShape(10.dp),
-                    color = if (wrapLines) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        extended.subtlePill
-                    },
+                    color = wrapContainerColor,
+                    modifier = Modifier.heightIn(min = 36.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -437,13 +520,9 @@ private fun DiffStickyHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.WrapText,
+                            imageVector = LitHubIcons.WrapText,
                             contentDescription = "Toggle line wrap",
-                            tint = if (wrapLines) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint = wrapContentColor,
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
@@ -451,11 +530,7 @@ private fun DiffStickyHeader(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Medium,
                             ),
-                            color = if (wrapLines) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = wrapContentColor,
                         )
                     }
                 }
@@ -470,6 +545,7 @@ private sealed interface HunkSegment {
     data class Composer(val lineNumber: Int) : HunkSegment
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DiffHunkCard(
     hunk: DiffHunk,
@@ -485,7 +561,7 @@ private fun DiffHunkCard(
     onSubmitInlineComment: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.medium
     val sharedHorizontalScroll = rememberScrollState()
 
     val commentsByLine = remember(hunk.inlineComments) {
@@ -529,7 +605,11 @@ private fun DiffHunkCard(
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
             // Hunk header
             Box(
                 modifier = Modifier
@@ -610,6 +690,11 @@ private fun UnifiedCodeRun(
 ) {
     val extended = LitHubTheme.extendedColors
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
+    val keywordColor = MaterialTheme.colorScheme.primary
+    val stringColor = extended.emerald
+    val commentColor = MaterialTheme.colorScheme.outline
+    val numberColor = extended.amber
+    val defaultColor = MaterialTheme.colorScheme.onSurface
 
     Column(
         modifier = Modifier
@@ -635,14 +720,23 @@ private fun UnifiedCodeRun(
                 DiffLineType.DELETE -> extended.coral
                 DiffLineType.CONTEXT -> Color.Transparent
             }
-            val highlightedCode = highlightKotlinLine(
-                line = line.content,
-                keywordColor = MaterialTheme.colorScheme.primary,
-                stringColor = extended.emerald,
-                commentColor = MaterialTheme.colorScheme.outline,
-                numberColor = extended.amber,
-                defaultColor = MaterialTheme.colorScheme.onSurface,
-            )
+            val highlightedCode = remember(
+                line.content,
+                keywordColor,
+                stringColor,
+                commentColor,
+                numberColor,
+                defaultColor,
+            ) {
+                highlightKotlinLine(
+                    line = line.content,
+                    keywordColor = keywordColor,
+                    stringColor = stringColor,
+                    commentColor = commentColor,
+                    numberColor = numberColor,
+                    defaultColor = defaultColor,
+                )
+            }
 
             Row(
                 modifier = Modifier
@@ -657,10 +751,10 @@ private fun UnifiedCodeRun(
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(
-                    text = (effectiveLineNum?.toString() ?: "").padStart(3, ' '),
+                    text = (effectiveLineNum?.toString() ?: "").padStart(4, ' '),
                     style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.width(30.dp),
+                    modifier = Modifier.width(36.dp),
                     maxLines = 1,
                 )
                 Text(
@@ -673,6 +767,7 @@ private fun UnifiedCodeRun(
                 Text(
                     text = highlightedCode,
                     style = LitHubCodeTextStyle,
+                    color = defaultColor,
                     softWrap = wrapLines,
                     maxLines = if (wrapLines) Int.MAX_VALUE else 1,
                 )
@@ -697,7 +792,11 @@ private fun SplitCodeRun(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
                 SplitHalfCell(
                     line = row.left,
                     wrapLines = wrapLines,
@@ -707,7 +806,7 @@ private fun SplitCodeRun(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(24.dp)
+                        .fillMaxHeight()
                         .background(extended.hairline),
                 )
                 SplitHalfCell(
@@ -937,7 +1036,7 @@ private fun InlineCommentComposerCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.AddComment,
+                    imageVector = LitHubIcons.AddComment,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
@@ -1007,19 +1106,19 @@ private fun DiffReviewFloatingDock(
 ) {
     LitHubFloatingDock(modifier = modifier) {
         DockCompactIconLabelButton(
-            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            icon = LitHubIcons.ArrowBack,
             label = "Prev",
             enabled = canGoPrev,
             onClick = onPrevClick,
         )
         DockCompactIconLabelButton(
-            icon = Icons.Rounded.Folder,
+            icon = LitHubIcons.Folder,
             label = "Files",
             enabled = true,
             onClick = onFilesClick,
         )
         DockCompactIconLabelButton(
-            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+            icon = LitHubIcons.ArrowForward,
             label = "Next",
             enabled = canGoNext,
             onClick = onNextClick,
@@ -1038,7 +1137,7 @@ private fun DiffReviewFloatingDock(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.CheckCircle,
+                imageVector = LitHubIcons.CheckCircle,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -1145,6 +1244,7 @@ private fun FileTreeBottomSheet(
                 itemsIndexed(
                     items = files,
                     key = { _, f -> f.path },
+                    contentType = { _, _ -> "diff-file-row" },
                 ) { idx, file ->
                     val isSelected = idx == selectedIndex
                     Row(
@@ -1165,9 +1265,9 @@ private fun FileTreeBottomSheet(
                         IconButton(onClick = { onToggleFileViewed(file.path) }) {
                             Icon(
                                 imageVector = if (file.isViewed) {
-                                    Icons.Rounded.CheckCircle
+                                    LitHubIcons.CheckCircle
                                 } else {
-                                    Icons.Rounded.RadioButtonUnchecked
+                                    LitHubIcons.RadioButtonUnchecked
                                 },
                                 contentDescription = if (file.isViewed) "Viewed" else "Not viewed",
                                 tint = if (file.isViewed) {
@@ -1219,7 +1319,7 @@ private fun FileTreeBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubmitReviewBottomSheet(
     viewedCount: Int,
@@ -1233,6 +1333,26 @@ private fun SubmitReviewBottomSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val submitContainerColor by animateColorAsState(
+        targetValue = when (selectedOption) {
+            DiffReviewSubmitOption.APPROVE -> extended.emerald
+            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
+            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = colorSpec,
+        label = "submitReviewContainerColor",
+    )
+    val submitContentColor by animateColorAsState(
+        targetValue = when (selectedOption) {
+            DiffReviewSubmitOption.REQUEST_CHANGES -> Color(0xFF181B20)
+            DiffReviewSubmitOption.APPROVE,
+            DiffReviewSubmitOption.COMMENT,
+            -> MaterialTheme.colorScheme.onPrimary
+        },
+        animationSpec = colorSpec,
+        label = "submitReviewContentColor",
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1277,10 +1397,24 @@ private fun SubmitReviewBottomSheet(
                 ) {
                     DiffReviewSubmitOption.entries.forEach { option ->
                         val selected = option == selectedOption
+                        val segmentBg by animateColorAsState(
+                            targetValue = if (selected) extended.cardSurface else Color.Transparent,
+                            animationSpec = colorSpec,
+                            label = "reviewOptionBg_${option.name}",
+                        )
+                        val segmentTextColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = colorSpec,
+                            label = "reviewOptionText_${option.name}",
+                        )
                         Surface(
                             onClick = { onSelectOption(option) },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (selected) extended.cardSurface else Color.Transparent,
+                            color = segmentBg,
                             modifier = Modifier.weight(1f),
                         ) {
                             Box(
@@ -1294,11 +1428,7 @@ private fun SubmitReviewBottomSheet(
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    color = segmentTextColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1342,12 +1472,8 @@ private fun SubmitReviewBottomSheet(
                     onClick = onSubmit,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = when (selectedOption) {
-                            DiffReviewSubmitOption.APPROVE -> extended.emerald
-                            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
-                            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
-                        },
-                        contentColor = Color.White,
+                        containerColor = submitContainerColor,
+                        contentColor = submitContentColor,
                     ),
                 ) {
                     Text("Submit review")

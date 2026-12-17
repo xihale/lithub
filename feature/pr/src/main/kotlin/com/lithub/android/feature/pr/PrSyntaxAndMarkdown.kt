@@ -123,6 +123,7 @@ private fun AnnotatedString.Builder.appendHighlightedKotlinLine(
     stringColor: Color,
     commentColor: Color,
     numberColor: Color,
+    @Suppress("UNUSED_PARAMETER")
     defaultColor: Color,
 ) {
     val commentStart = line.indexOf("//")
@@ -153,10 +154,13 @@ private fun AnnotatedString.Builder.appendHighlightedKotlinLine(
                     end++
                 }
                 val token = codePart.substring(i, end)
-                val color = if (token in KotlinKeywords) keywordColor else defaultColor
-                pushStyle(SpanStyle(color = color))
-                append(token)
-                pop()
+                if (token in KotlinKeywords) {
+                    pushStyle(SpanStyle(color = keywordColor))
+                    append(token)
+                    pop()
+                } else {
+                    append(token)
+                }
                 i = end
             }
             ch.isDigit() -> {
@@ -170,9 +174,7 @@ private fun AnnotatedString.Builder.appendHighlightedKotlinLine(
                 i = end
             }
             else -> {
-                pushStyle(SpanStyle(color = defaultColor))
                 append(ch)
-                pop()
                 i++
             }
         }
@@ -198,7 +200,7 @@ internal fun AuthorAvatar(
         extended.purpleContainer to extended.purple,
         extended.amberContainer to extended.amber,
     )
-    val pair = palette[kotlin.math.abs(login.hashCode()) % palette.size]
+    val pair = palette[Math.floorMod(login.hashCode(), palette.size)]
     val initials = login
         .split('-', '_', '.')
         .filter { it.isNotBlank() }

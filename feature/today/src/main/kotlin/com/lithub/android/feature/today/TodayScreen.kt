@@ -1,5 +1,11 @@
 package com.lithub.android.feature.today
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,22 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Commit
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Merge
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,9 +44,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -66,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,12 +71,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -123,6 +121,7 @@ fun TodayScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        val extended = LitHubTheme.extendedColors
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
@@ -136,9 +135,8 @@ fun TodayScreen(
                     top = 8.dp,
                     bottom = 96.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item(key = "today-header") {
+                item(key = "today-header", contentType = "header") {
                     TodayHeader(
                         isDark = isDark,
                         onToggleTheme = {
@@ -153,8 +151,13 @@ fun TodayScreen(
                 }
 
                 if (uiState.errorMessage != null) {
-                    item(key = "today-error-banner") {
-                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                    item(key = "today-error-banner", contentType = "banner") {
+                        LitHubGroupedCard(
+                            modifier = Modifier
+                                .padding(top = 18.dp)
+                                .animateItem(),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,8 +184,13 @@ fun TodayScreen(
                 }
 
                 if (uiState.isLoading) {
-                    item(key = "today-loading-state") {
-                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                    item(key = "today-loading-state", contentType = "loading") {
+                        LitHubGroupedCard(
+                            modifier = Modifier
+                                .padding(top = 18.dp)
+                                .animateItem(),
+                            contentPadding = PaddingValues(20.dp),
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -205,8 +213,13 @@ fun TodayScreen(
                     uiState.pinnedRepos.isEmpty() &&
                     uiState.recentActivity.isEmpty()
                 ) {
-                    item(key = "today-empty-state") {
-                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                    item(key = "today-empty-state", contentType = "empty") {
+                        LitHubGroupedCard(
+                            modifier = Modifier
+                                .padding(top = 18.dp)
+                                .animateItem(),
+                            contentPadding = PaddingValues(20.dp),
+                        ) {
                             Text(
                                 text = "All clear",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -228,10 +241,12 @@ fun TodayScreen(
                         }
                     }
                 } else if (uiState.activePullRequests.isNotEmpty()) {
-                item(key = "active-prs-section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
+                            modifier = Modifier
+                                .padding(top = 18.dp, bottom = 6.dp)
+                                .animateItem(),
                             trailing = {
                                 Text(
                                     text = "${uiState.openPrCount} open",
@@ -240,59 +255,112 @@ fun TodayScreen(
                                 )
                             },
                         )
-                        LitHubGroupedCard {
-                            uiState.activePullRequests.forEachIndexed { index, pr ->
+                    }
+                    itemsIndexed(
+                        items = uiState.activePullRequests,
+                        key = { _, pr -> "pr-${pr.id}" },
+                        contentType = { _, _ -> "pr-row" },
+                    ) { index, pr ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                            shape = groupedItemShape(index, uiState.activePullRequests.size),
+                            color = extended.cardSurface,
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Column {
                                 ActivePrRow(
                                     pr = pr,
                                     onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                 )
                                 if (index < uiState.activePullRequests.lastIndex) {
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
                                 }
                             }
                         }
                     }
-                }
-            } else if (!uiState.isLoading) {
-                item(key = "active-prs-empty") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LitHubSectionHeader(title = "ACTIVE PRS")
-                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-                            Text(
-                                text = "No open pull requests",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                } else if (!uiState.isLoading) {
+                    item(key = "active-prs-empty", contentType = "empty-section") {
+                        Column(
+                            modifier = Modifier
+                                .padding(top = 18.dp)
+                                .animateItem(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            LitHubSectionHeader(title = "ACTIVE PRS")
+                            LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                                Text(
+                                    text = "No open pull requests",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (uiState.pinnedRepos.isNotEmpty()) {
-                item(key = "pinned-repos-section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LitHubSectionHeader(title = "PINNED REPOSITORIES")
-                        LitHubGroupedCard {
-                            uiState.pinnedRepos.forEachIndexed { index, repo ->
+                if (uiState.pinnedRepos.isNotEmpty()) {
+                    item(key = "pinned-repos-header", contentType = "section-header") {
+                        LitHubSectionHeader(
+                            title = "PINNED REPOSITORIES",
+                            modifier = Modifier
+                                .padding(top = 18.dp, bottom = 6.dp)
+                                .animateItem(),
+                        )
+                    }
+                    itemsIndexed(
+                        items = uiState.pinnedRepos,
+                        key = { _, repo -> "repo-${repo.id}" },
+                        contentType = { _, _ -> "repo-row" },
+                    ) { index, repo ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                            shape = groupedItemShape(index, uiState.pinnedRepos.size),
+                            color = extended.cardSurface,
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Column {
                                 PinnedRepoRow(
                                     repo = repo,
                                     onClick = { onOpenRepo(repo.owner, repo.name) },
                                 )
                                 if (index < uiState.pinnedRepos.lastIndex) {
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    LitHubHairlineDivider(startIndent = 36.dp, endIndent = 14.dp)
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            if (uiState.recentActivity.isNotEmpty()) {
-                item(key = "recent-activity-section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LitHubSectionHeader(title = "RECENT ACTIVITY")
-                        LitHubGroupedCard {
-                            uiState.recentActivity.forEachIndexed { index, event ->
+                if (uiState.recentActivity.isNotEmpty()) {
+                    item(key = "recent-activity-header", contentType = "section-header") {
+                        LitHubSectionHeader(
+                            title = "RECENT ACTIVITY",
+                            modifier = Modifier
+                                .padding(top = 18.dp, bottom = 6.dp)
+                                .animateItem(),
+                        )
+                    }
+                    itemsIndexed(
+                        items = uiState.recentActivity,
+                        key = { _, event -> "activity-${event.id}" },
+                        contentType = { _, _ -> "activity-row" },
+                    ) { index, event ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                            shape = groupedItemShape(index, uiState.recentActivity.size),
+                            color = extended.cardSurface,
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Column {
                                 ActivityEventRow(
                                     event = event,
                                     onClick = {
@@ -310,14 +378,13 @@ fun TodayScreen(
                                     },
                                 )
                                 if (index < uiState.recentActivity.lastIndex) {
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
                                 }
                             }
                         }
                     }
                 }
             }
-        }
         }
 
         FloatingActionButton(
@@ -334,7 +401,7 @@ fun TodayScreen(
             ),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = LitHubIcons.Add,
                 contentDescription = "Quick actions",
                 modifier = Modifier.size(26.dp),
             )
@@ -344,14 +411,9 @@ fun TodayScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = RoundedCornerShape(12.dp),
-                containerColor = MaterialTheme.colorScheme.onSurface,
-                contentColor = LitHubTheme.extendedColors.cardSurface,
-            )
+            LitHubSnackbar(snackbarData = data)
         }
     }
 
@@ -360,7 +422,7 @@ fun TodayScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::dismissQuickActions,
             sheetState = sheetState,
-            containerColor = LitHubTheme.extendedColors.cardSurface,
+            containerColor = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             TodayQuickActionSheetContent(
@@ -402,6 +464,7 @@ fun TodayScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TodayHeader(
     isDark: Boolean,
@@ -409,6 +472,7 @@ private fun TodayHeader(
     onOpenSearch: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val motionScheme = MaterialTheme.motionScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -421,7 +485,7 @@ private fun TodayHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.WbSunny,
+                imageVector = LitHubIcons.WbSunny,
                 contentDescription = null,
                 tint = extended.amber,
                 modifier = Modifier.size(26.dp),
@@ -435,16 +499,30 @@ private fun TodayHeader(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onToggleTheme) {
-                Icon(
-                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = if (isDark) "Switch to light mode" else "Switch to dark mode",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
+                AnimatedContent(
+                    targetState = isDark,
+                    transitionSpec = {
+                        (fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(
+                            initialScale = 0.8f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        )) togetherWith (fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
+                            targetScale = 0.8f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ))
+                    },
+                    label = "todayThemeIcon",
+                ) { dark ->
+                    Icon(
+                        imageVector = if (dark) LitHubIcons.LightMode else LitHubIcons.DarkMode,
+                        contentDescription = if (dark) "Switch to light mode" else "Switch to dark mode",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             IconButton(onClick = onOpenSearch) {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    imageVector = LitHubIcons.Search,
                     contentDescription = "Quick search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
@@ -485,7 +563,7 @@ private fun ActivePrRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.CallSplit,
+                imageVector = LitHubIcons.CallSplit,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(16.dp),
@@ -676,7 +754,7 @@ private fun PinnedRepoRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = if (repo.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                imageVector = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
                 contentDescription = null,
                 tint = extended.amber,
                 modifier = Modifier.size(15.dp),
@@ -699,17 +777,17 @@ private fun ActivityEventRow(
     val summaryLower = event.actionSummary.lowercase(Locale.US)
     val (icon, iconBg, iconTint) = when {
         summaryLower.contains("merge") -> Triple(
-            Icons.Rounded.Merge,
+            LitHubIcons.Merge,
             extended.purpleContainer,
             extended.purple,
         )
         summaryLower.contains("comment") || summaryLower.contains("review") -> Triple(
-            Icons.Rounded.ChatBubbleOutline,
+            LitHubIcons.ChatBubbleOutline,
             extended.subtlePill,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         else -> Triple(
-            Icons.Rounded.Commit,
+            LitHubIcons.Commit,
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
         )
@@ -820,7 +898,7 @@ private fun TodayQuickActionSheetContent(
 
         LitHubGroupedCard {
             QuickActionRow(
-                icon = Icons.Rounded.AddCircleOutline,
+                icon = LitHubIcons.AddCircleOutline,
                 iconContainer = extended.emeraldContainer,
                 iconTint = extended.emerald,
                 title = "New Issue",
@@ -831,7 +909,7 @@ private fun TodayQuickActionSheetContent(
             if (topRepo != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 QuickActionRow(
-                    icon = Icons.Rounded.FolderOpen,
+                    icon = LitHubIcons.FolderOpen,
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.primary,
                     title = "Jump to Repo",
@@ -841,7 +919,7 @@ private fun TodayQuickActionSheetContent(
             }
             Spacer(modifier = Modifier.height(2.dp))
             QuickActionRow(
-                icon = Icons.Rounded.Search,
+                icon = LitHubIcons.Search,
                 iconContainer = extended.amberContainer,
                 iconTint = extended.amber,
                 title = "Quick Search",
@@ -1020,6 +1098,13 @@ private fun NewIssueSheetContent(
             }
         }
     }
+}
+
+private fun groupedItemShape(index: Int, count: Int): Shape = when {
+    count <= 1 -> RoundedCornerShape(12.dp)
+    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    index == count - 1 -> RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
+    else -> RectangleShape
 }
 
 private fun formatCompactCount(count: Int): String = when {

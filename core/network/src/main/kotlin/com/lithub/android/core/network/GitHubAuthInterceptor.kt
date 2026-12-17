@@ -8,6 +8,10 @@ import javax.inject.Singleton
 
 interface TokenProvider {
     suspend fun getAccessToken(): String?
+
+    fun getCachedAccessToken(): String? = null
+
+    fun isTokenCacheReady(): Boolean = false
 }
 
 @Singleton
@@ -15,7 +19,12 @@ class GitHubAuthInterceptor @Inject constructor(
     private val tokenProvider: TokenProvider,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val token = runBlocking { tokenProvider.getAccessToken() }
+        val token = if (tokenProvider.isTokenCacheReady()) {
+            tokenProvider.getCachedAccessToken()
+        } else {
+            tokenProvider.getCachedAccessToken()
+                ?: runBlocking { tokenProvider.getAccessToken() }
+        }
         val requestBuilder = chain.request().newBuilder()
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
