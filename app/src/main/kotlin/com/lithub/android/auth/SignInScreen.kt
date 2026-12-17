@@ -348,8 +348,7 @@ private fun LitHubMark(modifier: Modifier = Modifier) {
         modifier = modifier
             .size(56.dp)
             .clip(shape)
-            .background(extended.cardSurface)
-            .border(1.dp, extended.hairline, shape),
+            .background(extended.cardSurface),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(28.dp)) {
@@ -431,10 +430,16 @@ private fun DeviceApprovalCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(extended.codeWell)
-                .border(
-                    width = 1.dp,
-                    color = if (copied) thingsBlue else extended.hairline,
-                    shape = RoundedCornerShape(12.dp),
+                .then(
+                    if (copied) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = thingsBlue,
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .clickable(onClick = handleCopy),
             contentAlignment = Alignment.Center,
@@ -476,10 +481,7 @@ private fun DeviceApprovalCard(
                     .weight(1f)
                     .height(48.dp),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (copied) thingsBlue else extended.hairline,
-                ),
+                border = if (copied) BorderStroke(1.dp, thingsBlue) else null,
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.codeWell,
                     contentColor = if (copied) thingsBlue else MaterialTheme.colorScheme.onSurface,

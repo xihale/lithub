@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -248,7 +247,7 @@ fun TodayScreen(
                                     onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                 )
                                 if (index < uiState.activePullRequests.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 56.dp)
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                             }
                         }
@@ -280,7 +279,7 @@ fun TodayScreen(
                                     onClick = { onOpenRepo(repo.owner, repo.name) },
                                 )
                                 if (index < uiState.pinnedRepos.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 38.dp)
+                                    Spacer(modifier = Modifier.height(2.dp))
                                 }
                             }
                         }
@@ -311,7 +310,7 @@ fun TodayScreen(
                                     },
                                 )
                                 if (index < uiState.recentActivity.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 56.dp)
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                             }
                         }
@@ -813,7 +812,7 @@ private fun TodayQuickActionSheetContent(
                 onClick = onNewIssue,
             )
             if (topRepo != null) {
-                LitHubHairlineDivider(startIndent = 56.dp)
+                Spacer(modifier = Modifier.height(2.dp))
                 QuickActionRow(
                     icon = Icons.Outlined.FolderOpen,
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
@@ -823,7 +822,7 @@ private fun TodayQuickActionSheetContent(
                     onClick = { onJumpToRepo(topRepo) },
                 )
             }
-            LitHubHairlineDivider(startIndent = 56.dp)
+            Spacer(modifier = Modifier.height(2.dp))
             QuickActionRow(
                 icon = Icons.Outlined.Search,
                 iconContainer = extended.amberContainer,

@@ -1,6 +1,5 @@
 package com.lithub.android.core.designsystem.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -52,7 +51,6 @@ fun LitHubGroupedCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val shape = MaterialTheme.shapes.large // 14dp
-    val border = BorderStroke(1.dp, extended.hairline)
 
     if (onClick != null) {
         Surface(
@@ -60,7 +58,6 @@ fun LitHubGroupedCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = extended.cardSurface,
-            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
@@ -71,7 +68,6 @@ fun LitHubGroupedCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = extended.cardSurface,
-            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
@@ -83,11 +79,12 @@ fun LitHubGroupedCard(
 @Composable
 fun LitHubHairlineDivider(
     modifier: Modifier = Modifier,
-    startIndent: Dp = 0.dp,
+    startIndent: Dp = 16.dp,
+    endIndent: Dp = 16.dp,
 ) {
     HorizontalDivider(
-        modifier = modifier.padding(start = startIndent),
-        thickness = 1.dp,
+        modifier = modifier.padding(start = startIndent, end = endIndent),
+        thickness = 0.5.dp,
         color = LitHubTheme.extendedColors.hairline,
     )
 }
@@ -170,7 +167,7 @@ fun LitHubCodeBlock(
             .fillMaxWidth()
             .clip(shape)
             .background(extended.codeWell)
-            .border(1.dp, extended.hairline, shape)
+            .border(0.5.dp, extended.hairline, shape)
             .then(scrollModifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -196,7 +193,6 @@ fun LitHubFloatingDock(
             .heightIn(min = 52.dp),
         shape = CircleShape,
         color = extended.cardSurface,
-        border = BorderStroke(1.dp, extended.hairline),
         shadowElevation = 2.dp,
         tonalElevation = 1.dp,
     ) {

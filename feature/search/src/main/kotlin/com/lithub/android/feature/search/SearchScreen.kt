@@ -1,7 +1,6 @@
 package com.lithub.android.feature.search
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -200,7 +198,6 @@ private fun SearchInputBar(
             .heightIn(min = 48.dp),
         shape = CircleShape,
         color = extended.cardSurface,
-        border = BorderStroke(1.dp, extended.hairline),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -392,7 +389,7 @@ private fun CodeMatchesResultsList(
                             tint = MaterialTheme.colorScheme.outline,
                         )
                     }
-                    if (index < matches.lastIndex) LitHubHairlineDivider(startIndent = 46.dp)
+                    if (index < matches.lastIndex) Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -496,7 +493,7 @@ private fun ReposResultsList(
                             tint = MaterialTheme.colorScheme.outline,
                         )
                     }
-                    if (index < repos.lastIndex) LitHubHairlineDivider(startIndent = 16.dp)
+                    if (index < repos.lastIndex) Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -577,7 +574,7 @@ private fun IssuesResultsList(
                             tint = MaterialTheme.colorScheme.outline,
                         )
                     }
-                    if (index < issues.lastIndex) LitHubHairlineDivider(startIndent = 46.dp)
+                    if (index < issues.lastIndex) Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -670,7 +667,7 @@ private fun PrsResultsList(
                             tint = MaterialTheme.colorScheme.outline,
                         )
                     }
-                    if (index < pullRequests.lastIndex) LitHubHairlineDivider(startIndent = 46.dp)
+                    if (index < pullRequests.lastIndex) Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }

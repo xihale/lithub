@@ -1,7 +1,6 @@
 package com.lithub.android.feature.repo
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -731,7 +730,6 @@ private fun QuietRepoActionButton(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         color = background,
-        border = BorderStroke(1.dp, if (isActive) Color.Transparent else extended.hairline),
         modifier = Modifier.heightIn(min = 40.dp),
     ) {
         Row(
@@ -1023,7 +1021,7 @@ private fun BranchPickerSheetContent(
                 }
             }
             if (index < branches.lastIndex) {
-                LitHubHairlineDivider()
+                Spacer(modifier = Modifier.height(4.dp))
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -1072,7 +1070,7 @@ private fun StarListSheetContent(
                     )
                 }
             }
-            if (index < lists.lastIndex) LitHubHairlineDivider()
+            if (index < lists.lastIndex) Spacer(modifier = Modifier.height(2.dp))
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
@@ -1140,7 +1138,7 @@ private fun ActionsSheetContent(
                 }
                 LitHubStatusPill(label = "Passing", tone = LitHubStatusTone.OPEN)
             }
-            if (index < runs.lastIndex) LitHubHairlineDivider()
+            if (index < runs.lastIndex) Spacer(modifier = Modifier.height(4.dp))
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
@@ -1346,7 +1344,6 @@ private fun RepoCodeBrowserSheetContent(
                                 tint = MaterialTheme.colorScheme.outline,
                             )
                         }
-                        LitHubHairlineDivider(startIndent = 30.dp)
                     }
                 }
             }

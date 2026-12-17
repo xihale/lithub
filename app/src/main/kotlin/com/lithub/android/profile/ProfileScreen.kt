@@ -151,8 +151,7 @@ private fun IdentityCard(user: GitHubUser) {
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(extended.subtlePill)
-                    .border(1.dp, extended.hairline, CircleShape),
+                    .background(extended.subtlePill),
                 contentAlignment = Alignment.Center,
             ) {
                 if (user.avatarUrl.isNotBlank()) {
@@ -203,8 +202,6 @@ private fun IdentityCard(user: GitHubUser) {
             }
         }
 
-        LitHubHairlineDivider()
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -215,12 +212,6 @@ private fun IdentityCard(user: GitHubUser) {
                 value = user.publicRepos.toString(),
                 label = "Repos",
                 modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(28.dp)
-                    .background(extended.hairline),
             )
             StatCell(
                 value = user.followers.toString(),

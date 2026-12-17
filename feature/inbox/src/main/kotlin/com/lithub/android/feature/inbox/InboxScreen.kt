@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -389,7 +388,7 @@ private fun NotificationGroupSection(
                     )
                 }
                 if (index < notifications.lastIndex) {
-                    LitHubHairlineDivider(startIndent = 46.dp)
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }

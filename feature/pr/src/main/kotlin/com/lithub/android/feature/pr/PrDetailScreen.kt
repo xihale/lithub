@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,7 +94,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubFloatingDock
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -630,11 +628,11 @@ private fun PrChecksCard(
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubHairlineDivider()
+                Spacer(modifier = Modifier.height(4.dp))
                 checkRuns.forEachIndexed { index, check ->
                     CheckRunRow(item = check)
                     if (index < checkRuns.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 40.dp)
+                        Spacer(modifier = Modifier.height(2.dp))
                     }
                 }
             }
@@ -872,7 +870,7 @@ private fun HighlightedCodeSnippetBlock(code: String) {
             .fillMaxWidth()
             .clip(shape)
             .background(extended.codeWell)
-            .border(1.dp, extended.hairline, shape)
+            .border(0.5.dp, extended.hairline, shape)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -918,14 +916,6 @@ private fun ReactionBar(
                     } else {
                         extended.subtlePill
                     },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        } else {
-                            extended.hairline
-                        },
-                    ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -962,7 +952,6 @@ private fun ReactionBar(
             Surface(
                 shape = CircleShape,
                 color = extended.subtlePill,
-                border = BorderStroke(1.dp, extended.hairline),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AddReaction,

@@ -42,7 +42,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ThemeMode
@@ -196,35 +195,32 @@ private fun LitHubAppShell() {
         },
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    LitHubHairlineDivider()
-                    ShortNavigationBar(
-                        containerColor = LitHubTheme.extendedColors.cardSurface,
-                    ) {
-                        topLevelTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            ShortNavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (!selected) {
-                                        backStack.clear()
-                                        backStack.add(tab.route)
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label,
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                },
-                            )
-                        }
+                ShortNavigationBar(
+                    containerColor = LitHubTheme.extendedColors.cardSurface,
+                ) {
+                    topLevelTabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        ShortNavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (!selected) {
+                                    backStack.clear()
+                                    backStack.add(tab.route)
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                        )
                     }
                 }
             }

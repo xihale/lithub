@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubFloatingDock
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -345,14 +344,6 @@ private fun DiffStickyHeader(
                         } else {
                             extended.subtlePill
                         },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isViewed) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            } else {
-                                extended.hairline
-                            },
-                        ),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -400,7 +391,6 @@ private fun DiffStickyHeader(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = extended.subtlePill,
-                    border = BorderStroke(1.dp, extended.hairline),
                 ) {
                     Row(
                         modifier = Modifier.padding(3.dp),
@@ -441,14 +431,6 @@ private fun DiffStickyHeader(
                     } else {
                         extended.subtlePill
                     },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (wrapLines) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        } else {
-                            extended.hairline
-                        },
-                    ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -479,8 +461,6 @@ private fun DiffStickyHeader(
                     }
                 }
             }
-
-            LitHubHairlineDivider()
         }
     }
 }
@@ -546,7 +526,7 @@ private fun DiffHunkCard(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
         color = extended.codeWell,
-        border = BorderStroke(1.dp, extended.hairline),
+        border = BorderStroke(0.5.dp, extended.hairline),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -566,8 +546,6 @@ private fun DiffHunkCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            LitHubHairlineDivider()
 
             segments.forEach { segment ->
                 when (segment) {
@@ -842,7 +820,6 @@ private fun InlineReviewCommentCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = extended.cardSurface,
-        border = BorderStroke(1.dp, extended.hairline),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -1162,8 +1139,6 @@ private fun FileTreeBottomSheet(
                 )
             }
 
-            LitHubHairlineDivider()
-
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 6.dp),
@@ -1237,7 +1212,7 @@ private fun FileTreeBottomSheet(
                     }
 
                     if (idx < files.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 60.dp)
+                        Spacer(modifier = Modifier.height(2.dp))
                     }
                 }
             }
@@ -1293,7 +1268,6 @@ private fun SubmitReviewBottomSheet(
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = extended.subtlePill,
-                border = BorderStroke(1.dp, extended.hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
