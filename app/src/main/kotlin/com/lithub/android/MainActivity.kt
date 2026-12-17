@@ -6,9 +6,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -19,6 +18,7 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
@@ -31,13 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ThemeMode
@@ -48,6 +46,7 @@ import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
 import com.lithub.android.navigation.LitHubRoute
+import com.lithub.android.profile.ProfileScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -116,15 +115,24 @@ private val topLevelTabs = listOf(
 private fun LitHubAppShell() {
     val backStack = remember { mutableStateListOf<LitHubRoute>(LitHubRoute.Today) }
     val currentRoute = backStack.lastOrNull() ?: LitHubRoute.Today
-    val showBottomBar = currentRoute in listOf(
-        LitHubRoute.Today,
-        LitHubRoute.Inbox,
-        LitHubRoute.Explore,
-        LitHubRoute.Profile,
-    )
+    val showBottomBar = currentRoute is LitHubRoute.Today ||
+        currentRoute is LitHubRoute.Inbox ||
+        currentRoute is LitHubRoute.Explore ||
+        currentRoute is LitHubRoute.Profile
+
+    val popBack: () -> Unit = {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (showBottomBar) {
+            ScaffoldDefaults.contentWindowInsets
+        } else {
+            WindowInsets(0, 0, 0, 0)
+        },
         bottomBar = {
             if (showBottomBar) {
                 Column {
@@ -163,14 +171,10 @@ private fun LitHubAppShell() {
     ) { innerPadding ->
         NavDisplay(
             backStack = backStack,
-            onBack = {
-                if (backStack.size > 1) {
-                    backStack.removeAt(backStack.lastIndex)
-                }
-            },
+            onBack = popBack,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .then(if (showBottomBar) Modifier.padding(innerPadding) else Modifier),
             entryProvider = entryProvider {
                 entry<LitHubRoute.Today> {
                     TodayScreen(
@@ -180,12 +184,20 @@ private fun LitHubAppShell() {
                         onOpenPr = { repoFullName, number ->
                             backStack.add(LitHubRoute.PrDetail(repoFullName, number))
                         },
+                        onOpenSearch = {
+                            if (backStack.lastOrNull() != LitHubRoute.Explore) {
+                                backStack.add(LitHubRoute.Explore)
+                            }
+                        },
                     )
                 }
                 entry<LitHubRoute.Inbox> {
                     InboxScreen(
                         onOpenPr = { repoFullName, number ->
                             backStack.add(LitHubRoute.PrDetail(repoFullName, number))
+                        },
+                        onOpenRepo = { owner, name ->
+                            backStack.add(LitHubRoute.Repo(owner, name))
                         },
                     )
                 }
@@ -194,18 +206,24 @@ private fun LitHubAppShell() {
                         onOpenRepo = { owner, name ->
                             backStack.add(LitHubRoute.Repo(owner, name))
                         },
+                        onOpenPr = { repoFullName, number ->
+                            backStack.add(LitHubRoute.PrDetail(repoFullName, number))
+                        },
                     )
                 }
                 entry<LitHubRoute.Profile> {
-                    ProfilePlaceholderScreen()
+                    ProfileScreen()
                 }
                 entry<LitHubRoute.Repo> { route ->
                     RepoScreen(
                         owner = route.owner,
                         name = route.name,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        onBack = popBack,
                         onOpenPr = { repoFullName, number ->
                             backStack.add(LitHubRoute.PrDetail(repoFullName, number))
+                        },
+                        onOpenCode = { _, _ ->
+                            backStack.add(LitHubRoute.Explore)
                         },
                     )
                 }
@@ -213,7 +231,7 @@ private fun LitHubAppShell() {
                     PrDetailScreen(
                         repoFullName = route.repoFullName,
                         prNumber = route.number,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        onBack = popBack,
                         onOpenDiff = { repoFullName, number ->
                             backStack.add(LitHubRoute.DiffReview(repoFullName, number))
                         },
@@ -223,33 +241,10 @@ private fun LitHubAppShell() {
                     DiffReviewScreen(
                         repoFullName = route.repoFullName,
                         prNumber = route.number,
-                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        onBack = popBack,
                     )
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun ProfilePlaceholderScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = "Profile",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-            Text(
-                text = "GitHub account, theme & offline sync preferences",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }

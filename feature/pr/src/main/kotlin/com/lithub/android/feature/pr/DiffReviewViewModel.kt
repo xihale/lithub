@@ -1,0 +1,310 @@
+package com.lithub.android.feature.pr
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.InlineReviewComment
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class DiffViewMode(val label: String) {
+    UNIFIED("Unified"),
+    SPLIT("Split"),
+}
+
+enum class DiffReviewSubmitOption(val label: String) {
+    APPROVE("Approve"),
+    COMMENT("Comment"),
+    REQUEST_CHANGES("Request Changes"),
+}
+
+@Immutable
+data class DiffReviewUiState(
+    val repoFullName: String = "",
+    val prNumber: Int = 0,
+    val files: List<DiffFile> = emptyList(),
+    val selectedFileIndex: Int = 0,
+    val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
+    val wrapLines: Boolean = false,
+    val activeComposerLine: Int? = null,
+    val composerDraft: String = "",
+    val isFileTreeSheetOpen: Boolean = false,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val snackbarMessage: String? = null,
+) {
+    val currentFile: DiffFile?
+        get() = files.getOrNull(selectedFileIndex)
+
+    val viewedCount: Int
+        get() = files.count { it.isViewed }
+
+    val totalFiles: Int
+        get() = files.size
+
+    val canGoPrev: Boolean
+        get() = selectedFileIndex > 0
+
+    val canGoNext: Boolean
+        get() = selectedFileIndex < files.lastIndex
+}
+
+private data class DiffKey(val repoFullName: String, val prNumber: Int)
+
+private data class DiffLocalState(
+    val selectedFileIndex: Int = 0,
+    val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
+    val wrapLines: Boolean = false,
+    val activeComposerLine: Int? = null,
+    val composerDraft: String = "",
+    val isFileTreeSheetOpen: Boolean = false,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
+    val resolvedCommentIds: Set<String> = emptySet(),
+    val snackbarMessage: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DiffReviewViewModel @Inject constructor(
+    private val repository: LitHubRepository,
+) : ViewModel() {
+
+    private val diffKey = MutableStateFlow<DiffKey?>(null)
+    private val localState = MutableStateFlow(DiffLocalState())
+
+    private val observedFiles = diffKey
+        .filterNotNull()
+        .flatMapLatest { key ->
+            repository.observeDiffFiles(key.repoFullName, key.prNumber)
+        }
+
+    val uiState: StateFlow<DiffReviewUiState> = combine(
+        diffKey,
+        observedFiles,
+        localState,
+    ) { key, files, local ->
+        val mergedFiles = files.map { file ->
+            val extraComments = local.addedInlineComments[file.path].orEmpty()
+            val updatedHunks = file.hunks.mapIndexed { idx, hunk ->
+                val combined = (hunk.inlineComments + if (idx == 0) extraComments else emptyList())
+                    .map { comment ->
+                        if (comment.id in local.resolvedCommentIds) {
+                            comment.copy(isResolved = !comment.isResolved)
+                        } else {
+                            comment
+                        }
+                    }
+                hunk.copy(inlineComments = combined)
+            }
+            file.copy(hunks = updatedHunks)
+        }
+        val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
+        DiffReviewUiState(
+            repoFullName = key?.repoFullName.orEmpty(),
+            prNumber = key?.prNumber ?: 0,
+            files = mergedFiles,
+            selectedFileIndex = clampedIndex,
+            diffMode = local.diffMode,
+            wrapLines = local.wrapLines,
+            activeComposerLine = local.activeComposerLine,
+            composerDraft = local.composerDraft,
+            isFileTreeSheetOpen = local.isFileTreeSheetOpen,
+            isReviewSheetOpen = local.isReviewSheetOpen,
+            selectedReviewOption = local.selectedReviewOption,
+            reviewSummaryDraft = local.reviewSummaryDraft,
+            snackbarMessage = local.snackbarMessage,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = DiffReviewUiState(),
+    )
+
+    fun bind(repoFullName: String, prNumber: Int) {
+        val next = DiffKey(repoFullName, prNumber)
+        if (diffKey.value != next) {
+            diffKey.value = next
+        }
+    }
+
+    fun selectFile(index: Int) {
+        localState.update {
+            it.copy(
+                selectedFileIndex = index,
+                activeComposerLine = null,
+                composerDraft = "",
+                isFileTreeSheetOpen = false,
+            )
+        }
+    }
+
+    fun previousFile() {
+        val current = uiState.value
+        if (current.canGoPrev) {
+            selectFile(current.selectedFileIndex - 1)
+        }
+    }
+
+    fun nextFile() {
+        val current = uiState.value
+        if (current.canGoNext) {
+            selectFile(current.selectedFileIndex + 1)
+        }
+    }
+
+    fun toggleCurrentFileViewed() {
+        val file = uiState.value.currentFile ?: return
+        toggleFileViewed(file.path)
+    }
+
+    fun toggleFileViewed(filePath: String) {
+        val key = diffKey.value ?: return
+        viewModelScope.launch {
+            repository.toggleDiffFileViewed(key.repoFullName, key.prNumber, filePath)
+        }
+    }
+
+    fun setDiffMode(mode: DiffViewMode) {
+        localState.update { it.copy(diffMode = mode) }
+    }
+
+    fun toggleWrapLines() {
+        localState.update { it.copy(wrapLines = !it.wrapLines) }
+    }
+
+    fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
+        localState.update { state ->
+            val draft = if (replyTo != null) "@$replyTo " else ""
+            state.copy(
+                activeComposerLine = lineNumber,
+                composerDraft = draft,
+            )
+        }
+    }
+
+    fun dismissLineComposer() {
+        localState.update { it.copy(activeComposerLine = null, composerDraft = "") }
+    }
+
+    fun updateComposerDraft(text: String) {
+        localState.update { it.copy(composerDraft = text) }
+    }
+
+    fun submitInlineComment() {
+        val currentFile = uiState.value.currentFile ?: return
+        val lineNumber = localState.value.activeComposerLine ?: return
+        val body = localState.value.composerDraft.trim()
+        if (body.isEmpty()) return
+
+        val newComment = InlineReviewComment(
+            id = "inline-${System.currentTimeMillis()}",
+            lineNumber = lineNumber,
+            authorLogin = "you",
+            body = body,
+            createdAtRelative = "Just now",
+            isResolved = false,
+        )
+        localState.update { state ->
+            val existing = state.addedInlineComments[currentFile.path].orEmpty()
+            state.copy(
+                addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + newComment)),
+                activeComposerLine = null,
+                composerDraft = "",
+                snackbarMessage = "Comment added on line $lineNumber",
+            )
+        }
+    }
+
+    fun toggleResolveComment(commentId: String) {
+        localState.update { state ->
+            val next = if (commentId in state.resolvedCommentIds) {
+                state.resolvedCommentIds - commentId
+            } else {
+                state.resolvedCommentIds + commentId
+            }
+            state.copy(resolvedCommentIds = next)
+        }
+    }
+
+    fun openFileTreeSheet() {
+        localState.update { it.copy(isFileTreeSheetOpen = true) }
+    }
+
+    fun dismissFileTreeSheet() {
+        localState.update { it.copy(isFileTreeSheetOpen = false) }
+    }
+
+    fun openReviewSheet() {
+        localState.update { it.copy(isReviewSheetOpen = true) }
+    }
+
+    fun dismissReviewSheet() {
+        localState.update { it.copy(isReviewSheetOpen = false) }
+    }
+
+    fun setReviewOption(option: DiffReviewSubmitOption) {
+        localState.update { it.copy(selectedReviewOption = option) }
+    }
+
+    fun updateReviewSummaryDraft(text: String) {
+        localState.update { it.copy(reviewSummaryDraft = text) }
+    }
+
+    fun submitReview() {
+        val key = diffKey.value ?: return
+        val option = localState.value.selectedReviewOption
+        val summary = localState.value.reviewSummaryDraft.trim()
+
+        viewModelScope.launch {
+            when (option) {
+                DiffReviewSubmitOption.APPROVE -> {
+                    repository.approvePullRequest(key.repoFullName, key.prNumber)
+                    if (summary.isNotEmpty()) {
+                        repository.addPullRequestComment(key.repoFullName, key.prNumber, summary)
+                    }
+                }
+                DiffReviewSubmitOption.COMMENT -> {
+                    repository.addPullRequestComment(
+                        key.repoFullName,
+                        key.prNumber,
+                        summary.ifEmpty { "Reviewed diff files." },
+                    )
+                }
+                DiffReviewSubmitOption.REQUEST_CHANGES -> {
+                    repository.addPullRequestComment(
+                        key.repoFullName,
+                        key.prNumber,
+                        summary.ifEmpty { "Changes requested during mobile diff review." },
+                    )
+                }
+            }
+            localState.update {
+                it.copy(
+                    isReviewSheetOpen = false,
+                    reviewSummaryDraft = "",
+                    snackbarMessage = "Review submitted (${option.label})",
+                )
+            }
+        }
+    }
+
+    fun clearSnackbar() {
+        localState.update { it.copy(snackbarMessage = null) }
+    }
+}
