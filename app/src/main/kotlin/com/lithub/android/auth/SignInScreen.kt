@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Visibility
@@ -45,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -63,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +86,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
+import kotlinx.coroutines.delay
 
 private enum class ClientIdSheetIntent {
     DEVICE_FLOW,
@@ -166,14 +171,11 @@ fun SignInScreen(
                                 state = authState,
                                 onCopyCode = {
                                     copyToClipboard(context, authState.userCode)
-                                    viewModel.showMessage("Code copied")
                                 },
-                                onCopyAndOpen = {
-                                    copyToClipboard(context, authState.userCode)
-                                    val launched = launchUrlInCustomTabs(context, authState.verificationUri)
-                                    viewModel.showMessage(
-                                        if (launched) "Code copied" else "Code copied — no browser found",
-                                    )
+                                onOpenGitHub = {
+                                    if (!launchUrlInCustomTabs(context, authState.verificationUri)) {
+                                        viewModel.showMessage("No browser found")
+                                    }
                                 },
                                 onCancel = viewModel::cancelDeviceFlow,
                             )
@@ -397,7 +399,7 @@ private fun LitHubMark(modifier: Modifier = Modifier) {
 private fun DeviceApprovalCard(
     state: AuthState.AwaitingDeviceApproval,
     onCopyCode: () -> Unit,
-    onCopyAndOpen: () -> Unit,
+    onOpenGitHub: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -408,6 +410,20 @@ private fun DeviceApprovalCard(
             cap = StrokeCap.Round,
         )
     }
+    val thingsBlue = Color(0xFF2B7DE9)
+    var copied by remember(state.userCode) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2000L)
+            copied = false
+        }
+    }
+
+    val handleCopy = {
+        onCopyCode()
+        copied = true
+    }
 
     LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
         Box(
@@ -415,9 +431,12 @@ private fun DeviceApprovalCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(extended.codeWell)
-                .border(1.dp, extended.hairline, RoundedCornerShape(12.dp))
-                .clickable(onClick = onCopyCode)
-                .padding(vertical = 20.dp, horizontal = 12.dp),
+                .border(
+                    width = 1.dp,
+                    color = if (copied) thingsBlue else extended.hairline,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = handleCopy),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -431,32 +450,79 @@ private fun DeviceApprovalCard(
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 20.dp, horizontal = 12.dp),
             )
+            if (copied) {
+                Text(
+                    text = "Copied",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = thingsBlue,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
-            onClick = onCopyAndOpen,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.ContentCopy,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-            Text(
-                text = "Copy & Open GitHub",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            OutlinedButton(
+                onClick = handleCopy,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (copied) thingsBlue else extended.hairline,
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = extended.codeWell,
+                    contentColor = if (copied) thingsBlue else MaterialTheme.colorScheme.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(
+                    text = if (copied) "Copied" else "Copy",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                )
+            }
+
+            Button(
+                onClick = onOpenGitHub,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = thingsBlue,
+                    contentColor = Color.White,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(
+                    text = "Open GitHub",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
