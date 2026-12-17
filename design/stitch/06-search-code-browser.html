@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>LitHub — Global Search &amp; Code Browser</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#c98900",
+            "inverse-surface": "#e3e1eb",
+            "error-container": "#93000a",
+            "tertiary": "#B197FC",
+            "surface-container-lowest": "#090C10",
+            "outline-variant": "#30363D",
+            "merged": "#A371F7",
+            "surface-container": "#1C2128",
+            "primary-fixed-dim": "#b7c4ff",
+            "on-surface-variant": "#c5c5d5",
+            "tertiary-fixed-dim": "#ffba46",
+            "on-secondary-fixed": "#002116",
+            "muted": "#8B949E",
+            "surface-dim": "#121319",
+            "secondary-fixed": "#67fcc6",
+            "tertiary-fixed": "#ffddb0",
+            "surface-variant": "#33343c",
+            "on-primary-container": "#00247f",
+            "on-primary": "#002584",
+            "surface-container-highest": "#282E36",
+            "error": "#F85149",
+            "on-secondary-fixed-variant": "#00513a",
+            "on-secondary": "#003827",
+            "on-tertiary": "#442c00",
+            "on-secondary-container": "#004733",
+            "primary-fixed": "#dde1ff",
+            "surface-container-high": "#21262D",
+            "surface-tint": "#b7c4ff",
+            "on-background": "#e3e1eb",
+            "outline": "#3D444D",
+            "on-error-container": "#ffdad6",
+            "on-error": "#690005",
+            "secondary-container": "#0D3B32",
+            "primary-container": "#24346E",
+            "on-primary-fixed-variant": "#1b3ca7",
+            "surface-container-low": "#161B22",
+            "inverse-primary": "#3956bf",
+            "surface": "#0D1117",
+            "on-primary-fixed": "#001453",
+            "on-surface": "#e3e1eb",
+            "success": "#3FB950",
+            "inverse-on-surface": "#2f3037",
+            "primary": "#b7c4ff",
+            "on-tertiary-fixed-variant": "#614000",
+            "secondary": "#44dfab",
+            "on-tertiary-container": "#412a00",
+            "surface-bright": "#383940",
+            "background": "#121319",
+            "secondary-fixed-dim": "#44dfab",
+            "on-tertiary-fixed": "#281800"
+          },
+          "borderRadius": {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "3rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "24px",
+            "space-md": "12px",
+            "space-lg": "16px",
+            "margin": "16px",
+            "space-sm": "8px",
+            "gutter": "12px",
+            "space-xs": "4px"
+          },
+          "fontFamily": {
+            "headline-sm": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "code": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "headline-sm": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.2px", "fontWeight": "700" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "0px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.1px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.2px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.2px", "fontWeight": "600" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.25px", "fontWeight": "700" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0.1px", "fontWeight": "400" }],
+            "code": ["12.5px", { "lineHeight": "19px", "letterSpacing": "0px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-primary-fixed">
+<div class="mx-auto w-full max-w-[412px] min-h-[915px] bg-surface flex flex-col relative pb-24">
+<header class="sticky top-0 z-30 bg-surface/95 backdrop-blur-sm pt-3 pb-2 px-4 flex flex-col gap-3">
+<div class="h-[52px] w-full rounded-full bg-surface-container-high border border-outline-variant flex items-center px-2 gap-1">
+<button aria-label="Search" class="w-10 h-10 rounded-full flex items-center justify-center text-primary shrink-0 active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">search</span>
+</button>
+<input aria-label="Global code search" class="flex-1 bg-transparent border-0 p-0 text-on-surface font-body-lg text-body-lg focus:ring-0 placeholder:text-muted min-w-0" id="search-input" type="text" value="MaterialExpressiveTheme"/>
+<button aria-label="Clear search" class="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-on-surface hover:bg-surface-container-highest shrink-0 active:scale-95 transition-all" id="clear-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+<div class="w-px h-5 bg-outline-variant mx-0.5 shrink-0"></div>
+<button aria-label="Search filters" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest shrink-0 active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">tune</span>
+</button>
+</div>
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" id="scope-chips">
+<button class="chip-btn h-9 px-3.5 rounded-full bg-primary-container text-primary-fixed border border-primary/30 flex items-center gap-1.5 shrink-0 font-label-md text-label-md active:scale-95 transition-all" data-chip="Code" type="button">
+<span class="material-symbols-outlined text-[16px]">code</span>
+<span>Code</span>
+</button>
+<button class="chip-btn h-9 px-3.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant flex items-center gap-1.5 shrink-0 font-label-md text-label-md hover:bg-surface-container active:scale-95 transition-all" data-chip="Repos" type="button">
+<span>Repos</span>
+</button>
+<button class="chip-btn h-9 px-3.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant flex items-center gap-1.5 shrink-0 font-label-md text-label-md hover:bg-surface-container active:scale-95 transition-all" data-chip="Issues" type="button">
+<span>Issues</span>
+</button>
+<button class="chip-btn h-9 px-3.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant flex items-center gap-1.5 shrink-0 font-label-md text-label-md hover:bg-surface-container active:scale-95 transition-all" data-chip="PRs" type="button">
+<span>PRs</span>
+</button>
+<button class="chip-btn h-9 px-3.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant flex items-center gap-1.5 shrink-0 font-label-md text-label-md hover:bg-surface-container active:scale-95 transition-all" data-chip="Users" type="button">
+<span>Users</span>
+</button>
+</div>
+</header>
+<main class="px-4 flex flex-col gap-3">
+<section class="sticky top-[116px] z-20 rounded bg-surface-container-low border border-outline-variant px-3.5 py-2.5 flex flex-col gap-2">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar font-code text-code text-muted whitespace-nowrap">
+<span class="text-on-surface-variant">lithub</span>
+<span>/</span>
+<span>core</span>
+<span>/</span>
+<span>ui</span>
+<span>/</span>
+<span>theme</span>
+<span>/</span>
+<span class="text-on-surface font-medium">Theme.kt</span>
+</div>
+<span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-secondary font-code text-label-sm border border-secondary/20">
+<span class="material-symbols-outlined text-[13px]">fork_right</span>
+<span>main</span>
+</span>
+</div>
+<div class="flex items-center justify-between text-muted font-label-sm text-label-sm">
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1 text-tertiary">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span>Kotlin</span>
+</span>
+<span>·</span>
+<span>142 lines</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-primary-container/60 text-primary-fixed font-label-sm text-label-sm">
+            3 matches
+          </span>
+</div>
+</section>
+<section class="rounded bg-surface-container-lowest border border-outline-variant overflow-hidden">
+<div class="overflow-x-auto no-scrollbar py-2">
+<table class="w-full border-collapse font-code text-code">
+<tbody>
+<tr class="bg-primary-container/25">
+<td class="w-10 select-none text-right pr-3 pl-2 text-primary/80 border-r border-outline-variant/60 align-top">24</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"><span class="text-tertiary">@Composable</span></td>
+</tr>
+<tr class="bg-primary-container/25">
+<td class="w-10 select-none text-right pr-3 pl-2 text-primary/80 border-r border-outline-variant/60 align-top">25</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"><span class="text-tertiary">fun</span> <span class="bg-tertiary-container/40 text-tertiary-fixed px-1 rounded">MaterialExpressiveTheme</span>(</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">26</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    darkTheme: <span class="text-secondary">Boolean</span> = isSystemInDarkTheme(),</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">27</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    dynamicColor: <span class="text-secondary">Boolean</span> = <span class="text-tertiary">false</span>,</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">28</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    content: <span class="text-tertiary">@Composable</span> () -&gt; <span class="text-secondary">Unit</span></td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">29</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">) {</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">30</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"> <span class="text-tertiary">val</span> colorScheme = <span class="text-tertiary">when</span> {</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">31</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">        darkTheme -&gt; <span class="text-primary">LitHubDarkColorScheme</span></td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">32</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"> <span class="text-tertiary">else</span> -&gt; <span class="text-primary">LitHubLightColorScheme</span></td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">33</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    }</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">34</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"></td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">35</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"> <span class="text-primary">MaterialExpressiveTheme</span>(</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">36</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">        colorScheme = colorScheme,</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">37</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">        motionScheme = <span class="text-secondary">MotionScheme</span>.expressive(),</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">38</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">        typography = <span class="text-primary">LitHubTypography</span>,</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">39</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">        content = content</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">40</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    )</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">41</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">}</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">42</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"></td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">43</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface"><span class="text-tertiary">private val</span> <span class="text-primary">LitHubDarkColorScheme</span> = darkColorScheme(</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">44</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    primary = <span class="text-secondary">Color</span>(<span class="text-tertiary-fixed-dim">0xFF748FFC</span>),</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">45</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    secondary = <span class="text-secondary">Color</span>(<span class="text-tertiary-fixed-dim">0xFF20C997</span>),</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">46</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    surface = <span class="text-secondary">Color</span>(<span class="text-tertiary-fixed-dim">0xFF0D1117</span>),</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">47</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">    surfaceContainerLow = <span class="text-secondary">Color</span>(<span class="text-tertiary-fixed-dim">0xFF161B22</span>)</td>
+</tr>
+<tr>
+<td class="w-10 select-none text-right pr-3 pl-2 text-muted/60 border-r border-outline-variant/60 align-top">48</td>
+<td class="pl-3 pr-4 whitespace-pre text-on-surface">)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[380px] flex justify-center">
+<nav aria-label="Code viewer actions" class="h-14 rounded-full bg-surface-container-high border border-outline-variant px-2 flex items-center gap-1">
+<button class="toolbar-btn h-11 px-3.5 rounded-full flex items-center gap-2 text-on-surface hover:bg-surface-container-highest font-label-md text-label-md active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px] text-primary">account_tree</span>
+<span>Jump to Symbol</span>
+</button>
+<div class="w-px h-5 bg-outline-variant"></div>
+<button class="toolbar-btn h-11 px-3.5 rounded-full flex items-center gap-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest font-label-md text-label-md active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">history</span>
+<span>Blame</span>
+</button>
+<div class="w-px h-5 bg-outline-variant"></div>
+<button class="h-11 px-3.5 rounded-full flex items-center gap-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest font-label-md text-label-md active:scale-95 transition-all" id="copy-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+<span id="copy-label">Copy</span>
+</button>
+</nav>
+</div>
+</div>
+<script>
+    const searchInput = document.getElementById('search-input');
+    const clearBtn = document.getElementById('clear-btn');
+    const chipButtons = document.querySelectorAll('.chip-btn');
+    const copyBtn = document.getElementById('copy-btn');
+    const copyLabel = document.getElementById('copy-label');
+
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      searchInput.focus();
+    });
+
+    chipButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        chipButtons.forEach((item) => {
+          item.classList.remove('bg-primary-container', 'text-primary-fixed', 'border-primary/30');
+          item.classList.add('bg-surface-container-low', 'text-on-surface-variant', 'border-outline-variant');
+        });
+        btn.classList.remove('bg-surface-container-low', 'text-on-surface-variant', 'border-outline-variant');
+        btn.classList.add('bg-primary-container', 'text-primary-fixed', 'border-primary/30');
+      });
+    });
+
+    copyBtn.addEventListener('click', () => {
+      copyLabel.textContent = 'Copied';
+      copyBtn.classList.add('text-secondary');
+      setTimeout(() => {
+        copyLabel.textContent = 'Copy';
+        copyBtn.classList.remove('text-secondary');
+      }, 1500);
+    });
+  </script>
+</body></html>

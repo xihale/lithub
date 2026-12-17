@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Global Search &amp; Code Browser</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#b95a00",
+            "surface-container-high": "#e7e8ea",
+            "emerald-container": "#E9F7EF",
+            "on-primary-fixed-variant": "#00458e",
+            "on-tertiary-container": "#fffbff",
+            "surface-container": "#edeef0",
+            "primary-fixed": "#d7e3ff",
+            "secondary-fixed-dim": "#bbc8d7",
+            "error": "#ba1a1a",
+            "inverse-primary": "#aac7ff",
+            "surface-container-low": "#f3f4f6",
+            "inverse-surface": "#2e3132",
+            "inverse-on-surface": "#f0f1f3",
+            "outline-variant": "#c1c6d5",
+            "secondary-fixed": "#d6e4f3",
+            "outline-muted": "#94A0AD",
+            "on-secondary-container": "#596673",
+            "surface-tint": "#005cba",
+            "on-error-container": "#93000a",
+            "surface-bright": "#f8f9fb",
+            "on-primary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "secondary": "#53606d",
+            "outline": "#727785",
+            "background": "#f8f9fb",
+            "surface-variant": "#e1e2e4",
+            "on-background": "#191c1e",
+            "on-secondary-fixed": "#101d28",
+            "surface-lowest": "#FFFFFF",
+            "coral-container": "#FDEEEE",
+            "on-secondary-fixed-variant": "#3b4854",
+            "tertiary-fixed-dim": "#ffb688",
+            "on-tertiary": "#ffffff",
+            "primary-fixed-dim": "#aac7ff",
+            "on-primary-fixed": "#001b3e",
+            "purple-container": "#F3EFFB",
+            "on-primary-container": "#fefcff",
+            "error-container": "#ffdad6",
+            "on-surface-variant": "#414753",
+            "surface-container-highest": "#e1e2e4",
+            "surface": "#f8f9fb",
+            "emerald": "#1E9E5A",
+            "surface-low": "#F8F9FB",
+            "tertiary-fixed": "#ffdbc7",
+            "on-surface": "#191c1e",
+            "secondary-container": "#d6e4f3",
+            "primary": "#005ab5",
+            "on-tertiary-fixed": "#311300",
+            "on-tertiary-fixed-variant": "#733600",
+            "on-secondary": "#ffffff",
+            "coral": "#D94848",
+            "purple": "#7C5CBF",
+            "amber-container": "#FEF7E6",
+            "dark-surface": "#21252C",
+            "surface-high": "#ECEFF3",
+            "dark-canvas": "#181B20",
+            "on-error": "#ffffff",
+            "surface-dim": "#d9dadc",
+            "amber": "#D48806",
+            "tertiary": "#934600",
+            "primary-container": "#1772de"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "12dp",
+            "space-xl": "24dp",
+            "space-xs": "4dp",
+            "gutter": "12dp",
+            "margin": "16dp",
+            "space-lg": "16dp",
+            "space-sm": "8dp"
+          },
+          "fontFamily": {
+            "body-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "title-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "label-md": ["Inter"],
+            "code-mono": ["JetBrains Mono"],
+            "body-md": ["Inter"]
+          },
+          "fontSize": {
+            "body-sm": ["12.5sp", { "lineHeight": "17sp", "letterSpacing": "0sp", "fontWeight": "400" }],
+            "headline-md": ["18sp", { "lineHeight": "24sp", "letterSpacing": "-0.2sp", "fontWeight": "600" }],
+            "title-md": ["15.5sp", { "lineHeight": "21sp", "letterSpacing": "-0.1sp", "fontWeight": "600" }],
+            "headline-lg": ["26sp", { "lineHeight": "32sp", "letterSpacing": "-0.4sp", "fontWeight": "700" }],
+            "label-md": ["12sp", { "lineHeight": "15sp", "letterSpacing": "0.1sp", "fontWeight": "500" }],
+            "code-mono": ["13sp", { "lineHeight": "19.5sp", "letterSpacing": "0sp", "fontWeight": "400" }],
+            "body-md": ["14.5sp", { "lineHeight": "22sp", "letterSpacing": "0sp", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-low text-on-surface min-h-screen flex justify-center antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- Mobile Portrait Frame (412px Android Viewport) -->
+<div class="w-full max-w-[412px] min-h-screen bg-surface flex flex-col relative shadow-sm">
+<!-- Android Status Bar -->
+<header class="px-5 pt-3 pb-2 flex items-center justify-between text-on-surface">
+<span class="font-label-md text-label-md font-semibold tracking-tight">9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]" data-icon="signal_cellular_alt">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="wifi">wifi</span>
+<span class="material-symbols-outlined text-[18px]" data-icon="battery_full">battery_full</span>
+</div>
+</header>
+<!-- 1) Global Search Bar (Full-pill 48dp height, 1dp hairline) -->
+<div class="px-4 pt-2 pb-3">
+<div class="h-12 w-full bg-surface-container-lowest rounded-full border border-on-surface/10 flex items-center px-4 gap-3 focus-within:border-primary/40 transition-colors">
+<span class="material-symbols-outlined text-outline-muted text-[20px]" data-icon="search">search</span>
+<input aria-label="Global code search" class="flex-1 bg-transparent border-none p-0 focus:ring-0 font-body-md text-body-md text-on-surface placeholder:text-outline-muted" id="search-input" type="text" value="MaterialExpressiveTheme"/>
+<button aria-label="Clear search" class="w-7 h-7 rounded-full flex items-center justify-center text-outline-muted hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all" id="clear-search-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="close">close</span>
+</button>
+</div>
+</div>
+<!-- 2) Quiet Horizontal Scope Tabs -->
+<nav aria-label="Search scope" class="px-4 pb-4 flex items-center gap-2 overflow-x-auto no-scrollbar">
+<button class="scope-tab px-3.5 py-1.5 rounded-full bg-primary-fixed/60 text-primary font-label-md text-label-md font-semibold transition-all active:scale-95" type="button">
+        Code
+      </button>
+<button class="scope-tab px-3.5 py-1.5 rounded-full text-secondary hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95" type="button">
+        Repos
+      </button>
+<button class="scope-tab px-3.5 py-1.5 rounded-full text-secondary hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95" type="button">
+        Issues
+      </button>
+<button class="scope-tab px-3.5 py-1.5 rounded-full text-secondary hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95" type="button">
+        PRs
+      </button>
+</nav>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-4 pb-28 flex flex-col gap-3">
+<!-- 3) Crisp JetBrains Mono File Breadcrumb Header -->
+<div class="flex items-center justify-between gap-2 px-1">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline-muted text-[16px] shrink-0" data-icon="description">description</span>
+<p class="font-code-mono text-code-mono text-on-surface-variant truncate">
+            lithub / core / ui / <span class="text-on-surface font-medium">Theme.kt</span>
+</p>
+</div>
+<span class="shrink-0 px-2.5 py-0.5 rounded-full bg-amber-container text-amber font-label-md text-label-md font-medium">
+          3 matches
+        </span>
+</div>
+<!-- 4) Airy #FFFFFF 14dp Code Card -->
+<section class="bg-surface-container-lowest rounded-xl border border-on-surface/10 p-2.5">
+<!-- Recessed #F8F9FB 10dp Kotlin Source Viewer -->
+<div class="bg-surface rounded-lg border border-on-surface/5 py-3 overflow-x-auto">
+<div class="min-w-max font-code-mono text-code-mono leading-relaxed">
+<!-- Line 18 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">18</span>
+<span class="text-purple">@Composable</span>
+</div>
+<!-- Line 19 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">19</span>
+<span><span class="text-primary font-medium">fun</span> <span class="text-on-surface">LitHubTheme(</span></span>
+</div>
+<!-- Line 20 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">20</span>
+<span class="pl-4 text-on-surface">darkTheme: <span class="text-primary">Boolean</span> = <span class="text-primary">false</span>,</span>
+</div>
+<!-- Line 21 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">21</span>
+<span class="pl-4 text-on-surface">dynamicColor: <span class="text-primary">Boolean</span> = <span class="text-primary">true</span>,</span>
+</div>
+<!-- Line 22 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">22</span>
+<span class="pl-4 text-on-surface">content: <span class="text-purple">@Composable</span> () -&gt; <span class="text-primary">Unit</span></span>
+</div>
+<!-- Line 23 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">23</span>
+<span class="text-on-surface">) {</span>
+</div>
+<!-- Line 24 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">24</span>
+<span class="pl-4 text-outline-muted">// Apply expressive motion &amp; tonal surfaces</span>
+</div>
+<!-- Line 25 (Matched Highlight Band) -->
+<div class="flex px-3 bg-amber-container border-l-2 border-amber">
+<span class="w-8 shrink-0 text-right pr-3 text-amber font-medium select-none tabular-nums">25</span>
+<span class="pl-4 text-on-surface font-medium"><span class="text-amber font-semibold">MaterialExpressiveTheme</span>(</span>
+</div>
+<!-- Line 26 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">26</span>
+<span class="pl-8 text-on-surface">colorScheme = <span class="text-primary">if</span> (darkTheme) DarkPalette <span class="text-primary">else</span> LightPalette,</span>
+</div>
+<!-- Line 27 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">27</span>
+<span class="pl-8 text-on-surface">typography = LitHubTypography,</span>
+</div>
+<!-- Line 28 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">28</span>
+<span class="pl-8 text-on-surface">shapes = ExpressiveShapes,</span>
+</div>
+<!-- Line 29 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">29</span>
+<span class="pl-8 text-on-surface">motionScheme = MotionScheme.expressive(),</span>
+</div>
+<!-- Line 30 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">30</span>
+<span class="pl-8 text-on-surface">content = content</span>
+</div>
+<!-- Line 31 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">31</span>
+<span class="pl-4 text-on-surface">)</span>
+</div>
+<!-- Line 32 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">32</span>
+<span class="text-on-surface">}</span>
+</div>
+<!-- Line 33 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">33</span>
+<span></span>
+</div>
+<!-- Line 34 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">34</span>
+<span><span class="text-primary font-medium">private val</span> LightPalette = lightColorScheme(</span>
+</div>
+<!-- Line 35 -->
+<div class="flex px-3 hover:bg-surface-container/40">
+<span class="w-8 shrink-0 text-right pr-3 text-outline-muted select-none tabular-nums">35</span>
+<span class="pl-4 text-on-surface">primary = ThingsBlue,</span>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- 5) Whisper-clean Bottom Floating Bar (HorizontalFloatingToolbar) -->
+<div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40">
+<div class="bg-surface-container-lowest rounded-full border border-on-surface/10 shadow-sm px-2 py-1.5 flex items-center gap-1">
+<button class="px-4 py-2 rounded-full flex items-center gap-2 text-on-surface-variant hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="data_object">data_object</span>
+<span class="font-label-md text-label-md font-medium">Symbols</span>
+</button>
+<div class="w-px h-4 bg-on-surface/10"></div>
+<button class="px-4 py-2 rounded-full flex items-center gap-2 text-on-surface-variant hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="history">history</span>
+<span class="font-label-md text-label-md font-medium">Blame</span>
+</button>
+<div class="w-px h-4 bg-on-surface/10"></div>
+<button class="px-4 py-2 rounded-full flex items-center gap-2 text-primary hover:bg-primary-fixed/40 active:scale-95 transition-all" id="copy-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="content_copy">content_copy</span>
+<span class="font-label-md text-label-md font-semibold" id="copy-label">Copy</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+    // Clear search input micro-interaction
+    const searchInput = document.getElementById('search-input');
+    const clearBtn = document.getElementById('clear-search-btn');
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      searchInput.focus();
+    });
+
+    // Scope tabs switching
+    const scopeTabs = document.querySelectorAll('.scope-tab');
+    scopeTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        scopeTabs.forEach(t => {
+          t.classList.remove('bg-primary-fixed/60', 'text-primary', 'font-semibold');
+          t.classList.add('text-secondary', 'hover:bg-surface-container');
+        });
+        tab.classList.add('bg-primary-fixed/60', 'text-primary', 'font-semibold');
+        tab.classList.remove('text-secondary', 'hover:bg-surface-container');
+      });
+    });
+
+    // Copy action feedback
+    const copyBtn = document.getElementById('copy-btn');
+    const copyLabel = document.getElementById('copy-label');
+    copyBtn.addEventListener('click', () => {
+      copyLabel.textContent = 'Copied';
+      setTimeout(() => {
+        copyLabel.textContent = 'Copy';
+      }, 1500);
+    });
+  </script>
+</body></html>

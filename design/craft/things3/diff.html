@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — PR &amp; Code Diff Review</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-fixed": "#ffddb8",
+            "on-primary-fixed-variant": "#00458e",
+            "on-secondary-fixed": "#00210e",
+            "on-surface": "#161c23",
+            "on-primary-container": "#fefcff",
+            "on-tertiary-fixed-variant": "#653e00",
+            "surface-container-lowest": "#ffffff",
+            "secondary-fixed-dim": "#69dd92",
+            "surface-container-high": "#e3e8f2",
+            "on-background": "#161c23",
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "surface-variant": "#dde3ed",
+            "on-primary-fixed": "#001b3e",
+            "on-surface-variant": "#414753",
+            "primary-fixed": "#d7e3ff",
+            "tertiary": "#825100",
+            "surface-container-highest": "#dde3ed",
+            "secondary": "#006d3a",
+            "on-error": "#ffffff",
+            "surface-container": "#e9eef8",
+            "on-tertiary-fixed": "#2a1700",
+            "primary-fixed-dim": "#aac7ff",
+            "inverse-surface": "#2b3138",
+            "outline": "#727785",
+            "surface-tint": "#005cba",
+            "inverse-primary": "#aac7ff",
+            "outline-variant": "#c1c6d5",
+            "tertiary-container": "#a36700",
+            "surface-bright": "#f7f9ff",
+            "surface-dim": "#d5dae4",
+            "primary": "#005ab5",
+            "background": "#f7f9ff",
+            "on-tertiary": "#ffffff",
+            "primary-container": "#1772de",
+            "on-error-container": "#93000a",
+            "surface": "#f7f9ff",
+            "error-container": "#ffdad6",
+            "secondary-container": "#83f7a9",
+            "on-tertiary-container": "#fffbff",
+            "inverse-on-surface": "#ecf1fb",
+            "surface-container-low": "#eef4fe",
+            "secondary-fixed": "#85faac",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-secondary-fixed-variant": "#00522a",
+            "on-secondary-container": "#00723d",
+            "on-secondary": "#ffffff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "margin": "1.25rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Inter"],
+            "label-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "title-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "code-sm": ["JetBrains Mono"],
+            "code-md": ["JetBrains Mono"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Inter"]
+          },
+          "fontSize": {
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "code-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "code-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    .ambient-card {
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .ambient-comment {
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .ambient-dock {
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="min-h-screen max-w-[430px] mx-auto bg-surface flex flex-col relative pb-28">
+<!-- 1) Minimal light Android status bar -->
+<header class="w-full px-5 pt-2.5 pb-1.5 flex items-center justify-between bg-surface select-none">
+<span class="font-label-md text-label-md text-on-surface font-semibold">9:41</span>
+<div class="flex items-center gap-1.5 text-on-surface">
+<span class="material-symbols-outlined text-[16px]">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[16px]">wifi</span>
+<span class="material-symbols-outlined text-[18px]">battery_full</span>
+</div>
+</header>
+<!-- 2) TopAppBar -->
+<nav class="sticky top-0 z-30 bg-surface shadow-sm flex justify-between items-center w-full px-4 py-2.5">
+<div class="flex items-center gap-3 min-w-0">
+<button aria-label="Back" class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[22px]" data-icon="arrow_back">arrow_back</span>
+</button>
+<div class="flex flex-col min-w-0">
+<h1 class="font-title-md text-title-md text-on-surface font-bold tracking-tight truncate">FloatingToolbar.kt</h1>
+<div class="flex items-center gap-1.5 font-code-sm text-code-sm text-outline">
+<span>3/5</span>
+<span>·</span>
+<span class="text-secondary font-medium">+24</span>
+<span class="text-error font-medium">−8</span>
+</div>
+</div>
+</div>
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-container-high active:scale-95 transition-all duration-200" id="viewed-btn" onclick="toggleViewed()">
+<span class="material-symbols-outlined text-[17px] text-primary" id="viewed-icon" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-md text-label-md text-on-surface">Viewed</span>
+</button>
+</nav>
+<!-- 3) Main Content: Generously inset crisp Code Diff Card -->
+<main class="px-margin pt-space-md flex-1">
+<div class="bg-surface-container-lowest rounded-xl ambient-card ring-1 ring-outline-variant/40 overflow-hidden">
+<!-- Hunk Header Strip -->
+<div class="bg-surface-container-low px-3.5 py-2 border-b border-outline-variant/30 flex items-center justify-between">
+<code class="font-code-sm text-code-sm text-outline truncate">@@ -76,12 +76,15 @@ fun FloatingToolbar(...)</code>
+</div>
+<!-- Code Diff Lines -->
+<div class="font-code-md text-code-md overflow-x-auto">
+<!-- Context lines 78-80 -->
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">78</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">  <span class="text-primary">val</span> springSpec = remember {</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">79</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">    spring&lt;Float&gt;(</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">80</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">      visibilityThreshold = <span class="text-tertiary">0.001f</span>,</pre>
+</div>
+<!-- Deleted lines 81-82 -->
+<div class="flex items-stretch px-2 py-0.5 bg-error-container/45">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">81</span>
+<span class="w-4 shrink-0 text-center text-error font-semibold select-none">−</span>
+<pre class="text-on-surface whitespace-pre">      dampingRatio = Spring.DampingRatioLowBouncy,</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-error-container/45">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">82</span>
+<span class="w-4 shrink-0 text-center text-error font-semibold select-none">−</span>
+<pre class="text-on-surface whitespace-pre">      stiffness = Spring.StiffnessMediumLow</pre>
+</div>
+<!-- Added lines 81-84 -->
+<div class="flex items-stretch px-2 py-0.5 bg-secondary-container/35">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">81</span>
+<span class="w-4 shrink-0 text-center text-secondary font-semibold select-none">+</span>
+<pre class="text-on-surface whitespace-pre">      dampingRatio = <span class="text-tertiary">0.78f</span>,</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-secondary-container/35">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">82</span>
+<span class="w-4 shrink-0 text-center text-secondary font-semibold select-none">+</span>
+<pre class="text-on-surface whitespace-pre">      stiffness = <span class="text-tertiary">380f</span>,</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-secondary-container/35">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">83</span>
+<span class="w-4 shrink-0 text-center text-secondary font-semibold select-none">+</span>
+<pre class="text-on-surface whitespace-pre">      <span class="text-outline">// Calmer settling on 120Hz panels</span></pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-secondary-container/35">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">84</span>
+<span class="w-4 shrink-0 text-center text-secondary font-semibold select-none">+</span>
+<pre class="text-on-surface whitespace-pre">    )</pre>
+</div>
+<!-- Inline Review Comment Card tucked under line 84 -->
+<div class="px-3 py-3 bg-surface-container-low/60 border-y border-outline-variant/30">
+<div class="bg-surface-container-lowest rounded-xl p-3.5 ambient-comment ring-1 ring-outline-variant/40">
+<div class="flex items-center justify-between mb-2">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover ring-1 ring-outline-variant/40" data-alt="Minimalist editorial portrait of a young software engineer in a bright, airy studio with soft natural daylight. Clean modern light-mode aesthetic with cool slate gray and crisp white tones, subtle depth of field, calm and focused expression, high-key lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBCP6e8aZN4uXwVYiVv2ytEX2FLQ_LJyouT4RyAAc8sz9GGnDWDghNNfRBbYH7_GYKICchSLC61CEAemRPc_LClLxagq6UcqYLVWwfUHymxaz-B830P5kxYt2sjDDMiEZE1FT8WHHrOCHNaqRESPtMYCfrQB1SdJH9h0CQXFDVdPuDsxHKNiY6Y0H6o9q9-NWzkZUUJxpVUaWLTM4iu4Sw3Bd0vBxe3UpsyJJMUOeuoMpCq6nCec9f3WskXrT0xiA"/>
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">alex</span>
+<span class="font-label-sm text-label-sm text-outline">· 4m ago</span>
+</div>
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim" title="Pending review"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-relaxed mb-3">
+<code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded text-on-surface">0.78f</code> feels much calmer on 120Hz displays—should we hoist this into <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded text-on-surface">MotionTokens</code> so Inbox and Diff stay in sync?
+              </p>
+<div class="flex items-center gap-4">
+<button class="font-label-md text-label-md text-on-surface-variant hover:text-on-surface active:scale-95 transition-all">Reply</button>
+<button class="font-label-md text-label-md text-primary hover:text-on-primary-fixed-variant active:scale-95 transition-all" id="resolve-btn" onclick="resolveComment(this)">Resolve</button>
+</div>
+</div>
+</div>
+<!-- Context lines 85-90 -->
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">85</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">  }</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">86</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">  <span class="text-primary">val</span> offsetY <span class="text-primary">by</span> animateFloatAsState(</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">87</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">    targetValue = <span class="text-primary">if</span> (visible) <span class="text-tertiary">0f</span> <span class="text-primary">else</span> <span class="text-tertiary">72f</span>,</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">88</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">    animationSpec = springSpec,</pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">89</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">    label = <span class="text-secondary">"toolbar_offset"</span></pre>
+</div>
+<div class="flex items-stretch px-2 py-0.5 pb-2 bg-surface-container-lowest">
+<span class="w-8 shrink-0 text-right pr-2.5 text-outline select-none font-code-sm text-code-sm leading-5">90</span>
+<span class="w-4 shrink-0 text-center text-outline select-none"></span>
+<pre class="text-on-surface whitespace-pre">  )</pre>
+</div>
+</div>
+</div>
+</main>
+<!-- 4) BottomNavBar (MD3E Android ergonomic floating pill dock) -->
+<div class="fixed bottom-5 left-0 right-0 z-50 flex justify-center px-4 pointer-events-none">
+<div class="pointer-events-auto bg-surface-container-lowest rounded-full ambient-dock ring-1 ring-outline-variant/40 px-2 py-1.5 flex items-center gap-1">
+<button class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-full px-4 py-1.5 active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[20px]" data-icon="arrow_back">arrow_back</span>
+<span class="font-label-sm text-label-sm mt-0.5">Prev</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-full px-4 py-1.5 active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[20px]" data-icon="folder_open">folder_open</span>
+<span class="font-label-sm text-label-sm mt-0.5">Files</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface rounded-full px-4 py-1.5 active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[20px]" data-icon="arrow_forward">arrow_forward</span>
+<span class="font-label-sm text-label-sm mt-0.5">Next</span>
+</button>
+<button class="flex items-center gap-1.5 bg-primary-container text-on-primary-container rounded-full px-5 py-2.5 ml-1 active:scale-95 transition-all duration-200" id="approve-btn" onclick="approvePR(this)">
+<span class="material-symbols-outlined text-[19px]" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-lg text-label-lg">Approve</span>
+</button>
+</div>
+</div>
+<!-- 5) Subtle Android gesture indicator -->
+<div class="fixed bottom-1.5 left-0 right-0 flex justify-center pointer-events-none z-50">
+<div class="w-28 h-1 rounded-full bg-outline-variant/70"></div>
+</div>
+</div>
+<script>
+    function toggleViewed() {
+      const btn = document.getElementById('viewed-btn');
+      const icon = document.getElementById('viewed-icon');
+      const isViewed = icon.style.fontVariationSettings.includes('1');
+      if (isViewed) {
+        icon.style.fontVariationSettings = "'FILL' 0";
+        icon.classList.remove('text-primary');
+        icon.classList.add('text-outline');
+        btn.classList.remove('bg-surface-container');
+        btn.classList.add('bg-surface-container-lowest', 'ring-1', 'ring-outline-variant/40');
+      } else {
+        icon.style.fontVariationSettings = "'FILL' 1";
+        icon.classList.add('text-primary');
+        icon.classList.remove('text-outline');
+        btn.classList.add('bg-surface-container');
+        btn.classList.remove('bg-surface-container-lowest', 'ring-1', 'ring-outline-variant/40');
+      }
+    }
+
+    function resolveComment(el) {
+      el.textContent = 'Resolved';
+      el.classList.remove('text-primary');
+      el.classList.add('text-secondary');
+    }
+
+    function approvePR(el) {
+      const label = el.querySelector('span:last-child');
+      label.textContent = 'Approved';
+      el.classList.remove('bg-primary-container');
+      el.classList.add('bg-secondary');
+    }
+  </script>
+</body></html>

@@ -1,0 +1,28 @@
+package com.lithub.android.navigation
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+sealed interface LitHubRoute : NavKey {
+    @Serializable
+    data object Today : LitHubRoute
+
+    @Serializable
+    data object Inbox : LitHubRoute
+
+    @Serializable
+    data object Explore : LitHubRoute
+
+    @Serializable
+    data object Profile : LitHubRoute
+
+    @Serializable
+    data class Repo(val owner: String, val name: String) : LitHubRoute
+
+    @Serializable
+    data class PrDetail(val repoFullName: String, val number: Int) : LitHubRoute
+
+    @Serializable
+    data class DiffReview(val repoFullName: String, val number: Int) : LitHubRoute
+}

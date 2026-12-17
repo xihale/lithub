@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — PR #418</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary": "#44dfab",
+            "secondary-container": "#00bf8e",
+            "surface-container-high": "#21262D",
+            "background": "#121319",
+            "on-tertiary-fixed-variant": "#614000",
+            "primary-container": "#24346E",
+            "primary-fixed-dim": "#b7c4ff",
+            "on-tertiary-fixed": "#281800",
+            "surface-tint": "#b7c4ff",
+            "outline-variant": "#30363D",
+            "on-secondary-fixed": "#002116",
+            "on-tertiary": "#442c00",
+            "on-primary-container": "#00247f",
+            "surface-bright": "#383940",
+            "secondary-fixed": "#67fcc6",
+            "surface-container": "#1e1f26",
+            "on-error-container": "#ffdad6",
+            "on-secondary": "#003827",
+            "tertiary": "#B197FC",
+            "primary": "#b7c4ff",
+            "on-primary": "#002584",
+            "inverse-primary": "#3956bf",
+            "inverse-surface": "#e3e1eb",
+            "inverse-on-surface": "#2f3037",
+            "muted": "#8B949E",
+            "on-secondary-container": "#004733",
+            "on-secondary-fixed-variant": "#00513a",
+            "error-container": "#93000a",
+            "on-primary-fixed": "#001453",
+            "surface-dim": "#121319",
+            "surface-container-lowest": "#0d0e14",
+            "surface-container-highest": "#282E36",
+            "on-background": "#e3e1eb",
+            "on-error": "#690005",
+            "on-tertiary-container": "#412a00",
+            "tertiary-fixed-dim": "#ffba46",
+            "secondary-fixed-dim": "#44dfab",
+            "tertiary-fixed": "#ffddb0",
+            "outline": "#3D444D",
+            "error": "#F85149",
+            "merged": "#A371F7",
+            "success": "#3FB950",
+            "on-primary-fixed-variant": "#1b3ca7",
+            "tertiary-container": "#c98900",
+            "surface-variant": "#33343c",
+            "surface": "#0D1117",
+            "on-surface-variant": "#c5c5d5",
+            "on-surface": "#e3e1eb",
+            "surface-container-low": "#1a1b22",
+            "primary-fixed": "#dde1ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "3rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "24px",
+            "margin": "16px",
+            "gutter": "12px",
+            "space-xs": "4px",
+            "space-lg": "16px",
+            "space-sm": "8px",
+            "space-md": "12px"
+          },
+          "fontFamily": {
+            "code": ["JetBrains Mono"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "code": ["12.5px", { "lineHeight": "19px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0.1px", "fontWeight": "400" }],
+            "headline-sm": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.2px", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.25px", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.2px", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "0px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.2px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.1px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    @keyframes waveSlide {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-24px); }
+    }
+    .wavy-animate {
+      animation: waveSlide 1.4s linear infinite;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md antialiased selection:bg-primary-container selection:text-primary">
+<div class="max-w-[412px] mx-auto min-h-screen bg-surface relative flex flex-col pb-28">
+<!-- 1. Sticky Expressive Status Header -->
+<header class="sticky top-0 z-40 bg-surface-container">
+<div class="flex justify-between items-center w-full px-4 h-16 bg-surface-container">
+<div class="flex items-center gap-2">
+<button aria-label="Back" class="w-12 h-12 -ml-2 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<span class="font-code text-code text-on-surface-variant">lithub/android</span>
+</div>
+<button aria-label="More options" class="w-12 h-12 -mr-2 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined">more_vert</span>
+</button>
+</div>
+<div class="px-4 pb-4 bg-surface-container">
+<h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight">
+          Add HorizontalFloatingToolbar &amp; SplitButton for PR triage <span class="font-code text-muted font-normal">#418</span>
+</h1>
+<div class="flex flex-wrap items-center gap-2.5 mt-3">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success/15 text-success font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">adjust</span>
+            Open
+          </span>
+<div class="flex items-center gap-2">
+<img class="w-5 h-5 rounded-full object-cover bg-surface-container-high" data-alt="Minimalist developer avatar portrait of a young software engineer in a dark studio, illuminated by subtle cool indigo and cyan rim lighting, modern corporate tech aesthetic, dark charcoal background matching #0D1117, crisp vector-like clean digital illustration style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBAXj0kkWYUt9f8xiDhpxP4ZnoKXBUtASc_5q5zs-pE8XqWDLcIrmyT5vC9gPnZmKp00vzusKhauJrOyUHNfDqFQ-5CAsS6SfaeF9uU0VJgAd0_XfO8KnkkWUGANS_eVeH3pLM4BWi-S7DCmt2GyR6ZBsufzTiD8iuHgT1EKy38iScXtdU9AI95jHWo3r4LFb7jjUk-Nkk6VUQBZCjzW_xdiPMZQblJCuhQPjn17vI2GNDfzRsP522MUfuNBPoEdA"/>
+<span class="font-label-md text-label-md text-on-surface-variant">@xihale · 2h ago</span>
+</div>
+</div>
+<div class="flex items-center justify-between gap-2 mt-3 px-3 py-1.5 rounded-md bg-surface-container-low border border-outline-variant">
+<div class="flex items-center gap-1.5 font-code text-code text-on-surface-variant truncate">
+<span class="material-symbols-outlined text-[15px] text-primary">call_split</span>
+<span class="text-primary truncate">feat/m3e-toolbar</span>
+<span class="text-muted">→</span>
+<span class="text-on-surface">main</span>
+</div>
+<div class="flex items-center gap-1.5 font-code text-code shrink-0">
+<span class="text-success">+142</span>
+<span class="text-error">-38</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Scrollable Content -->
+<main class="px-4 pt-3 flex flex-col gap-3">
+<!-- 2. Expandable CI Checks Summary Chip -->
+<section class="bg-surface-container rounded p-4 border border-outline-variant/60">
+<button class="w-full flex items-center justify-between gap-3 text-left active:scale-95 transition-transform duration-150" id="ci-toggle" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-success text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-title-md text-title-md text-on-surface">6/7 checks passing</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant transition-transform duration-200" id="ci-chevron">expand_more</span>
+</button>
+<!-- Expressive Undulating LinearWavyProgressIndicator -->
+<div class="mt-3 w-full h-2.5 rounded-full bg-surface-container-highest overflow-hidden relative">
+<div class="h-full w-[85%] overflow-hidden rounded-full relative">
+<svg class="w-[120%] h-full wavy-animate text-secondary" preserveaspectratio="none" viewbox="0 0 120 10">
+<path d="M0 5 Q 6 1, 12 5 T 24 5 T 36 5 T 48 5 T 60 5 T 72 5 T 84 5 T 96 5 T 108 5 T 120 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"></path>
+</svg>
+</div>
+</div>
+<!-- Collapsible Checks List -->
+<div class="hidden mt-3 pt-3 border-t border-outline-variant/60 flex flex-col gap-2 font-code text-code" id="ci-details">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="flex items-center gap-2"><span class="material-symbols-outlined text-success text-[16px]">check</span> lintDebug</span>
+<span class="text-muted">42s</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="flex items-center gap-2"><span class="material-symbols-outlined text-success text-[16px]">check</span> testReleaseUnitTest</span>
+<span class="text-muted">1m 18s</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[16px]">pending</span> benchmarkBaselineProfile</span>
+<span class="text-secondary">running</span>
+</div>
+</div>
+</section>
+<!-- 3. Rich Markdown Description Card -->
+<article class="bg-surface-container-low rounded p-4 border border-outline-variant/50 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-7 h-7 rounded-full object-cover bg-surface-container-high" data-alt="Minimalist developer avatar portrait of a young software engineer in a dark studio, illuminated by subtle cool indigo and cyan rim lighting, modern corporate tech aesthetic, dark charcoal background matching #0D1117, crisp vector-like clean digital illustration style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC8bFpSyVDWQt7rxzHn2Nxc2FOVIylUsrb4UO9YsNUnk_6VT-cFMN4p20YPNV4uRn9JD0_HFrgzw7tpeJB-Xxqd17Qb2tWeBebszlVADZYRIjeNZvht1LVh0tBQ7htyunGln7IGbFZrJINhPGLinYkJRi2LpiKOJcnjnpiALjSwTcg6ZGfryN7NFcpycHgESJrvdwNfHhcdHaNd86arJDbPbIeDLWVkc477sls0gPrIbNAKS-oe2etfsvkGOL_Q8w"/>
+<div>
+<span class="font-title-md text-title-md text-on-surface">@xihale</span>
+<span class="font-label-md text-label-md text-muted ml-1.5">2h ago</span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">Author</span>
+</div>
+<div class="font-body-md text-body-md text-on-surface-variant space-y-2.5 leading-relaxed">
+<p>
+            Replaces the legacy bottom action bar with Material 3 Expressive's <code class="font-code text-code text-primary bg-surface-container-highest px-1.5 py-0.5 rounded-md">HorizontalFloatingToolbar</code> and a primary <code class="font-code text-code text-primary bg-surface-container-highest px-1.5 py-0.5 rounded-md">SplitButton</code> for one-tap PR triage.
+          </p>
+</div>
+<!-- Embedded JetBrains Mono Code Block -->
+<div class="rounded-md bg-surface-container-highest border border-outline-variant p-3 overflow-x-auto">
+<pre class="font-code text-code text-on-surface leading-relaxed"><code><span class="text-tertiary">HorizontalFloatingToolbar</span>(
+  expanded = <span class="text-secondary">true</span>,
+  floatingActionButton = {
+    <span class="text-primary">SplitButton</span>(onClick = onApprove) {
+      Text(<span class="text-success">"Approve"</span>)
+    }
+  }
+)</code></pre>
+</div>
+<!-- Emoji Reaction Pills -->
+<div class="flex flex-wrap items-center gap-2 pt-1">
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-high active:scale-95 transition-transform duration-150" type="button">
+<span>🚀</span><span>4</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-high active:scale-95 transition-transform duration-150" type="button">
+<span>❤️</span><span>2</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-container/50 border border-primary/40 text-primary font-label-md text-label-md hover:bg-primary-container active:scale-95 transition-transform duration-150" type="button">
+<span>👍</span><span>5</span>
+</button>
+</div>
+</article>
+<!-- Reviewer Comment Card -->
+<article class="bg-surface-container rounded p-4 border border-outline-variant/50 flex flex-col gap-3">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<img class="w-7 h-7 rounded-full object-cover bg-surface-container-high" data-alt="Stylized portrait avatar of a female senior Android engineer with glasses in a dark mode studio, soft violet and teal ambient lighting, clean modern digital art style against a deep charcoal #121319 background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAqoxdore5kagdM-mD-QZRNSA9yXGmHEM8-ie05vIAa4ESJL9uJSFwCMSGawOflPMxW5DlQzFP2nyjAAM65Ztxdm67LaiOfT89MRyzLLrfmEK6u8T217j7E4WO3qThm-uD-1qDOFafJfhit6x6WPgtKwsZrN0CzIosZ9YFbq8mDwjOCv_Cyhy9tph9iD-I-A00FFlj7IuiqJOSUpn0R0mqDRH31kw-bRxQD0kygxM6hZ0Js-gnnmaZPWnWXtmWoAg"/>
+<div>
+<span class="font-title-md text-title-md text-on-surface">@maya-dev</span>
+<span class="font-label-md text-label-md text-muted ml-1.5">45m ago</span>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success/15 text-success font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+            Approved
+          </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          Tested on Pixel 8 Pro (Android 15). Spring physics on the SplitButton expansion feel super crisp and offline queue state persists cleanly.
+        </p>
+</article>
+</main>
+<!-- 4. Bottom Floating HorizontalFloatingToolbar -->
+<div class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[380px] z-50">
+<div class="h-14 px-2 rounded-full bg-surface-container-high border border-outline-variant flex items-center justify-between gap-1.5">
+<div class="flex items-center gap-1">
+<button aria-label="Comment" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">chat_bubble_outline</span>
+</button>
+<button class="h-9 px-2.5 rounded-full bg-surface-container border border-outline-variant flex items-center gap-1 font-code text-code hover:bg-surface-container-highest active:scale-95 transition-transform duration-150" type="button">
+<span class="text-success">+142</span>
+<span class="text-error">-38</span>
+</button>
+<button aria-label="Review" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">rate_review</span>
+</button>
+</div>
+<!-- Expressive MD3E SplitButton -->
+<div class="flex items-center h-10 gap-[1px]">
+<button class="h-full pl-3.5 pr-3 rounded-l-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-transform duration-150" id="approve-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">check</span>
+<span>Approve</span>
+</button>
+<button aria-label="Squash and Merge options" class="h-full pl-2 pr-2.5 rounded-r-full bg-primary-container text-primary flex items-center justify-center hover:opacity-90 active:scale-95 transition-transform duration-150" id="merge-menu-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+    const ciToggle = document.getElementById('ci-toggle');
+    const ciDetails = document.getElementById('ci-details');
+    const ciChevron = document.getElementById('ci-chevron');
+
+    ciToggle.addEventListener('click', () => {
+      ciDetails.classList.toggle('hidden');
+      ciChevron.classList.toggle('rotate-180');
+    });
+  </script>
+</body></html>

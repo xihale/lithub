@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Inbox</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-container": "#636262",
+            "tertiary": "#954a00",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#713700",
+            "outline": "#707884",
+            "error-container": "#ffdad6",
+            "surface-container-high": "#e8e8e6",
+            "outline-variant": "#bfc7d5",
+            "primary-fixed": "#d2e4ff",
+            "tertiary-container": "#e77600",
+            "inverse-primary": "#9fcaff",
+            "on-tertiary-fixed": "#301400",
+            "primary": "#0061a5",
+            "secondary-fixed-dim": "#c8c6c5",
+            "surface-container-lowest": "#ffffff",
+            "surface": "#f9f9f7",
+            "on-primary-fixed": "#001d36",
+            "inverse-surface": "#2f3130",
+            "tertiary-fixed": "#ffdcc6",
+            "on-tertiary-container": "#4b2200",
+            "surface-dim": "#dadad8",
+            "surface-bright": "#f9f9f7",
+            "surface-variant": "#e2e3e1",
+            "surface-container-highest": "#e2e3e1",
+            "secondary-container": "#e2dfde",
+            "on-error": "#ffffff",
+            "secondary-fixed": "#e5e2e1",
+            "on-surface-variant": "#3f4753",
+            "on-background": "#1a1c1b",
+            "primary-fixed-dim": "#9fcaff",
+            "on-primary-fixed-variant": "#00497e",
+            "on-secondary": "#ffffff",
+            "on-secondary-fixed-variant": "#474746",
+            "error": "#ba1a1a",
+            "surface-container": "#eeeeec",
+            "inverse-on-surface": "#f1f1ef",
+            "tertiary-fixed-dim": "#ffb785",
+            "on-surface": "#1a1c1b",
+            "on-error-container": "#93000a",
+            "on-primary": "#ffffff",
+            "surface-container-low": "#f4f4f2",
+            "primary-container": "#0099ff",
+            "background": "#f9f9f7",
+            "on-secondary-fixed": "#1c1b1b",
+            "surface-tint": "#0061a5",
+            "secondary": "#5f5e5e",
+            "on-primary-container": "#002f54"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "label-sm": ["IBM Plex Mono"],
+            "title-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "label-md": ["IBM Plex Mono"],
+            "label-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "title-lg": ["Inter"]
+          },
+          "fontSize": {
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "title-md": ["15px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-md": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "title-lg": ["16px", { "lineHeight": "22px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="max-w-2xl mx-auto min-h-screen bg-surface flex flex-col pb-24">
+<!-- Android Status Bar -->
+<div class="flex justify-between items-center px-margin pt-space-sm pb-space-xs bg-surface">
+<span class="font-label-sm text-label-sm text-on-surface">9:41</span>
+<div class="flex items-center gap-space-sm text-on-surface">
+<span class="material-symbols-outlined text-[14px]">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[14px]">wifi</span>
+<span class="material-symbols-outlined text-[14px]">battery_full</span>
+</div>
+</div>
+<!-- Minimal Editorial Header -->
+<header class="flex justify-between items-baseline px-margin pt-space-lg pb-space-md">
+<h1 class="font-headline-md text-headline-md text-on-surface">Inbox</h1>
+<span class="font-label-md text-label-md text-secondary">2 unread</span>
+</header>
+<!-- Quiet Text-Only Filter Tab Row -->
+<nav aria-label="Inbox filters" class="flex items-center gap-space-lg px-margin border-b border-outline-variant">
+<button class="font-label-lg text-label-lg text-on-surface border-b-2 border-primary-container pb-space-sm -mb-px transition-colors duration-150" type="button">
+        All
+      </button>
+<button class="font-label-lg text-label-lg text-secondary hover:text-on-surface pb-space-sm transition-colors duration-150" type="button">
+        Review
+      </button>
+<button class="font-label-lg text-label-lg text-secondary hover:text-on-surface pb-space-sm transition-colors duration-150" type="button">
+        Mentions
+      </button>
+</nav>
+<!-- Flat Typographic Notification List -->
+<main class="flex-1 divide-y divide-outline-variant">
+<!-- Row 1 (Unread) -->
+<article class="relative border-l-2 border-primary-container px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#418</span>
+<h2 class="font-title-md text-title-md text-on-surface">Refactor FloatingToolbar gesture thresholds for edge-to-edge</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/core</span>
+<span>·</span>
+<span>12m</span>
+<span>·</span>
+<span class="text-primary">+142</span>
+<span class="text-error">-38</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+<!-- Row 2 (Unread) -->
+<article class="relative border-l-2 border-primary-container px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#415</span>
+<h2 class="font-title-md text-title-md text-on-surface">Fix Compose recomposition loop in DiffViewport</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/core</span>
+<span>·</span>
+<span>34m</span>
+<span>·</span>
+<span class="text-primary">+28</span>
+<span class="text-error">-14</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+<!-- Row 3 (Read) -->
+<article class="relative px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#392</span>
+<h2 class="font-title-md text-title-md text-on-surface">Migrate Navigation 3 backstack state restoration</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/android</span>
+<span>·</span>
+<span>2h</span>
+<span>·</span>
+<span class="text-primary">+310</span>
+<span class="text-error">-89</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+<!-- Row 4 (Read) -->
+<article class="relative px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#409</span>
+<h2 class="font-title-md text-title-md text-on-surface">Add keyboard shortcuts for hunk navigation</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/core</span>
+<span>·</span>
+<span>4h</span>
+<span>·</span>
+<span class="text-primary">+64</span>
+<span class="text-error">-12</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+<!-- Row 5 (Read) -->
+<article class="relative px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#388</span>
+<h2 class="font-title-md text-title-md text-on-surface">Drop legacy card elevation tokens in theme</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/design</span>
+<span>·</span>
+<span>6h</span>
+<span>·</span>
+<span class="text-primary">+19</span>
+<span class="text-error">-204</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+<!-- Row 6 (Read) -->
+<article class="relative px-margin py-space-md flex items-start justify-between gap-space-md hover:bg-surface-container-low transition-colors duration-150 cursor-pointer">
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-space-sm mb-space-xs">
+<span class="font-label-md text-label-md text-secondary shrink-0">#374</span>
+<h2 class="font-title-md text-title-md text-on-surface">Tighten Markdown table cell wrapping on narrow viewports</h2>
+</div>
+<div class="font-label-sm text-label-sm text-secondary flex items-center gap-space-xs">
+<span>lithub/reader</span>
+<span>·</span>
+<span>1d</span>
+<span>·</span>
+<span class="text-primary">+47</span>
+<span class="text-error">-18</span>
+</div>
+</div>
+<span aria-label="Open pull request" class="material-symbols-outlined text-[16px] text-secondary mt-space-xs shrink-0">merge_type</span>
+</article>
+</main>
+<!-- BottomNavBar -->
+<nav aria-label="Primary navigation" class="fixed bottom-0 left-0 w-full z-50 bg-surface dark:bg-inverse-surface border-t border-outline-variant dark:border-outline">
+<div class="max-w-2xl mx-auto flex justify-around items-center px-margin py-space-sm">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant py-space-xs hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px] mb-0.5">home</span>
+<span class="font-label-lg text-label-lg">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface dark:text-inverse-on-surface border-b-2 border-primary-container dark:border-inverse-primary py-space-xs transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px] mb-0.5">inbox</span>
+<span class="font-label-lg text-label-lg">Inbox</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant py-space-xs hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px] mb-0.5">search</span>
+<span class="font-label-lg text-label-lg">Search</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant py-space-xs hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px] mb-0.5">person</span>
+<span class="font-label-lg text-label-lg">Me</span>
+</a>
+</div>
+</nav>
+</div>
+</body></html>

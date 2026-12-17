@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Inbox</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-fixed-dim": "#bdc2ff",
+            "on-primary": "#121f8b",
+            "inverse-primary": "#4854bb",
+            "surface-container-low": "#1c1b1f",
+            "tertiary": "#ffb867",
+            "on-primary-container": "#fdfaff",
+            "surface-tint": "#bdc2ff",
+            "on-tertiary": "#482900",
+            "surface-dim": "#131316",
+            "surface-variant": "#353438",
+            "on-primary-fixed": "#000965",
+            "secondary-fixed-dim": "#66df74",
+            "on-background": "#e5e1e6",
+            "surface-container": "#201f23",
+            "secondary": "#66df74",
+            "surface-container-lowest": "#0e0e11",
+            "surface-container-high": "#2a292d",
+            "tertiary-fixed": "#ffddbb",
+            "error": "#ffb4ab",
+            "on-tertiary-container": "#fffaf8",
+            "on-tertiary-fixed-variant": "#673d00",
+            "surface-bright": "#39393c",
+            "on-error-container": "#ffdad6",
+            "background": "#131316",
+            "on-surface-variant": "#c6c5d5",
+            "inverse-surface": "#e5e1e6",
+            "on-secondary": "#00390f",
+            "surface-container-highest": "#353438",
+            "on-secondary-fixed-variant": "#00531a",
+            "outline": "#908f9e",
+            "on-tertiary-fixed": "#2b1700",
+            "error-container": "#93000a",
+            "tertiary-fixed-dim": "#ffb867",
+            "secondary-fixed": "#83fc8e",
+            "inverse-on-surface": "#313034",
+            "on-surface": "#e5e1e6",
+            "on-primary-fixed-variant": "#2e3aa2",
+            "primary-fixed": "#dfe0ff",
+            "outline-variant": "#454652",
+            "primary-container": "#5e6ad2",
+            "on-error": "#690005",
+            "secondary-container": "#27a644",
+            "on-secondary-fixed": "#002106",
+            "on-secondary-container": "#00320c",
+            "surface": "#131316",
+            "tertiary-container": "#a56500",
+            "primary": "#bdc2ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem",
+            "margin": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem",
+            "gutter": "0.75rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "title-md": ["Inter"],
+            "headline-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "body-sm": ["Inter"],
+            "label-md": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.5px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "mono-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0px", "fontWeight": "500" }],
+            "title-md": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.25px", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.5px", "fontWeight": "600" }],
+            "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.5px", "fontWeight": "500" }],
+            "label-lg": ["13px", { "lineHeight": "16px", "letterSpacing": "0px", "fontWeight": "500" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.1px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="min-h-screen flex flex-col max-w-md mx-auto bg-surface-container-lowest relative pb-20">
+<!-- Minimal Android Status Bar -->
+<div class="flex items-center justify-between px-space-lg h-7 bg-surface-container-lowest text-on-surface-variant select-none">
+<span class="font-label-md text-label-md tracking-tight">9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[15px]" data-icon="signal_cellular_alt">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[15px]" data-icon="wifi">wifi</span>
+<span class="material-symbols-outlined text-[15px]" data-icon="battery_5_bar">battery_5_bar</span>
+</div>
+</div>
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 bg-surface dark:bg-surface flex justify-between items-center w-full px-space-lg h-14">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-on-surface text-[20px]" data-icon="inbox">inbox</span>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-on-surface font-bold tracking-tight">Inbox</h1>
+<span class="font-mono-md text-mono-md text-outline ml-0.5" id="unread-count">12</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button aria-label="Filter" class="w-8 h-8 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-98 transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="filter_list">filter_list</span>
+</button>
+<button aria-label="Search" class="w-8 h-8 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-98 transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="search">search</span>
+</button>
+</div>
+</header>
+<!-- Compact Filter Strip -->
+<div class="bg-surface-container-lowest border-b border-outline-variant px-space-lg py-space-sm flex items-center gap-space-sm overflow-x-auto no-scrollbar">
+<button class="filter-tab px-2.5 py-1 rounded-lg font-label-lg text-label-lg text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap" data-filter="all" type="button">
+        All
+      </button>
+<button class="filter-tab px-2.5 py-1 rounded-lg font-label-lg text-label-lg bg-surface-container border border-outline-variant text-on-surface transition-colors whitespace-nowrap" data-filter="unread" type="button">
+        Unread
+      </button>
+<button class="filter-tab px-2.5 py-1 rounded-lg font-label-lg text-label-lg text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap" data-filter="review" type="button">
+        Review requested
+      </button>
+<button class="filter-tab px-2.5 py-1 rounded-lg font-label-lg text-label-lg text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap" data-filter="assigned" type="button">
+        Assigned
+      </button>
+</div>
+<!-- Razor-clean Dense Inbox List -->
+<main class="flex-1 bg-surface-container-lowest divide-y divide-outline-variant" id="inbox-list">
+<!-- Row 1: #418 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="review" data-unread="true">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="material-symbols-outlined text-secondary-container text-[16px]" data-icon="call_merge">call_merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#418</span>
+<h2 class="font-title-md text-title-md text-on-surface truncate">Migrate FloatingToolbar to MD3E motion</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/core</span>
+<span class="font-mono-sm text-mono-sm text-outline">12m</span>
+</div>
+</div>
+</article>
+<!-- Row 2: #415 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="review" data-unread="true">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="material-symbols-outlined text-secondary-container text-[16px]" data-icon="call_merge">call_merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#415</span>
+<h2 class="font-title-md text-title-md text-on-surface truncate">Fix unified diff hunk offset on wrap</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/diff-engine</span>
+<span class="font-mono-sm text-mono-sm text-outline">28m</span>
+</div>
+</div>
+</article>
+<!-- Row 3: #409 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="assigned" data-unread="true">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="material-symbols-outlined text-outline text-[16px]" data-icon="adjust">adjust</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#409</span>
+<h2 class="font-title-md text-title-md text-on-surface truncate">Reduce cold-start Dex allocation in Inbox</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/core</span>
+<span class="font-mono-sm text-mono-sm text-outline">1h</span>
+</div>
+</div>
+</article>
+<!-- Row 4: #404 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="review" data-unread="true">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="material-symbols-outlined text-secondary-container text-[16px]" data-icon="call_merge">call_merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#404</span>
+<h2 class="font-title-md text-title-md text-on-surface truncate">Add keyboard shortcut bridge for tablets</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/core</span>
+<span class="font-mono-sm text-mono-sm text-outline">3h</span>
+</div>
+</div>
+</article>
+<!-- Row 5: #398 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="assigned" data-unread="false">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-transparent"></span>
+<span class="material-symbols-outlined text-primary-container text-[16px]" data-icon="merge">merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#398</span>
+<h2 class="font-title-md text-title-md text-on-surface-variant truncate">Support shallow git blame cache</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/diff-engine</span>
+<span class="font-mono-sm text-mono-sm text-outline">5h</span>
+</div>
+</div>
+</article>
+<!-- Row 6: #392 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="review" data-unread="false">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-transparent"></span>
+<span class="material-symbols-outlined text-primary-container text-[16px]" data-icon="merge">merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#392</span>
+<h2 class="font-title-md text-title-md text-on-surface-variant truncate">Trim redundant recompositions in PR list</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/core</span>
+<span class="font-mono-sm text-mono-sm text-outline">1d</span>
+</div>
+</div>
+</article>
+<!-- Row 7: #387 -->
+<article class="inbox-row flex items-start gap-space-md px-space-lg py-3 hover:bg-surface-container-low active:bg-surface-container transition-colors cursor-pointer" data-category="assigned" data-unread="false">
+<div class="flex items-center gap-2 pt-1 shrink-0">
+<span class="unread-dot w-1.5 h-1.5 rounded-full bg-transparent"></span>
+<span class="material-symbols-outlined text-secondary-container text-[16px]" data-icon="call_merge">call_merge</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline gap-1.5">
+<span class="font-mono-md text-mono-md text-outline shrink-0">#387</span>
+<h2 class="font-title-md text-title-md text-on-surface-variant truncate">Update Compose BOM to 2026.04</h2>
+</div>
+<div class="flex items-center justify-between mt-1">
+<span class="font-body-sm text-body-sm text-outline">lithub/core</span>
+<span class="font-mono-sm text-mono-sm text-outline">1d</span>
+</div>
+</div>
+</article>
+</main>
+<!-- BottomNavBar -->
+<nav aria-label="Primary Navigation" class="bg-surface dark:bg-surface fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-space-sm max-w-md mx-auto right-0">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant py-space-sm px-3 hover:bg-surface-container-low dark:hover:bg-surface-container-low hover:text-on-surface dark:hover:text-on-surface active:scale-98 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="home">home</span>
+<span class="font-label-md text-label-md mt-0.5">Home</span>
+</a>
+<a aria-current="page" class="flex flex-col items-center justify-center text-primary-container dark:text-primary-container py-space-sm px-3 hover:bg-surface-container-low dark:hover:bg-surface-container-low active:scale-98 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="inbox" data-weight="fill" style="font-variation-settings: 'FILL' 1;">inbox</span>
+<span class="font-label-md text-label-md text-on-surface mt-0.5">Inbox</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant py-space-sm px-3 hover:bg-surface-container-low dark:hover:bg-surface-container-low hover:text-on-surface dark:hover:text-on-surface active:scale-98 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="search">search</span>
+<span class="font-label-md text-label-md mt-0.5">Search</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant py-space-sm px-3 hover:bg-surface-container-low dark:hover:bg-surface-container-low hover:text-on-surface dark:hover:text-on-surface active:scale-98 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="person">person</span>
+<span class="font-label-md text-label-md mt-0.5">Profile</span>
+</a>
+</nav>
+</div>
+<script>
+    const filterTabs = document.querySelectorAll('.filter-tab');
+    const inboxRows = document.querySelectorAll('.inbox-row');
+
+    filterTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const filter = tab.getAttribute('data-filter');
+
+        filterTabs.forEach(t => {
+          t.classList.remove('bg-surface-container', 'border', 'border-outline-variant', 'text-on-surface');
+          t.classList.add('text-outline');
+        });
+        tab.classList.add('bg-surface-container', 'border', 'border-outline-variant', 'text-on-surface');
+        tab.classList.remove('text-outline');
+
+        inboxRows.forEach(row => {
+          const isUnread = row.getAttribute('data-unread') === 'true';
+          const category = row.getAttribute('data-category');
+
+          if (filter === 'all') {
+            row.style.display = 'flex';
+          } else if (filter === 'unread') {
+            row.style.display = isUnread ? 'flex' : 'none';
+          } else {
+            row.style.display = category === filter ? 'flex' : 'none';
+          }
+        });
+      });
+    });
+
+    inboxRows.forEach(row => {
+      row.addEventListener('click', () => {
+        const isUnread = row.getAttribute('data-unread') === 'true';
+        const dot = row.querySelector('.unread-dot');
+        const title = row.querySelector('h2');
+
+        if (isUnread) {
+          row.setAttribute('data-unread', 'false');
+          dot.classList.remove('bg-primary-container');
+          dot.classList.add('bg-transparent');
+          title.classList.remove('text-on-surface');
+          title.classList.add('text-on-surface-variant');
+        } else {
+          row.setAttribute('data-unread', 'true');
+          dot.classList.remove('bg-transparent');
+          dot.classList.add('bg-primary-container');
+          title.classList.remove('text-on-surface-variant');
+          title.classList.add('text-on-surface');
+        }
+      });
+    });
+  </script>
+</body></html>

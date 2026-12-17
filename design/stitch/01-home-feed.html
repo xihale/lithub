@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Home</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "muted": "#8B949E",
+            "on-primary-container": "#DCE4FF",
+            "on-secondary-container": "#004733",
+            "surface-tint": "#b7c4ff",
+            "primary-container": "#748ffc",
+            "on-secondary-fixed-variant": "#00513a",
+            "tertiary-container": "#c98900",
+            "surface-container-highest": "#282E36",
+            "on-secondary-fixed": "#002116",
+            "on-tertiary-fixed-variant": "#614000",
+            "primary": "#b7c4ff",
+            "surface-container": "#1e1f26",
+            "merged": "#A371F7",
+            "surface-container-low": "#1a1b22",
+            "on-tertiary": "#442c00",
+            "on-primary-fixed-variant": "#1b3ca7",
+            "surface-variant": "#33343c",
+            "outline": "#3D444D",
+            "inverse-surface": "#e3e1eb",
+            "on-surface-variant": "#c5c5d5",
+            "primary-fixed": "#dde1ff",
+            "on-secondary": "#003827",
+            "error": "#F85149",
+            "secondary-container": "#0D3B32",
+            "on-error": "#690005",
+            "background": "#121319",
+            "primary-fixed-dim": "#b7c4ff",
+            "tertiary-fixed-dim": "#ffba46",
+            "surface": "#0D1117",
+            "secondary-fixed": "#67fcc6",
+            "secondary-fixed-dim": "#44dfab",
+            "on-primary-fixed": "#001453",
+            "inverse-on-surface": "#2f3037",
+            "error-container": "#93000a",
+            "secondary": "#44dfab",
+            "on-error-container": "#ffdad6",
+            "on-primary": "#002584",
+            "tertiary": "#B197FC",
+            "surface-container-high": "#292a31",
+            "inverse-primary": "#3956bf",
+            "on-tertiary-container": "#412a00",
+            "surface-dim": "#121319",
+            "tertiary-fixed": "#ffddb0",
+            "outline-variant": "#444653",
+            "on-surface": "#e3e1eb",
+            "surface-container-lowest": "#090C10",
+            "surface-bright": "#383940",
+            "success": "#3FB950",
+            "on-background": "#e3e1eb",
+            "on-tertiary-fixed": "#281800"
+          },
+          "borderRadius": {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "3rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "24px",
+            "gutter": "12px",
+            "space-xs": "4px",
+            "space-lg": "16px",
+            "space-sm": "8px",
+            "margin": "16px",
+            "space-md": "12px"
+          },
+          "fontFamily": {
+            "body-md": ["Plus Jakarta Sans"],
+            "code": ["JetBrains Mono"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.1px", "fontWeight": "400" }],
+            "code": ["12.5px", { "lineHeight": "19px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "headline-sm": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.2px", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.25px", "fontWeight": "700" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "0px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.2px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.2px", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0.1px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes wave-slide {
+      0% {
+        transform: translateX(0);
+      }
+      100% {
+        transform: translateX(-24px);
+      }
+    }
+    .animate-wave {
+      animation: wave-slide 1.2s linear infinite;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="max-w-[412px] mx-auto min-h-screen bg-surface relative pb-24">
+<!-- TopAppBar (Shared Component) -->
+<header class="sticky top-0 z-40 bg-surface-container-low dark:bg-surface-container-low flex justify-between items-center w-full px-4 h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Terminal" class="w-12 h-12 flex items-center justify-center rounded-full text-primary dark:text-primary hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-transform duration-150" data-icon="terminal" type="button">
+<span class="material-symbols-outlined">terminal</span>
+</button>
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface dark:text-on-surface tracking-tight">LitHub</span>
+</div>
+<button aria-label="Search" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-transform duration-150" data-icon="search" type="button">
+<span class="material-symbols-outlined">search</span>
+</button>
+</header>
+<!-- Main Scrollable Content -->
+<main class="px-4 pt-3 space-y-6">
+<!-- 1) Expressive Top Greeting & Docked SearchBar -->
+<section class="space-y-4">
+<div class="flex items-center justify-between">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span>
+</span>
+<span class="font-label-sm text-label-sm text-secondary">Synced 2s ago</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg font-extrabold text-on-surface tracking-tight">Good morning, xihale</h1>
+</div>
+<button class="w-12 h-12 rounded-full p-0.5 border border-outline-variant/20 bg-surface-container-high active:scale-95 transition-transform duration-150 overflow-hidden shrink-0" type="button">
+<img class="w-full h-full rounded-full object-cover" data-alt="A stylized dark-mode developer portrait avatar of a young software engineer with subtle indigo and cyan-teal rim lighting against a deep charcoal-slate background, modern minimalist vector-inspired digital illustration, crisp high-contrast aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDNEc7AE4_umN6waXf_61PhUZcFbvpuca-Nk7_G4ECrZjbElJsSmOhi5Xu8tGCJ0QkfCYB5mEQFqQPAestQWj8SW2xlMCDmVvn3H0utaEjWE78J5W21mcnhzdO2k6LUibKilhuVgnmdXZ2kbHKf5eOKpojz1My_WUy9X0mC3DV6av3gLisYwHwcncHxBnaERPa2oKE8r5QyxVRrTMBkki-wTGYE5EkLX7Elq9q03r13rFjiJlhSh8fcoz9u55_yuw"/>
+</button>
+</div>
+<!-- Full-pill docked SearchBar -->
+<div class="relative flex items-center w-full h-12 rounded-full bg-surface-container-high border border-outline-variant/20 px-4 gap-3 focus-within:border-primary/60 transition-colors">
+<span class="material-symbols-outlined text-muted text-[20px]" data-icon="search">search</span>
+<input class="w-full bg-transparent border-none p-0 font-body-md text-body-md text-on-surface placeholder:text-muted focus:ring-0" placeholder="Search repos, code, issues..." type="text"/>
+<kbd class="font-code text-code text-muted bg-surface-container-low px-2 py-0.5 rounded-full border border-outline-variant/20">/</kbd>
+</div>
+</section>
+<!-- 2) Quick Resume Horizontal Carousel -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h2 class="font-title-md text-title-md text-on-surface">Quick Resume</h2>
+<span class="font-label-sm text-label-sm text-primary">2 active</span>
+</div>
+<div class="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+<!-- Card 1: xihale/lithub #142 -->
+<article class="min-w-[288px] rounded-[20px] bg-surface-container border border-outline-variant/20 p-4 flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform duration-150">
+<div class="flex items-start justify-between gap-2">
+<div class="space-y-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-success text-[16px]" data-icon="call_merge">call_merge</span>
+<span class="font-code text-code text-on-surface font-medium">xihale/lithub</span>
+<span class="font-code text-code text-primary">#142</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant line-clamp-1">feat(sync): offline queue delta compression</p>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-secondary font-label-sm text-label-sm shrink-0">CI Running</span>
+</div>
+<!-- Live undulating LinearWavyProgressIndicator -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-muted">Checks: 4/6 passed</span>
+<span class="font-code text-code text-secondary">67%</span>
+</div>
+<div class="w-full h-2.5 rounded-full bg-surface-container-highest overflow-hidden relative">
+<div class="w-2/3 h-full overflow-hidden rounded-full relative">
+<svg class="w-[calc(100%+24px)] h-full animate-wave" preserveaspectratio="none" viewbox="0 0 120 10">
+<defs>
+<lineargradient id="wavyGrad" x1="0%" x2="100%" y1="0%" y2="0%">
+<stop offset="0%" stop-color="#44dfab"></stop>
+<stop offset="100%" stop-color="#748ffc"></stop>
+</lineargradient>
+</defs>
+<path d="M0 5 Q 6 1, 12 5 T 24 5 T 36 5 T 48 5 T 60 5 T 72 5 T 84 5 T 96 5 T 108 5 T 120 5" fill="none" stroke="url(#wavyGrad)" stroke-linecap="round" stroke-width="3"></path>
+</svg>
+</div>
+</div>
+</div>
+</article>
+<!-- Card 2: compose/material3 #891 -->
+<article class="min-w-[288px] rounded-[20px] bg-surface-container border border-outline-variant/20 p-4 flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform duration-150">
+<div class="flex items-start justify-between gap-2">
+<div class="space-y-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-tertiary text-[16px]" data-icon="rate_review">rate_review</span>
+<span class="font-code text-code text-on-surface font-medium">compose/material3</span>
+<span class="font-code text-code text-tertiary">#891</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant line-clamp-1">expressive: spring physics for FAB menu</p>
+</div>
+</div>
+<div class="flex items-center justify-between pt-1">
+<span class="px-2.5 py-1 rounded-full bg-surface-container-highest text-tertiary border border-tertiary/30 font-label-sm text-label-sm">Review Requested</span>
+<span class="font-code text-code text-muted">+312 -48</span>
+</div>
+</article>
+</div>
+</section>
+<!-- 3) Pinned Repositories 2-column Tonal Grid -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h2 class="font-title-md text-title-md text-on-surface">Pinned Repositories</h2>
+<button class="font-label-sm text-label-sm text-muted hover:text-on-surface transition-colors" type="button">Edit</button>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<!-- Repo 1: Kotlin -->
+<a class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-3.5 flex flex-col justify-between gap-3 hover:bg-surface-container transition-colors active:scale-95 duration-150" href="#">
+<div class="space-y-1">
+<span class="font-code text-code text-on-surface font-medium block truncate">lithub-android</span>
+<span class="font-label-sm text-label-sm text-muted block truncate">Native MD3E client</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Kotlin</span>
+</div>
+<div class="flex items-center gap-1 text-muted">
+<span class="material-symbols-outlined text-[14px] text-tertiary-fixed-dim" data-icon="star" data-weight="fill" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-code text-code">2.4k</span>
+</div>
+</div>
+</a>
+<!-- Repo 2: Rust -->
+<a class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-3.5 flex flex-col justify-between gap-3 hover:bg-surface-container transition-colors active:scale-95 duration-150" href="#">
+<div class="space-y-1">
+<span class="font-code text-code text-on-surface font-medium block truncate">git-delta-rs</span>
+<span class="font-label-sm text-label-sm text-muted block truncate">Fast diff engine</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-error"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rust</span>
+</div>
+<div class="flex items-center gap-1 text-muted">
+<span class="material-symbols-outlined text-[14px] text-tertiary-fixed-dim" data-icon="star" data-weight="fill" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-code text-code">892</span>
+</div>
+</div>
+</a>
+<!-- Repo 3: TypeScript -->
+<a class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-3.5 flex flex-col justify-between gap-3 hover:bg-surface-container transition-colors active:scale-95 duration-150" href="#">
+<div class="space-y-1">
+<span class="font-code text-code text-on-surface font-medium block truncate">edge-graphql</span>
+<span class="font-label-sm text-label-sm text-muted block truncate">Schema cache layer</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">TypeScript</span>
+</div>
+<div class="flex items-center gap-1 text-muted">
+<span class="material-symbols-outlined text-[14px] text-tertiary-fixed-dim" data-icon="star" data-weight="fill" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-code text-code">514</span>
+</div>
+</div>
+</a>
+<!-- Repo 4: Go -->
+<a class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-3.5 flex flex-col justify-between gap-3 hover:bg-surface-container transition-colors active:scale-95 duration-150" href="#">
+<div class="space-y-1">
+<span class="font-code text-code text-on-surface font-medium block truncate">gh-webhook-mux</span>
+<span class="font-label-sm text-label-sm text-muted block truncate">Event multiplexer</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Go</span>
+</div>
+<div class="flex items-center gap-1 text-muted">
+<span class="material-symbols-outlined text-[14px] text-tertiary-fixed-dim" data-icon="star" data-weight="fill" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-code text-code">1.1k</span>
+</div>
+</div>
+</a>
+</div>
+</section>
+<!-- 4) Expressive Activity Stream Cards -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h2 class="font-title-md text-title-md text-on-surface">Activity Stream</h2>
+<span class="font-label-sm text-label-sm text-muted">Live feed</span>
+</div>
+<div class="space-y-3">
+<!-- Activity 1: Merged -->
+<article class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-4 space-y-2.5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-7 h-7 rounded-full object-cover border border-outline-variant/20" data-alt="Minimalist dark-mode developer avatar of a female software engineer with subtle violet and indigo neon rim lighting, clean vector-style portrait on a deep charcoal background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDPZn_D16Cbcdww1Dfm1y0AQ9Cu3L0YfHcM2_jonXXqOSEvwfoJYmrmgYml1b76diK9LZSIn1GoJ78C_J2f-YtHWcoTWQB9lfnAne0a0BpGtk7qXzlYRQoR_XFhTUYJl10UCvTKy7CGgfuVJeP4-0SKEH2V0V-ZqQKNcLKkGpaKZLKgnC5rYdK8_wBv6akrH7QAF8fFMQffZLiLPlCrYBohUZIcyArFBS02FJMJWBti9jJCVVcJADBOB2cVFwyIZA"/>
+<span class="font-body-md text-body-md font-semibold text-on-surface">elena-dev</span>
+<span class="font-label-sm text-label-sm text-muted">12m ago</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-merged/15 text-merged font-label-sm text-label-sm">Merged</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Merged <span class="font-code text-code text-on-surface">xihale/lithub#139</span> into <span class="font-code text-code text-primary">main</span> — adaptive tonal elevation for dark-first OLED panels.
+            </p>
+</article>
+<!-- Activity 2: Open -->
+<article class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-4 space-y-2.5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-7 h-7 rounded-full object-cover border border-outline-variant/20" data-alt="Minimalist dark-mode developer avatar of a systems programmer wearing glasses with subtle cyan-teal rim lighting, clean modern illustration on a deep slate background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDL0vWGyRPuzwR3dlKxFnz0l4k0GY41zHJmVp46a4c0fIyiFDqWX8M8M3qWhk4SrG5OaDlBbGGws3kM9uZC5PhbWPgQa7tQpXnRPc2ZwkiwUurF82wPTuVcpRtPmnuf3FOakitnldUJ4jJEqzWBSQBgk1UsdrqidJNUBXZw5px_Bs9jfJ6knhAuaMj6H7pIJh43V4mPs2hlxbqE_YY4y1oKJa-b2SJtVE48rIR8tm3XI6z0sJxBMNQiy3DeDM_jgQ"/>
+<span class="font-body-md text-body-md font-semibold text-on-surface">marcus_k</span>
+<span class="font-label-sm text-label-sm text-muted">48m ago</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-success/15 text-success font-label-sm text-label-sm">Open</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Opened issue <span class="font-code text-code text-on-surface">git-delta-rs#44</span>: Support Myers diff fallback for binary-adjacent UTF-8 chunks.
+            </p>
+</article>
+<!-- Activity 3: Release -->
+<article class="rounded-DEFAULT bg-surface-container-low border border-outline-variant/20 p-4 space-y-2.5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<img class="w-7 h-7 rounded-full object-cover border border-outline-variant/20" data-alt="Minimalist dark-mode developer avatar of an open-source maintainer with subtle indigo and emerald accent lighting, clean geometric portrait on a dark charcoal background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBU_lT-O0liTc9XfD_K8D1OSkDWZjVSJ919YSg1vvU3_b5uk69BoihNs8M1dcLBICNGzq3UTis-kVGN1d9C1bVanUAikGuXCV-3J_wYF5b8BL8gUQtxpUXeYp3diWf1r6j7QsoPYnlI4GmUfSThLR_9txUnXe6FB3gEBqXZV5QVoq9DTOwI3h_5B9QLXfWBd5XQXvWx9nLAFT0256IvtDXuJu2KW66xa9rpWaIFLLUnJMmPV4U35AdUNEYVxqtZzQ"/>
+<span class="font-body-md text-body-md font-semibold text-on-surface">xihale</span>
+<span class="font-label-sm text-label-sm text-muted">2h ago</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-secondary font-code text-code">v2.4.0-rc1</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Published pre-release <span class="font-code text-code text-on-surface">v2.4.0-rc1</span> with offline-first Room cache migration.
+            </p>
+</article>
+</div>
+</section>
+</main>
+<!-- 5) Expressive FloatingActionButtonMenu pill (+) -->
+<div class="fixed bottom-20 right-4 z-40 max-w-[412px]">
+<button aria-label="Create new" class="w-14 h-14 rounded-[20px] bg-primary-container text-on-primary-container flex items-center justify-center border border-outline-variant/20 active:scale-95 transition-transform duration-150" id="fab-btn" type="button">
+<span class="material-symbols-outlined text-[26px]" data-icon="add">add</span>
+</button>
+</div>
+<!-- 6) BottomNavBar (Shared Component) -->
+<nav class="bg-surface-container dark:bg-surface-container fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[412px] z-50 flex justify-around items-center px-4 h-16">
+<!-- Home (Active) -->
+<a class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary-container text-on-primary-container dark:text-on-primary-container rounded-2xl px-4 py-1 active:scale-95 transition-transform duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="home" data-weight="fill" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="font-label-sm text-label-sm">Home</span>
+</a>
+<!-- Inbox (Inactive + Unread Badge 12) -->
+<a class="relative flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-1 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-2xl active:scale-95 transition-transform duration-150" href="#">
+<div class="relative">
+<span class="material-symbols-outlined text-[22px]" data-icon="inbox">inbox</span>
+<span class="absolute -top-1 -right-2.5 px-1.5 min-w-[18px] h-[16px] rounded-full bg-error text-on-error font-label-sm text-label-sm flex items-center justify-center">12</span>
+</div>
+<span class="font-label-sm text-label-sm">Inbox</span>
+</a>
+<!-- Explore (Inactive) -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-1 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-2xl active:scale-95 transition-transform duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="explore">explore</span>
+<span class="font-label-sm text-label-sm">Explore</span>
+</a>
+<!-- Profile (Inactive) -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-1 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-2xl active:scale-95 transition-transform duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="person">person</span>
+<span class="font-label-sm text-label-sm">Profile</span>
+</a>
+</nav>
+</div>
+</body></html>

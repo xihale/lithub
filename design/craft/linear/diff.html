@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — FloatingToolbar.kt · PR #418</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-fixed-variant": "#00531a",
+            "tertiary-container": "#836f71",
+            "surface-bright": "#39393c",
+            "surface-container": "#201f23",
+            "tertiary": "#d9c1c3",
+            "primary-fixed": "#dfe0ff",
+            "primary": "#bdc2ff",
+            "outline": "#908f9e",
+            "secondary-fixed": "#83fc8e",
+            "inverse-on-surface": "#313034",
+            "surface-container-lowest": "#0e0e11",
+            "surface-container-high": "#2a292d",
+            "on-surface": "#e5e1e6",
+            "surface-container-low": "#1c1b1f",
+            "on-error": "#690005",
+            "on-surface-variant": "#c6c5d5",
+            "on-tertiary": "#3c2c2e",
+            "surface": "#131316",
+            "on-background": "#e5e1e6",
+            "tertiary-fixed": "#f6dcdf",
+            "on-primary-container": "#fdfaff",
+            "surface-container-highest": "#353438",
+            "on-tertiary-fixed": "#26181a",
+            "primary-fixed-dim": "#bdc2ff",
+            "tertiary-fixed-dim": "#d9c1c3",
+            "on-secondary-container": "#00320c",
+            "outline-variant": "#454652",
+            "on-primary-fixed-variant": "#2e3aa2",
+            "on-tertiary-fixed-variant": "#544245",
+            "on-secondary-fixed": "#002106",
+            "secondary-fixed-dim": "#66df74",
+            "primary-container": "#5e6ad2",
+            "surface-tint": "#bdc2ff",
+            "error": "#ffb4ab",
+            "on-primary": "#121f8b",
+            "on-secondary": "#00390f",
+            "surface-variant": "#353438",
+            "on-primary-fixed": "#000965",
+            "background": "#131316",
+            "inverse-primary": "#4854bb",
+            "inverse-surface": "#e5e1e6",
+            "on-error-container": "#ffdad6",
+            "secondary": "#66df74",
+            "secondary-container": "#27a644",
+            "error-container": "#93000a",
+            "on-tertiary-container": "#fffafa",
+            "surface-dim": "#131316"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-xl": "1.5rem",
+            "space-lg": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1rem",
+            "space-xs": "0.25rem",
+            "gutter": "0.75rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "code-md": ["JetBrains Mono"],
+            "body-sm": ["Inter"],
+            "code-sm": ["JetBrains Mono"],
+            "label-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "title-md": ["Inter"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.4px", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.4px", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.4px", "fontWeight": "500" }],
+            "code-md": ["13px", { "lineHeight": "19.5px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "code-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.1px", "fontWeight": "500" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.2px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+      user-select: none;
+    }
+    body {
+      background-color: #0e0e11;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md min-h-screen flex flex-col pb-20">
+<!-- 1. Minimal Android Status Bar -->
+<div class="bg-surface-container-low px-space-lg py-1.5 flex items-center justify-between text-on-surface-variant font-label-md text-label-md select-none">
+<span class="font-medium tracking-tight">9:41</span>
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-label-md" data-icon="signal_cellular_alt">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-label-md" data-icon="wifi">wifi</span>
+<span class="material-symbols-outlined text-label-md" data-icon="battery_full">battery_full</span>
+</div>
+</div>
+<!-- 2. Sticky TopAppBar Header -->
+<header class="sticky top-0 z-40 bg-surface-container dark:bg-surface-container border-b border-outline-variant dark:border-outline-variant">
+<div class="flex justify-between items-center w-full px-space-lg py-space-md">
+<div class="flex items-center gap-space-md min-w-0">
+<button aria-label="Back" class="p-1 -ml-1 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+</button>
+<div class="min-w-0">
+<div class="flex items-center gap-space-sm">
+<h1 class="font-code-md text-code-md font-medium text-on-surface truncate">FloatingToolbar.kt</h1>
+<span class="font-code-sm text-code-sm text-outline shrink-0">3/5</span>
+</div>
+<p class="font-label-md text-label-md text-outline truncate">ui/components · PR #418 · LitHub</p>
+</div>
+</div>
+<button aria-pressed="false" class="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-low border border-outline-variant text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-transform duration-150" id="viewed-toggle" type="button">
+<span class="w-3.5 h-3.5 rounded border border-outline flex items-center justify-center bg-surface-container-lowest" id="viewed-box">
+<span class="material-symbols-outlined hidden text-on-primary-container" data-icon="check" id="viewed-check" style="font-size: 12px;">check</span>
+</span>
+<span>Viewed</span>
+</button>
+</div>
+</header>
+<!-- 3. Control Bar -->
+<section class="bg-surface-container-lowest border-b border-outline-variant px-space-lg py-space-sm flex items-center justify-between gap-space-md">
+<div class="inline-flex items-center p-0.5 rounded-lg bg-surface-container-low border border-outline-variant" id="diff-mode-group">
+<button class="diff-mode-btn px-2.5 py-1 rounded-lg font-label-md text-label-md bg-surface-container-high border border-outline text-on-surface active:scale-95 transition-transform duration-150" data-mode="Unified" type="button">Unified</button>
+<button class="diff-mode-btn px-2.5 py-1 rounded-lg font-label-md text-label-md border border-transparent text-outline hover:text-on-surface active:scale-95 transition-transform duration-150" data-mode="Split" type="button">Split</button>
+<button class="diff-mode-btn px-2.5 py-1 rounded-lg font-label-md text-label-md border border-transparent text-outline hover:text-on-surface active:scale-95 transition-transform duration-150" data-mode="Wrap" type="button">Wrap</button>
+</div>
+<div class="flex items-center gap-space-sm font-code-sm text-code-sm shrink-0">
+<span class="text-secondary-container font-medium">+18</span>
+<span class="text-error font-medium">-6</span>
+</div>
+</section>
+<!-- 4. Monospace Code Diff Panel -->
+<main class="flex-1 bg-surface-container-lowest">
+<!-- Hunk Header -->
+<div class="bg-surface-container-low border-b border-outline-variant px-space-lg py-1.5 font-code-sm text-code-sm text-outline overflow-x-auto whitespace-nowrap">
+      @@ -76,12 +76,18 @@ fun FloatingReviewBar(
+    </div>
+<!-- Diff Lines -->
+<div class="font-code-md text-code-md divide-y divide-outline-variant/20 overflow-x-auto" id="diff-container">
+<!-- Line 76 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">76</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">    modifier: Modifier = Modifier,</code>
+</div>
+<!-- Line 77 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">77</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">    onApprove: () -&gt; Unit,</code>
+</div>
+<!-- Line 78 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">78</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">) {</code>
+</div>
+<!-- Line 79 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">79</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">    Surface(</code>
+</div>
+<!-- Line 80 (Deleted) -->
+<div class="flex items-stretch bg-error-container/25">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-error/80 select-none border-r border-outline-variant">80</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-error select-none">-</span>
+<code class="py-0.5 pr-space-lg text-error whitespace-pre">        tonalElevation = 4.dp,</code>
+</div>
+<!-- Line 81 (Deleted) -->
+<div class="flex items-stretch bg-error-container/25">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-error/80 select-none border-r border-outline-variant">81</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-error select-none">-</span>
+<code class="py-0.5 pr-space-lg text-error whitespace-pre">        modifier = modifier.padding(horizontal = 20.dp)</code>
+</div>
+<!-- Line 82 (Added) -->
+<div class="flex items-stretch bg-secondary-container/15">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-secondary-container select-none border-r border-outline-variant">82</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-secondary-container select-none">+</span>
+<code class="py-0.5 pr-space-lg text-on-surface whitespace-pre">        color = MaterialTheme.colorScheme.surfaceContainer,</code>
+</div>
+<!-- Line 83 (Added) -->
+<div class="flex items-stretch bg-secondary-container/15">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-secondary-container select-none border-r border-outline-variant">83</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-secondary-container select-none">+</span>
+<code class="py-0.5 pr-space-lg text-on-surface whitespace-pre">        border = BorderStroke(1.dp, OutlineVariant),</code>
+</div>
+<!-- Line 84 (Added) -->
+<div class="flex items-stretch bg-secondary-container/15">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-secondary-container select-none border-r border-outline-variant">84</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-secondary-container select-none">+</span>
+<code class="py-0.5 pr-space-lg text-on-surface whitespace-pre">        modifier = modifier.padding(horizontal = 16.dp)</code>
+</div>
+<!-- Inline Review Comment Card under Line 84 -->
+<div class="px-space-lg py-space-sm bg-surface-container-lowest">
+<div class="bg-surface-container-high border border-outline-variant rounded-xl p-space-md">
+<div class="flex items-center justify-between gap-space-sm mb-1.5">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-sm text-body-sm font-semibold text-on-surface">@mira</span>
+<span class="font-label-md text-label-md text-outline">2m ago</span>
+</div>
+<span class="px-1.5 py-0.5 rounded-lg bg-surface-container-low border border-outline text-on-surface-variant font-label-md text-label-md" id="comment-status-badge">Pending</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+            Clamp horizontal padding to 12.dp on compact widths so Approve never clips.
+          </p>
+<div class="flex items-center gap-space-lg font-label-md text-label-md text-outline">
+<button class="hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">Reply</button>
+<button class="hover:text-on-surface active:scale-95 transition-transform duration-150" id="resolve-btn" type="button">Resolve</button>
+</div>
+</div>
+</div>
+<!-- Line 85 (Added) -->
+<div class="flex items-stretch bg-secondary-container/15">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-secondary-container select-none border-r border-outline-variant">85</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-secondary-container select-none">+</span>
+<code class="py-0.5 pr-space-lg text-on-surface whitespace-pre">    ) {</code>
+</div>
+<!-- Line 86 (Added) -->
+<div class="flex items-stretch bg-secondary-container/15">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-secondary-container select-none border-r border-outline-variant">86</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-secondary-container select-none">+</span>
+<code class="py-0.5 pr-space-lg text-on-surface whitespace-pre">        Row(</code>
+</div>
+<!-- Line 87 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">87</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">            horizontalArrangement = Arrangement.spacedBy(8.dp),</code>
+</div>
+<!-- Line 88 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">88</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">            verticalAlignment = Alignment.CenterVertically</code>
+</div>
+<!-- Line 89 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">89</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">        ) {</code>
+</div>
+<!-- Line 90 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">90</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">            ApproveButton(onClick = onApprove)</code>
+</div>
+<!-- Line 91 -->
+<div class="flex items-stretch">
+<span class="w-11 shrink-0 py-0.5 pr-2 text-right font-code-sm text-code-sm text-outline select-none border-r border-outline-variant bg-surface-container-lowest">91</span>
+<span class="w-5 shrink-0 py-0.5 text-center text-outline select-none"> </span>
+<code class="py-0.5 pr-space-lg text-on-surface-variant whitespace-pre">        }</code>
+</div>
+</div>
+</main>
+<!-- 5. Quiet Native Android Bottom Action Bar -->
+<nav aria-label="Code review actions" class="fixed bottom-0 left-0 w-full z-50 bg-surface-container dark:bg-surface-container border-t border-outline-variant dark:border-outline-variant flex justify-around items-center px-space-sm py-space-sm">
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs rounded-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+<span class="font-label-md text-label-md mt-0.5">Prev</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs rounded-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="folder">folder</span>
+<span class="font-label-md text-label-md mt-0.5">Files</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs rounded-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_forward">arrow_forward</span>
+<span class="font-label-md text-label-md mt-0.5">Next</span>
+</button>
+<button class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary-container text-on-primary-container dark:text-on-primary-container rounded-lg px-space-md py-space-xs active:scale-95 transition-transform duration-150" id="approve-btn" type="button">
+<span class="material-symbols-outlined" data-icon="check">check</span>
+<span class="font-label-md text-label-md mt-0.5" id="approve-label">Approve</span>
+</button>
+</nav>
+<script>
+    (function () {
+      const viewedToggle = document.getElementById('viewed-toggle');
+      const viewedBox = document.getElementById('viewed-box');
+      const viewedCheck = document.getElementById('viewed-check');
+
+      viewedToggle.addEventListener('click', function () {
+        const isPressed = viewedToggle.getAttribute('aria-pressed') === 'true';
+        viewedToggle.setAttribute('aria-pressed', String(!isPressed));
+        if (!isPressed) {
+          viewedBox.classList.remove('bg-surface-container-lowest', 'border-outline');
+          viewedBox.classList.add('bg-primary-container', 'border-primary-container');
+          viewedCheck.classList.remove('hidden');
+          viewedToggle.classList.remove('text-on-surface-variant');
+          viewedToggle.classList.add('text-on-surface');
+        } else {
+          viewedBox.classList.add('bg-surface-container-lowest', 'border-outline');
+          viewedBox.classList.remove('bg-primary-container', 'border-primary-container');
+          viewedCheck.classList.add('hidden');
+          viewedToggle.classList.add('text-on-surface-variant');
+          viewedToggle.classList.remove('text-on-surface');
+        }
+      });
+
+      const modeButtons = document.querySelectorAll('.diff-mode-btn');
+      const diffContainer = document.getElementById('diff-container');
+
+      modeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          modeButtons.forEach(function (b) {
+            b.classList.remove('bg-surface-container-high', 'border-outline', 'text-on-surface');
+            b.classList.add('border-transparent', 'text-outline');
+          });
+          btn.classList.add('bg-surface-container-high', 'border-outline', 'text-on-surface');
+          btn.classList.remove('border-transparent', 'text-outline');
+
+          const mode = btn.getAttribute('data-mode');
+          const codeBlocks = diffContainer.querySelectorAll('code');
+          codeBlocks.forEach(function (code) {
+            if (mode === 'Wrap') {
+              code.classList.remove('whitespace-pre');
+              code.classList.add('whitespace-pre-wrap', 'break-all');
+            } else {
+              code.classList.add('whitespace-pre');
+              code.classList.remove('whitespace-pre-wrap', 'break-all');
+            }
+          });
+        });
+      });
+
+      const resolveBtn = document.getElementById('resolve-btn');
+      const statusBadge = document.getElementById('comment-status-badge');
+      let resolved = false;
+
+      resolveBtn.addEventListener('click', function () {
+        resolved = !resolved;
+        statusBadge.textContent = resolved ? 'Resolved' : 'Pending';
+        resolveBtn.textContent = resolved ? 'Reopen' : 'Resolve';
+      });
+
+      const approveBtn = document.getElementById('approve-btn');
+      const approveLabel = document.getElementById('approve-label');
+      let approved = false;
+
+      approveBtn.addEventListener('click', function () {
+        approved = !approved;
+        approveLabel.textContent = approved ? 'Approved' : 'Approve';
+      });
+    })();
+  </script>
+</body></html>

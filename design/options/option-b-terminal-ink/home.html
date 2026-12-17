@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Home</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-container": "#dcb086",
+            "primary-fixed": "#ffdcbd",
+            "inverse-on-surface": "#31302f",
+            "surface-tint": "#f0bd8b",
+            "tertiary": "#a7ccea",
+            "on-surface": "#e5e2e0",
+            "inverse-surface": "#e5e2e0",
+            "tertiary-fixed": "#c9e6ff",
+            "surface-variant": "#353533",
+            "error": "#ffb4ab",
+            "on-secondary-fixed": "#2c1600",
+            "tertiary-container": "#8cb1ce",
+            "primary-container": "#d4a373",
+            "on-primary": "#482904",
+            "on-tertiary": "#06344c",
+            "error-container": "#93000a",
+            "secondary-fixed": "#ffdcbd",
+            "surface-container": "#20201e",
+            "on-secondary-fixed-variant": "#5f401f",
+            "on-tertiary-fixed-variant": "#244a63",
+            "on-tertiary-fixed": "#001e2f",
+            "tertiary-fixed-dim": "#a6cbe9",
+            "on-primary-fixed": "#2c1600",
+            "surface-container-lowest": "#0e0e0d",
+            "surface": "#131312",
+            "surface-container-high": "#2a2a29",
+            "on-surface-variant": "#d4c4b7",
+            "surface-bright": "#3a3938",
+            "surface-container-highest": "#353533",
+            "inverse-primary": "#7d562d",
+            "on-primary-fixed-variant": "#623f18",
+            "outline-variant": "#50453b",
+            "primary-fixed-dim": "#f0bd8b",
+            "surface-dim": "#131312",
+            "on-primary-container": "#5b3912",
+            "secondary-fixed-dim": "#ebbe93",
+            "background": "#131312",
+            "outline": "#9c8e82",
+            "secondary-container": "#624321",
+            "on-error": "#690005",
+            "secondary": "#ebbe93",
+            "on-secondary": "#462a0a",
+            "on-tertiary-container": "#1d445d",
+            "on-background": "#e5e2e0",
+            "primary": "#f2be8c",
+            "on-error-container": "#ffdad6",
+            "surface-container-low": "#1c1c1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "margin": "1.25rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-sm": ["JetBrains Mono"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "mono-sm": ["JetBrains Mono"],
+            "mono-md": ["JetBrains Mono"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "22px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    body {
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+<div class="min-h-screen max-w-md mx-auto flex flex-col pb-24">
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 docked full-width bg-surface dark:bg-surface">
+<div class="flex justify-between items-center w-full px-margin py-space-sm">
+<div class="flex items-center gap-space-sm">
+<img alt="User profile avatar" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant/40" data-alt="Minimalist editorial portrait of a software engineer in warm low-key studio lighting, wearing dark matte knitwear against a deep charcoal obsidian background, subtle warm amber rim light, calm focused expression, cohesive with a warm dark terminal ink aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDot0o1yfgalIVb_KgNLQG8Rg7KvRVPa4GT_Aw2bpUZyMysQKTsfozTT78ygWd1WCdA0DeTE_YEaDtL1ELjPxBBu1hDyypsIU1agBNC1Up33FW_fDnwBU9C6WUv5XLrssUDvY5MmDc-erj4TIXAXf_80W07nylb0XMv7H8rol0BQBJiDkBdsBLlW5g49u4COSFWzPDk4Jr2jCaMvceph5AVKYGEGYJpFkdRAGZel-By8PW43vp6GeObC6MXtetKuDM"/>
+<span class="text-headline-md font-headline-md font-semibold text-on-surface dark:text-on-surface tracking-tight">LitHub</span>
+</div>
+<button aria-label="Search" class="p-space-xs rounded-full text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined text-[22px]">search</span>
+</button>
+</div>
+<!-- Subtle Pill Search Bar -->
+<div class="px-margin pb-space-sm pt-space-xs">
+<div class="flex items-center gap-space-sm bg-surface-container-low rounded-full px-space-md py-space-sm border border-outline-variant/30 focus-within:border-primary-container transition-colors duration-150">
+<span class="material-symbols-outlined text-outline text-[18px]">search</span>
+<input class="w-full bg-transparent border-none p-0 text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:ring-0" placeholder="Search repos, PRs, issues..." type="text"/>
+<span class="text-label-sm font-label-sm text-outline bg-surface-container-lowest px-space-sm py-space-xs rounded-lg border border-outline-variant/20">/</span>
+</div>
+</div>
+</header>
+<!-- Main Feed Content -->
+<main class="flex-1 px-margin space-y-space-lg pt-space-sm">
+<!-- Quick Resume Section -->
+<section aria-labelledby="quick-resume-heading" class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-label-md font-label-md text-on-surface-variant tracking-wide" id="quick-resume-heading">Quick Resume</h2>
+<span class="text-label-sm font-label-sm text-outline">2 active</span>
+</div>
+<div class="space-y-space-md">
+<!-- PR Card 1 -->
+<article class="bg-surface-container-low rounded-xl p-space-md border border-outline-variant/30 active:scale-[0.99] transition-transform duration-150">
+<div class="flex items-center justify-between gap-space-sm mb-space-xs">
+<span class="text-mono-sm font-mono-sm text-primary">xihale/lithub · #418</span>
+<span class="text-label-sm font-label-sm text-outline">3/5 viewed</span>
+</div>
+<h3 class="text-title-md font-title-md text-on-surface mb-space-md">
+              Refactor FloatingToolbar diff scroll anchoring
+            </h3>
+<!-- Muted CI Progress Bar -->
+<div class="space-y-space-xs mb-space-md">
+<div class="flex items-center justify-between text-label-sm font-label-sm">
+<span class="text-on-surface-variant">CI Checks</span>
+<span class="text-primary">6/7 passing</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden flex gap-0.5">
+<div class="h-full bg-tertiary rounded-l-full" style="width: 85.7%"></div>
+<div class="h-full bg-primary-container rounded-r-full" style="width: 14.3%"></div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-outline-variant/20">
+<div class="flex items-center gap-space-sm text-mono-sm font-mono-sm">
+<span class="text-tertiary">+142</span>
+<span class="text-error">-38</span>
+</div>
+<span class="text-label-sm font-label-sm text-primary-container flex items-center gap-space-xs">
+                Resume review
+                <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</span>
+</div>
+</article>
+<!-- PR Card 2 -->
+<article class="bg-surface-container-low rounded-xl p-space-md border border-outline-variant/30 active:scale-[0.99] transition-transform duration-150">
+<div class="flex items-center justify-between gap-space-sm mb-space-xs">
+<span class="text-mono-sm font-mono-sm text-primary">compose-ext/diff-kit · #92</span>
+<span class="text-label-sm font-label-sm text-outline">14m ago</span>
+</div>
+<h3 class="text-title-md font-title-md text-on-surface mb-space-md">
+              Add word-wrap toggle and line gutter alignment
+            </h3>
+<div class="flex items-center justify-between pt-space-xs border-t border-outline-variant/20">
+<span class="inline-flex items-center gap-space-xs px-space-sm py-space-xs rounded-full bg-surface-container-lowest text-tertiary text-label-sm font-label-sm border border-outline-variant/20">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                Checks passed
+              </span>
+<div class="flex items-center gap-space-sm text-mono-sm font-mono-sm">
+<span class="text-tertiary">+64</span>
+<span class="text-error">-19</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- Pinned Repositories Section -->
+<section aria-labelledby="pinned-repos-heading" class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-label-md font-label-md text-on-surface-variant tracking-wide" id="pinned-repos-heading">Pinned Repositories</h2>
+<button class="text-label-sm font-label-sm text-primary hover:text-primary-fixed transition-colors">Edit</button>
+</div>
+<div class="bg-surface-container-low rounded-xl border border-outline-variant/30 divide-y divide-outline-variant/20 overflow-hidden">
+<!-- Repo 1 -->
+<a class="flex items-center justify-between px-space-md py-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-primary-container text-[20px]">folder_code</span>
+<span class="text-mono-md font-mono-md text-on-surface truncate">xihale/lithub</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0 text-label-sm font-label-sm text-outline">
+<span>Kotlin</span>
+<span>·</span>
+<span class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px] text-primary">star</span>
+                1.4k
+              </span>
+</div>
+</a>
+<!-- Repo 2 -->
+<a class="flex items-center justify-between px-space-md py-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-primary-container text-[20px]">terminal</span>
+<span class="text-mono-md font-mono-md text-on-surface truncate">ghostty-org/ghostty</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0 text-label-sm font-label-sm text-outline">
+<span>Zig</span>
+<span>·</span>
+<span class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px] text-primary">star</span>
+                28.4k
+              </span>
+</div>
+</a>
+<!-- Repo 3 -->
+<a class="flex items-center justify-between px-space-md py-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-primary-container text-[20px]">layers</span>
+<span class="text-mono-md font-mono-md text-on-surface truncate">androidx/material3</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0 text-label-sm font-label-sm text-outline">
+<span>Kotlin</span>
+<span>·</span>
+<span class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px] text-primary">star</span>
+                9.2k
+              </span>
+</div>
+</a>
+</div>
+</section>
+<!-- Activity Stream Section -->
+<section aria-labelledby="activity-stream-heading" class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-label-md font-label-md text-on-surface-variant tracking-wide" id="activity-stream-heading">Activity Stream</h2>
+<span class="text-label-sm font-label-sm text-outline">Today</span>
+</div>
+<div class="space-y-space-md">
+<!-- Merged PR Event -->
+<article class="bg-surface-container-low rounded-xl p-space-md border border-outline-variant/30 space-y-space-sm">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-surface-container text-tertiary-fixed-dim">
+<span class="material-symbols-outlined text-[16px]">merge</span>
+</span>
+<div>
+<p class="text-body-sm font-body-sm text-on-surface">
+<span class="font-semibold">mitchellh</span> merged <span class="text-mono-sm font-mono-sm text-primary">#1804</span>
+</p>
+<p class="text-label-sm font-label-sm text-outline">ghostty-org/ghostty · 42m ago</p>
+</div>
+</div>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container text-tertiary-fixed-dim text-label-sm font-label-sm">
+                Merged
+              </span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant pl-9">
+              renderer: stabilize glyph atlas subpixel offset on high-DPI displays
+            </p>
+</article>
+<!-- Review Comment Preview with Sunken Code Well -->
+<article class="bg-surface-container-low rounded-xl p-space-md border border-outline-variant/30 space-y-space-sm">
+<div class="flex items-start gap-space-sm">
+<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-surface-container text-primary">
+<span class="material-symbols-outlined text-[16px]">chat_bubble_outline</span>
+</span>
+<div class="min-w-0 flex-1">
+<p class="text-body-sm font-body-sm text-on-surface">
+<span class="font-semibold">elena-dev</span> commented on <span class="text-mono-sm font-mono-sm text-primary">xihale/lithub#418</span>
+</p>
+<p class="text-label-sm font-label-sm text-outline">DiffScrollState.kt · 1h ago</p>
+</div>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant pl-9">
+              Let's guard the anchor offset against negative viewport bounds during fast fling.
+            </p>
+<!-- Sunken Code Well -->
+<div class="ml-9 bg-surface-container-lowest rounded-lg p-space-sm border border-outline-variant/20 overflow-x-auto">
+<pre class="text-mono-sm font-mono-sm text-on-surface-variant leading-relaxed"><code><span class="text-outline select-none mr-2">114</span>val safeOffset = max(0, anchorY - toolbarHeight)
+<span class="text-outline select-none mr-2">115</span>scrollState.scrollTo(safeOffset)</code></pre>
+</div>
+</article>
+</div>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav aria-label="Primary Navigation" class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-space-sm py-space-sm bg-surface-container-high dark:bg-surface-container-high docked full-width bottom-0">
+<a aria-current="page" class="flex flex-col items-center justify-center bg-secondary-container dark:bg-secondary-container text-on-secondary-container dark:text-on-secondary-container rounded-full px-space-md py-space-xs active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="text-label-sm font-label-sm mt-0.5">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]">inbox</span>
+<span class="text-label-sm font-label-sm mt-0.5">Inbox</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]">explore</span>
+<span class="text-label-sm font-label-sm mt-0.5">Explore</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]">person</span>
+<span class="text-label-sm font-label-sm mt-0.5">Profile</span>
+</a>
+</nav>
+</div>
+</body></html>

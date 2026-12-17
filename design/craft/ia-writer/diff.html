@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — DiffView.kt</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-low": "#f4f4f2",
+            "on-secondary": "#ffffff",
+            "on-secondary-container": "#636262",
+            "error": "#ba1a1a",
+            "on-primary-fixed-variant": "#00497e",
+            "on-error": "#ffffff",
+            "outline": "#707884",
+            "tertiary": "#954a00",
+            "secondary-container": "#e2dfde",
+            "tertiary-container": "#e77600",
+            "surface-container-highest": "#e2e3e1",
+            "on-secondary-fixed": "#1c1b1b",
+            "tertiary-fixed": "#ffdcc6",
+            "inverse-on-surface": "#f1f1ef",
+            "background": "#f9f9f7",
+            "surface": "#f9f9f7",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-fixed-dim": "#ffb785",
+            "primary-fixed": "#d2e4ff",
+            "outline-variant": "#bfc7d5",
+            "secondary": "#5f5e5e",
+            "surface-variant": "#e2e3e1",
+            "secondary-fixed-dim": "#c8c6c5",
+            "on-primary": "#ffffff",
+            "on-background": "#1a1c1b",
+            "on-tertiary": "#ffffff",
+            "secondary-fixed": "#e5e2e1",
+            "error-container": "#ffdad6",
+            "surface-container": "#eeeeec",
+            "on-surface": "#1a1c1b",
+            "on-secondary-fixed-variant": "#474746",
+            "on-tertiary-fixed": "#301400",
+            "surface-container-high": "#e8e8e6",
+            "on-error-container": "#93000a",
+            "on-surface-variant": "#3f4753",
+            "surface-bright": "#f9f9f7",
+            "primary-fixed-dim": "#9fcaff",
+            "inverse-surface": "#2f3130",
+            "on-tertiary-fixed-variant": "#713700",
+            "inverse-primary": "#9fcaff",
+            "primary": "#0061a5",
+            "primary-container": "#0099ff",
+            "surface-tint": "#0061a5",
+            "on-tertiary-container": "#4b2200",
+            "on-primary-container": "#002f54",
+            "on-primary-fixed": "#001d36",
+            "surface-dim": "#dadad8"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2.5rem",
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "margin": "1.25rem"
+          },
+          "fontFamily": {
+            "headline-md": ["IBM Plex Mono"],
+            "body-lg": ["IBM Plex Mono"],
+            "label-md": ["Inter"],
+            "code-sm": ["IBM Plex Mono"],
+            "code-md": ["IBM Plex Mono"],
+            "label-sm": ["Inter"],
+            "headline-lg": ["IBM Plex Mono"],
+            "body-sm": ["IBM Plex Mono"],
+            "headline-sm": ["IBM Plex Mono"],
+            "body-md": ["IBM Plex Mono"],
+            "label-lg": ["Inter"]
+          },
+          "fontSize": {
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "code-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "code-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["17px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+    }
+    .diff-added {
+      background-color: #EDF7F0;
+      color: #1F7A3E;
+    }
+    .diff-removed {
+      background-color: #FBEFEF;
+      color: #B83232;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="max-w-md mx-auto min-h-screen bg-surface flex flex-col relative pb-20">
+<!-- Android Status Bar -->
+<div class="w-full bg-surface px-margin pt-space-sm pb-space-xs flex items-center justify-between text-on-surface">
+<span class="font-label-sm text-label-sm tabular-nums">9:41</span>
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined" style="font-size: 14px;">signal_cellular_alt</span>
+<span class="material-symbols-outlined" style="font-size: 14px;">wifi</span>
+<span class="material-symbols-outlined" style="font-size: 14px;">battery_full</span>
+</div>
+</div>
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-inverse-surface border-b border-outline-variant dark:border-outline-variant flex justify-between items-center w-full px-margin py-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<button aria-label="Back" class="text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150 flex items-center justify-center" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+</button>
+<h1 class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface truncate">DiffView.kt</h1>
+<span class="font-code-sm text-code-sm text-outline ml-1 shrink-0">3/5</span>
+</div>
+<button class="font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150 flex items-center gap-1 shrink-0" type="button">
+<span class="material-symbols-outlined" data-icon="check" style="font-size: 16px;">check</span>
+<span>Viewed</span>
+</button>
+</header>
+<!-- Main Diff Reading Surface -->
+<main class="flex-1 w-full bg-surface-container">
+<!-- Hunk Header -->
+<div class="bg-surface-container-high px-margin py-space-xs border-b border-outline-variant">
+<code class="font-code-sm text-code-sm text-on-surface-variant block truncate">@@ -78,12 +78,15 @@ fun FloatingToolbar(</code>
+</div>
+<!-- Diff Lines 78 to 84 -->
+<div class="font-code-md text-code-md leading-relaxed overflow-x-auto">
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">78</span>
+<pre class="flex-1 whitespace-pre text-on-surface"><span class="text-on-surface-variant">@Composable</span></pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">79</span>
+<pre class="flex-1 whitespace-pre text-on-surface"><span class="text-on-surface-variant">fun</span> FloatingToolbar(</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">80</span>
+<pre class="flex-1 whitespace-pre text-on-surface">    scrollState: ScrollState,</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">81</span>
+<pre class="flex-1 whitespace-pre text-on-surface">    modifier: Modifier = Modifier</pre>
+</div>
+<!-- 2 Deleted Lines -->
+<div class="flex px-margin py-0.5 diff-removed">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">82</span>
+<pre class="flex-1 whitespace-pre">-   <span class="opacity-80">val</span> threshold = 120f</pre>
+</div>
+<div class="flex px-margin py-0.5 diff-removed">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">83</span>
+<pre class="flex-1 whitespace-pre">-   <span class="opacity-80">val</span> isVisible = scrollState.value &lt; threshold</pre>
+</div>
+<!-- 4 Added Lines -->
+<div class="flex px-margin py-0.5 diff-added">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">82</span>
+<pre class="flex-1 whitespace-pre">+   <span class="opacity-80">val</span> rawVelocity = scrollState.velocity</pre>
+</div>
+<div class="flex px-margin py-0.5 diff-added">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">83</span>
+<pre class="flex-1 whitespace-pre">+   <span class="opacity-80">val</span> clamped = rawVelocity.coerceIn(-480f, 480f)</pre>
+</div>
+<div class="flex px-margin py-0.5 diff-added">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">84</span>
+<pre class="flex-1 whitespace-pre">+   <span class="opacity-80">val</span> insetModifier = modifier.navigationBarsPadding()</pre>
+</div>
+<div class="flex px-margin py-0.5 diff-added">
+<span class="w-8 shrink-0 text-right pr-3 select-none tabular-nums font-code-sm text-code-sm opacity-75">85</span>
+<pre class="flex-1 whitespace-pre">+   <span class="opacity-80">val</span> isVisible = clamped &lt; 120f</pre>
+</div>
+</div>
+<!-- Editorial Inline Review Note -->
+<section aria-label="Inline review note" class="bg-surface border-y border-outline-variant py-space-md pr-margin">
+<div class="ml-6 pl-space-md border-l-2 border-primary-container">
+<div class="font-code-sm text-code-sm text-on-surface-variant mb-space-xs">
+            @alex · 4m
+          </div>
+<p class="font-body-md text-body-md text-on-surface mb-space-sm">
+            Can we clamp the velocity threshold here so fast flings do not snap the bar open mid-read?
+          </p>
+<button class="font-label-lg text-label-lg text-primary-container hover:underline active:opacity-80 transition-opacity duration-150" type="button">
+            Reply
+          </button>
+</div>
+</section>
+<!-- Remaining Context Diff Lines 86 to 94 -->
+<div class="font-code-md text-code-md leading-relaxed overflow-x-auto pb-space-lg">
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">86</span>
+<pre class="flex-1 whitespace-pre text-on-surface">    AnimatedVisibility(</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">87</span>
+<pre class="flex-1 whitespace-pre text-on-surface">        visible = isVisible,</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">88</span>
+<pre class="flex-1 whitespace-pre text-on-surface">        enter = fadeIn(tween(150)),</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">89</span>
+<pre class="flex-1 whitespace-pre text-on-surface">        exit = fadeOut(tween(120))</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">90</span>
+<pre class="flex-1 whitespace-pre text-on-surface">    ) {</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">91</span>
+<pre class="flex-1 whitespace-pre text-on-surface">        Surface(modifier = insetModifier) {</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">92</span>
+<pre class="flex-1 whitespace-pre text-on-surface">            ToolbarActions()</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">93</span>
+<pre class="flex-1 whitespace-pre text-on-surface">        }</pre>
+</div>
+<div class="flex px-margin py-0.5">
+<span class="w-8 shrink-0 text-right pr-3 text-outline select-none tabular-nums font-code-sm text-code-sm">94</span>
+<pre class="flex-1 whitespace-pre text-on-surface">    }</pre>
+</div>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav aria-label="Diff navigation" class="bg-surface dark:bg-inverse-surface border-t border-outline-variant dark:border-outline-variant fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-50 flex justify-around items-center px-margin py-space-sm">
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1 hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+<span class="font-label-lg text-label-lg mt-0.5">Prev</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1 hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+<span class="font-label-lg text-label-lg mt-0.5">Files</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-2 py-1 hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="arrow_forward">arrow_forward</span>
+<span class="font-label-lg text-label-lg mt-0.5">Next</span>
+</button>
+<button class="flex flex-col items-center justify-center text-primary dark:text-inverse-primary border-b border-primary dark:border-inverse-primary px-2 py-1 hover:text-primary dark:hover:text-inverse-primary active:opacity-80 transition-opacity duration-150" type="button">
+<span class="material-symbols-outlined" data-icon="check">check</span>
+<span class="font-label-lg text-label-lg mt-0.5">Approve</span>
+</button>
+</nav>
+</div>
+</body></html>

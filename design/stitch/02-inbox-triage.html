@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>LitHub — Inbox</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline-variant": "#444653",
+            "on-secondary-fixed-variant": "#00513a",
+            "on-primary-fixed": "#001453",
+            "secondary-fixed-dim": "#44dfab",
+            "surface-variant": "#33343c",
+            "on-tertiary-container": "#412a00",
+            "success": "#3FB950",
+            "tertiary-fixed-dim": "#ffba46",
+            "inverse-on-surface": "#2f3037",
+            "secondary-container": "#00bf8e",
+            "on-primary-container": "#DCE4FF",
+            "inverse-surface": "#e3e1eb",
+            "outline": "#3D444D",
+            "on-surface-variant": "#c5c5d5",
+            "inverse-primary": "#3956bf",
+            "surface-tint": "#b7c4ff",
+            "surface-container-lowest": "#0d0e14",
+            "surface-container-highest": "#33343c",
+            "merged": "#A371F7",
+            "primary-container": "#748ffc",
+            "surface-container": "#1e1f26",
+            "primary-fixed": "#dde1ff",
+            "background": "#121319",
+            "on-error-container": "#ffdad6",
+            "muted": "#8B949E",
+            "surface-container-low": "#161B22",
+            "error-container": "#93000a",
+            "on-surface": "#e3e1eb",
+            "surface-container-high": "#21262D",
+            "on-tertiary-fixed": "#281800",
+            "on-tertiary": "#442c00",
+            "on-primary-fixed-variant": "#1b3ca7",
+            "surface": "#0D1117",
+            "on-tertiary-fixed-variant": "#614000",
+            "surface-dim": "#121319",
+            "primary": "#b7c4ff",
+            "tertiary-container": "#c98900",
+            "primary-fixed-dim": "#b7c4ff",
+            "secondary-fixed": "#67fcc6",
+            "tertiary": "#B197FC",
+            "on-error": "#690005",
+            "error": "#F85149",
+            "secondary": "#44dfab",
+            "on-background": "#e3e1eb",
+            "on-secondary-container": "#004733",
+            "on-primary": "#002584",
+            "on-secondary-fixed": "#002116",
+            "on-secondary": "#003827",
+            "tertiary-fixed": "#ffddb0",
+            "surface-bright": "#383940"
+          },
+          "borderRadius": {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "3rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "16px",
+            "space-xs": "4px",
+            "gutter": "12px",
+            "space-xl": "24px",
+            "space-md": "12px",
+            "margin": "16px",
+            "space-sm": "8px"
+          },
+          "fontFamily": {
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "code": ["JetBrains Mono"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.2px", "fontWeight": "500" }],
+            "headline-sm": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.2px", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.2px", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "0px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.1px", "fontWeight": "400" }],
+            "code": ["12.5px", { "lineHeight": "19px", "letterSpacing": "0px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.25px", "fontWeight": "700" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0.1px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #0D1117;
+      color: #e3e1eb;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overscroll-behavior-y: contain;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+    /* Organic morphing spinner for MD3E ContainedLoadingIndicator */
+    @keyframes morphSpin {
+      0% {
+        border-radius: 38% 62% 63% 37% / 41% 44% 56% 59%;
+        transform: rotate(0deg) scale(1);
+      }
+      50% {
+        border-radius: 60% 40% 35% 65% / 55% 60% 40% 45%;
+        transform: rotate(180deg) scale(0.92);
+      }
+      100% {
+        border-radius: 38% 62% 63% 37% / 41% 44% 56% 59%;
+        transform: rotate(360deg) scale(1);
+      }
+    }
+    .organic-spinner {
+      animation: morphSpin 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface min-h-screen flex justify-center selection:bg-primary-container selection:text-on-primary-container">
+<!-- Mobile Android Viewport Container (412x915dp edge-to-edge) -->
+<div class="w-full max-w-[412px] min-h-screen bg-surface relative flex flex-col pb-[152px]">
+<!-- 1) Expressive TopAppBar -->
+<header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md pt-3 pb-2.5 px-margin flex justify-between items-center w-full">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[24px]" data-icon="inbox" data-weight="fill" style="font-variation-settings: 'FILL' 1;">inbox</span>
+<h1 class="font-headline-lg text-headline-lg font-extrabold tracking-tight text-on-surface">Inbox</h1>
+</div>
+<!-- Compact Expressive ContainedLoadingIndicator / Sync Status Chip -->
+<div class="flex items-center gap-2 bg-surface-container-high border border-outline/20 rounded-full pl-2 pr-3 py-1.5">
+<div class="w-4 h-4 bg-primary-container/25 flex items-center justify-center rounded-full">
+<div class="w-2.5 h-2.5 bg-primary-container organic-spinner"></div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-tight">Syncing · 12 unread</span>
+</div>
+<!-- Trailing Search Icon -->
+<button aria-label="Search notifications" class="w-12 h-12 -mr-2 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[22px]" data-icon="search">search</span>
+</button>
+</header>
+<!-- 2) Connected MD3 Expressive ButtonGroup Segmented Filter Pills -->
+<section aria-label="Notification filters" class="px-margin pt-1 pb-3">
+<div class="flex items-center gap-1.5 w-full h-[40px]" role="tablist">
+<button aria-selected="false" class="filter-pill flex-1 h-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-l-full rounded-r-[6px] font-label-md text-label-md font-semibold flex items-center justify-center transition-all duration-200 active:scale-95 border border-outline/20" role="tab">
+          All
+        </button>
+<button aria-selected="true" class="filter-pill flex-[1.2] h-full bg-primary-container text-on-primary-container rounded-[6px] font-label-md text-label-md font-bold flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-95" role="tab">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">check</span>
+          Unread
+        </button>
+<button aria-selected="false" class="filter-pill flex-[1.15] h-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-[6px] font-label-md text-label-md font-semibold flex items-center justify-center transition-all duration-200 active:scale-95 border border-outline/20" role="tab">
+          Mentions
+        </button>
+<button aria-selected="false" class="filter-pill flex-1 h-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-r-full rounded-l-[6px] font-label-md text-label-md font-semibold flex items-center justify-center transition-all duration-200 active:scale-95 border border-outline/20" role="tab">
+          Review
+        </button>
+</div>
+</section>
+<!-- 3) High-Contrast Notification Triage Cards -->
+<main class="px-margin flex flex-col gap-gutter">
+<!-- Card 1: Unread PR Review Requested -->
+<article class="bg-surface-container rounded-[20px] p-4 border border-outline/20 active:scale-[0.99] transition-transform duration-150 cursor-pointer">
+<div class="flex items-start justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-success text-[18px] shrink-0" style="font-variation-settings: 'FILL' 1;">call_split</span>
+<span class="font-code text-code text-muted truncate">xihale/lithub #142</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-muted">4m</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface line-clamp-2 mb-3">
+          feat(sync): add offline-first SQLite delta queue for notification triage
+        </h2>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover border border-outline/30" data-alt="Minimalist dark-mode developer avatar featuring a stylized geometric fox emblem in glowing indigo and cyan-teal accents against a deep charcoal-slate #161B22 background, crisp vector aesthetic, modern software engineering identity." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTNWQcFSYcqEDbYkH7IeltkpEcxs4r11zkJBbNRACRqwdA8RRAY8wT3t5nwHIKjhFxVw9PirXGxsMkiog2WgC5Qjcz2lx7-M3CuiJge5ebMOan3BHP1A3nk6fmc56frbTk-3mMdOpUWJi9eW9RhEgsu7U7iq-fELyrsBZIgKC6HwAXCyr08Ivxlr_7OI1mPOrOAWh8BOFkUDgEBNBlErmlxlBiZnJAHskhWnkPvW_L0URYr0jwnP_JUOGUHzr-uw"/>
+<span class="font-label-md text-label-md text-on-surface-variant">xihale</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-sm text-label-sm border border-primary-container/30">
+            review_requested
+          </span>
+</div>
+</article>
+<!-- Card 2: Unread CI Failed -->
+<article class="bg-surface-container rounded-[20px] p-4 border border-outline/20 active:scale-[0.99] transition-transform duration-150 cursor-pointer">
+<div class="flex items-start justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-error text-[18px] shrink-0" style="font-variation-settings: 'FILL' 1;">cancel</span>
+<span class="font-code text-code text-muted truncate">androidx/compose-samples #891</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-muted">18m</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface line-clamp-2 mb-3">
+          CI: Android Instrumented Tests failed on API 35 (Material3Expressive)
+        </h2>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover border border-outline/30" data-alt="Clean dark-mode automated CI bot avatar with a glowing emerald-green and slate-gray circuit node icon on a #161B22 surface, sleek modern Android developer tooling style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB47plttD6DFC6xuiW8KqDOzVbjTfGj-bqgFkmqPN_lMKqLx7QKz-8aYrYT8SA7xdhHZqWi1NbtoEiU2x_L9si8nx5y0nnnMQjXN6YsxeFsox6Gemq0tzKLnqvzzt8UOo0xhfkph522XYZ79dSk-juCs5xM3FJiZ0nlOJ6olS8o_MkZ_-B77Xbzv_dP27W5PO7YmQxApfNAeSBhWk08UbP-5tTbxpgROxaaAjQ2wSVEN4RR8Sr4fiWTXAes_gzd3g"/>
+<span class="font-label-md text-label-md text-on-surface-variant">github-actions</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-error/15 text-error font-label-sm text-label-sm border border-error/30">
+            CI failed
+          </span>
+</div>
+</article>
+<!-- 4) Middle Notification Card Slightly Swiped Horizontally Revealing Tactile Swipe-Action Affordance Pills -->
+<div class="relative rounded-[20px] overflow-hidden">
+<!-- Swipe Action Affordance Layer Behind Card -->
+<div class="absolute inset-0 flex items-center justify-between px-2.5 bg-surface-container-lowest rounded-[20px] border border-outline/20">
+<!-- Left Side: Green Done (#3FB950) -->
+<div class="flex items-center gap-1.5 bg-success text-surface font-label-md text-label-md font-bold px-3.5 py-2 rounded-full">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">done</span>
+<span>Done</span>
+</div>
+<!-- Right Side: Indigo Save (#748FFC) -->
+<div class="flex items-center gap-1.5 bg-primary-container text-on-primary-container font-label-md text-label-md font-bold px-3.5 py-2 rounded-full">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">bookmark</span>
+<span>Save</span>
+</div>
+</div>
+<!-- Swiped Foreground Card (shifted slightly right to reveal Done pill) -->
+<article class="relative z-10 translate-x-[78px] bg-surface-container rounded-[20px] p-4 border border-outline/30 transition-transform duration-300 cursor-grab active:cursor-grabbing" id="swiped-card">
+<div class="flex items-start justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-merged text-[18px] shrink-0" style="font-variation-settings: 'FILL' 1;">merge</span>
+<span class="font-code text-code text-muted truncate">kotlin/kotlinx.coroutines #4109</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-muted">42m</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface line-clamp-2 mb-3">
+            Fix Flow.debounce race condition under UnconfinedTestDispatcher
+          </h2>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover border border-outline/30" data-alt="Modern dark-mode developer profile portrait with subtle violet and indigo rim lighting, clean minimalist aesthetic matching a #161B22 charcoal-slate UI." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC4aETPFkjkfWySbpP8j2VojxlZS9316lBF9Hgo_GOO8iTaXiQDXYNrLwihhmB7WEjga19mSV79q3AMeJphNt7e8pxTOU_FTRtKX1-uq6Gyd-IliOcQD1pxazA440UmZ-kzRcLav_leN6S_3jH7wGUirvLpDXhEfirdHAURrakohFthnkJEPdG4T1KKGVxIX4q8Jr67RDOQzbOOfTZOGYB--ORDR6cWderWP9_JqpeOz34VwAlvnPs2fgC3V-ivyw"/>
+<span class="font-label-md text-label-md text-on-surface-variant">elizarov</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-tertiary/15 text-tertiary font-label-sm text-label-sm border border-tertiary/30">
+              @mention
+            </span>
+</div>
+</article>
+</div>
+<!-- Card 4: Unread Issue -->
+<article class="bg-surface-container rounded-[20px] p-4 border border-outline/20 active:scale-[0.99] transition-transform duration-150 cursor-pointer">
+<div class="flex items-start justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-success text-[18px] shrink-0" style="font-variation-settings: 'FILL' 1;">adjust</span>
+<span class="font-code text-code text-muted truncate">material-components/mdc-android #3821</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-muted">1h</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface line-clamp-2 mb-3">
+          [HorizontalFloatingToolbar] Support edge-to-edge WindowInsets padding
+        </h2>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover border border-outline/30" data-alt="Abstract dark-mode developer avatar with cyan-teal and indigo geometric waves on a deep #161B22 background, crisp Material 3 Expressive aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDTICxsO1Ebven9UYckV6mFCDEp_j6lDoTwch2S8zxxIR9uhWCuPa3SvfdNzA-7EV_qCn1qF4cZXKpsNL_Rb2bZDOftOPg4HkXePE-ucy17htzhH1WV9amx4ooaYOBPL6i3Lnka6fIH17WQBeLrxsUyz20kwbkzlj6lEhekhtsK0KMhS0bFlUzxBbM4lAalA30LklVL99yy_U_WBwpLZRKa1BKNukd5w8q04ZlxbcDn6wR_C5tQyov9Wn-07cV_uA"/>
+<span class="font-label-md text-label-md text-on-surface-variant">connyduck</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container/20 text-secondary font-label-sm text-label-sm border border-secondary-container/30">
+            subscribed
+          </span>
+</div>
+</article>
+<!-- Card 5: Read Card (#161B22 surfaceContainerLow) -->
+<article class="bg-surface-container-low rounded-[20px] p-4 border border-outline/15 opacity-80 active:scale-[0.99] transition-transform duration-150 cursor-pointer">
+<div class="flex items-start justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-merged text-[18px] shrink-0" style="font-variation-settings: 'FILL' 1;">merge</span>
+<span class="font-code text-code text-muted truncate">xihale/lithub #139</span>
+</div>
+<span class="font-label-sm text-label-sm text-muted shrink-0">3h</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface-variant line-clamp-2 mb-3">
+          chore(deps): bump Room to 2.7.0-alpha11 &amp; KSP 2.1.0
+        </h2>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-6 h-6 rounded-full object-cover border border-outline/30" data-alt="Minimalist dark-mode bot avatar with a subtle indigo cube icon on a #161B22 charcoal background, clean developer aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAhZMg-5dNQd7Z8boWMUD7cliA37Hhtib0X9nAxBdsI2UQkaC3xM28VxpgTIoW5Xgc9YhlQD2rVkZl3B1epHxBzhQEKuHfvp5rTVTMkYPphsTRSZe4qneWP59PwSPvlWaFZLLAZ2aQ988dxaAOYnStVeZk8d3tH3YM5Tidim2ujCFIMaIYitjnkD_GflrjCw0o7i_S1hoL5wSw09V0VLSv0wyVHkwH6VWM1rKzUenci_XStMW93CINIxEoWnueGGA"/>
+<span class="font-label-md text-label-md text-muted">renovate[bot]</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container-high text-muted font-label-sm text-label-sm border border-outline/20">
+            author
+          </span>
+</div>
+</article>
+</main>
+<!-- 5) Floating Contextual HorizontalFloatingToolbar Pill -->
+<div class="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-40">
+<div class="h-[56px] bg-surface-container-high border border-outline/30 rounded-full px-2.5 flex items-center gap-1">
+<button class="h-10 px-3.5 rounded-full flex items-center gap-1.5 text-on-surface hover:bg-surface-bright active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined text-[19px] text-success" style="font-variation-settings: 'FILL' 1;">done_all</span>
+<span class="font-label-md text-label-md font-semibold">Done</span>
+</button>
+<button class="h-10 px-3.5 rounded-full flex items-center gap-1.5 text-on-surface hover:bg-surface-bright active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: 'FILL' 1;">bookmark</span>
+<span class="font-label-md text-label-md font-semibold">Save</span>
+</button>
+<button class="h-10 px-3.5 rounded-full flex items-center gap-1.5 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined text-[19px]">notifications_off</span>
+<span class="font-label-md text-label-md font-semibold">Mute</span>
+</button>
+<button aria-label="Filter triage" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-bright hover:text-on-surface active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined text-[19px]">tune</span>
+</button>
+</div>
+</div>
+<!-- 6) Compact MD3 Expressive ShortNavigationBar (BottomNavBar) -->
+<nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[412px] h-[64px] z-50 bg-surface-container flex justify-around items-center px-space-sm py-space-xs">
+<!-- Home -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-full px-4 py-1 active:scale-95 transition-all duration-200" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="home">home</span>
+<span class="font-label-sm text-label-sm mt-0.5">Home</span>
+</a>
+<!-- Inbox (Active) -->
+<a aria-current="page" class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 active:scale-95 transition-all duration-200" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="inbox" data-weight="fill" style="font-variation-settings: 'FILL' 1;">inbox</span>
+<span class="font-label-sm text-label-sm font-bold mt-0.5">Inbox</span>
+</a>
+<!-- Explore -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-full px-4 py-1 active:scale-95 transition-all duration-200" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="explore">explore</span>
+<span class="font-label-sm text-label-sm mt-0.5">Explore</span>
+</a>
+<!-- Profile -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded-full px-4 py-1 active:scale-95 transition-all duration-200" href="#">
+<span class="material-symbols-outlined text-[22px]" data-icon="person">person</span>
+<span class="font-label-sm text-label-sm mt-0.5">Profile</span>
+</a>
+</nav>
+</div>
+<script>
+    // Interactive segmented filter pills
+    const filterPills = document.querySelectorAll('.filter-pill');
+    filterPills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        filterPills.forEach(p => {
+          p.setAttribute('aria-selected', 'false');
+          p.classList.remove('bg-primary-container', 'text-on-primary-container', 'font-bold');
+          p.classList.add('bg-surface-container-low', 'text-on-surface-variant', 'font-semibold', 'border', 'border-outline/20');
+          const icon = p.querySelector('.material-symbols-outlined');
+          if (icon) icon.remove();
+        });
+        pill.setAttribute('aria-selected', 'true');
+        pill.classList.remove('bg-surface-container-low', 'text-on-surface-variant', 'font-semibold', 'border', 'border-outline/20');
+        pill.classList.add('bg-primary-container', 'text-on-primary-container', 'font-bold');
+        const check = document.createElement('span');
+        check.className = 'material-symbols-outlined text-[15px]';
+        check.style.fontVariationSettings = "'FILL' 1";
+        check.textContent = 'check';
+        pill.prepend(check);
+      });
+    });
+
+    // Subtle tap toggle on the swiped card to demonstrate tactile spring feel
+    const swipedCard = document.getElementById('swiped-card');
+    let swiped = true;
+    swipedCard.addEventListener('click', () => {
+      swiped = !swiped;
+      swipedCard.style.transform = swiped ? 'translateX(78px)' : 'translateX(0px)';
+    });
+  </script>
+</body></html>

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — xihale / lithub</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error-container": "#ffdad6",
+            "surface-variant": "#33343c",
+            "surface-container-high": "#292a31",
+            "error": "#F85149",
+            "tertiary-fixed-dim": "#ffba46",
+            "outline": "#3D444D",
+            "primary-container": "#748ffc",
+            "secondary-fixed-dim": "#44dfab",
+            "on-tertiary-fixed": "#281800",
+            "surface-container-low": "#1a1b22",
+            "on-secondary-container": "#004733",
+            "primary": "#b7c4ff",
+            "surface-container-lowest": "#090C10",
+            "surface-container-highest": "#33343c",
+            "inverse-surface": "#e3e1eb",
+            "inverse-on-surface": "#2f3037",
+            "on-secondary-fixed-variant": "#00513a",
+            "surface-container": "#1C2128",
+            "tertiary": "#B197FC",
+            "inverse-primary": "#3956bf",
+            "tertiary-fixed": "#ffddb0",
+            "on-secondary": "#003827",
+            "on-tertiary-container": "#412a00",
+            "outline-variant": "#30363D",
+            "on-primary-container": "#00247f",
+            "on-tertiary": "#442c00",
+            "on-primary-fixed-variant": "#1b3ca7",
+            "on-surface-variant": "#c5c5d5",
+            "success": "#3FB950",
+            "surface-bright": "#383940",
+            "secondary-fixed": "#67fcc6",
+            "tertiary-container": "#c98900",
+            "surface-dim": "#121319",
+            "primary-fixed": "#dde1ff",
+            "error-container": "#93000a",
+            "on-background": "#e3e1eb",
+            "secondary": "#44dfab",
+            "background": "#121319",
+            "merged": "#A371F7",
+            "secondary-container": "#00bf8e",
+            "on-tertiary-fixed-variant": "#614000",
+            "surface": "#0D1117",
+            "on-surface": "#e3e1eb",
+            "on-secondary-fixed": "#002116",
+            "on-error": "#690005",
+            "on-primary": "#002584",
+            "muted": "#8B949E",
+            "surface-tint": "#b7c4ff",
+            "on-primary-fixed": "#001453",
+            "primary-fixed-dim": "#b7c4ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "3rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "24px",
+            "space-md": "12px",
+            "space-xs": "4px",
+            "space-sm": "8px",
+            "space-lg": "16px",
+            "margin": "16px",
+            "gutter": "12px"
+          },
+          "fontFamily": {
+            "title-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "label-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-sm": [
+              "Plus Jakarta Sans"
+            ],
+            "body-md": [
+              "Plus Jakarta Sans"
+            ],
+            "body-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "code": [
+              "JetBrains Mono"
+            ],
+            "label-sm": [
+              "Plus Jakarta Sans"
+            ]
+          },
+          "fontSize": {
+            "title-md": [
+              "16px",
+              {
+                "lineHeight": "22px",
+                "letterSpacing": "0px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg": [
+              "28px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.25px",
+                "fontWeight": "700"
+              }
+            ],
+            "label-md": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.2px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-sm": [
+              "22px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.2px",
+                "fontWeight": "700"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "letterSpacing": "0.1px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-lg": [
+              "15px",
+              {
+                "lineHeight": "22px",
+                "letterSpacing": "0.1px",
+                "fontWeight": "400"
+              }
+            ],
+            "code": [
+              "12.5px",
+              {
+                "lineHeight": "19px",
+                "letterSpacing": "0px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-sm": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.2px",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    @keyframes wavy-slide {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-24px); }
+    }
+    .animate-wavy {
+      animation: wavy-slide 1.2s linear infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface antialiased min-h-screen flex justify-center">
+<!-- Mobile Android Portrait Container (412dp edge-to-edge) -->
+<div class="w-full max-w-[412px] min-h-screen bg-surface flex flex-col relative overflow-x-hidden pb-space-xl">
+<!-- 1) TopAppBar -->
+<header class="sticky top-0 z-40 bg-surface-container-low dark:bg-surface-container-low flex justify-between items-center w-full px-space-lg h-16">
+<div class="flex items-center gap-space-sm min-w-0">
+<button aria-label="Back" class="w-12 h-12 -ml-3 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-muted truncate">xihale</span>
+<span class="font-title-md text-title-md text-outline">/</span>
+<span class="font-title-md text-title-md text-on-surface font-bold truncate">lithub</span>
+</div>
+</div>
+<div class="flex items-center">
+<button aria-label="Share repository" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined">share</span>
+</button>
+<button aria-label="More options" class="w-12 h-12 -mr-3 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined">more_vert</span>
+</button>
+</div>
+</header>
+<!-- Main Scrollable Content -->
+<main class="flex-1 px-margin pt-space-md flex flex-col gap-gutter">
+<!-- 2) Expressive Repo Hero Card -->
+<section class="bg-surface-container rounded-lg p-space-lg border border-outline-variant/20 flex flex-col gap-space-md">
+<div class="flex items-center gap-space-md">
+<img class="w-12 h-12 rounded-full object-cover border border-outline-variant/40 shrink-0" data-alt="A minimalist, modern developer avatar featuring an abstract glowing geometric prism in deep indigo-violet and cyan-teal tones against a dark charcoal-slate background, reflecting a high-precision native Android engineering aesthetic with crisp subtle rim lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCkcLbenaTp8PuQ2KVkYZV5VEqBG8px3ZXt_J3x3VlJJSH5ZNYXpGz4k-3lu35-3TAA6uoErQjr9yWUqNqXOdMJjxaWYl_9fpQmb13y3ATVOJ1OK_sNeB8xsCyUZ1lRSOJChE90IiS_Cu1fcLospQPvUs6__paQ-ttzOPsYZVdotbADocTV0BRX2APOX6-inaFZDr4VNU4PoH4cIXlC_GJhFMxWfCUOUqIwOXy4kbxv_lEwwTtx1uefGnG_Me3BPQ"/>
+<div class="min-w-0 flex-1">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-secondary bg-secondary-container/20 px-2 py-0.5 rounded-full">Public</span>
+<span class="font-label-sm text-label-sm text-muted">Updated 2h ago</span>
+</div>
+<h1 class="font-headline-sm text-headline-sm text-on-surface font-extrabold tracking-tight truncate mt-0.5">
+              xihale / lithub
+            </h1>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant line-clamp-2">
+          Speed-first, offline-resilient native Android GitHub client built with Jetpack Compose &amp; MD3 Expressive.
+        </p>
+<!-- Language & License Pills -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<span class="inline-flex items-center gap-1.5 bg-surface-container-high px-2.5 py-1 rounded-DEFAULT border border-outline-variant/30 font-label-md text-label-md text-on-surface">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+            Kotlin
+          </span>
+<span class="inline-flex items-center gap-1.5 bg-surface-container-high px-2.5 py-1 rounded-DEFAULT border border-outline-variant/30 font-label-md text-label-md text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px]">balance</span>
+            Apache-2.0
+          </span>
+</div>
+<!-- Live Stats Row -->
+<div class="flex items-center gap-space-lg pt-space-xs border-t border-outline-variant/20">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">4.8k</span>
+<span class="font-label-md text-label-md text-muted">stars</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-secondary">call_split</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">312</span>
+<span class="font-label-md text-label-md text-muted">forks</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">visibility</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">89</span>
+<span class="font-label-md text-label-md text-muted">watching</span>
+</div>
+</div>
+</section>
+<!-- 3) Expressive Action Row: SplitButton + Connected ButtonGroup -->
+<section class="flex items-center justify-between gap-space-sm">
+<!-- MD3 Expressive SplitButton -->
+<div class="inline-flex items-center h-12 rounded-full overflow-hidden shrink-0">
+<button class="h-full pl-4 pr-3 bg-primary-container text-on-primary-container flex items-center gap-1.5 font-label-md text-label-md font-bold hover:brightness-110 active:scale-95 transition-all duration-200" id="star-btn" onclick="toggleStar()">
+<span class="material-symbols-outlined text-[18px]" id="star-icon" style="font-variation-settings: 'FILL' 1;">star</span>
+<span id="star-label">Starred · 4.8k</span>
+</button>
+<div class="w-[1px] h-full bg-surface"></div>
+<button aria-label="Star list options" class="h-full pl-2.5 pr-3.5 bg-primary-container text-on-primary-container flex items-center justify-center hover:brightness-110 active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[18px]">expand_more</span>
+</button>
+</div>
+<!-- Connected ButtonGroup (Watch & Fork) -->
+<div class="inline-flex items-center h-12 flex-1 rounded-full bg-surface-container-high border border-outline-variant/30 overflow-hidden">
+<button class="flex-1 h-full flex items-center justify-center gap-1.5 font-label-md text-label-md text-on-surface hover:bg-surface-container-highest active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[17px] text-on-surface-variant">visibility</span>
+<span>Watch</span>
+</button>
+<div class="w-[1px] h-6 bg-outline-variant/50"></div>
+<button class="flex-1 h-full flex items-center justify-center gap-1.5 font-label-md text-label-md text-on-surface hover:bg-surface-container-highest active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[17px] text-on-surface-variant">call_split</span>
+<span>Fork</span>
+</button>
+</div>
+</section>
+<!-- 4) Pill-shaped Branch Selector Chip -->
+<section class="flex items-center justify-between bg-surface-container-high rounded-full px-space-lg h-12 border border-outline-variant/30">
+<button class="flex items-center gap-2 text-on-surface hover:text-primary active:scale-95 transition-all duration-200">
+<span class="material-symbols-outlined text-[18px] text-secondary">account_tree</span>
+<span class="font-code text-code font-semibold">main</span>
+<span class="material-symbols-outlined text-[18px] text-muted">expand_more</span>
+</button>
+<div class="flex items-center gap-1.5 bg-surface-container-low px-2.5 py-1 rounded-full border border-outline-variant/20">
+<span class="material-symbols-outlined text-[14px] text-muted">history</span>
+<span class="font-code text-code text-on-surface-variant">1,284 commits</span>
+</div>
+</section>
+<!-- 5) 2x2 Tonal Navigation Tile Grid -->
+<section class="grid grid-cols-2 gap-gutter">
+<!-- Code Tile -->
+<button class="bg-surface-container-low rounded-DEFAULT p-space-lg border border-outline-variant/20 flex flex-col justify-between items-start text-left h-28 hover:bg-surface-container active:scale-95 transition-all duration-200">
+<div class="w-full flex items-center justify-between">
+<span class="w-9 h-9 rounded-full bg-primary-container/20 text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">code</span>
+</span>
+<span class="font-label-sm text-label-sm text-muted">Kotlin 94%</span>
+</div>
+<div>
+<div class="font-title-md text-title-md text-on-surface">Code</div>
+<div class="font-label-md text-label-md text-muted">Browse files</div>
+</div>
+</button>
+<!-- Issues Tile -->
+<button class="bg-surface-container-low rounded-DEFAULT p-space-lg border border-outline-variant/20 flex flex-col justify-between items-start text-left h-28 hover:bg-surface-container active:scale-95 transition-all duration-200">
+<div class="w-full flex items-center justify-between">
+<span class="w-9 h-9 rounded-full bg-success/15 text-success flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">bug_report</span>
+</span>
+<span class="font-label-sm text-label-sm text-success bg-success/15 px-2 py-0.5 rounded-full">24 open</span>
+</div>
+<div>
+<div class="font-title-md text-title-md text-on-surface">Issues</div>
+<div class="font-label-md text-label-md text-muted">Bug tracker</div>
+</div>
+</button>
+<!-- Pull Requests Tile -->
+<button class="bg-surface-container-low rounded-DEFAULT p-space-lg border border-outline-variant/20 flex flex-col justify-between items-start text-left h-28 hover:bg-surface-container active:scale-95 transition-all duration-200">
+<div class="w-full flex items-center justify-between">
+<span class="w-9 h-9 rounded-full bg-merged/15 text-merged flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">merge</span>
+</span>
+<span class="font-label-sm text-label-sm text-merged bg-merged/15 px-2 py-0.5 rounded-full">7 open</span>
+</div>
+<div>
+<div class="font-title-md text-title-md text-on-surface">Pull Requests</div>
+<div class="font-label-md text-label-md text-muted">Code reviews</div>
+</div>
+</button>
+<!-- Actions Tile with Live Undulating LinearWavyProgressIndicator -->
+<button class="bg-surface-container-low rounded-DEFAULT p-space-lg border border-outline-variant/20 flex flex-col justify-between items-start text-left h-28 hover:bg-surface-container active:scale-95 transition-all duration-200">
+<div class="w-full flex items-center justify-between">
+<span class="w-9 h-9 rounded-full bg-secondary-container/20 text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">play_circle</span>
+</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-success bg-success/15 px-2 py-0.5 rounded-full">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+              Passing
+            </span>
+</div>
+<div class="w-full">
+<div class="font-title-md text-title-md text-on-surface">Actions</div>
+<!-- LinearWavyProgressIndicator -->
+<div class="w-full h-2 mt-1.5 overflow-hidden rounded-full bg-surface-container-high relative">
+<svg class="w-[200%] h-full animate-wavy text-secondary" preserveaspectratio="none" viewbox="0 0 120 8">
+<path d="M0 4 Q 6 0, 12 4 T 24 4 T 36 4 T 48 4 T 60 4 T 72 4 T 84 4 T 96 4 T 108 4 T 120 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+</div>
+</div>
+</button>
+</section>
+<!-- 6) Crisp README.md Preview Card -->
+<section class="bg-surface-container-low rounded-DEFAULT p-space-lg border border-outline-variant/20 flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary">description</span>
+<span class="font-code text-code font-semibold text-on-surface">README.md</span>
+</div>
+<span class="font-label-sm text-label-sm text-muted">4.2 KB</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<h2 class="font-title-md text-title-md text-on-surface">
+            ⚡ LitHub for Android
+          </h2>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Built for zero-latency code browsing, offline issue triage, and expressive Material 3 interactions.
+          </p>
+</div>
+<!-- Recessed Kotlin/Gradle Code Snippet Block -->
+<div class="bg-surface-container-lowest rounded-DEFAULT border border-outline-variant p-space-md relative group">
+<button aria-label="Copy code" class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center active:scale-95 transition-all duration-200" onclick="copySnippet(this)">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+<pre class="font-code text-code overflow-x-auto no-scrollbar pr-8"><code><span class="text-muted">// build.gradle.kts</span>
+<span class="text-tertiary">dependencies</span> {
+    <span class="text-primary">implementation</span>(<span class="text-secondary">"io.github.xihale:lithub-core:2.4.0"</span>)
+    <span class="text-primary">implementation</span>(<span class="text-secondary">"androidx.compose.material3:material3:1.4.0-alpha"</span>)
+}</code></pre>
+</div>
+</section>
+</main>
+</div>
+<script>
+    let isStarred = true;
+    function toggleStar() {
+      isStarred = !isStarred;
+      const icon = document.getElementById('star-icon');
+      const label = document.getElementById('star-label');
+      if (isStarred) {
+        icon.style.fontVariationSettings = "'FILL' 1";
+        label.textContent = 'Starred · 4.8k';
+      } else {
+        icon.style.fontVariationSettings = "'FILL' 0";
+        label.textContent = 'Star · 4.8k';
+      }
+    }
+
+    function copySnippet(btn) {
+      const icon = btn.querySelector('.material-symbols-outlined');
+      icon.textContent = 'check';
+      icon.classList.add('text-success');
+      setTimeout(() => {
+        icon.textContent = 'content_copy';
+        icon.classList.remove('text-success');
+      }, 1500);
+    }
+  </script>
+</body></html>

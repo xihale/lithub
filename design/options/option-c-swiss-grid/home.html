@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Developer Feed</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#0c0e12",
+            "on-tertiary-fixed": "#410006",
+            "on-primary-container": "#00563b",
+            "on-surface": "#e2e2e8",
+            "primary": "#5af0b3",
+            "on-tertiary-container": "#8d2228",
+            "primary-container": "#34d399",
+            "tertiary-container": "#ffa29f",
+            "on-primary-fixed-variant": "#005137",
+            "inverse-surface": "#e2e2e8",
+            "on-primary-fixed": "#002114",
+            "secondary-fixed": "#f0dbff",
+            "outline": "#85948b",
+            "surface-container-low": "#1a1c20",
+            "tertiary": "#ffcac8",
+            "secondary-fixed-dim": "#ddb8ff",
+            "outline-variant": "#3c4a42",
+            "on-primary": "#003825",
+            "tertiary-fixed-dim": "#ffb3b0",
+            "surface-container-high": "#282a2e",
+            "on-background": "#e2e2e8",
+            "primary-fixed": "#68fcbf",
+            "surface-container-highest": "#333539",
+            "surface-container": "#1e2024",
+            "secondary-container": "#62259b",
+            "on-error-container": "#ffdad6",
+            "on-secondary-fixed-variant": "#62259b",
+            "on-tertiary": "#670211",
+            "surface-dim": "#111317",
+            "tertiary-fixed": "#ffdad8",
+            "error-container": "#93000a",
+            "background": "#111317",
+            "inverse-primary": "#006c4b",
+            "surface-tint": "#45dfa4",
+            "on-secondary": "#490081",
+            "on-secondary-fixed": "#2c0051",
+            "inverse-on-surface": "#2f3035",
+            "on-secondary-container": "#d1a1ff",
+            "surface": "#111317",
+            "surface-bright": "#37393e",
+            "on-surface-variant": "#bbcac0",
+            "primary-fixed-dim": "#45dfa4",
+            "error": "#ffb4ab",
+            "secondary": "#ddb8ff",
+            "on-tertiary-fixed-variant": "#881d24",
+            "surface-variant": "#333539",
+            "on-error": "#690005"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem",
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "body-md": ["IBM Plex Sans"],
+            "label-lg": ["IBM Plex Mono"],
+            "headline-lg": ["IBM Plex Sans"],
+            "label-sm": ["IBM Plex Mono"],
+            "body-sm": ["IBM Plex Sans"],
+            "headline-sm": ["IBM Plex Sans"],
+            "title-md": ["IBM Plex Sans"],
+            "label-md": ["IBM Plex Mono"],
+            "headline-md": ["IBM Plex Sans"],
+            "body-lg": ["IBM Plex Sans"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "500" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="max-w-md mx-auto min-h-screen flex flex-col bg-surface-container-lowest border-x border-outline-variant">
+<!-- TopAppBar & Docked Search -->
+<header class="sticky top-0 z-40 bg-surface-container-low border-b border-outline-variant">
+<div class="flex justify-between items-center w-full px-4 py-2.5">
+<div class="flex items-center gap-2.5">
+<span class="font-label-lg text-label-lg tracking-widest text-on-surface font-semibold">LITHUB</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-outline">v2.4</span>
+</div>
+<div class="flex items-center gap-3">
+<button aria-label="Notifications" class="relative p-1.5 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</button>
+<img alt="User avatar" class="w-7 h-7 rounded object-cover border border-outline-variant grayscale" data-alt="Monochrome high-contrast portrait of a software engineer in a dark minimalist studio, crisp black and white photography with subtle rim lighting, clean geometric framing, matching a dark technical developer interface aesthetic with deep graphite tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAMRqhS-F4NI16kc9Xx3F0k44uGJgUD18J0gkGFgYZ1dJGCBqZA8UIeJsahewK2DPLIfh_Dv30XC9zCCaNh7IWT4hvOfJ25UkUjd0E1paWQKTWjnmC7WFDbq2BYCPNlNfa1_2PUoj11wbYdcd7WupLi7MNrwXV3DoUyZEoy1sKUIG6xFShpXn-7ZUCRkQXURDSizG3795G-oZGKZVaVvz3MBhQGoc5Wrn2FKjV7xzp3pUJd9QSZzfKY15GJT8PF9io"/>
+</div>
+</div>
+<!-- Docked Search Input -->
+<div class="px-4 pb-3 pt-1">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-2.5 text-outline pointer-events-none" style="font-size: 16px;">search</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded py-1.5 pl-8 pr-9 font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:bg-surface-container-low transition-colors duration-150" id="search-input" placeholder="Search repos, PRs, issues..." type="text"/>
+<kbd class="absolute right-2 px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-outline pointer-events-none">/</kbd>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-4 pt-4 pb-24 space-y-6">
+<!-- Section 1: RESUME // 02 -->
+<section aria-labelledby="resume-heading">
+<div class="flex items-center justify-between border-b border-outline-variant pb-1.5 mb-3">
+<h2 class="font-label-md text-label-md text-on-surface-variant tracking-wider" id="resume-heading">RESUME // 02</h2>
+<span class="font-label-sm text-label-sm text-outline tabular-nums">ACTIVE TRIAGE</span>
+</div>
+<div class="space-y-2.5">
+<!-- PR Tile 1 -->
+<article class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container shrink-0" title="CI Passing"></span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">lithub/android-core <span class="text-outline">#418</span></span>
+</div>
+<span class="font-label-sm text-label-sm text-outline tabular-nums shrink-0">2m</span>
+</div>
+<h3 class="font-body-md text-body-md text-on-surface font-medium leading-snug mb-2.5">Implement FloatingToolbar diff nav</h3>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2 font-label-sm text-label-sm tabular-nums">
+<span class="text-primary">+142</span>
+<span class="text-error">-38</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">IN REVIEW</span>
+</div>
+</article>
+<!-- PR Tile 2 -->
+<article class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 cursor-pointer">
+<div class="flex items-center justify-between gap-2 mb-1.5">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary shrink-0" style="font-size: 14px;">merge</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">compose/material3 <span class="text-outline">#1092</span></span>
+</div>
+<span class="font-label-sm text-label-sm text-outline tabular-nums shrink-0">1h</span>
+</div>
+<h3 class="font-body-md text-body-md text-on-surface font-medium leading-snug mb-2.5">Fix ShortNavigationBar inset padding</h3>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2 font-label-sm text-label-sm tabular-nums">
+<span class="text-primary">+28</span>
+<span class="text-error">-11</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-secondary">MERGED</span>
+</div>
+</article>
+</div>
+</section>
+<!-- Section 2: PINNED // 04 -->
+<section aria-labelledby="pinned-heading">
+<div class="flex items-center justify-between border-b border-outline-variant pb-1.5 mb-3">
+<h2 class="font-label-md text-label-md text-on-surface-variant tracking-wider" id="pinned-heading">PINNED // 04</h2>
+<span class="font-label-sm text-label-sm text-outline">2x2 GRID</span>
+</div>
+<div class="grid grid-cols-2 gap-2">
+<!-- Repo 1 -->
+<a class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 flex flex-col justify-between min-h-[84px]" href="#">
+<div class="flex items-start justify-between gap-1">
+<span class="font-label-md text-label-md text-on-surface font-medium truncate">lithub/app</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">KT</span>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-outline tabular-nums mt-3">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined" style="font-size: 13px;">star</span>1.4k</span>
+<span>12 PRs</span>
+</div>
+</a>
+<!-- Repo 2 -->
+<a class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 flex flex-col justify-between min-h-[84px]" href="#">
+<div class="flex items-start justify-between gap-1">
+<span class="font-label-md text-label-md text-on-surface font-medium truncate">google/ksp</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">KT</span>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-outline tabular-nums mt-3">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined" style="font-size: 13px;">star</span>3.1k</span>
+<span>4 PRs</span>
+</div>
+</a>
+<!-- Repo 3 -->
+<a class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 flex flex-col justify-between min-h-[84px]" href="#">
+<div class="flex items-start justify-between gap-1">
+<span class="font-label-md text-label-md text-on-surface font-medium truncate">square/okhttp</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">KT</span>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-outline tabular-nums mt-3">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined" style="font-size: 13px;">star</span>45.8k</span>
+<span>9 PRs</span>
+</div>
+</a>
+<!-- Repo 4 -->
+<a class="bg-surface-container-low border border-outline-variant rounded-lg p-3 hover:bg-surface-container-high transition-colors duration-150 flex flex-col justify-between min-h-[84px]" href="#">
+<div class="flex items-start justify-between gap-1">
+<span class="font-label-md text-label-md text-on-surface font-medium truncate">xihale/dotfiles</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">SH</span>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-outline tabular-nums mt-3">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined" style="font-size: 13px;">star</span>218</span>
+<span>0 PRs</span>
+</div>
+</a>
+</div>
+</section>
+<!-- Section 3: ACTIVITY -->
+<section aria-labelledby="activity-heading">
+<div class="flex items-center justify-between border-b border-outline-variant pb-2 mb-1">
+<h2 class="font-label-md text-label-md text-on-surface-variant tracking-wider" id="activity-heading">ACTIVITY</h2>
+<div aria-label="Activity filter" class="inline-flex rounded border border-outline-variant bg-surface-container-low p-0.5" role="tablist">
+<button class="filter-btn px-2 py-0.5 rounded font-label-sm text-label-sm bg-surface-container-high text-on-surface transition-colors duration-150" data-filter="all" type="button">ALL</button>
+<button class="filter-btn px-2 py-0.5 rounded font-label-sm text-label-sm text-outline hover:text-on-surface transition-colors duration-150" data-filter="prs" type="button">PRS</button>
+<button class="filter-btn px-2 py-0.5 rounded font-label-sm text-label-sm text-outline hover:text-on-surface transition-colors duration-150" data-filter="reviews" type="button">REVIEWS</button>
+</div>
+</div>
+<div class="divide-y divide-outline-variant" id="activity-list">
+<!-- Row 1 -->
+<div class="activity-row py-2.5 flex items-start justify-between gap-3 hover:bg-surface-container-low px-1 -mx-1 rounded transition-colors duration-150" data-type="reviews">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 font-body-sm text-body-sm">
+<span class="text-on-surface font-medium">@kuro</span>
+<span class="text-on-surface-variant">approved</span>
+<span class="font-label-sm text-label-sm text-primary">lithub/android-core#418</span>
+</div>
+<p class="font-label-sm text-label-sm text-outline truncate mt-0.5">feat(diff): add keyboard shortcut bindings</p>
+</div>
+<span class="font-label-sm text-label-sm text-outline tabular-nums shrink-0 pt-0.5">14m</span>
+</div>
+<!-- Row 2 -->
+<div class="activity-row py-2.5 flex items-start justify-between gap-3 hover:bg-surface-container-low px-1 -mx-1 rounded transition-colors duration-150" data-type="prs">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 font-body-sm text-body-sm">
+<span class="text-on-surface font-medium">@elena</span>
+<span class="text-on-surface-variant">opened</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">square/okhttp#8402</span>
+</div>
+<p class="font-label-sm text-label-sm text-outline truncate mt-0.5">fix(http2): handle GOAWAY frame race condition</p>
+</div>
+<span class="font-label-sm text-label-sm text-outline tabular-nums shrink-0 pt-0.5">42m</span>
+</div>
+<!-- Row 3 -->
+<div class="activity-row py-2.5 flex items-start justify-between gap-3 hover:bg-surface-container-low px-1 -mx-1 rounded transition-colors duration-150" data-type="prs">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 font-body-sm text-body-sm">
+<span class="text-on-surface font-medium">@xihale</span>
+<span class="text-on-surface-variant">pushed to</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">xihale/dotfiles#main</span>
+</div>
+<p class="font-label-sm text-label-sm text-outline truncate mt-0.5">chore(nvim): bump treesitter-kotlin grammar</p>
+</div>
+<span class="font-label-sm text-label-sm text-outline tabular-nums shrink-0 pt-0.5">3h</span>
+</div>
+</div>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav aria-label="Primary Navigation" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-50 bg-surface-container-low border-t border-outline-variant flex justify-around items-center px-2 pb-2">
+<a class="flex flex-col items-center justify-center border-t-2 border-primary text-on-surface pt-2 px-3" href="#">
+<span class="material-symbols-outlined">home</span>
+<span class="font-label-sm text-label-sm mt-1">HOME</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface pt-2 px-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">inbox</span>
+<span class="font-label-sm text-label-sm mt-1">INBOX</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface pt-2 px-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">explore</span>
+<span class="font-label-sm text-label-sm mt-1">EXPLORE</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface pt-2 px-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">person</span>
+<span class="font-label-sm text-label-sm mt-1">PROFILE</span>
+</a>
+</nav>
+</div>
+<script>
+    // Focus search input on '/' key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('search-input').focus();
+      }
+    });
+
+    // Segmented filter for Activity
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const activityRows = document.querySelectorAll('.activity-row');
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter');
+
+        filterButtons.forEach((b) => {
+          b.classList.remove('bg-surface-container-high', 'text-on-surface');
+          b.classList.add('text-outline');
+        });
+        btn.classList.add('bg-surface-container-high', 'text-on-surface');
+        btn.classList.remove('text-outline');
+
+        activityRows.forEach((row) => {
+          if (filter === 'all' || row.getAttribute('data-type') === filter) {
+            row.classList.remove('hidden');
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

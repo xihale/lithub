@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LitHub — Repository Overview</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-variant": "#e1e2e4",
+            "secondary-fixed-dim": "#bbc8d7",
+            "on-tertiary-container": "#fffbff",
+            "inverse-primary": "#aac7ff",
+            "primary-fixed-dim": "#aac7ff",
+            "background": "#f8f9fb",
+            "on-error": "#ffffff",
+            "emerald": "#1E9E5A",
+            "surface-tint": "#005cba",
+            "surface-lowest": "#FFFFFF",
+            "on-surface-variant": "#414753",
+            "secondary-fixed": "#d6e4f3",
+            "tertiary-container": "#b95a00",
+            "on-secondary-container": "#596673",
+            "surface-low": "#F8F9FB",
+            "primary": "#005ab5",
+            "tertiary-fixed-dim": "#ffb688",
+            "outline": "#727785",
+            "surface": "#f8f9fb",
+            "inverse-surface": "#2e3132",
+            "amber-container": "#FEF7E6",
+            "error-container": "#ffdad6",
+            "surface-container-low": "#f3f4f6",
+            "surface-container-highest": "#e1e2e4",
+            "on-tertiary-fixed-variant": "#733600",
+            "on-primary-fixed": "#001b3e",
+            "primary-container": "#1772de",
+            "purple": "#7C5CBF",
+            "surface-dim": "#d9dadc",
+            "secondary-container": "#d6e4f3",
+            "surface-container-high": "#e7e8ea",
+            "on-primary-container": "#fefcff",
+            "inverse-on-surface": "#f0f1f3",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed": "#101d28",
+            "on-secondary-fixed-variant": "#3b4854",
+            "purple-container": "#F3EFFB",
+            "coral-container": "#FDEEEE",
+            "on-surface": "#1B2128",
+            "surface-high": "#ECEFF3",
+            "on-secondary": "#ffffff",
+            "surface-bright": "#f8f9fb",
+            "coral": "#D94848",
+            "outline-muted": "#94A0AD",
+            "surface-container": "#edeef0",
+            "secondary": "#53606d",
+            "on-background": "#191c1e",
+            "amber": "#D48806",
+            "surface-container-lowest": "#ffffff",
+            "emerald-container": "#E9F7EF",
+            "dark-canvas": "#181B20",
+            "on-primary-fixed-variant": "#00458e",
+            "primary-fixed": "#d7e3ff",
+            "error": "#ba1a1a",
+            "tertiary": "#934600",
+            "on-error-container": "#93000a",
+            "dark-surface": "#21252C",
+            "outline-variant": "#c1c6d5",
+            "on-primary": "#ffffff",
+            "tertiary-fixed": "#ffdbc7",
+            "on-tertiary-fixed": "#311300"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "16dp",
+            "space-xs": "4dp",
+            "space-sm": "8dp",
+            "space-lg": "16dp",
+            "gutter": "12dp",
+            "space-xl": "24dp",
+            "space-md": "12dp"
+          },
+          "fontFamily": {
+            "headline-md": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "code-mono": ["JetBrains Mono"],
+            "body-sm": ["Inter"],
+            "label-md": ["Inter"],
+            "title-md": ["Inter"]
+          },
+          "fontSize": {
+            "headline-md": [
+              "18sp",
+              {
+                "lineHeight": "24sp",
+                "letterSpacing": "-0.2sp",
+                "fontWeight": "600"
+              }
+            ],
+            "body-md": [
+              "14.5sp",
+              {
+                "lineHeight": "22sp",
+                "letterSpacing": "0sp",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "26sp",
+              {
+                "lineHeight": "32sp",
+                "letterSpacing": "-0.4sp",
+                "fontWeight": "700"
+              }
+            ],
+            "code-mono": [
+              "13sp",
+              {
+                "lineHeight": "19.5sp",
+                "letterSpacing": "0sp",
+                "fontWeight": "400"
+              }
+            ],
+            "body-sm": [
+              "12.5sp",
+              {
+                "lineHeight": "17sp",
+                "letterSpacing": "0sp",
+                "fontWeight": "400"
+              }
+            ],
+            "label-md": [
+              "12sp",
+              {
+                "lineHeight": "15sp",
+                "letterSpacing": "0.1sp",
+                "fontWeight": "500"
+              }
+            ],
+            "title-md": [
+              "15.5sp",
+              {
+                "lineHeight": "21sp",
+                "letterSpacing": "-0.1sp",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+    .hairline-card {
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      border-radius: 14px;
+    }
+    .hairline-divider {
+      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+    }
+    .hairline-border {
+      border: 1px solid rgba(15, 23, 42, 0.07);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-surface-container-low min-h-screen flex items-center justify-center p-0 sm:p-6 antialiased">
+<!-- Mobile Portrait Frame (412x915) -->
+<div class="w-full max-w-[412px] min-h-[915px] bg-surface text-on-surface flex flex-col relative overflow-hidden sm:rounded-[28px] sm:shadow-sm hairline-border">
+<!-- Edge-to-Edge Android Status Bar -->
+<div class="w-full px-6 pt-3 pb-1 flex items-center justify-between text-on-surface select-none">
+<span class="font-label-md text-label-md font-semibold tracking-tight">9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]" data-icon="signal_cellular_alt">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="wifi">wifi</span>
+<span class="material-symbols-outlined text-[18px]" data-icon="battery_full">battery_full</span>
+</div>
+</div>
+<!-- TopAppBar (Shared Component) -->
+<header class="bg-transparent dark:bg-transparent flex justify-between items-center w-full px-4 h-16">
+<div class="flex items-center gap-3">
+<button aria-label="Back" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined text-[22px]" data-icon="arrow_back">arrow_back</span>
+</button>
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-inverse-on-surface font-bold tracking-tight">Repository</h1>
+</div>
+<div class="flex items-center gap-1">
+<button aria-label="Share" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="share">share</span>
+</button>
+<button aria-label="More options" class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container active:scale-95 transition-transform duration-150" type="button">
+<span class="material-symbols-outlined text-[22px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-4 pb-8 flex flex-col gap-3">
+<!-- 2) Crisp White 14dp Hero Card -->
+<section class="bg-surface-lowest hairline-card p-4 flex flex-col gap-3.5">
+<!-- Repo Title -->
+<div>
+<h2 class="text-[20px] leading-[26px] tracking-tight font-headline-lg">
+<span class="text-on-surface-variant font-medium">lithub /</span>
+<span class="text-on-surface font-bold">core</span>
+</h2>
+<p class="mt-1.5 text-body-md font-body-md text-on-surface-variant leading-snug">
+            Calm, offline-first native Android GitHub client crafted with Jetpack Compose and Material 3 Expressive.
+          </p>
+</div>
+<!-- Quiet Metadata Pills -->
+<div class="flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-high text-on-surface-variant font-label-md text-label-md">
+<span class="w-2 h-2 rounded-full bg-purple"></span>
+            Kotlin
+          </span>
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-high text-on-surface-variant font-label-md text-label-md">
+            Apache-2.0
+          </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-high text-on-surface-variant font-code-mono text-[12px]">
+<span class="material-symbols-outlined text-[14px] text-outline-muted" data-icon="commit">commit</span>
+            main · 1,284 commits
+          </span>
+</div>
+<!-- Action Row: MD3E SplitButton + Watch + Fork -->
+<div class="flex items-center pt-0.5 gap-1.5"><div class="inline-flex items-center shrink-0"><button class="h-9 pl-2.5 pr-2 rounded-l-full rounded-r-lg bg-primary-fixed text-on-primary-fixed-variant font-label-md text-[12.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform duration-150" id="star-btn" type="button"><span class="material-symbols-outlined text-[16px] text-amber" data-icon="star" data-weight="fill" style="font-variation-settings: 'FILL' 1;">star</span><span>Starred · 4.8k</span></button><div class="w-[1px] h-5 bg-surface-lowest"></div><button aria-label="Star options" class="h-9 px-1.5 rounded-r-full rounded-l-lg bg-primary-fixed text-on-primary-fixed-variant inline-flex items-center justify-center active:scale-95 transition-transform duration-150" type="button"><span class="material-symbols-outlined text-[18px]" data-icon="keyboard_arrow_down">keyboard_arrow_down</span></button></div><button class="h-9 px-2.5 rounded-lg bg-surface-low hairline-border text-on-surface-variant font-label-md text-[12.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap hover:bg-surface-high active:scale-95 transition-transform duration-150" type="button"><span class="material-symbols-outlined text-[15px] text-outline-muted" data-icon="visibility">visibility</span><span>Watch</span></button><button class="h-9 px-2.5 rounded-lg bg-surface-low hairline-border text-on-surface-variant font-label-md text-[12.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap hover:bg-surface-high active:scale-95 transition-transform duration-150" type="button"><span class="material-symbols-outlined text-[15px] text-outline-muted" data-icon="fork_right">fork_right</span><span>Fork · 312</span></button></div>
+</section>
+<!-- 3) Single Crisp White Grouped List Card -->
+<section class="bg-surface-lowest hairline-card overflow-hidden">
+<!-- Row 1: Code -->
+<a class="flex items-center justify-between px-4 min-h-[52px] hairline-divider hover:bg-surface-low active:bg-surface-high transition-colors" href="#code">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant" data-icon="code">code</span>
+<span class="font-title-md text-title-md text-on-surface">Code</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-mono text-[12px] text-outline-muted">main</span>
+<span class="material-symbols-outlined text-[18px] text-outline-muted" data-icon="chevron_right">chevron_right</span>
+</div>
+</a>
+<!-- Row 2: Issues -->
+<a class="flex items-center justify-between px-4 min-h-[52px] hairline-divider hover:bg-surface-low active:bg-surface-high transition-colors" href="#issues">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant" data-icon="adjust">adjust</span>
+<span class="font-title-md text-title-md text-on-surface">Issues</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-mono text-[12px] text-outline-muted">14</span>
+<span class="material-symbols-outlined text-[18px] text-outline-muted" data-icon="chevron_right">chevron_right</span>
+</div>
+</a>
+<!-- Row 3: Pull Requests -->
+<a class="flex items-center justify-between px-4 min-h-[52px] hairline-divider hover:bg-surface-low active:bg-surface-high transition-colors" href="#pulls">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant" data-icon="merge">merge</span>
+<span class="font-title-md text-title-md text-on-surface">Pull Requests</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-mono text-[12px] text-outline-muted">5</span>
+<span class="material-symbols-outlined text-[18px] text-outline-muted" data-icon="chevron_right">chevron_right</span>
+</div>
+</a>
+<!-- Row 4: Actions -->
+<a class="flex items-center justify-between px-4 min-h-[52px] hover:bg-surface-low active:bg-surface-high transition-colors" href="#actions">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant" data-icon="play_circle">play_circle</span>
+<span class="font-title-md text-title-md text-on-surface">Actions</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-container text-emerald font-label-md text-label-md font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald"></span>
+              Passing
+            </span>
+<span class="material-symbols-outlined text-[18px] text-outline-muted" data-icon="chevron_right">chevron_right</span>
+</div>
+</a>
+</section>
+<!-- 4) Airy White 'README.md' Preview Card -->
+<section class="bg-surface-lowest hairline-card p-4 flex flex-col gap-3">
+<!-- Subtle README.md mono header -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 text-outline-muted">
+<span class="material-symbols-outlined text-[16px]" data-icon="description">description</span>
+<span class="font-code-mono text-[12px] font-medium">README.md</span>
+</div>
+</div>
+<!-- Getting Started Heading & Prose -->
+<div>
+<h3 class="font-title-md text-title-md text-on-surface font-semibold">Getting Started</h3>
+<p class="mt-1 font-body-md text-body-md text-on-surface-variant leading-relaxed">
+            Configure the expressive theme at your application root to enable spring-driven transitions and tonal surface layering.
+          </p>
+</div>
+<!-- Recessed #F8F9FB 10dp-radius Kotlin Code Well -->
+<div class="bg-surface-low hairline-border rounded-[10px] p-3.5 overflow-x-auto"><pre class="font-code-mono text-[12px] leading-relaxed text-on-surface"><code><span class="text-purple font-medium">@Composable</span>
+<span class="text-primary font-medium">fun</span> <span class="text-on-surface font-medium">LitHubApp</span>() {
+  <span class="text-on-surface">LitHubTheme</span>(
+    <span class="text-on-surface-variant">motion</span> = MotionScheme.<span class="text-emerald font-medium">expressive</span>()
+  ) {
+    <span class="text-on-surface">RepoOverviewScreen</span>()
+  }
+}</code></pre></div>
+</section>
+</main>
+</div>
+</body></html>
