@@ -18,10 +18,8 @@ import javax.inject.Inject
 
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val authState: AuthState = AuthState.SignedOut,
-    val configuredClientId: String = "",
+    val authState: AuthState = AuthState.Restoring,
     val cachedRepoCount: Int = 0,
-    val cachedPrCount: Int = 0,
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
     val statusMessage: String? = null,
@@ -38,83 +36,35 @@ class ProfileViewModel @Inject constructor(
 
     private val cacheCountsFlow = combine(
         repository.observeAllRepos().map { it.size },
-        repository.observeActivePullRequests().map { it.size },
         repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } },
-    ) { repos, prs, unread ->
-        Triple(repos, prs, unread)
-    }
-
-    private val authInfoFlow = combine(
-        authRepository.authState,
-        authRepository.configuredClientId,
-    ) { authState, clientId ->
-        authState to clientId
+    ) { repos, unread ->
+        repos to unread
     }
 
     val uiState: StateFlow<ProfileUiState> = combine(
         repository.observeThemeMode(),
-        authInfoFlow,
+        authRepository.authState,
         cacheCountsFlow,
         isSyncing,
         statusMessage,
-    ) { themeMode, (authState, clientId), counts, syncing, message ->
+    ) { themeMode, authState, (repos, unread), syncing, message ->
         ProfileUiState(
             themeMode = themeMode,
             authState = authState,
-            configuredClientId = clientId,
-            cachedRepoCount = counts.first,
-            cachedPrCount = counts.second,
-            unreadNotificationCount = counts.third,
+            cachedRepoCount = repos,
+            unreadNotificationCount = unread,
             isSyncing = syncing,
             statusMessage = message,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ProfileUiState(),
+        initialValue = ProfileUiState(authState = authRepository.authState.value),
     )
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
-        }
-    }
-
-    fun startDeviceFlow(clientIdOverride: String? = null) {
-        viewModelScope.launch {
-            authRepository.startDeviceFlow(clientIdOverride)
-        }
-    }
-
-    fun cancelDeviceFlow() {
-        authRepository.cancelDeviceFlow()
-    }
-
-    fun launchPkceAuth(
-        clientIdOverride: String? = null,
-        onUriReady: (String) -> Unit,
-    ) {
-        viewModelScope.launch {
-            val uri = authRepository.buildPkceAuthUri(clientIdOverride)
-            if (uri != null) {
-                onUriReady(uri)
-            }
-        }
-    }
-
-    fun signInWithPersonalAccessToken(token: String) {
-        viewModelScope.launch {
-            authRepository.signInWithPersonalAccessToken(token)
-        }
-    }
-
-    fun saveCustomClientId(
-        clientId: String,
-        onSaved: (() -> Unit)? = null,
-    ) {
-        viewModelScope.launch {
-            authRepository.saveCustomClientId(clientId)
-            onSaved?.invoke()
         }
     }
 
@@ -124,23 +74,14 @@ class ProfileViewModel @Inject constructor(
             isSyncing.value = true
             val result = repository.refreshAll()
             isSyncing.value = false
-            statusMessage.value = if (result.isSuccess) {
-                "Synced with GitHub"
-            } else {
-                "Offline Room cache active — sign in to sync live data"
-            }
+            statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
         }
     }
 
     fun signOut() {
         viewModelScope.launch {
             authRepository.signOut()
-            statusMessage.value = "Signed out — using offline cache"
         }
-    }
-
-    fun showMessage(message: String) {
-        statusMessage.value = message
     }
 
     fun clearStatusMessage() {

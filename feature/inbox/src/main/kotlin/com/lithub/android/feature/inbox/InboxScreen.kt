@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Merge
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +75,7 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import kotlinx.collections.immutable.ImmutableList
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
@@ -97,6 +100,12 @@ fun InboxScreen(
         }
     }
 
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearSnackbar()
+    }
+
     val openNotification: (NotificationItem) -> Unit = { item ->
         if (item.isUnread) {
             viewModel.markRead(item.id)
@@ -117,60 +126,114 @@ fun InboxScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 32.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "inbox-header") {
-                InboxHeader(
-                    hasUnread = uiState.unreadCount > 0,
-                    onMarkAllRead = viewModel::markAllRead,
-                )
-            }
-
-            item(key = "inbox-filter-bar") {
-                InboxFilterSegmentedBar(
-                    selectedFilter = uiState.selectedFilter,
-                    onSelectFilter = viewModel::selectFilter,
-                )
-            }
-
-            if (uiState.isEmpty) {
-                item(key = "inbox-empty-state") {
-                    InboxAllClearState(
-                        selectedFilter = uiState.selectedFilter,
-                        hasOtherNotifications = uiState.totalActiveCount > 0,
-                        onShowAll = { viewModel.selectFilter(InboxFilter.ALL) },
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 32.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(key = "inbox-header") {
+                    InboxHeader(
+                        hasUnread = uiState.unreadCount > 0,
+                        onMarkAllRead = viewModel::markAllRead,
                     )
                 }
-            } else {
-                if (uiState.newNotifications.isNotEmpty()) {
-                    item(key = "inbox-new-section") {
-                        NotificationGroupSection(
-                            title = "NEW",
-                            unreadBadgeCount = uiState.newNotifications.count { it.isUnread },
-                            notifications = uiState.newNotifications,
-                            onClick = openNotification,
-                            onSwipeDone = viewModel::requestMarkDone,
-                        )
+
+                item(key = "inbox-filter-bar") {
+                    InboxFilterSegmentedBar(
+                        selectedFilter = uiState.selectedFilter,
+                        onSelectFilter = viewModel::selectFilter,
+                    )
+                }
+
+                if (uiState.errorMessage != null) {
+                    item(key = "inbox-error-banner") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Could not sync inbox",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = LitHubTheme.extendedColors.coral,
+                                    )
+                                    Text(
+                                        text = uiState.errorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = viewModel::refresh) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
                     }
                 }
 
-                if (uiState.earlierNotifications.isNotEmpty()) {
-                    item(key = "inbox-earlier-section") {
-                        NotificationGroupSection(
-                            title = "EARLIER",
-                            unreadBadgeCount = 0,
-                            notifications = uiState.earlierNotifications,
-                            onClick = openNotification,
-                            onSwipeDone = viewModel::requestMarkDone,
+                if (uiState.isLoading) {
+                    item(key = "inbox-loading-state") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Loading notifications…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else if (uiState.isEmpty) {
+                    item(key = "inbox-empty-state") {
+                        InboxAllClearState(
+                            selectedFilter = uiState.selectedFilter,
+                            hasOtherNotifications = uiState.totalActiveCount > 0,
+                            onShowAll = { viewModel.selectFilter(InboxFilter.ALL) },
                         )
+                    }
+                } else {
+                    if (uiState.newNotifications.isNotEmpty()) {
+                        item(key = "inbox-new-section") {
+                            NotificationGroupSection(
+                                title = "NEW",
+                                unreadBadgeCount = uiState.newNotifications.count { it.isUnread },
+                                notifications = uiState.newNotifications,
+                                onClick = openNotification,
+                                onSwipeDone = viewModel::requestMarkDone,
+                            )
+                        }
+                    }
+
+                    if (uiState.earlierNotifications.isNotEmpty()) {
+                        item(key = "inbox-earlier-section") {
+                            NotificationGroupSection(
+                                title = "EARLIER",
+                                unreadBadgeCount = 0,
+                                notifications = uiState.earlierNotifications,
+                                onClick = openNotification,
+                                onSwipeDone = viewModel::requestMarkDone,
+                            )
+                        }
                     }
                 }
             }

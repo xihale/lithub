@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -36,59 +39,40 @@ data class RepoWorkflowRun(
     val status: CheckStatus,
 )
 
+data class RepoCodeBrowserState(
+    val isOpen: Boolean = false,
+    val currentPath: String = "",
+    val entries: ImmutableList<RepoContentItem> = persistentListOf(),
+    val selectedFile: CodeFile? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+)
+
 data class RepoUiState(
     val repo: RepoSummary? = null,
     val isLoading: Boolean = true,
-    val licenseName: String = "Apache-2.0",
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+    val licenseName: String = "",
     val selectedBranch: String = "main",
-    val branches: ImmutableList<RepoBranch> = DefaultBranches,
+    val branches: ImmutableList<RepoBranch> = persistentListOf(),
     val isWatching: Boolean = false,
     val extraForks: Int = 0,
     val hasForked: Boolean = false,
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
-    val workflowRuns: ImmutableList<RepoWorkflowRun> = DefaultWorkflowRuns,
+    val workflowRuns: ImmutableList<RepoWorkflowRun> = persistentListOf(),
     val selectedStarList: String = "Starred",
+    val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
 ) {
-    val selectedBranchInfo: RepoBranch
-        get() = branches.firstOrNull { it.name == selectedBranch } ?: branches.first()
+    val selectedBranchInfo: RepoBranch?
+        get() = branches.firstOrNull { it.name == selectedBranch } ?: branches.firstOrNull()
 
     val effectiveForksCount: Int
         get() = (repo?.forksCount ?: 0) + extraForks
 
-    val primaryPrNumber: Int
-        get() = activePullRequests.firstOrNull()?.number ?: 418
+    val primaryPrNumber: Int?
+        get() = activePullRequests.firstOrNull()?.number
 }
-
-private val DefaultBranches: ImmutableList<RepoBranch> = persistentListOf(
-    RepoBranch(name = "main", commitsCount = 1284, updatedRelative = "14m ago", isDefault = true),
-    RepoBranch(name = "feat/md3e-floating-toolbar", commitsCount = 1289, updatedRelative = "38m ago"),
-    RepoBranch(name = "feat/offline-outbox", commitsCount = 1286, updatedRelative = "3h ago"),
-    RepoBranch(name = "release/1.2.0", commitsCount = 1270, updatedRelative = "2d ago"),
-)
-
-private val DefaultWorkflowRuns: ImmutableList<RepoWorkflowRun> = persistentListOf(
-    RepoWorkflowRun(
-        id = "run-1",
-        name = "Android CI / assembleDebug",
-        branch = "main",
-        duration = "2m 14s",
-        status = CheckStatus.PASSING,
-    ),
-    RepoWorkflowRun(
-        id = "run-2",
-        name = "Android CI / screenshotVerify",
-        branch = "main",
-        duration = "1m 48s",
-        status = CheckStatus.PASSING,
-    ),
-    RepoWorkflowRun(
-        id = "run-3",
-        name = "Android CI / unitTest",
-        branch = "main",
-        duration = "52s",
-        status = CheckStatus.PASSING,
-    ),
-)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -104,54 +88,64 @@ class RepoViewModel @Inject constructor(
         val extraForks: Int = 0,
         val hasForked: Boolean = false,
         val selectedStarList: String = "Starred",
+        val isRefreshing: Boolean = false,
+        val errorMessage: String? = null,
     )
 
-    private val repoKey = MutableStateFlow(RepoKey(owner = "lithub", name = "core"))
+    private val repoKey = MutableStateFlow<RepoKey?>(null)
+    private val isFetching = MutableStateFlow(true)
     private val localOverrides = MutableStateFlow(LocalOverrides())
+    private val codeBrowserState = MutableStateFlow(RepoCodeBrowserState())
 
-    private val repoFlow = repoKey.flatMapLatest { key ->
-        repository.observeRepo(key.owner, key.name)
-    }
+    private val repoFlow = repoKey
+        .filterNotNull()
+        .flatMapLatest { key ->
+            repository.observeRepo(key.owner, key.name)
+        }
 
     val uiState: StateFlow<RepoUiState> = combine(
-        repoKey,
         repoFlow,
         repository.observeActivePullRequests(),
         localOverrides,
-    ) { key, repo, pullRequests, overrides ->
-        val resolvedRepo = repo ?: RepoSummary(
-            id = "repo-${key.owner}-${key.name}",
-            owner = key.owner,
-            name = key.name,
-            description = "Calm, offline-first native Android GitHub client crafted with Jetpack Compose and Material 3 Expressive.",
-            primaryLanguage = "Kotlin",
-            languageColorHex = 0xFF7F52FF,
-            starsCount = 4812,
-            forksCount = 312,
-            openIssuesCount = 14,
-            openPrsCount = 5,
-            defaultBranch = "main",
-            isStarred = true,
-            isPinned = true,
-            updatedAtRelative = "14m ago",
-            readmePreview = "Configure the expressive theme at your application root to enable spring-driven transitions and tonal surface layering.",
-        )
-        val repoPrs = pullRequests
-            .filter { it.repoFullName.equals(resolvedRepo.fullName, ignoreCase = true) }
-            .ifEmpty { pullRequests }
-            .toImmutableList()
+        isFetching,
+        codeBrowserState,
+    ) { repo, pullRequests, overrides, fetching, browser ->
+        val repoPrs = if (repo != null) {
+            pullRequests
+                .filter { it.repoFullName.equals(repo.fullName, ignoreCase = true) }
+                .toImmutableList()
+        } else {
+            persistentListOf()
+        }
+
+        val branchList = if (repo != null) {
+            persistentListOf(
+                RepoBranch(
+                    name = repo.defaultBranch.ifBlank { "main" },
+                    commitsCount = 0,
+                    updatedRelative = repo.updatedAtRelative,
+                    isDefault = true,
+                ),
+            )
+        } else {
+            persistentListOf()
+        }
 
         RepoUiState(
-            repo = resolvedRepo,
-            isLoading = false,
-            selectedBranch = overrides.selectedBranch ?: resolvedRepo.defaultBranch,
-            branches = DefaultBranches,
+            repo = repo,
+            isLoading = fetching && repo == null,
+            isRefreshing = overrides.isRefreshing,
+            errorMessage = overrides.errorMessage,
+            licenseName = "",
+            selectedBranch = overrides.selectedBranch ?: repo?.defaultBranch?.ifBlank { "main" } ?: "main",
+            branches = branchList,
             isWatching = overrides.isWatching,
             extraForks = overrides.extraForks,
             hasForked = overrides.hasForked,
             activePullRequests = repoPrs,
-            workflowRuns = DefaultWorkflowRuns,
+            workflowRuns = persistentListOf(),
             selectedStarList = overrides.selectedStarList,
+            codeBrowser = browser,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -160,17 +154,160 @@ class RepoViewModel @Inject constructor(
     )
 
     fun loadRepo(owner: String, name: String) {
-        val next = RepoKey(owner = owner.ifBlank { "lithub" }, name = name.ifBlank { "core" })
+        if (owner.isBlank() || name.isBlank()) return
+        val next = RepoKey(owner = owner.trim(), name = name.trim())
         if (repoKey.value != next) {
             repoKey.value = next
             localOverrides.value = LocalOverrides()
+            codeBrowserState.value = RepoCodeBrowserState()
+            viewModelScope.launch {
+                isFetching.value = true
+                val loaded = repository.getRepoOverview(next.owner, next.name)
+                if (loaded == null) {
+                    localOverrides.update { it.copy(errorMessage = "Could not load ${next.owner}/${next.name}") }
+                }
+                isFetching.value = false
+            }
+        }
+    }
+
+    fun refresh() {
+        val key = repoKey.value ?: return
+        if (localOverrides.value.isRefreshing) return
+        viewModelScope.launch {
+            localOverrides.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val loaded = repository.getRepoOverview(key.owner, key.name)
+            localOverrides.update {
+                it.copy(
+                    isRefreshing = false,
+                    errorMessage = if (loaded == null) "Unable to refresh repository" else null,
+                )
+            }
+        }
+    }
+
+    fun openCodeBrowser(initialPath: String = "") {
+        codeBrowserState.update {
+            it.copy(
+                isOpen = true,
+                selectedFile = null,
+                errorMessage = null,
+            )
+        }
+        loadDirectory(initialPath)
+    }
+
+    fun dismissCodeBrowser() {
+        codeBrowserState.update { it.copy(isOpen = false) }
+    }
+
+    fun loadDirectory(path: String) {
+        val key = repoKey.value ?: return
+        val branch = uiState.value.selectedBranch.ifBlank { null }
+        val cleanPath = path.trim().trim('/')
+        viewModelScope.launch {
+            codeBrowserState.update {
+                it.copy(
+                    currentPath = cleanPath,
+                    selectedFile = null,
+                    isLoading = true,
+                    errorMessage = null,
+                )
+            }
+            repository.getRepoDirectoryContents(
+                owner = key.owner,
+                repo = key.name,
+                path = cleanPath,
+                ref = branch,
+            ).onSuccess { items ->
+                codeBrowserState.update {
+                    it.copy(
+                        entries = items.toImmutableList(),
+                        isLoading = false,
+                        errorMessage = null,
+                    )
+                }
+            }.onFailure { error ->
+                codeBrowserState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Failed to load directory",
+                    )
+                }
+            }
+        }
+    }
+
+    fun openContentItem(item: RepoContentItem) {
+        if (item.isDirectory) {
+            loadDirectory(item.path)
+            return
+        }
+        val key = repoKey.value ?: return
+        val branch = uiState.value.selectedBranch.ifBlank { null }
+        viewModelScope.launch {
+            codeBrowserState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                )
+            }
+            repository.getRepoFileContent(
+                owner = key.owner,
+                repo = key.name,
+                path = item.path,
+                ref = branch,
+            ).onSuccess { codeFile ->
+                codeBrowserState.update {
+                    it.copy(
+                        selectedFile = codeFile,
+                        isLoading = false,
+                        errorMessage = null,
+                    )
+                }
+            }.onFailure { error ->
+                codeBrowserState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Failed to load file",
+                    )
+                }
+            }
+        }
+    }
+
+    fun navigateUpInCodeBrowser() {
+        val browser = codeBrowserState.value
+        if (browser.selectedFile != null) {
+            codeBrowserState.update { it.copy(selectedFile = null, errorMessage = null) }
+            return
+        }
+        if (browser.currentPath.isNotEmpty()) {
+            val parent = browser.currentPath.substringBeforeLast('/', missingDelimiterValue = "")
+            loadDirectory(parent)
+        }
+    }
+
+    fun retryCodeBrowser() {
+        val browser = codeBrowserState.value
+        val selectedFile = browser.selectedFile
+        if (selectedFile != null) {
+            openContentItem(
+                RepoContentItem(
+                    name = selectedFile.path.substringAfterLast('/'),
+                    path = selectedFile.path,
+                    type = "file",
+                ),
+            )
+        } else {
+            loadDirectory(browser.currentPath)
         }
     }
 
     fun toggleStar() {
-        val repoId = uiState.value.repo?.id ?: return
+        val repo = uiState.value.repo ?: return
         viewModelScope.launch {
-            repository.toggleRepoStar(repoId)
+            repository.toggleStar(repo.owner, repo.name)
         }
     }
 

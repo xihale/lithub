@@ -13,6 +13,7 @@ data class GitHubUser(
 )
 
 sealed interface AuthState {
+    data object Restoring : AuthState
     data object SignedOut : AuthState
     data object RequestingCode : AuthState
     data class AwaitingDeviceApproval(

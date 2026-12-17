@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,10 +39,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
@@ -100,7 +104,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LitHubTheme(darkTheme = isDark) {
-                LitHubAppShell()
+                LitHubApp(authRepository = authRepository)
             }
         }
     }
@@ -139,6 +143,34 @@ private val topLevelTabs = listOf(
     TopLevelTab(LitHubRoute.Explore, "Explore", Icons.Outlined.Explore),
     TopLevelTab(LitHubRoute.Profile, "Profile", Icons.Outlined.Person),
 )
+
+@Composable
+private fun LitHubApp(authRepository: AuthRepository) {
+    val authState by authRepository.authState.collectAsStateWithLifecycle()
+
+    when (authState) {
+        AuthState.Restoring -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+
+        is AuthState.SignedIn -> {
+            LitHubAppShell()
+        }
+
+        AuthState.SignedOut,
+        AuthState.RequestingCode,
+        is AuthState.AwaitingDeviceApproval,
+        AuthState.SigningIn,
+        is AuthState.Error,
+        -> {
+            SignInScreen()
+        }
+    }
+}
 
 @Composable
 private fun LitHubAppShell() {

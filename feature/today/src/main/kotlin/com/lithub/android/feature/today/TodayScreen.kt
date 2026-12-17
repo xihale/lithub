@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,8 +36,12 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,10 +49,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,31 +124,111 @@ fun TodayScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item(key = "today-header") {
-                TodayHeader(
-                    isDark = isDark,
-                    onToggleTheme = {
-                        if (onToggleTheme != null) {
-                            onToggleTheme()
-                        } else {
-                            viewModel.toggleTheme(isDark)
-                        }
-                    },
-                    onOpenSearch = onOpenSearch,
-                )
-            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 96.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                item(key = "today-header") {
+                    TodayHeader(
+                        isDark = isDark,
+                        onToggleTheme = {
+                            if (onToggleTheme != null) {
+                                onToggleTheme()
+                            } else {
+                                viewModel.toggleTheme(isDark)
+                            }
+                        },
+                        onOpenSearch = onOpenSearch,
+                    )
+                }
 
-            if (uiState.activePullRequests.isNotEmpty()) {
+                if (uiState.errorMessage != null) {
+                    item(key = "today-error-banner") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sync failed",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = LitHubTheme.extendedColors.coral,
+                                    )
+                                    Text(
+                                        text = uiState.errorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = viewModel::refresh) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.isLoading) {
+                    item(key = "today-loading-state") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Loading workspace…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else if (
+                    uiState.activePullRequests.isEmpty() &&
+                    uiState.pinnedRepos.isEmpty() &&
+                    uiState.recentActivity.isEmpty()
+                ) {
+                    item(key = "today-empty-state") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                            Text(
+                                text = "All clear",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "No open pull requests or recent activity yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = viewModel::refresh,
+                                contentPadding = PaddingValues(horizontal = 0.dp),
+                            ) {
+                                Text("Refresh from GitHub")
+                            }
+                        }
+                    }
+                } else if (uiState.activePullRequests.isNotEmpty()) {
                 item(key = "active-prs-section") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LitHubSectionHeader(
@@ -160,6 +251,19 @@ fun TodayScreen(
                                     LitHubHairlineDivider(startIndent = 56.dp)
                                 }
                             }
+                        }
+                    }
+                }
+            } else if (!uiState.isLoading) {
+                item(key = "active-prs-empty") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LitHubSectionHeader(title = "ACTIVE PRS")
+                        LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                            Text(
+                                text = "No open pull requests",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -215,6 +319,7 @@ fun TodayScreen(
                 }
             }
         }
+        }
 
         FloatingActionButton(
             onClick = viewModel::openQuickActions,
@@ -260,7 +365,7 @@ fun TodayScreen(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             TodayQuickActionSheetContent(
-                topRepo = uiState.pinnedRepos.firstOrNull(),
+                topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
                 onNewIssue = viewModel::onNewIssueSelected,
                 onJumpToRepo = { repo ->
                     viewModel.dismissQuickActions()
@@ -270,6 +375,29 @@ fun TodayScreen(
                     viewModel.dismissQuickActions()
                     onOpenSearch()
                 },
+            )
+        }
+    }
+
+    if (uiState.isNewIssueSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissNewIssueSheet,
+            sheetState = sheetState,
+            containerColor = LitHubTheme.extendedColors.cardSurface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        ) {
+            NewIssueSheetContent(
+                repos = uiState.allRepos,
+                selectedRepoFullName = uiState.selectedIssueRepoFullName,
+                title = uiState.issueTitleDraft,
+                body = uiState.issueBodyDraft,
+                isSubmitting = uiState.isSubmittingIssue,
+                onSelectRepo = viewModel::selectIssueRepo,
+                onTitleChange = viewModel::updateIssueTitle,
+                onBodyChange = viewModel::updateIssueBody,
+                onCancel = viewModel::dismissNewIssueSheet,
+                onSubmit = viewModel::submitNewIssue,
             )
         }
     }
@@ -680,7 +808,8 @@ private fun TodayQuickActionSheetContent(
                 iconContainer = extended.emeraldContainer,
                 iconTint = extended.emerald,
                 title = "New Issue",
-                subtitle = "Create a draft issue in ${topRepo?.fullName ?: "lithub/core"}",
+                subtitle = topRepo?.fullName?.let { "Create a GitHub issue in $it or another repo" }
+                    ?: "Pick a repository to create a GitHub issue",
                 onClick = onNewIssue,
             )
             if (topRepo != null) {
@@ -751,6 +880,128 @@ private fun QuickActionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun NewIssueSheetContent(
+    repos: List<RepoSummary>,
+    selectedRepoFullName: String,
+    title: String,
+    body: String,
+    isSubmitting: Boolean,
+    onSelectRepo: (String) -> Unit,
+    onTitleChange: (String) -> Unit,
+    onBodyChange: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "New GitHub Issue",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "REPOSITORY",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items = repos, key = { it.id }) { repo ->
+                    val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectRepo(repo.fullName) },
+                        label = {
+                            Text(
+                                text = repo.fullName,
+                                style = LitHubMonoMetaTextStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Title") },
+            placeholder = { Text("Brief summary of the issue") },
+            singleLine = true,
+            enabled = !isSubmitting,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = extended.hairline,
+            ),
+        )
+
+        OutlinedTextField(
+            value = body,
+            onValueChange = onBodyChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Description (optional)") },
+            placeholder = { Text("Steps to reproduce, context, or markdown notes…") },
+            minLines = 3,
+            maxLines = 6,
+            enabled = !isSubmitting,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = extended.hairline,
+            ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onCancel,
+                enabled = !isSubmitting,
+            ) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onSubmit,
+                enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(if (isSubmitting) "Creating…" else "Create Issue")
+            }
         }
     }
 }

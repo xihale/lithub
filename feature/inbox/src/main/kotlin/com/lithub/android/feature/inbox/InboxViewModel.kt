@@ -34,10 +34,19 @@ data class InboxUiState(
     val totalActiveCount: Int = 0,
     val pendingUndoItem: NotificationItem? = null,
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+    val snackbarMessage: String? = null,
 ) {
     val isEmpty: Boolean
         get() = !isLoading && newNotifications.isEmpty() && earlierNotifications.isEmpty()
 }
+
+private data class InboxStatusState(
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+    val snackbarMessage: String? = null,
+)
 
 @HiltViewModel
 class InboxViewModel @Inject constructor(
@@ -47,13 +56,15 @@ class InboxViewModel @Inject constructor(
     private val selectedFilter = MutableStateFlow(InboxFilter.ALL)
     private val pendingDoneIds = MutableStateFlow<Set<String>>(emptySet())
     private val pendingUndoItem = MutableStateFlow<NotificationItem?>(null)
+    private val statusState = MutableStateFlow(InboxStatusState())
 
     val uiState: StateFlow<InboxUiState> = combine(
         repository.observeNotifications(),
         selectedFilter,
         pendingDoneIds,
         pendingUndoItem,
-    ) { allItems, filter, hiddenIds, undoItem ->
+        statusState,
+    ) { allItems, filter, hiddenIds, undoItem, status ->
         val activeItems = allItems.filter { !it.isDone && it.id !in hiddenIds }
         val filtered = when (filter) {
             InboxFilter.ALL -> activeItems
@@ -80,6 +91,9 @@ class InboxViewModel @Inject constructor(
             totalActiveCount = activeItems.size,
             pendingUndoItem = undoItem,
             isLoading = false,
+            isRefreshing = status.isRefreshing,
+            errorMessage = status.errorMessage,
+            snackbarMessage = status.snackbarMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -87,25 +101,53 @@ class InboxViewModel @Inject constructor(
         initialValue = InboxUiState(),
     )
 
+    fun refresh() {
+        if (statusState.value.isRefreshing) return
+        viewModelScope.launch {
+            statusState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            repository.refreshAll()
+                .onSuccess {
+                    statusState.update { it.copy(isRefreshing = false, errorMessage = null) }
+                }
+                .onFailure { error ->
+                    statusState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            errorMessage = error.message ?: "Unable to refresh notifications",
+                            snackbarMessage = error.message ?: "Refresh failed",
+                        )
+                    }
+                }
+        }
+    }
+
     fun selectFilter(filter: InboxFilter) {
         selectedFilter.value = filter
     }
 
     fun markRead(notificationId: String) {
         viewModelScope.launch {
-            repository.markNotificationRead(notificationId)
+            repository.markNotificationReadResult(notificationId)
+                .onFailure { error ->
+                    statusState.update {
+                        it.copy(snackbarMessage = error.message ?: "Failed to mark notification read")
+                    }
+                }
         }
     }
 
     fun markAllRead() {
-        val currentUnreadIds = (uiState.value.newNotifications + uiState.value.earlierNotifications)
-            .filter { it.isUnread }
-            .map { it.id }
-        if (currentUnreadIds.isEmpty()) return
+        if (uiState.value.unreadCount == 0) return
         viewModelScope.launch {
-            currentUnreadIds.forEach { id ->
-                repository.markNotificationRead(id)
-            }
+            repository.markAllNotificationsRead()
+                .onSuccess {
+                    statusState.update { it.copy(snackbarMessage = "All notifications marked read") }
+                }
+                .onFailure { error ->
+                    statusState.update {
+                        it.copy(snackbarMessage = error.message ?: "Failed to mark all notifications read")
+                    }
+                }
         }
     }
 
@@ -130,9 +172,21 @@ class InboxViewModel @Inject constructor(
             pendingUndoItem.value = null
         }
         viewModelScope.launch {
-            repository.markNotificationDone(notificationId)
-            pendingDoneIds.update { it - notificationId }
+            repository.markNotificationDoneResult(notificationId)
+                .onSuccess {
+                    pendingDoneIds.update { it - notificationId }
+                }
+                .onFailure { error ->
+                    pendingDoneIds.update { it - notificationId }
+                    statusState.update {
+                        it.copy(snackbarMessage = error.message ?: "Failed to mark notification done")
+                    }
+                }
         }
+    }
+
+    fun clearSnackbar() {
+        statusState.update { it.copy(snackbarMessage = null) }
     }
 
     override fun onCleared() {

@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Visibility
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,8 +61,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
@@ -91,21 +98,11 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
-
-private val SampleReadmeKotlinSnippet = """
-@Composable
-fun LitHubApp() {
-    LitHubTheme(
-        motion = MotionScheme.expressive()
-    ) {
-        RepoOverviewScreen()
-    }
-}
-""".trimIndent()
 
 @Composable
 fun RepoScreen(
@@ -244,77 +241,154 @@ fun RepoOverviewScreen(
             )
         },
     ) { innerPadding ->
-        if (repo == null) return@Scaffold
+        if (repo == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (uiState.isLoading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Loading repository…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                        Text(
+                            text = "Repository unavailable",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = uiState.errorMessage ?: "Could not load $owner/$name from GitHub.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = viewModel::refresh,
+                            contentPadding = PaddingValues(horizontal = 0.dp),
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                }
+            }
+            return@Scaffold
+        }
 
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "hero") {
-                RepoHeroCard(
-                    repo = repo,
-                    licenseName = uiState.licenseName,
-                    selectedBranch = uiState.selectedBranchInfo,
-                    isWatching = uiState.isWatching,
-                    forksCount = uiState.effectiveForksCount,
-                    hasForked = uiState.hasForked,
-                    onOpenBranchPicker = { showBranchSheet = true },
-                    onToggleStar = { viewModel.toggleStar() },
-                    onOpenStarLists = { showStarListSheet = true },
-                    onToggleWatch = { viewModel.toggleWatch() },
-                    onFork = {
-                        val alreadyForked = uiState.hasForked
-                        viewModel.forkRepo()
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (alreadyForked) "Already forked to your account"
-                                else "Forked ${repo.fullName} to your account",
-                            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (uiState.errorMessage != null) {
+                    item(key = "repo-error-banner") {
+                        LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = uiState.errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LitHubTheme.extendedColors.coral,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = viewModel::refresh) {
+                                    Text("Retry")
+                                }
+                            }
                         }
-                    },
-                )
-            }
+                    }
+                }
 
-            item(key = "navigation-group") {
-                RepoNavigationCard(
-                    branchName = uiState.selectedBranch,
-                    openIssuesCount = repo.openIssuesCount,
-                    openPrsCount = repo.openPrsCount,
-                    onCodeClick = {
-                        onOpenCode(repo.fullName, "core/ui/Theme.kt")
-                    },
-                    onIssuesClick = {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("${repo.openIssuesCount} open issues in ${repo.fullName}")
-                        }
-                    },
-                    onPrsClick = {
-                        onOpenPr(repo.fullName, uiState.primaryPrNumber)
-                    },
-                    onActionsClick = {
-                        showActionsSheet = true
-                    },
-                )
-            }
+                item(key = "hero") {
+                    RepoHeroCard(
+                        repo = repo,
+                        licenseName = uiState.licenseName,
+                        selectedBranch = uiState.selectedBranchInfo,
+                        isWatching = uiState.isWatching,
+                        forksCount = uiState.effectiveForksCount,
+                        hasForked = uiState.hasForked,
+                        onOpenBranchPicker = { showBranchSheet = true },
+                        onToggleStar = { viewModel.toggleStar() },
+                        onOpenStarLists = { showStarListSheet = true },
+                        onToggleWatch = { viewModel.toggleWatch() },
+                        onFork = {
+                            val alreadyForked = uiState.hasForked
+                            viewModel.forkRepo()
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (alreadyForked) "Already forked to your account"
+                                    else "Forked ${repo.fullName} to your account",
+                                )
+                            }
+                        },
+                    )
+                }
 
-            item(key = "readme-card") {
-                RepoReadmeCard(
-                    repo = repo,
-                    onCopySnippet = {
-                        clipboardManager.setText(AnnotatedString(SampleReadmeKotlinSnippet))
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Copied Kotlin snippet")
-                        }
-                    },
-                )
+                item(key = "navigation-group") {
+                    RepoNavigationCard(
+                        branchName = uiState.selectedBranch,
+                        openIssuesCount = repo.openIssuesCount,
+                        openPrsCount = repo.openPrsCount,
+                        onCodeClick = {
+                            viewModel.openCodeBrowser()
+                        },
+                        onIssuesClick = {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("${repo.openIssuesCount} open issues in ${repo.fullName}")
+                            }
+                        },
+                        onPrsClick = {
+                            val prNum = uiState.primaryPrNumber
+                            if (prNum != null) {
+                                onOpenPr(repo.fullName, prNum)
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("No open pull requests")
+                                }
+                            }
+                        },
+                        onActionsClick = {
+                            showActionsSheet = true
+                        },
+                    )
+                }
+
+                item(key = "readme-card") {
+                    RepoReadmeCard(
+                        repo = repo,
+                    )
+                }
             }
         }
     }
@@ -367,6 +441,23 @@ fun RepoOverviewScreen(
             )
         }
     }
+
+    if (uiState.codeBrowser.isOpen) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissCodeBrowser,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = LitHubTheme.extendedColors.cardSurface,
+        ) {
+            RepoCodeBrowserSheetContent(
+                repoFullName = repo?.fullName ?: "$owner/$name",
+                branch = uiState.selectedBranch,
+                state = uiState.codeBrowser,
+                onNavigateUp = viewModel::navigateUpInCodeBrowser,
+                onOpenItem = viewModel::openContentItem,
+                onRetry = viewModel::retryCodeBrowser,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -374,7 +465,7 @@ fun RepoOverviewScreen(
 private fun RepoHeroCard(
     repo: RepoSummary,
     licenseName: String,
-    selectedBranch: RepoBranch,
+    selectedBranch: RepoBranch?,
     isWatching: Boolean,
     forksCount: Int,
     hasForked: Boolean,
@@ -385,8 +476,10 @@ private fun RepoHeroCard(
     onFork: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val formattedCommits = remember(selectedBranch.commitsCount) {
-        NumberFormat.getIntegerInstance(Locale.US).format(selectedBranch.commitsCount)
+    val branchName = selectedBranch?.name ?: repo.defaultBranch.ifBlank { "main" }
+    val commitsCount = selectedBranch?.commitsCount ?: 0
+    val formattedCommits = remember(commitsCount) {
+        NumberFormat.getIntegerInstance(Locale.US).format(commitsCount)
     }
 
     LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
@@ -418,13 +511,15 @@ private fun RepoHeroCard(
             overflow = TextOverflow.Ellipsis,
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (repo.description.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            text = repo.description,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+            Text(
+                text = repo.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -454,18 +549,20 @@ private fun RepoHeroCard(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(extended.subtlePill)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = licenseName,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            if (licenseName.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(extended.subtlePill)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = licenseName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
 
@@ -490,7 +587,7 @@ private fun RepoHeroCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "${selectedBranch.name} · $formattedCommits commits",
+                    text = if (commitsCount > 0) "$branchName · $formattedCommits commits" else branchName,
                     style = LitHubMonoMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -776,16 +873,9 @@ private fun RepoNavRow(
 @Composable
 private fun RepoReadmeCard(
     repo: RepoSummary,
-    onCopySnippet: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val prose = remember(repo.readmePreview) {
-        val cleaned = repo.readmePreview
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("-") }
-            .firstOrNull()
-        cleaned ?: "Configure the expressive theme at your application root to enable spring-driven transitions and tonal surface layering."
+    val readmeBody = remember(repo.readmePreview) {
+        repo.readmePreview.trim().take(2400)
     }
 
     LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
@@ -808,42 +898,17 @@ private fun RepoReadmeCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            text = "Getting Started",
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = prose.replace("**", ""),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Crisp horizontally scrollable Kotlin code block matching LitHubCodeBlock aesthetic
-        val codeShape = RoundedCornerShape(10.dp)
-        val highlightedCode = rememberKotlinSnippet(SampleReadmeKotlinSnippet)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(codeShape)
-                .background(extended.codeWell)
-                .border(1.dp, extended.hairline, codeShape)
-                .clickable(onClick = onCopySnippet)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
+        if (readmeBody.isBlank()) {
             Text(
-                text = highlightedCode,
-                style = LitHubCodeTextStyle,
-                softWrap = false,
+                text = "No README found for this repository.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = readmeBody,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -1030,6 +1095,15 @@ private fun ActionsSheetContent(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(12.dp))
+        if (runs.isEmpty()) {
+            Text(
+                text = "No recent workflow runs.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            return
+        }
         runs.forEachIndexed { index, run ->
             Row(
                 modifier = Modifier
@@ -1070,6 +1144,220 @@ private fun ActionsSheetContent(
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun RepoCodeBrowserSheetContent(
+    repoFullName: String,
+    branch: String,
+    state: RepoCodeBrowserState,
+    onNavigateUp: () -> Unit,
+    onOpenItem: (RepoContentItem) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val selectedFile = state.selectedFile
+    val canNavigateUp = selectedFile != null || state.currentPath.isNotEmpty()
+    val breadcrumb = when {
+        selectedFile != null -> selectedFile.path
+        state.currentPath.isNotEmpty() -> state.currentPath
+        else -> "/"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 320.dp, max = 640.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (canNavigateUp) {
+                IconButton(
+                    onClick = onNavigateUp,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Up",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedFile?.path?.substringAfterLast('/') ?: "Code",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$repoFullName · $branch · $breadcrumb",
+                    style = LitHubMonoMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selectedFile != null) {
+                LitHubStatusPill(
+                    label = selectedFile.language.uppercase(Locale.US),
+                    tone = LitHubStatusTone.INFO,
+                )
+            }
+        }
+
+        when {
+            state.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 180.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Loading from GitHub…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            state.errorMessage != null -> {
+                LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                    Text(
+                        text = "Could not load contents",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = LitHubTheme.extendedColors.coral,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = state.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onRetry,
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
+
+            selectedFile != null -> {
+                val numberedCode = remember(selectedFile.path, selectedFile.lines) {
+                    val width = selectedFile.lines.size.coerceAtLeast(1).toString().length.coerceAtLeast(2)
+                    selectedFile.lines.mapIndexed { idx, line ->
+                        "${(idx + 1).toString().padStart(width, ' ')}  $line"
+                    }.joinToString("\n")
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    LitHubCodeBlock(
+                        code = numberedCode.ifEmpty { "(Empty file)" },
+                        softWrap = false,
+                    )
+                }
+            }
+
+            state.entries.isEmpty() -> {
+                LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                    Text(
+                        text = "Empty directory",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                ) {
+                    items(
+                        items = state.entries,
+                        key = { it.path },
+                    ) { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { onOpenItem(item) }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (item.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (item.isDirectory) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!item.isDirectory && item.size > 0L) {
+                                Text(
+                                    text = formatFileSize(item.size),
+                                    style = LitHubMonoMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                        LitHubHairlineDivider(startIndent = 30.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatFileSize(bytes: Long): String = when {
+    bytes >= 1_048_576L -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576f)
+    bytes >= 1_024L -> String.format(Locale.US, "%.1f KB", bytes / 1_024f)
+    else -> "${bytes} B"
 }
 
 private fun formatStarCount(count: Int): String =

@@ -58,18 +58,27 @@ data class RepoSummary(
     val isStarred: Boolean = false,
     val isPinned: Boolean = false,
     val isPrivate: Boolean = false,
-    val updatedAtRelative: String = "2h ago",
+    val updatedAtRelative: String = "",
     val readmePreview: String = "",
 ) {
     val fullName: String get() = "$owner/$name"
 }
 
 @Serializable
+data class PrCheckRun(
+    val id: String,
+    val name: String,
+    val status: CheckStatus,
+    val duration: String = "",
+)
+
+@Serializable
 data class PrCheckSummary(
     val passed: Int,
     val total: Int,
     val status: CheckStatus,
-    val activeWorkflowName: String = "Android CI / assembleDebug",
+    val activeWorkflowName: String = "",
+    val runs: List<PrCheckRun> = emptyList(),
 )
 
 @Serializable
@@ -186,4 +195,22 @@ data class ActivityEvent(
     val repoFullName: String,
     val targetRef: String,
     val timestampRelative: String,
+)
+
+@Serializable
+data class RepoContentItem(
+    val name: String,
+    val path: String,
+    val type: String, // "dir", "file", "symlink", "submodule"
+    val size: Long = 0L,
+    val sha: String = "",
+) {
+    val isDirectory: Boolean get() = type.equals("dir", ignoreCase = true)
+}
+
+@Serializable
+data class CreatedIssue(
+    val number: Int,
+    val title: String,
+    val htmlUrl: String = "",
 )

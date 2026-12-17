@@ -45,6 +45,7 @@ data class DiffReviewUiState(
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
     val snackbarMessage: String? = null,
+    val isLoading: Boolean = true,
 ) {
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
@@ -77,6 +78,7 @@ private data class DiffLocalState(
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val resolvedCommentIds: Set<String> = emptySet(),
     val snackbarMessage: String? = null,
+    val isLoading: Boolean = true,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -129,6 +131,7 @@ class DiffReviewViewModel @Inject constructor(
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = local.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
+            isLoading = local.isLoading && mergedFiles.isEmpty(),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -140,6 +143,20 @@ class DiffReviewViewModel @Inject constructor(
         val next = DiffKey(repoFullName, prNumber)
         if (diffKey.value != next) {
             diffKey.value = next
+            localState.update { it.copy(isLoading = true) }
+            viewModelScope.launch {
+                repository.getDiffFiles(repoFullName, prNumber)
+                localState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun retry() {
+        val key = diffKey.value ?: return
+        localState.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            repository.getDiffFiles(key.repoFullName, key.prNumber)
+            localState.update { it.copy(isLoading = false) }
         }
     }
 
@@ -271,35 +288,34 @@ class DiffReviewViewModel @Inject constructor(
         val option = localState.value.selectedReviewOption
         val summary = localState.value.reviewSummaryDraft.trim()
 
-        viewModelScope.launch {
-            when (option) {
-                DiffReviewSubmitOption.APPROVE -> {
-                    repository.approvePullRequest(key.repoFullName, key.prNumber)
-                    if (summary.isNotEmpty()) {
-                        repository.addPullRequestComment(key.repoFullName, key.prNumber, summary)
-                    }
-                }
-                DiffReviewSubmitOption.COMMENT -> {
-                    repository.addPullRequestComment(
-                        key.repoFullName,
-                        key.prNumber,
-                        summary.ifEmpty { "Reviewed diff files." },
-                    )
-                }
-                DiffReviewSubmitOption.REQUEST_CHANGES -> {
-                    repository.addPullRequestComment(
-                        key.repoFullName,
-                        key.prNumber,
-                        summary.ifEmpty { "Changes requested during mobile diff review." },
-                    )
-                }
+        val (event, body) = when (option) {
+            DiffReviewSubmitOption.APPROVE -> "APPROVE" to summary
+            DiffReviewSubmitOption.COMMENT -> "COMMENT" to summary.ifEmpty { "Reviewed diff files." }
+            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES" to summary.ifEmpty {
+                "Changes requested during mobile diff review."
             }
-            localState.update {
-                it.copy(
-                    isReviewSheetOpen = false,
-                    reviewSummaryDraft = "",
-                    snackbarMessage = "Review submitted (${option.label})",
-                )
+        }
+
+        viewModelScope.launch {
+            repository.submitPullRequestReview(
+                repoFullName = key.repoFullName,
+                prNumber = key.prNumber,
+                event = event,
+                body = body,
+            ).onSuccess {
+                localState.update {
+                    it.copy(
+                        isReviewSheetOpen = false,
+                        reviewSummaryDraft = "",
+                        snackbarMessage = "Review submitted (${option.label})",
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        snackbarMessage = error.message ?: "Failed to submit review",
+                    )
+                }
             }
         }
     }

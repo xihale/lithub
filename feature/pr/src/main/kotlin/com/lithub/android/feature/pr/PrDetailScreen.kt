@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +67,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -161,80 +163,141 @@ fun PrDetailScreen(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "Loading pull request…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (uiState.isLoading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Loading pull request…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        LitHubGroupedCard(contentPadding = PaddingValues(20.dp)) {
+                            Text(
+                                text = "Pull request unavailable",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = uiState.errorMessage ?: "Could not load #$effectiveNumber from GitHub.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = viewModel::refresh,
+                                contentPadding = PaddingValues(horizontal = 0.dp),
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
+                PullToRefreshBox(
+                    isRefreshing = uiState.isRefreshing,
+                    onRefresh = viewModel::refresh,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = 112.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item(key = "pr-header") {
-                        PrHeaderBlock(
-                            pr = pr,
-                            effectiveState = uiState.effectivePrState,
-                            reviewDecision = uiState.reviewDecision,
-                        )
-                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = 112.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (uiState.errorMessage != null) {
+                            item(key = "pr-error-banner") {
+                                LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = uiState.errorMessage.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LitHubTheme.extendedColors.coral,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = viewModel::refresh) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
-                    item(key = "ci-checks") {
-                        PrChecksCard(
-                            summary = pr.checks,
-                            checkRuns = uiState.checkRuns,
-                            expanded = uiState.checksExpanded,
-                            onToggleExpand = viewModel::toggleChecksExpanded,
-                        )
-                    }
+                        item(key = "pr-header") {
+                            PrHeaderBlock(
+                                pr = pr,
+                                effectiveState = uiState.effectivePrState,
+                                reviewDecision = uiState.reviewDecision,
+                            )
+                        }
 
-                    item(key = "pr-description") {
-                        PrDescriptionCard(
-                            pr = pr,
-                            reactions = uiState.descriptionReactions,
-                            isReactedByUser = { emoji ->
-                                uiState.isReactedByUser(
-                                    PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                    emoji,
-                                )
-                            },
-                            onToggleReaction = { emoji ->
-                                viewModel.toggleReaction(
-                                    targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                    emoji = emoji,
-                                    baseReactions = uiState.descriptionReactions,
-                                )
-                            },
-                        )
-                    }
+                        item(key = "ci-checks") {
+                            PrChecksCard(
+                                summary = pr.checks,
+                                checkRuns = uiState.checkRuns,
+                                expanded = uiState.checksExpanded,
+                                onToggleExpand = viewModel::toggleChecksExpanded,
+                            )
+                        }
 
-                    items(
-                        items = pr.comments,
-                        key = { it.id },
-                    ) { comment ->
-                        val reactions = uiState.reactionsFor(comment.id, comment.reactions)
-                        TimelineCommentCard(
-                            comment = comment,
-                            reactions = reactions,
-                            isReactedByUser = { emoji ->
-                                uiState.isReactedByUser(comment.id, emoji)
-                            },
-                            onToggleReaction = { emoji ->
-                                viewModel.toggleReaction(
-                                    targetId = comment.id,
-                                    emoji = emoji,
-                                    baseReactions = comment.reactions,
-                                )
-                            },
-                            onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
-                        )
+                        item(key = "pr-description") {
+                            PrDescriptionCard(
+                                pr = pr,
+                                reactions = uiState.descriptionReactions,
+                                isReactedByUser = { emoji ->
+                                    uiState.isReactedByUser(
+                                        PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                        emoji,
+                                    )
+                                },
+                                onToggleReaction = { emoji ->
+                                    viewModel.toggleReaction(
+                                        targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                        emoji = emoji,
+                                        baseReactions = uiState.descriptionReactions,
+                                    )
+                                },
+                            )
+                        }
+
+                        items(
+                            items = pr.comments,
+                            key = { it.id },
+                        ) { comment ->
+                            val reactions = uiState.reactionsFor(comment.id, comment.reactions)
+                            TimelineCommentCard(
+                                comment = comment,
+                                reactions = reactions,
+                                isReactedByUser = { emoji ->
+                                    uiState.isReactedByUser(comment.id, emoji)
+                                },
+                                onToggleReaction = { emoji ->
+                                    viewModel.toggleReaction(
+                                        targetId = comment.id,
+                                        emoji = emoji,
+                                        baseReactions = comment.reactions,
+                                    )
+                                },
+                                onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                            )
+                        }
                     }
                 }
             }

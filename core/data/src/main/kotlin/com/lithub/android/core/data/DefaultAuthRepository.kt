@@ -45,7 +45,7 @@ class DefaultAuthRepository @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _authState = MutableStateFlow<AuthState>(AuthState.SignedOut)
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Restoring)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->
@@ -74,15 +74,20 @@ class DefaultAuthRepository @Inject constructor(
         val cachedUser = preferences.cachedUserFlow.first()
         if (cachedUser != null) {
             _authState.value = AuthState.SignedIn(cachedUser)
+            scope.launch { litHubRepository.refreshAll() }
         }
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
             preferences.setCachedUser(remoteUser)
             _authState.value = AuthState.SignedIn(remoteUser)
+            if (cachedUser == null) {
+                scope.launch { litHubRepository.refreshAll() }
+            }
         }.onFailure { error ->
             Timber.w(error, "Unable to refresh GitHub user profile on startup")
             if (cachedUser == null) {
                 preferences.clearAuthSession()
+                litHubRepository.clearLocalData()
                 _authState.value = AuthState.SignedOut
             }
         }
@@ -278,8 +283,8 @@ class DefaultAuthRepository @Inject constructor(
         cancelPollingInternal()
         pendingPkce = null
         preferences.clearAuthSession()
+        litHubRepository.clearLocalData()
         _authState.value = AuthState.SignedOut
-        litHubRepository.refreshAll()
     }
 
     private suspend fun completeSignInWithToken(accessToken: String) {

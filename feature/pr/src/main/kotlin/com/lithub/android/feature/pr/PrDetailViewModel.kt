@@ -42,13 +42,16 @@ data class PrDetailUiState(
     val reviewDecision: PrReviewAction? = null,
     val checksExpanded: Boolean = false,
     val checkRuns: List<PrCheckRunItem> = emptyList(),
-    val descriptionReactions: Map<String, Int> = mapOf("👍" to 4, "🚀" to 2),
+    val descriptionReactions: Map<String, Int> = emptyMap(),
     val reactionOverrides: Map<String, Map<String, Int>> = emptyMap(),
     val userReactedKeys: Set<String> = emptySet(),
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val replyToAuthor: String? = null,
     val snackbarMessage: String? = null,
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
 ) {
     fun reactionsFor(targetId: String, base: Map<String, Int>): Map<String, Int> =
         reactionOverrides[targetId] ?: base
@@ -63,13 +66,16 @@ private data class PrLocalOverrides(
     val stateOverride: PrState? = null,
     val reviewDecision: PrReviewAction? = null,
     val checksExpanded: Boolean = false,
-    val descriptionReactions: Map<String, Int> = mapOf("👍" to 4, "🚀" to 2),
+    val descriptionReactions: Map<String, Int> = emptyMap(),
     val reactionOverrides: Map<String, Map<String, Int>> = emptyMap(),
     val userReactedKeys: Set<String> = emptySet(),
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
     val replyToAuthor: String? = null,
     val snackbarMessage: String? = null,
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,6 +111,9 @@ class PrDetailViewModel @Inject constructor(
             commentDraft = local.commentDraft,
             replyToAuthor = local.replyToAuthor,
             snackbarMessage = local.snackbarMessage,
+            isLoading = local.isLoading && pr == null,
+            isRefreshing = local.isRefreshing,
+            errorMessage = local.errorMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -116,6 +125,32 @@ class PrDetailViewModel @Inject constructor(
         val next = PrKey(repoFullName, prNumber)
         if (prKey.value != next) {
             prKey.value = next
+            localState.update { it.copy(isLoading = true, errorMessage = null) }
+            viewModelScope.launch {
+                val loaded = repository.getPullRequestDetail(repoFullName, prNumber)
+                localState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = if (loaded == null) "Could not load PR #$prNumber" else null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun refresh() {
+        val key = prKey.value ?: return
+        if (localState.value.isRefreshing) return
+        viewModelScope.launch {
+            localState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val loaded = repository.getPullRequestDetail(key.repoFullName, key.prNumber)
+            localState.update {
+                it.copy(
+                    isRefreshing = false,
+                    isLoading = false,
+                    errorMessage = if (loaded == null) "Unable to refresh PR #${key.prNumber}" else null,
+                )
+            }
         }
     }
 
@@ -185,15 +220,24 @@ class PrDetailViewModel @Inject constructor(
         if (body.isEmpty()) return
 
         viewModelScope.launch {
-            repository.addPullRequestComment(repoName, number, body)
-            localState.update {
-                it.copy(
-                    isCommentSheetOpen = false,
-                    commentDraft = "",
-                    replyToAuthor = null,
-                    snackbarMessage = "Comment added to #$number",
-                )
-            }
+            repository.postPullRequestComment(repoName, number, body)
+                .onSuccess {
+                    localState.update {
+                        it.copy(
+                            isCommentSheetOpen = false,
+                            commentDraft = "",
+                            replyToAuthor = null,
+                            snackbarMessage = "Comment posted to #$number",
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    localState.update {
+                        it.copy(
+                            snackbarMessage = error.message ?: "Failed to post comment",
+                        )
+                    }
+                }
         }
     }
 
@@ -206,39 +250,60 @@ class PrDetailViewModel @Inject constructor(
         viewModelScope.launch {
             when (action) {
                 PrReviewAction.APPROVE -> {
-                    repository.approvePullRequest(repoName, number)
-                    localState.update {
-                        it.copy(
-                            reviewDecision = PrReviewAction.APPROVE,
-                            snackbarMessage = "Approved PR #$number",
-                        )
+                    repository.submitPullRequestReview(
+                        repoFullName = repoName,
+                        prNumber = number,
+                        event = "APPROVE",
+                        body = "Approved changes — LGTM!",
+                    ).onSuccess {
+                        localState.update {
+                            it.copy(
+                                reviewDecision = PrReviewAction.APPROVE,
+                                snackbarMessage = "Approved PR #$number",
+                            )
+                        }
+                    }.onFailure { error ->
+                        localState.update {
+                            it.copy(snackbarMessage = error.message ?: "Failed to approve PR #$number")
+                        }
                     }
                 }
                 PrReviewAction.REQUEST_CHANGES -> {
-                    repository.addPullRequestComment(
+                    repository.submitPullRequestReview(
                         repoFullName = repoName,
                         prNumber = number,
-                        body = "Requested changes — please check touch targets and edge-to-edge inset padding.",
-                    )
-                    localState.update {
-                        it.copy(
-                            reviewDecision = PrReviewAction.REQUEST_CHANGES,
-                            snackbarMessage = "Requested changes on #$number",
-                        )
+                        event = "REQUEST_CHANGES",
+                        body = "Requested changes.",
+                    ).onSuccess {
+                        localState.update {
+                            it.copy(
+                                reviewDecision = PrReviewAction.REQUEST_CHANGES,
+                                snackbarMessage = "Requested changes on #$number",
+                            )
+                        }
+                    }.onFailure { error ->
+                        localState.update {
+                            it.copy(snackbarMessage = error.message ?: "Failed to request changes on #$number")
+                        }
                     }
                 }
                 PrReviewAction.SQUASH_AND_MERGE -> {
-                    repository.addPullRequestComment(
+                    repository.mergePullRequest(
                         repoFullName = repoName,
                         prNumber = number,
-                        body = "Squashed and merged into `main`.",
-                    )
-                    localState.update {
-                        it.copy(
-                            stateOverride = PrState.MERGED,
-                            reviewDecision = PrReviewAction.SQUASH_AND_MERGE,
-                            snackbarMessage = "Squashed & merged #$number",
-                        )
+                        mergeMethod = "squash",
+                    ).onSuccess {
+                        localState.update {
+                            it.copy(
+                                stateOverride = PrState.MERGED,
+                                reviewDecision = PrReviewAction.SQUASH_AND_MERGE,
+                                snackbarMessage = "Squashed & merged #$number",
+                            )
+                        }
+                    }.onFailure { error ->
+                        localState.update {
+                            it.copy(snackbarMessage = error.message ?: "Failed to merge PR #$number")
+                        }
                     }
                 }
             }
@@ -254,29 +319,12 @@ class PrDetailViewModel @Inject constructor(
     }
 }
 
-private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> {
-    val defaultNames = listOf(
-        "Android CI / ktlintCheck" to "28s",
-        "Android CI / compileDebugKotlin" to "1m 12s",
-        "Android CI / testDebugUnitTest" to "54s",
-        "Compose Metrics / stabilityReport" to "36s",
-        "Detekt / staticAnalysis" to "41s",
-        "Dependency Guard / lockfileCheck" to "19s",
-        activeWorkflowName to "running",
-    )
-    return (0 until total.coerceAtLeast(1)).map { idx ->
-        val (name, duration) = defaultNames.getOrElse(idx) { "CI / check-${idx + 1}" to "32s" }
-        val itemStatus = when {
-            idx < passed -> CheckStatus.PASSING
-            status == CheckStatus.RUNNING && idx == passed -> CheckStatus.RUNNING
-            status == CheckStatus.FAILING && idx == passed -> CheckStatus.FAILING
-            else -> CheckStatus.PENDING
-        }
+private fun PrCheckSummary.toCheckRuns(): List<PrCheckRunItem> =
+    runs.map { run ->
         PrCheckRunItem(
-            id = "check-$idx",
-            name = name,
-            status = itemStatus,
-            duration = if (itemStatus == CheckStatus.RUNNING) "running" else duration,
+            id = run.id,
+            name = run.name,
+            status = run.status,
+            duration = run.duration,
         )
     }
-}
