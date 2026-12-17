@@ -1,5 +1,6 @@
 package com.lithub.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,8 +34,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -48,6 +51,7 @@ import com.lithub.android.feature.today.TodayScreen
 import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.profile.ProfileScreen
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -56,10 +60,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var repository: LitHubRepository
 
+    @Inject
+    lateinit var authRepository: AuthRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleOAuthCallbackIntent(intent)
 
         setContent {
             val themeMode by repository.observeThemeMode()
@@ -93,6 +101,27 @@ class MainActivity : ComponentActivity() {
 
             LitHubTheme(darkTheme = isDark) {
                 LitHubAppShell()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthCallbackIntent(intent)
+    }
+
+    private fun handleOAuthCallbackIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "lithub" || uri.host != "oauth" || uri.path?.startsWith("/callback") != true) {
+            return
+        }
+        val code = uri.getQueryParameter("code")
+        val state = uri.getQueryParameter("state")
+        intent.data = null
+        if (!code.isNullOrBlank() && !state.isNullOrBlank()) {
+            lifecycleScope.launch {
+                authRepository.completePkceCallback(code = code, state = state)
             }
         }
     }

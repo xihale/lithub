@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.network.TokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,11 +24,20 @@ private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataSt
 @Singleton
 class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val tokenCrypto: TokenCrypto,
 ) : TokenProvider {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val ACCESS_TOKEN = stringPreferencesKey("github_access_token")
+        val ENCRYPTED_ACCESS_TOKEN = stringPreferencesKey("encrypted_access_token")
+        val LEGACY_ACCESS_TOKEN = stringPreferencesKey("github_access_token")
+        val OAUTH_CLIENT_ID = stringPreferencesKey("oauth_client_id")
+        val USER_LOGIN = stringPreferencesKey("github_user_login")
+        val USER_NAME = stringPreferencesKey("github_user_name")
+        val USER_AVATAR_URL = stringPreferencesKey("github_user_avatar_url")
+        val USER_BIO = stringPreferencesKey("github_user_bio")
+        val USER_PUBLIC_REPOS = intPreferencesKey("github_user_public_repos")
+        val USER_FOLLOWERS = intPreferencesKey("github_user_followers")
     }
 
     val themeMode: Flow<ThemeMode> = context.litHubDataStore.data.map { prefs ->
@@ -35,7 +46,28 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     val accessTokenFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
-        prefs[Keys.ACCESS_TOKEN]
+        val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
+        if (!encrypted.isNullOrBlank()) {
+            tokenCrypto.decrypt(encrypted)
+        } else {
+            null
+        }
+    }
+
+    val oauthClientIdFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
+        prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
+    }
+
+    val cachedUserFlow: Flow<GitHubUser?> = context.litHubDataStore.data.map { prefs ->
+        val login = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() } ?: return@map null
+        GitHubUser(
+            login = login,
+            name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+            avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+            bio = prefs[Keys.USER_BIO].orEmpty(),
+            publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+            followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+        )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -46,13 +78,67 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun setAccessToken(token: String?) {
         context.litHubDataStore.edit { prefs ->
+            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
             if (token.isNullOrBlank()) {
-                prefs.remove(Keys.ACCESS_TOKEN)
+                prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
             } else {
-                prefs[Keys.ACCESS_TOKEN] = token
+                prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(token)
             }
         }
     }
 
-    override suspend fun getAccessToken(): String? = accessTokenFlow.first()
+    suspend fun setOAuthClientId(clientId: String?) {
+        val trimmed = clientId?.trim()
+        context.litHubDataStore.edit { prefs ->
+            if (trimmed.isNullOrEmpty()) {
+                prefs.remove(Keys.OAUTH_CLIENT_ID)
+            } else {
+                prefs[Keys.OAUTH_CLIENT_ID] = trimmed
+            }
+        }
+    }
+
+    suspend fun setCachedUser(user: GitHubUser?) {
+        context.litHubDataStore.edit { prefs ->
+            if (user == null) {
+                prefs.remove(Keys.USER_LOGIN)
+                prefs.remove(Keys.USER_NAME)
+                prefs.remove(Keys.USER_AVATAR_URL)
+                prefs.remove(Keys.USER_BIO)
+                prefs.remove(Keys.USER_PUBLIC_REPOS)
+                prefs.remove(Keys.USER_FOLLOWERS)
+            } else {
+                prefs[Keys.USER_LOGIN] = user.login
+                prefs[Keys.USER_NAME] = user.name
+                prefs[Keys.USER_AVATAR_URL] = user.avatarUrl
+                prefs[Keys.USER_BIO] = user.bio
+                prefs[Keys.USER_PUBLIC_REPOS] = user.publicRepos
+                prefs[Keys.USER_FOLLOWERS] = user.followers
+            }
+        }
+    }
+
+    suspend fun clearAuthSession() {
+        context.litHubDataStore.edit { prefs ->
+            prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
+            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+            prefs.remove(Keys.USER_LOGIN)
+            prefs.remove(Keys.USER_NAME)
+            prefs.remove(Keys.USER_AVATAR_URL)
+            prefs.remove(Keys.USER_BIO)
+            prefs.remove(Keys.USER_PUBLIC_REPOS)
+            prefs.remove(Keys.USER_FOLLOWERS)
+        }
+    }
+
+    override suspend fun getAccessToken(): String? {
+        val prefs = context.litHubDataStore.data.first()
+        val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
+        if (encrypted.isNullOrBlank()) return null
+        val decrypted = tokenCrypto.decrypt(encrypted)
+        if (decrypted == null) {
+            clearAuthSession()
+        }
+        return decrypted
+    }
 }

@@ -1,5 +1,7 @@
 package com.lithub.android.core.data.di
 
+import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.DefaultAuthRepository
 import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.LitHubRepository
 import dagger.Binds
@@ -14,4 +16,8 @@ abstract class DataModule {
     @Binds
     @Singleton
     abstract fun bindLitHubRepository(impl: DefaultLitHubRepository): LitHubRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAuthRepository(impl: DefaultAuthRepository): AuthRepository
 }

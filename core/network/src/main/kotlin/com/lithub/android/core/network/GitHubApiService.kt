@@ -4,10 +4,23 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+
+@Serializable
+data class GitHubUserDto(
+    val id: Long = 0,
+    val login: String = "",
+    val name: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String = "",
+    val bio: String? = null,
+    @SerialName("public_repos") val publicRepos: Int = 0,
+    val followers: Int = 0,
+)
 
 @Serializable
 data class GitHubOwnerDto(
@@ -28,6 +41,7 @@ data class GitHubRepoDto(
     @SerialName("open_issues_count") val openIssuesCount: Int = 0,
     @SerialName("default_branch") val defaultBranch: String = "main",
     val private: Boolean = false,
+    @SerialName("updated_at") val updatedAt: String = "",
 )
 
 @Serializable
@@ -48,6 +62,18 @@ data class GitHubNotificationDto(
 )
 
 @Serializable
+data class GitHubPullRequestBranchDto(
+    val ref: String = "",
+    val sha: String = "",
+)
+
+@Serializable
+data class GitHubLabelDto(
+    val name: String = "",
+    val color: String = "",
+)
+
+@Serializable
 data class GitHubPullRequestDto(
     val id: Long = 0,
     val number: Int = 0,
@@ -55,10 +81,27 @@ data class GitHubPullRequestDto(
     val body: String? = null,
     val state: String = "open",
     val draft: Boolean = false,
+    val merged: Boolean = false,
     val user: GitHubOwnerDto = GitHubOwnerDto(),
+    val head: GitHubPullRequestBranchDto = GitHubPullRequestBranchDto(),
+    val base: GitHubPullRequestBranchDto = GitHubPullRequestBranchDto(),
     val additions: Int = 0,
     val deletions: Int = 0,
     @SerialName("changed_files") val changedFiles: Int = 0,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+    val labels: List<GitHubLabelDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubPullRequestFileDto(
+    val sha: String = "",
+    val filename: String = "",
+    val status: String = "modified",
+    val additions: Int = 0,
+    val deletions: Int = 0,
+    val changes: Int = 0,
+    val patch: String? = null,
 )
 
 @Serializable
@@ -68,12 +111,30 @@ data class GitHubSearchReposResponseDto(
 )
 
 @Serializable
+data class GitHubCodeSearchItemDto(
+    val name: String = "",
+    val path: String = "",
+    val sha: String = "",
+    @SerialName("html_url") val htmlUrl: String = "",
+    val repository: GitHubRepoDto = GitHubRepoDto(),
+)
+
+@Serializable
+data class GitHubSearchCodeResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val items: List<GitHubCodeSearchItemDto> = emptyList(),
+)
+
+@Serializable
 data class GraphQlRequestDto(
     val query: String,
     val variables: JsonObject? = null,
 )
 
 interface GitHubApiService {
+    @GET("user")
+    suspend fun getAuthenticatedUser(): GitHubUserDto
+
     @GET("notifications")
     suspend fun getNotifications(
         @Query("all") all: Boolean = false,
@@ -97,20 +158,47 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Query("state") state: String = "open",
+        @Query("per_page") perPage: Int = 10,
     ): List<GitHubPullRequestDto>
 
-    @GET("repos/{owner}/{repo}/pulls/{number}")
+    @GET("repos/{owner}/{repo}/pulls/{pull_number}")
     suspend fun getPullRequest(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("number") number: Int,
+        @Path("pull_number") pullNumber: Int,
     ): GitHubPullRequestDto
+
+    @GET("repos/{owner}/{repo}/pulls/{pull_number}/files")
+    suspend fun getPullRequestFiles(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubPullRequestFileDto>
 
     @GET("search/repositories")
     suspend fun searchRepositories(
         @Query("q") query: String,
         @Query("per_page") perPage: Int = 20,
     ): GitHubSearchReposResponseDto
+
+    @GET("search/code")
+    suspend fun searchCode(
+        @Query("q") query: String,
+        @Query("per_page") perPage: Int = 20,
+    ): GitHubSearchCodeResponseDto
+
+    @PUT("user/starred/{owner}/{repo}")
+    suspend fun starRepository(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    )
+
+    @DELETE("user/starred/{owner}/{repo}")
+    suspend fun unstarRepository(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    )
 
     @POST("graphql")
     suspend fun executeGraphQl(

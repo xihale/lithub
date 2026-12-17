@@ -1,0 +1,8 @@
+# Copy this file to local.properties and set your Android SDK path and GitHub OAuth Client ID.
+# sdk.dir=/path/to/Android/Sdk
+
+# GitHub OAuth App Client ID (used for Device Flow and PKCE browser sign-in).
+# Create an OAuth App at https://github.com/settings/developers with:
+#   - Enable Device Flow: checked
+#   - Authorization callback URL: lithub://oauth/callback
+lithub.github.clientId=Ov23li...

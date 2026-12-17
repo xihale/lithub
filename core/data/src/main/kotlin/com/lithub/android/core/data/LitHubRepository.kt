@@ -31,5 +31,6 @@ interface LitHubRepository {
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
     suspend fun addPullRequestComment(repoFullName: String, prNumber: Int, body: String)
     suspend fun approvePullRequest(repoFullName: String, prNumber: Int)
+    suspend fun refreshAll(): Result<Unit>
     suspend fun syncWithGitHub(): Result<Unit>
 }

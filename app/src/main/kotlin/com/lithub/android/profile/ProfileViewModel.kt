@@ -2,8 +2,9 @@ package com.lithub.android.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,8 @@ import javax.inject.Inject
 
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val isSignedIn: Boolean = false,
+    val authState: AuthState = AuthState.SignedOut,
+    val configuredClientId: String = "",
     val cachedRepoCount: Int = 0,
     val cachedPrCount: Int = 0,
     val unreadNotificationCount: Int = 0,
@@ -28,7 +30,7 @@ data class ProfileUiState(
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val repository: LitHubRepository,
-    private val preferencesDataStore: UserPreferencesDataStore,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     private val isSyncing = MutableStateFlow(false)
@@ -42,16 +44,24 @@ class ProfileViewModel @Inject constructor(
         Triple(repos, prs, unread)
     }
 
+    private val authInfoFlow = combine(
+        authRepository.authState,
+        authRepository.configuredClientId,
+    ) { authState, clientId ->
+        authState to clientId
+    }
+
     val uiState: StateFlow<ProfileUiState> = combine(
         repository.observeThemeMode(),
-        preferencesDataStore.accessTokenFlow.map { !it.isNullOrBlank() },
+        authInfoFlow,
         cacheCountsFlow,
         isSyncing,
         statusMessage,
-    ) { themeMode, signedIn, counts, syncing, message ->
+    ) { themeMode, (authState, clientId), counts, syncing, message ->
         ProfileUiState(
             themeMode = themeMode,
-            isSignedIn = signedIn,
+            authState = authState,
+            configuredClientId = clientId,
             cachedRepoCount = counts.first,
             cachedPrCount = counts.second,
             unreadNotificationCount = counts.third,
@@ -70,11 +80,49 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun startDeviceFlow(clientIdOverride: String? = null) {
+        viewModelScope.launch {
+            authRepository.startDeviceFlow(clientIdOverride)
+        }
+    }
+
+    fun cancelDeviceFlow() {
+        authRepository.cancelDeviceFlow()
+    }
+
+    fun launchPkceAuth(
+        clientIdOverride: String? = null,
+        onUriReady: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val uri = authRepository.buildPkceAuthUri(clientIdOverride)
+            if (uri != null) {
+                onUriReady(uri)
+            }
+        }
+    }
+
+    fun signInWithPersonalAccessToken(token: String) {
+        viewModelScope.launch {
+            authRepository.signInWithPersonalAccessToken(token)
+        }
+    }
+
+    fun saveCustomClientId(
+        clientId: String,
+        onSaved: (() -> Unit)? = null,
+    ) {
+        viewModelScope.launch {
+            authRepository.saveCustomClientId(clientId)
+            onSaved?.invoke()
+        }
+    }
+
     fun syncNow() {
         if (isSyncing.value) return
         viewModelScope.launch {
             isSyncing.value = true
-            val result = repository.syncWithGitHub()
+            val result = repository.refreshAll()
             isSyncing.value = false
             statusMessage.value = if (result.isSuccess) {
                 "Synced with GitHub"
@@ -86,7 +134,7 @@ class ProfileViewModel @Inject constructor(
 
     fun signOut() {
         viewModelScope.launch {
-            preferencesDataStore.setAccessToken(null)
+            authRepository.signOut()
             statusMessage.value = "Signed out — using offline cache"
         }
     }

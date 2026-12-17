@@ -65,6 +65,9 @@ interface RepoDao {
 
     @Query("SELECT COUNT(*) FROM repos")
     suspend fun count(): Int
+
+    @Query("DELETE FROM repos")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -86,6 +89,9 @@ interface NotificationDao {
 
     @Query("SELECT COUNT(*) FROM notifications")
     suspend fun count(): Int
+
+    @Query("DELETE FROM notifications")
+    suspend fun deleteAll()
 }
 
 @Database(
