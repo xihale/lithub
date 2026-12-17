@@ -2,6 +2,8 @@ package com.lithub.android.core.designsystem.icon
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
@@ -31,6 +33,17 @@ object LitHubIcons {
     private inline fun ImageVector.Builder.iconPath(
         pathBuilder: PathBuilder.() -> Unit,
     ): ImageVector.Builder = path(fill = FillBrush, pathBuilder = pathBuilder)
+
+    private inline fun ImageVector.Builder.strokePath(
+        strokeWidth: Float = 1.9f,
+        pathBuilder: PathBuilder.() -> Unit,
+    ): ImageVector.Builder = path(
+        stroke = FillBrush,
+        strokeLineWidth = strokeWidth,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathBuilder = pathBuilder,
+    )
 
     private var _arrowBack: ImageVector? = null
     val ArrowBack: ImageVector
@@ -2575,6 +2588,90 @@ object LitHubIcons {
                     close()
                 }
             }.also { _bookmarkBorder = it }
+        }
+
+    private var _gitPullRequest: ImageVector? = null
+    val GitPullRequest: ImageVector
+        get() {
+            _gitPullRequest?.let { return it }
+            return materialIcon(name = "LitHub.GitPullRequest") {
+                strokePath {
+                    // Top-left node
+                    moveTo(8.5f, 6.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 3.5f, 6.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 8.5f, 6.0f)
+                    // Bottom-left node
+                    moveTo(8.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 3.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 8.5f, 18.0f)
+                    // Left vertical stem
+                    moveTo(6.0f, 8.5f)
+                    verticalLineTo(15.5f)
+                    // Bottom-right node
+                    moveTo(20.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 15.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 20.5f, 18.0f)
+                    // Curved branch from bottom-right node up to top arrow
+                    moveTo(18.0f, 15.5f)
+                    verticalLineTo(9.0f)
+                    curveTo(18.0f, 7.34f, 16.66f, 6.0f, 15.0f, 6.0f)
+                    horizontalLineTo(12.5f)
+                    // Arrowhead pointing left toward base branch
+                    moveTo(14.75f, 3.75f)
+                    lineTo(12.5f, 6.0f)
+                    lineTo(14.75f, 8.25f)
+                }
+            }.also { _gitPullRequest = it }
+        }
+
+    private var _issueOpened: ImageVector? = null
+    val IssueOpened: ImageVector
+        get() {
+            _issueOpened?.let { return it }
+            return materialIcon(name = "LitHub.IssueOpened") {
+                strokePath {
+                    // Clean outer ring
+                    moveTo(21.0f, 12.0f)
+                    arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
+                    arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
+                }
+                iconPath {
+                    // Centered solid dot
+                    moveTo(14.2f, 12.0f)
+                    arcTo(2.2f, 2.2f, 0.0f, true, true, 9.8f, 12.0f)
+                    arcTo(2.2f, 2.2f, 0.0f, true, true, 14.2f, 12.0f)
+                    close()
+                }
+            }.also { _issueOpened = it }
+        }
+
+    private var _gitMerge: ImageVector? = null
+    val GitMerge: ImageVector
+        get() {
+            _gitMerge?.let { return it }
+            return materialIcon(name = "LitHub.GitMerge") {
+                strokePath {
+                    // Top-left node
+                    moveTo(8.5f, 6.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 3.5f, 6.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 8.5f, 6.0f)
+                    // Bottom-left node
+                    moveTo(8.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 3.5f, 18.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 8.5f, 18.0f)
+                    // Left vertical stem
+                    moveTo(6.0f, 8.5f)
+                    verticalLineTo(15.5f)
+                    // Right merged node
+                    moveTo(20.5f, 12.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 15.5f, 12.0f)
+                    arcTo(2.5f, 2.5f, 0.0f, true, true, 20.5f, 12.0f)
+                    // Merge curve from top-left stem to right node
+                    moveTo(6.0f, 8.5f)
+                    curveTo(6.0f, 10.9f, 8.2f, 12.0f, 11.5f, 12.0f)
+                    horizontalLineTo(15.5f)
+                }
+            }.also { _gitMerge = it }
         }
 
 }

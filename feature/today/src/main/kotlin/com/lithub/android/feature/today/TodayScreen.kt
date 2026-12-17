@@ -35,8 +35,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -78,13 +76,13 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -140,15 +138,31 @@ fun TodayScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 96.dp,
+                    top = 4.dp,
+                    bottom = 24.dp,
                 ),
             ) {
                 item(key = "today-header", contentType = "header") {
-                    TodayHeader(
-                        onOpenSearch = onOpenSearch,
+                    LitHubScreenHeader(
+                        title = "Today",
+                        trailing = {
+                            IconButton(onClick = onOpenSearch) {
+                                Icon(
+                                    imageVector = LitHubIcons.Search,
+                                    contentDescription = "Quick search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            IconButton(onClick = viewModel::openQuickActions) {
+                                Icon(
+                                    imageVector = LitHubIcons.Add,
+                                    contentDescription = "Quick actions",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        },
                     )
                 }
 
@@ -156,7 +170,8 @@ fun TodayScreen(
                     item(key = "today-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
-                                .padding(top = 18.dp)
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                             contentPadding = PaddingValues(16.dp),
                         ) {
@@ -191,7 +206,8 @@ fun TodayScreen(
                         LitHubListSkeleton(
                             itemCount = 5,
                             modifier = Modifier
-                                .padding(top = 18.dp)
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                         )
                     }
@@ -209,7 +225,8 @@ fun TodayScreen(
                             actionLabel = "Refresh from GitHub",
                             onAction = viewModel::refresh,
                             modifier = Modifier
-                                .padding(top = 18.dp)
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                         )
                     }
@@ -223,7 +240,8 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
                             modifier = Modifier
-                                .padding(top = 18.dp, bottom = 6.dp)
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp, bottom = 6.dp)
                                 .animateItem(),
                             trailing = {
                                 Text(
@@ -236,7 +254,9 @@ fun TodayScreen(
                     }
                     item(key = "active-prs-card", contentType = "pr-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                         ) {
                             visiblePrs.forEachIndexed { index, pr ->
                                 ActivePrRow(
@@ -253,7 +273,7 @@ fun TodayScreen(
                                         .fillMaxWidth()
                                         .clickable(onClick = viewModel::toggleShowAllPrs)
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -265,12 +285,6 @@ fun TodayScreen(
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    Icon(
-                                        imageVector = LitHubIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
                                 }
                             }
                         }
@@ -279,7 +293,8 @@ fun TodayScreen(
                     item(key = "active-prs-empty", contentType = "empty-section") {
                         Column(
                             modifier = Modifier
-                                .padding(top = 18.dp)
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -300,22 +315,32 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = if (uiState.pinnedRepos.isNotEmpty()) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 18.dp, bottom = 6.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "pinned-repos-card", contentType = "repo-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                         ) {
                             displayRepos.forEachIndexed { index, repo ->
-                                PinnedRepoRow(
-                                    repo = repo,
+                                LitHubRepoRow(
+                                    owner = repo.owner,
+                                    name = repo.name,
+                                    ownerAvatarUrl = repo.ownerAvatarUrl,
+                                    description = repo.description,
+                                    language = repo.primaryLanguage,
+                                    starsCount = repo.starsCount,
+                                    forksCount = repo.forksCount,
+                                    updatedAt = repo.updatedAtRelative,
                                     onClick = { onOpenRepo(repo.owner, repo.name) },
                                     onOwnerClick = { onUserClick(repo.owner) },
                                 )
                                 if (index < displayRepos.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 48.dp, endIndent = 14.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -327,13 +352,16 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "FOLLOWING ACTIVITY",
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 18.dp, bottom = 6.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "following-activity-card", contentType = "following-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                         ) {
                             uiState.followingEvents.forEachIndexed { index, event ->
                                 FollowingEventRow(
@@ -357,13 +385,16 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "RECENT ACTIVITY",
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 18.dp, bottom = 6.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "recent-activity-card", contentType = "activity-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                         ) {
                             uiState.recentActivity.forEachIndexed { index, event ->
                                 ActivityEventRow(
@@ -393,31 +424,11 @@ fun TodayScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = viewModel::openQuickActions,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 16.dp),
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 3.dp,
-                pressedElevation = 6.dp,
-            ),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Add,
-                contentDescription = "Quick actions",
-                modifier = Modifier.size(26.dp),
-            )
-        }
-
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) { data ->
             LitHubSnackbar(snackbarData = data)
         }
@@ -499,46 +510,6 @@ fun TodayScreen(
     }
 }
 
-@Composable
-private fun TodayHeader(
-    onOpenSearch: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.WbSunny,
-                contentDescription = null,
-                tint = extended.amber,
-                modifier = Modifier.size(26.dp),
-            )
-            Text(
-                text = "Today",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-
-        IconButton(onClick = onOpenSearch) {
-            Icon(
-                imageVector = LitHubIcons.Search,
-                contentDescription = "Quick search",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActivePrRow(
@@ -570,7 +541,11 @@ private fun ActivePrRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = LitHubIcons.CallSplit,
+                imageVector = if (pr.state == PrState.MERGED) {
+                    LitHubIcons.GitMerge
+                } else {
+                    LitHubIcons.GitPullRequest
+                },
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(16.dp),
@@ -644,12 +619,7 @@ private fun ActivePrRow(
                         }
                         LitHubStatusPill(label = ciLabel, tone = ciTone)
                     }
-                    else -> Icon(
-                        imageVector = LitHubIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    else -> Unit
                 }
             }
 
@@ -686,105 +656,6 @@ private fun ActivePrRow(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PinnedRepoRow(
-    repo: RepoSummary,
-    onClick: () -> Unit,
-    onOwnerClick: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val avatarUrl = remember(repo.owner, repo.ownerAvatarUrl) {
-        repo.ownerAvatarUrl.ifBlank { "https://github.com/${repo.owner}.png?size=64" }
-    }
-    val repoTitle = buildAnnotatedString {
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-            append("${repo.owner} / ")
-        }
-        withStyle(
-            SpanStyle(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        ) {
-            append(repo.name)
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        LitHubAvatar(
-            avatarUrl = avatarUrl,
-            fallbackName = repo.owner,
-            size = 22.dp,
-            modifier = Modifier.padding(top = 2.dp),
-            onClick = onOwnerClick,
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = repoTitle,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (repo.description.isNotBlank()) {
-                Text(
-                    text = repo.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (repo.primaryLanguage.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    LitHubLanguageDot(language = repo.primaryLanguage, size = 8.dp)
-                    Text(
-                        text = repo.primaryLanguage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
-                contentDescription = null,
-                tint = extended.amber,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = formatCompactCount(repo.starsCount),
-                style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -874,7 +745,7 @@ private fun ActivityEventRow(
     val summaryLower = event.actionSummary.lowercase(Locale.US)
     val (icon, iconBg, iconTint) = when {
         summaryLower.contains("merge") -> Triple(
-            LitHubIcons.Merge,
+            LitHubIcons.GitMerge,
             extended.purpleContainer,
             extended.purple,
         )

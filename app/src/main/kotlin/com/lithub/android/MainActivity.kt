@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,16 +38,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -163,20 +172,11 @@ private val topLevelTabs = listOf(
     TopLevelTab(LitHubRoute.Profile, "Profile", LitHubIcons.Person),
 )
 
-private val topLevelContentKeys = setOf(
-    LitHubRoute.Today.toString(),
-    LitHubRoute.Inbox.toString(),
-    LitHubRoute.Explore.toString(),
-    LitHubRoute.Profile.toString(),
-)
+private data object TabsHostKey
 
-private fun Scene<LitHubRoute>.isTopLevel(): Boolean {
+private fun Scene<Any>.isTabsHost(): Boolean {
     val sceneKey = key
-    return sceneKey in topLevelContentKeys ||
-        sceneKey is LitHubRoute.Today ||
-        sceneKey is LitHubRoute.Inbox ||
-        sceneKey is LitHubRoute.Explore ||
-        sceneKey is LitHubRoute.Profile
+    return sceneKey == TabsHostKey || sceneKey == TabsHostKey.toString()
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -264,12 +264,12 @@ private fun openUrl(context: Context, rawUrl: String) {
 @Composable
 private fun LitHubAppShell() {
     val context = LocalContext.current
-    val backStack = remember { mutableStateListOf<LitHubRoute>(LitHubRoute.Today) }
-    val currentRoute = backStack.lastOrNull() ?: LitHubRoute.Today
-    val showBottomBar = currentRoute is LitHubRoute.Today ||
-        currentRoute is LitHubRoute.Inbox ||
-        currentRoute is LitHubRoute.Explore ||
-        currentRoute is LitHubRoute.Profile
+    var activeTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val activeTab = topLevelTabs.getOrElse(activeTabIndex) { topLevelTabs.first() }.route
+    val visitedTabs = remember { mutableStateListOf<LitHubRoute>(activeTab) }
+    val detailBackStack = remember { mutableStateListOf<Any>(TabsHostKey) }
+    val isShowingDetail = detailBackStack.size > 1
+    val showBottomBar = !isShowingDetail
 
     val motionScheme = MaterialTheme.motionScheme
     val defaultSpatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
@@ -283,10 +283,28 @@ private fun LitHubAppShell() {
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    val popBack: () -> Unit = {
-        if (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
+    val selectTab: (LitHubRoute) -> Unit = { route ->
+        val index = topLevelTabs.indexOfFirst { it.route == route }
+        if (index >= 0) {
+            if (route !in visitedTabs) {
+                visitedTabs.add(route)
+            }
+            activeTabIndex = index
         }
+    }
+
+    val pushDetail: (LitHubRoute) -> Unit = { route ->
+        detailBackStack.add(route)
+    }
+
+    val popBack: () -> Unit = {
+        if (detailBackStack.size > 1) {
+            detailBackStack.removeAt(detailBackStack.lastIndex)
+        }
+    }
+
+    BackHandler(enabled = !isShowingDetail && activeTab != LitHubRoute.Today) {
+        selectTab(LitHubRoute.Today)
     }
 
     Scaffold(
@@ -298,22 +316,27 @@ private fun LitHubAppShell() {
                 enter = slideInVertically(defaultSpatialSpec) { it } + fadeIn(fastEffectsSpec),
                 exit = slideOutVertically(defaultSpatialSpec) { it } + fadeOut(fastEffectsSpec),
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LitHubTheme.extendedColors.cardSurface)
+                        .navigationBarsPadding(),
+                ) {
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = LitHubTheme.extendedColors.cardBorder,
                     )
                     ShortNavigationBar(
                         containerColor = LitHubTheme.extendedColors.cardSurface,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
                     ) {
-                        topLevelTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
+                        topLevelTabs.forEachIndexed { index, tab ->
+                            val selected = activeTabIndex == index
                             ShortNavigationBarItem(
                                 selected = selected,
                                 onClick = {
                                     if (!selected) {
-                                        backStack.clear()
-                                        backStack.add(tab.route)
+                                        selectTab(tab.route)
                                     }
                                 },
                                 colors = navItemColors,
@@ -338,205 +361,246 @@ private fun LitHubAppShell() {
     ) { innerPadding ->
         val bottomBarPadding = innerPadding.calculateBottomPadding()
 
-        NavDisplay(
-            backStack = backStack,
-            onBack = popBack,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                if (initialState.isTopLevel() && targetState.isTopLevel()) {
-                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
-                } else {
-                    (slideInHorizontally(defaultSpatialSpec) { it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                        (slideOutHorizontally(defaultSpatialSpec) { -it / 6 } + fadeOut(fastEffectsSpec))
-                }
-            },
-            popTransitionSpec = {
-                if (initialState.isTopLevel() && targetState.isTopLevel()) {
-                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
-                } else {
-                    (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                        (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                }
-            },
-            predictivePopTransitionSpec = { _ ->
-                if (initialState.isTopLevel() && targetState.isTopLevel()) {
-                    fadeIn(fastEffectsSpec) togetherWith fadeOut(fastEffectsSpec)
-                } else {
-                    (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                        (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                }
-            },
-            entryProvider = entryProvider {
-                entry<LitHubRoute.Today> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(bottom = bottomBarPadding),
-                    ) {
-                        TodayScreen(
-                            onOpenRepo = { owner, name ->
-                                backStack.add(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenPr = { repoFullName, number ->
-                                backStack.add(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onOpenSearch = {
-                                if (backStack.lastOrNull() != LitHubRoute.Explore) {
-                                    backStack.add(LitHubRoute.Explore)
-                                }
-                            },
-                            onUserClick = { username ->
-                                if (username.isNotBlank()) {
-                                    backStack.add(UserProfileRoute(username))
-                                }
-                            },
-                        )
-                    }
-                }
-                entry<LitHubRoute.Inbox> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(bottom = bottomBarPadding),
-                    ) {
-                        InboxScreen(
-                            onOpenPr = { repoFullName, number ->
-                                backStack.add(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onOpenRepo = { owner, name ->
-                                backStack.add(LitHubRoute.Repo(owner, name))
-                            },
-                            onIssueClick = { owner, repo, number ->
-                                backStack.add(IssueDetailRoute(owner, repo, number))
-                            },
-                        )
-                    }
-                }
-                entry<LitHubRoute.Explore> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(bottom = bottomBarPadding),
-                    ) {
-                        SearchScreen(
-                            onOpenRepo = { owner, name ->
-                                backStack.add(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenPr = { repoFullName, number ->
-                                backStack.add(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onUserClick = { username ->
-                                if (username.isNotBlank()) {
-                                    backStack.add(UserProfileRoute(username))
-                                }
-                            },
-                            onIssueClick = { owner, repo, number ->
-                                backStack.add(IssueDetailRoute(owner, repo, number))
-                            },
-                        )
-                    }
-                }
-                entry<LitHubRoute.Profile> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(bottom = bottomBarPadding),
-                    ) {
-                        ProfileScreen(
-                            onOpenUserProfile = { username ->
-                                if (username.isNotBlank()) {
-                                    backStack.add(UserProfileRoute(username))
-                                }
-                            },
-                            onOpenRepo = { owner, name ->
-                                backStack.add(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenUrl = { url -> openUrl(context, url) },
-                        )
-                    }
-                }
-                entry<LitHubRoute.Repo> { route ->
-                    RepoScreen(
-                        owner = route.owner,
-                        name = route.name,
-                        onBack = popBack,
-                        onOpenPr = { repoFullName, number ->
-                            backStack.add(LitHubRoute.PrDetail(repoFullName, number))
+        Box(modifier = Modifier.fillMaxSize()) {
+            KeepAliveTabHost(
+                activeTab = activeTab,
+                visitedTabs = visitedTabs,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(bottom = bottomBarPadding),
+            ) { tabRoute ->
+                when (tabRoute) {
+                    LitHubRoute.Today -> TodayScreen(
+                        onOpenRepo = { owner, name ->
+                            pushDetail(LitHubRoute.Repo(owner, name))
                         },
-                        onOpenCode = { _, _ ->
-                            backStack.add(LitHubRoute.Explore)
+                        onOpenPr = { repoFullName, number ->
+                            pushDetail(LitHubRoute.PrDetail(repoFullName, number))
+                        },
+                        onOpenSearch = {
+                            selectTab(LitHubRoute.Explore)
                         },
                         onUserClick = { username ->
                             if (username.isNotBlank()) {
-                                backStack.add(UserProfileRoute(username))
+                                pushDetail(UserProfileRoute(username))
+                            }
+                        },
+                    )
+                    LitHubRoute.Inbox -> InboxScreen(
+                        onOpenPr = { repoFullName, number ->
+                            pushDetail(LitHubRoute.PrDetail(repoFullName, number))
+                        },
+                        onOpenRepo = { owner, name ->
+                            pushDetail(LitHubRoute.Repo(owner, name))
+                        },
+                        onIssueClick = { owner, repo, number ->
+                            pushDetail(IssueDetailRoute(owner, repo, number))
+                        },
+                    )
+                    LitHubRoute.Explore -> SearchScreen(
+                        onOpenRepo = { owner, name ->
+                            pushDetail(LitHubRoute.Repo(owner, name))
+                        },
+                        onOpenPr = { repoFullName, number ->
+                            pushDetail(LitHubRoute.PrDetail(repoFullName, number))
+                        },
+                        onUserClick = { username ->
+                            if (username.isNotBlank()) {
+                                pushDetail(UserProfileRoute(username))
                             }
                         },
                         onIssueClick = { owner, repo, number ->
-                            backStack.add(IssueDetailRoute(owner, repo, number))
+                            pushDetail(IssueDetailRoute(owner, repo, number))
                         },
-                        onOpenUrl = { url -> openUrl(context, url) },
                     )
-                }
-                entry<LitHubRoute.PrDetail> { route ->
-                    PrDetailScreen(
-                        repoFullName = route.repoFullName,
-                        prNumber = route.number,
-                        onBack = popBack,
-                        onOpenDiff = { repoFullName, number ->
-                            backStack.add(LitHubRoute.DiffReview(repoFullName, number))
-                        },
-                        onUserClick = { username ->
+                    LitHubRoute.Profile -> ProfileScreen(
+                        onOpenUserProfile = { username ->
                             if (username.isNotBlank()) {
-                                backStack.add(UserProfileRoute(username))
+                                pushDetail(UserProfileRoute(username))
                             }
+                        },
+                        onOpenRepo = { owner, name ->
+                            pushDetail(LitHubRoute.Repo(owner, name))
                         },
                         onOpenUrl = { url -> openUrl(context, url) },
                     )
+                    else -> Unit
                 }
-                entry<LitHubRoute.DiffReview> { route ->
-                    DiffReviewScreen(
-                        repoFullName = route.repoFullName,
-                        prNumber = route.number,
-                        onBack = popBack,
-                    )
+            }
+
+            NavDisplay(
+                backStack = detailBackStack,
+                onBack = popBack,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    if (initialState.isTabsHost()) {
+                        (slideInHorizontally(defaultSpatialSpec) { it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
+                            fadeOut(fastEffectsSpec)
+                    } else {
+                        (slideInHorizontally(defaultSpatialSpec) { it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
+                            (slideOutHorizontally(defaultSpatialSpec) { -it / 6 } + fadeOut(fastEffectsSpec))
+                    }
+                },
+                popTransitionSpec = {
+                    if (targetState.isTabsHost()) {
+                        fadeIn(fastEffectsSpec) togetherWith
+                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
+                    } else {
+                        (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
+                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
+                    }
+                },
+                predictivePopTransitionSpec = { _ ->
+                    if (targetState.isTabsHost()) {
+                        fadeIn(fastEffectsSpec) togetherWith
+                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
+                    } else {
+                        (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
+                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
+                    }
+                },
+                entryProvider = entryProvider {
+                    entry<TabsHostKey> {
+                        // Empty root so KeepAliveTabHost stays mounted, interactive, and warm underneath.
+                    }
+                    entry<LitHubRoute.Repo> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.name,
+                                onBack = popBack,
+                                onOpenPr = { repoFullName, number ->
+                                    pushDetail(LitHubRoute.PrDetail(repoFullName, number))
+                                },
+                                onOpenCode = { _, _ ->
+                                    while (detailBackStack.size > 1) {
+                                        detailBackStack.removeAt(detailBackStack.lastIndex)
+                                    }
+                                    selectTab(LitHubRoute.Explore)
+                                },
+                                onUserClick = { username ->
+                                    if (username.isNotBlank()) {
+                                        pushDetail(UserProfileRoute(username))
+                                    }
+                                },
+                                onIssueClick = { owner, repo, number ->
+                                    pushDetail(IssueDetailRoute(owner, repo, number))
+                                },
+                                onOpenUrl = { url -> openUrl(context, url) },
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.PrDetail> { route ->
+                        DetailScreenContainer {
+                            PrDetailScreen(
+                                repoFullName = route.repoFullName,
+                                prNumber = route.number,
+                                onBack = popBack,
+                                onOpenDiff = { repoFullName, number ->
+                                    pushDetail(LitHubRoute.DiffReview(repoFullName, number))
+                                },
+                                onUserClick = { username ->
+                                    if (username.isNotBlank()) {
+                                        pushDetail(UserProfileRoute(username))
+                                    }
+                                },
+                                onOpenUrl = { url -> openUrl(context, url) },
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.DiffReview> { route ->
+                        DetailScreenContainer {
+                            DiffReviewScreen(
+                                repoFullName = route.repoFullName,
+                                prNumber = route.number,
+                                onBack = popBack,
+                            )
+                        }
+                    }
+                    entry<IssueDetailRoute> { route ->
+                        DetailScreenContainer {
+                            IssueDetailScreen(
+                                owner = route.owner,
+                                repo = route.repo,
+                                issueNumber = route.number,
+                                onBack = popBack,
+                                onUserClick = { username ->
+                                    if (username.isNotBlank()) {
+                                        pushDetail(UserProfileRoute(username))
+                                    }
+                                },
+                                onRepoClick = { owner, name ->
+                                    pushDetail(LitHubRoute.Repo(owner, name))
+                                },
+                                onOpenUrl = { url -> openUrl(context, url) },
+                            )
+                        }
+                    }
+                    entry<UserProfileRoute> { route ->
+                        DetailScreenContainer {
+                            UserProfileScreen(
+                                username = route.username,
+                                onBack = popBack,
+                                onRepoClick = { owner, name ->
+                                    pushDetail(LitHubRoute.Repo(owner, name))
+                                },
+                                onUserClick = { username ->
+                                    if (username.isNotBlank() && !username.equals(route.username, ignoreCase = true)) {
+                                        pushDetail(UserProfileRoute(username))
+                                    }
+                                },
+                                onOpenUrl = { url -> openUrl(context, url) },
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeepAliveTabHost(
+    activeTab: LitHubRoute,
+    visitedTabs: List<LitHubRoute>,
+    modifier: Modifier = Modifier,
+    content: @Composable (LitHubRoute) -> Unit,
+) {
+    val activeIndex = visitedTabs.indexOf(activeTab)
+    Layout(
+        content = {
+            visitedTabs.forEach { tab ->
+                key(tab) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        content(tab)
+                    }
                 }
-                entry<IssueDetailRoute> { route ->
-                    IssueDetailScreen(
-                        owner = route.owner,
-                        repo = route.repo,
-                        issueNumber = route.number,
-                        onBack = popBack,
-                        onUserClick = { username ->
-                            if (username.isNotBlank()) {
-                                backStack.add(UserProfileRoute(username))
-                            }
-                        },
-                        onRepoClick = { owner, name ->
-                            backStack.add(LitHubRoute.Repo(owner, name))
-                        },
-                        onOpenUrl = { url -> openUrl(context, url) },
-                    )
-                }
-                entry<UserProfileRoute> { route ->
-                    UserProfileScreen(
-                        username = route.username,
-                        onBack = popBack,
-                        onRepoClick = { owner, name ->
-                            backStack.add(LitHubRoute.Repo(owner, name))
-                        },
-                        onUserClick = { username ->
-                            if (username.isNotBlank() && !username.equals(route.username, ignoreCase = true)) {
-                                backStack.add(UserProfileRoute(username))
-                            }
-                        },
-                        onOpenUrl = { url -> openUrl(context, url) },
-                    )
-                }
-            },
-        )
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val activePlaceable = if (activeIndex in measurables.indices) {
+            measurables[activeIndex].measure(constraints)
+        } else {
+            null
+        }
+        val width = activePlaceable?.width ?: constraints.minWidth
+        val height = activePlaceable?.height ?: constraints.minHeight
+        layout(width, height) {
+            activePlaceable?.placeRelative(0, 0)
+        }
+    }
+}
+
+@Composable
+private fun DetailScreenContainer(
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        content()
     }
 }

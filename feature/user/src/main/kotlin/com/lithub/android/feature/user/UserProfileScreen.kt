@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -121,17 +123,16 @@ fun UserProfileScreen(
                 .padding(innerPadding),
         ) {
             val profile = uiState.profile
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             when {
                 uiState.isLoadingProfile && profile == null -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = 24.dp,
+                            bottom = navBarBottom + 24.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -146,14 +147,12 @@ fun UserProfileScreen(
 
                 uiState.profileError != null && profile == null -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
                             top = 24.dp,
-                            bottom = 24.dp,
+                            bottom = navBarBottom + 24.dp,
                         ),
                     ) {
                         item(key = "profile_error") {
@@ -168,9 +167,7 @@ fun UserProfileScreen(
 
                 profile != null -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         UserProfileHeroCard(
                             profile = profile,
@@ -183,12 +180,11 @@ fun UserProfileScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         UserProfileTabStrip(
                             selectedTab = uiState.selectedTab,
                             onSelectTab = viewModel::selectTab,
-                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
 
                         AnimatedContent(

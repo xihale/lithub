@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -539,7 +547,7 @@ internal fun UserProfileHeroSkeleton(
 }
 
 // ---------------------------------------------------------------------------
-// Recessed Pill Tab Strip
+// Underline Tab Strip
 // ---------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -550,60 +558,69 @@ internal fun UserProfileTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val primaryColor = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(extended.surfaceInset)
-            .border(0.5.dp, extended.cardBorder, CircleShape)
-            .horizontalScroll(scrollState)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UserProfileTab.entries.forEach { tab ->
-            val isSelected = tab == selectedTab
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) extended.cardSurface else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "tabBg_${tab.name}",
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "tabText_${tab.name}",
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) extended.cardBorder else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "tabBorder_${tab.name}",
-            )
-
-            Surface(
-                onClick = { onSelectTab(tab) },
-                shape = CircleShape,
-                color = bgColor,
-                border = BorderStroke(0.5.dp, borderColor),
-                shadowElevation = if (isSelected) 1.dp else 0.dp,
-                tonalElevation = 0.dp,
-            ) {
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = textColor,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            UserProfileTab.entries.forEach { tab ->
+                val isSelected = tab == selectedTab
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "tabText_${tab.name}",
                 )
+                val indicatorAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "tabIndicator_${tab.name}",
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelectTab(tab) },
+                        )
+                        .drawBehind {
+                            if (indicatorAlpha > 0f) {
+                                val barHeight = 2.dp.toPx()
+                                val radius = barHeight / 2f
+                                drawRoundRect(
+                                    color = primaryColor.copy(alpha = indicatorAlpha),
+                                    topLeft = Offset(0f, size.height - barHeight),
+                                    size = Size(size.width, barHeight),
+                                    cornerRadius = CornerRadius(radius, radius),
+                                )
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -653,18 +670,25 @@ internal fun OverviewTabContent(
                     },
                 )
             }
-            items(
-                items = popularRepos,
-                key = { "popular_${it.id}" },
-                contentType = { "popular_repo" },
-            ) { repo ->
-                RepoListCard(
-                    repo = repo,
-                    showOwnerPrefix = false,
-                    showOwnerAvatar = false,
-                    onClick = { onRepoClick(repo.owner, repo.name) },
-                    modifier = Modifier.animateItem(),
-                )
+            item(key = "popular_repos_group", contentType = "popular_repo") {
+                LitHubGroupedCard {
+                    popularRepos.forEachIndexed { index, repo ->
+                        LitHubRepoRow(
+                            owner = repo.owner,
+                            name = repo.name,
+                            ownerAvatarUrl = repo.ownerAvatarUrl,
+                            description = repo.description,
+                            language = repo.primaryLanguage,
+                            starsCount = repo.starsCount,
+                            forksCount = repo.forksCount,
+                            updatedAt = repo.updatedAtRelative,
+                            onClick = { onRepoClick(repo.owner, repo.name) },
+                        )
+                        if (index < popularRepos.lastIndex) {
+                            LitHubHairlineDivider()
+                        }
+                    }
+                }
             }
         }
 
@@ -904,13 +928,19 @@ internal fun RepositoriesTabContent(
                     key = { it.id },
                     contentType = { "repo_card" },
                 ) { repo ->
-                    RepoListCard(
-                        repo = repo,
-                        showOwnerPrefix = false,
-                        showOwnerAvatar = false,
-                        onClick = { onRepoClick(repo.owner, repo.name) },
-                        modifier = Modifier.animateItem(),
-                    )
+                    LitHubGroupedCard(modifier = Modifier.animateItem()) {
+                        LitHubRepoRow(
+                            owner = repo.owner,
+                            name = repo.name,
+                            ownerAvatarUrl = repo.ownerAvatarUrl,
+                            description = repo.description,
+                            language = repo.primaryLanguage,
+                            starsCount = repo.starsCount,
+                            forksCount = repo.forksCount,
+                            updatedAt = repo.updatedAtRelative,
+                            onClick = { onRepoClick(repo.owner, repo.name) },
+                        )
+                    }
                 }
             }
         }
@@ -964,176 +994,20 @@ internal fun StarredTabContent(
                     key = { "starred_${it.id}" },
                     contentType = { "starred_repo_card" },
                 ) { repo ->
-                    RepoListCard(
-                        repo = repo,
-                        showOwnerPrefix = true,
-                        showOwnerAvatar = true,
-                        onClick = { onRepoClick(repo.owner, repo.name) },
-                        modifier = Modifier.animateItem(),
-                    )
+                    LitHubGroupedCard(modifier = Modifier.animateItem()) {
+                        LitHubRepoRow(
+                            owner = repo.owner,
+                            name = repo.name,
+                            ownerAvatarUrl = repo.ownerAvatarUrl,
+                            description = repo.description,
+                            language = repo.primaryLanguage,
+                            starsCount = repo.starsCount,
+                            forksCount = repo.forksCount,
+                            updatedAt = repo.updatedAtRelative,
+                            onClick = { onRepoClick(repo.owner, repo.name) },
+                        )
+                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepoListCard(
-    repo: RepoSummary,
-    showOwnerPrefix: Boolean,
-    showOwnerAvatar: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val relativeUpdated = remember(repo.updatedAtRelative) {
-        formatRelativeTime(repo.updatedAtRelative)
-    }
-
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (showOwnerAvatar) {
-                LitHubAvatar(
-                    avatarUrl = repo.ownerAvatarUrl,
-                    fallbackName = repo.owner,
-                    size = 24.dp,
-                )
-            }
-            if (showOwnerPrefix) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                        ) {
-                            append("${repo.owner} / ")
-                        }
-                        withStyle(
-                            SpanStyle(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ) {
-                            append(repo.name)
-                        }
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Text(
-                    text = repo.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (repo.isPrivate) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = "Private",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        if (repo.description.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = repo.description.trim(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (repo.primaryLanguage.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    LitHubLanguageDot(language = repo.primaryLanguage, size = 9.dp)
-                    Text(
-                        text = repo.primaryLanguage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.Star,
-                    contentDescription = null,
-                    tint = extended.amber,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = formatCompactCount(repo.starsCount),
-                    style = LitHubNumericTextStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (repo.forksCount > 0) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.CallSplit,
-                        contentDescription = null,
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = formatCompactCount(repo.forksCount),
-                        style = LitHubNumericTextStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (relativeUpdated.isNotBlank()) {
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = relativeUpdated,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -1719,5 +1593,5 @@ private fun tabListContentPadding(): PaddingValues = PaddingValues(
     start = 16.dp,
     end = 16.dp,
     top = 12.dp,
-    bottom = 24.dp,
+    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
 )

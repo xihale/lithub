@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,8 +43,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -95,16 +96,20 @@ fun ProfileScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 32.dp,
+                bottom = 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "profile-title") {
+            item(key = "profile-title", contentType = "header") {
                 Text(
                     text = "Profile",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.4).sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 )
             }
 
@@ -203,7 +208,6 @@ private fun IdentityHeroCard(
     onOpenUserProfile: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     val displayName = (detail?.name?.takeIf { it.isNotBlank() } ?: user.name).ifBlank { user.login }
     val bio = (detail?.bio?.takeIf { it.isNotBlank() } ?: user.bio).trim()
     val company = detail?.company?.trim().orEmpty()
@@ -218,8 +222,8 @@ private fun IdentityHeroCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -235,11 +239,11 @@ private fun IdentityHeroCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -251,36 +255,6 @@ private fun IdentityHeroCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        onClick = onOpenUserProfile,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(
-                            alpha = if (extended.isDark) 0.55f else 0.75f,
-                        ),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "View Full Profile",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                            )
-                            Icon(
-                                imageVector = LitHubIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
                 }
             }
 
@@ -289,7 +263,7 @@ private fun IdentityHeroCard(
                     text = bio,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -325,12 +299,12 @@ private fun IdentityHeroCard(
 
         LitHubHairlineDivider()
 
-        // Tappable 4-column Stats Strip with 0.5dp vertical hairlines
+        // Tappable 4-column Stats Strip — opens full profile to browse repos, followers, following & gists
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenUserProfile)
-                .padding(vertical = 12.dp),
+                .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeroStatColumn(
@@ -443,46 +417,78 @@ private fun RecentReposCard(
             if (index > 0) {
                 LitHubHairlineDivider(startIndent = 16.dp)
             }
-            Row(
+            val language = repo.primaryLanguage.trim()
+            val showLanguage = language.isNotBlank() && !language.equals("Unknown", ignoreCase = true)
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenRepo(repo.owner, repo.name) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    LitHubAvatar(
+                        avatarUrl = repo.ownerAvatarUrl,
+                        fallbackName = repo.owner,
+                        size = 20.dp,
+                    )
                     Text(
-                        text = repo.fullName,
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                            ) {
+                                append(repo.owner)
+                                append(" / ")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            ) {
+                                append(repo.name)
+                            }
+                        },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (repo.description.isNotBlank()) {
-                        Text(
-                            text = repo.description.trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                }
+
+                if (repo.description.isNotBlank()) {
+                    Text(
+                        text = repo.description.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (repo.primaryLanguage.isNotBlank()) {
+                        if (showLanguage) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LitHubLanguageDot(language = repo.primaryLanguage, size = 8.dp)
+                                LitHubLanguageDot(language = language, size = 8.dp)
                                 Text(
-                                    text = repo.primaryLanguage,
+                                    text = language,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -506,14 +512,36 @@ private fun RecentReposCard(
                                 maxLines = 1,
                             )
                         }
+                        if (repo.forksCount > 0) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.CallSplit,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = formatCompactCount(repo.forksCount),
+                                    style = LitHubNumericTextStyle.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    if (repo.updatedAtRelative.isNotBlank()) {
+                        Text(
+                            text = repo.updatedAtRelative,
+                            style = LitHubMonoMetaTextStyle,
+                            color = LitHubTheme.extendedColors.textTertiary,
+                            maxLines = 1,
+                        )
                     }
                 }
-                Icon(
-                    imageVector = LitHubIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = LitHubTheme.extendedColors.textTertiary,
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
     }

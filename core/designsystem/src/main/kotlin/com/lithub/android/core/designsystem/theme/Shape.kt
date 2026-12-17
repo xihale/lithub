@@ -8,6 +8,6 @@ val LitHubShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(8.dp),     // Buttons & connected segments
     medium = RoundedCornerShape(10.dp),   // Code & diff recessed wells
-    large = RoundedCornerShape(14.dp),    // Grouped cards (Things 3)
+    large = RoundedCornerShape(16.dp),    // Grouped cards (Things 3)
     extraLarge = RoundedCornerShape(18.dp), // Soft squircle FAB / bottom sheets
 )

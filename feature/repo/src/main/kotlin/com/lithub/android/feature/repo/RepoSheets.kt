@@ -684,7 +684,7 @@ internal fun RepoIssuesSheet(
                     state.issues.isEmpty() -> LitHubEmptyState(
                         title = "No ${state.filterState} issues",
                         subtitle = "Issues for $owner/$repoName will appear here.",
-                        icon = LitHubIcons.BugReport,
+                        icon = LitHubIcons.IssueOpened,
                         actionLabel = if (state.filterState == "open") "New Issue" else null,
                         onAction = if (state.filterState == "open") onOpenComposer else null,
                     )
@@ -960,7 +960,7 @@ internal fun RepoPullRequestsSheet(
                 state.pullRequests.isEmpty() -> LitHubEmptyState(
                     title = "No ${state.filterState} pull requests",
                     subtitle = "Pull requests for $owner/$repoName will appear here.",
-                    icon = LitHubIcons.Merge,
+                    icon = LitHubIcons.GitPullRequest,
                 )
                 else -> {
                     LitHubGroupedCard {

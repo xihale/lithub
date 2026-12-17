@@ -10,9 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,14 +50,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,19 +67,20 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeSearchMatch
@@ -144,15 +144,13 @@ fun SearchCodeScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            ExploreTopHeader()
+            LitHubScreenHeader(title = "Explore")
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             SearchInputBar(
                 query = uiState.query,
@@ -163,9 +161,10 @@ fun SearchCodeScreen(
                     viewModel.submitQuery(uiState.query)
                 },
                 onClear = viewModel::clearQuery,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             ScopeFilterRow(
                 activeScope = uiState.activeScope,
@@ -182,11 +181,12 @@ fun SearchCodeScreen(
                     RepoSortRow(
                         activeSort = uiState.repoSort,
                         onSelectSort = viewModel::selectRepoSort,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (uiState.query.isBlank()) {
                 ExploreDiscoveryFeed(
@@ -205,6 +205,7 @@ fun SearchCodeScreen(
                         viewModel.submitQuery(topic, forceReposScope = true)
                     },
                     onOpenRepo = onOpenRepo,
+                    onUserClick = onUserClick,
                     onRetryTrending = viewModel::retryTrending,
                     modifier = Modifier
                         .weight(1f)
@@ -245,49 +246,6 @@ fun SearchCodeScreen(
     }
 }
 
-@Composable
-private fun ExploreTopHeader() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Explore",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Repositories, people, issues & code",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Explore,
-                contentDescription = "Explore",
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchInputBar(
@@ -296,16 +254,17 @@ private fun SearchInputBar(
     onQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = 46.dp),
         shape = RoundedCornerShape(14.dp),
         color = extended.surfaceInset,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        border = null,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -376,57 +335,52 @@ private fun SearchInputBar(
 private fun ScopeFilterRow(
     activeScope: SearchScope,
     onSelectScope: (SearchScope) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(SearchScope.entries, key = { it.name }) { scope ->
-            val selected = scope == activeScope
-            val containerColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    extended.surfaceInset
-                },
-                animationSpec = motionScheme.fastEffectsSpec(),
-                label = "scopeChipBg",
-            )
-            val contentColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = motionScheme.fastEffectsSpec(),
-                label = "scopeChipFg",
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                } else {
-                    extended.cardBorder
-                },
-                animationSpec = motionScheme.fastEffectsSpec(),
-                label = "scopeChipBorder",
-            )
-            Surface(
-                onClick = { onSelectScope(scope) },
-                shape = CircleShape,
-                color = containerColor,
-                border = BorderStroke(0.5.dp, borderColor),
-                modifier = Modifier.height(38.dp),
-            ) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(SearchScope.entries, key = { it.name }) { scope ->
+                val selected = scope == activeScope
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        primaryColor
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = motionScheme.fastEffectsSpec(),
+                    label = "scopeTabFg",
+                )
                 Box(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier
+                        .clickable { onSelectScope(scope) }
+                        .drawBehind {
+                            if (selected) {
+                                val indicatorHeight = 2.dp.toPx()
+                                drawRoundRect(
+                                    color = primaryColor,
+                                    topLeft = Offset(0f, size.height - indicatorHeight),
+                                    size = Size(size.width, indicatorHeight),
+                                    cornerRadius = CornerRadius(
+                                        indicatorHeight / 2f,
+                                        indicatorHeight / 2f,
+                                    ),
+                                )
+                            }
+                        }
+                        .padding(horizontal = 2.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = scope.label,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = contentColor,
@@ -435,6 +389,7 @@ private fun ScopeFilterRow(
                 }
             }
         }
+        LitHubHairlineDivider()
     }
 }
 
@@ -443,11 +398,12 @@ private fun ScopeFilterRow(
 private fun RepoSortRow(
     activeSort: RepoSortOption,
     onSelectSort: (RepoSortOption) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -495,14 +451,7 @@ private fun RepoSortRow(
                     onClick = { onSelectSort(option) },
                     shape = CircleShape,
                     color = bg,
-                    border = BorderStroke(
-                        width = 0.5.dp,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        } else {
-                            extended.cardBorder
-                        },
-                    ),
+                    border = null,
                     modifier = Modifier.height(30.dp),
                 ) {
                     Box(
@@ -535,13 +484,14 @@ private fun ExploreDiscoveryFeed(
     onClearRecent: () -> Unit,
     onSelectTopic: (String) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
+    onUserClick: (String) -> Unit,
     onRetryTrending: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (recentSearches.isNotEmpty()) {
@@ -575,8 +525,8 @@ private fun ExploreDiscoveryFeed(
                             onClick = { onSelectRecent(term) },
                             shape = CircleShape,
                             color = extended.surfaceInset,
-                            border = BorderStroke(0.5.dp, extended.cardBorder),
-                            modifier = Modifier.height(34.dp),
+                            border = null,
+                            modifier = Modifier.height(32.dp),
                         ) {
                             Row(
                                 modifier = Modifier.padding(start = 11.dp, end = 6.dp),
@@ -636,31 +586,24 @@ private fun ExploreDiscoveryFeed(
                     Surface(
                         onClick = { onSelectTopic(topic.label) },
                         shape = CircleShape,
-                        color = extended.cardSurface,
-                        border = BorderStroke(0.5.dp, extended.cardBorder),
-                        modifier = Modifier.height(36.dp),
+                        color = extended.surfaceInset,
+                        border = null,
+                        modifier = Modifier.height(32.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 13.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (topic.language != null) {
-                                LitHubLanguageDot(language = topic.language, size = 8.dp)
-                            } else {
-                                Icon(
-                                    imageVector = LitHubIcons.LocalOffer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
+                                LitHubLanguageDot(language = topic.language, size = 7.dp)
                             }
                             Text(
                                 text = topic.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
+                                style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Medium,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
@@ -718,6 +661,7 @@ private fun ExploreDiscoveryFeed(
                     RepoResultCard(
                         repo = repo,
                         onClick = { onOpenRepo(repo.owner, repo.name) },
+                        onOwnerClick = { onUserClick(repo.owner) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -742,12 +686,12 @@ private fun ActiveSearchResultsPane(
 
     when {
         uiState.isLoading -> {
-            Box(modifier = modifier) {
+            Box(modifier = modifier.padding(horizontal = 16.dp)) {
                 LitHubListSkeleton(itemCount = 6)
             }
         }
         uiState.errorMessage != null -> {
-            Box(modifier = modifier) {
+            Box(modifier = modifier.padding(horizontal = 16.dp)) {
                 LitHubErrorState(
                     title = "Search failed",
                     message = uiState.errorMessage,
@@ -775,7 +719,7 @@ private fun ActiveSearchResultsPane(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(
@@ -786,6 +730,7 @@ private fun ActiveSearchResultsPane(
                                     RepoResultCard(
                                         repo = repo,
                                         onClick = { onOpenRepo(repo.owner, repo.name) },
+                                        onOwnerClick = { onUserClick(repo.owner) },
                                         modifier = Modifier.animateItem(),
                                     )
                                 }
@@ -802,7 +747,7 @@ private fun ActiveSearchResultsPane(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(
@@ -829,7 +774,7 @@ private fun ActiveSearchResultsPane(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(
@@ -856,7 +801,7 @@ private fun ActiveSearchResultsPane(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(
@@ -883,7 +828,7 @@ private fun ActiveSearchResultsPane(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(
@@ -915,133 +860,24 @@ private fun ActiveSearchResultsPane(
 private fun RepoResultCard(
     repo: RepoSummary,
     onClick: () -> Unit,
+    onOwnerClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(repo.updatedAtRelative) {
-        formatRelativeTime(repo.updatedAtRelative)
-    }
-
     LitHubGroupedCard(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LitHubAvatar(
-                avatarUrl = repo.ownerAvatarUrl,
-                fallbackName = repo.owner,
-                size = 22.dp,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Normal,
-                        ),
-                    ) {
-                        append("${repo.owner} / ")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    ) {
-                        append(repo.name)
-                    }
-                },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (relativeTime.isNotBlank()) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = relativeTime,
-                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-
-        if (repo.description.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = repo.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (repo.primaryLanguage.isNotBlank()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LitHubLanguageDot(language = repo.primaryLanguage, size = 9.dp)
-                    Text(
-                        text = repo.primaryLanguage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.StarOutline,
-                    contentDescription = "Stars",
-                    modifier = Modifier.size(14.dp),
-                    tint = extended.amber,
-                )
-                Text(
-                    text = formatCompactCount(repo.starsCount),
-                    style = LitHubNumericTextStyle.copy(fontSize = 12.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            if (repo.forksCount > 0) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.CallSplit,
-                        contentDescription = "Forks",
-                        modifier = Modifier.size(13.dp),
-                        tint = extended.textTertiary,
-                    )
-                    Text(
-                        text = formatCompactCount(repo.forksCount),
-                        style = LitHubNumericTextStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        LitHubRepoRow(
+            owner = repo.owner,
+            name = repo.name,
+            ownerAvatarUrl = repo.ownerAvatarUrl,
+            description = repo.description,
+            language = repo.primaryLanguage,
+            starsCount = repo.starsCount,
+            forksCount = repo.forksCount,
+            updatedAt = repo.updatedAtRelative,
+            onClick = onClick,
+            onOwnerClick = onOwnerClick,
+        )
     }
 }
 
@@ -1088,7 +924,6 @@ private fun UserResultCard(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(extended.surfaceInset)
-                            .border(0.5.dp, extended.cardBorder, CircleShape)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1115,13 +950,6 @@ private fun UserResultCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = LitHubIcons.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = extended.textTertiary,
-            )
         }
     }
 }
@@ -1152,7 +980,7 @@ private fun IssueResultCard(
             verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                imageVector = LitHubIcons.BugReport,
+                imageVector = LitHubIcons.IssueOpened,
                 contentDescription = if (issue.isOpen) "Open issue" else "Closed issue",
                 modifier = Modifier
                     .padding(top = 2.dp)
@@ -1242,7 +1070,7 @@ private fun PrResultCard(
             verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                imageVector = LitHubIcons.MergeType,
+                imageVector = LitHubIcons.GitPullRequest,
                 contentDescription = statusLabel,
                 modifier = Modifier
                     .padding(top = 2.dp)
@@ -1335,13 +1163,6 @@ private fun CodeMatchResultCard(
                 overflow = TextOverflow.MiddleEllipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = LitHubIcons.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = extended.textTertiary,
-            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1350,7 +1171,6 @@ private fun CodeMatchResultCard(
             modifier = Modifier
                 .clip(CircleShape)
                 .background(extended.surfaceInset)
-                .border(0.5.dp, extended.cardBorder, CircleShape)
                 .padding(horizontal = 9.dp, vertical = 3.dp),
         ) {
             Text(
@@ -1369,7 +1189,6 @@ private fun CodeMatchResultCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(extended.surfaceInset)
-                    .border(0.5.dp, extended.cardBorder, RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -1393,6 +1212,7 @@ private fun ScopeEmptyResult(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .padding(horizontal = 16.dp)
             .padding(top = 8.dp),
     ) {
         LitHubEmptyState(

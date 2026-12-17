@@ -6,9 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -61,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
@@ -138,16 +136,30 @@ fun InboxScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 48.dp,
+                    top = 4.dp,
+                    bottom = 24.dp,
                 ),
             ) {
                 item(key = "inbox-header", contentType = "header") {
-                    InboxHeader(
-                        unreadCount = uiState.unreadCount,
-                        onMarkAllRead = viewModel::markAllRead,
+                    LitHubScreenHeader(
+                        title = "Inbox",
+                        subtitle = if (uiState.unreadCount > 0) "${uiState.unreadCount} unread" else "All caught up",
+                        trailing = if (uiState.unreadCount > 0) {
+                            {
+                                TextButton(
+                                    onClick = viewModel::markAllRead,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = "Mark all read",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
 
@@ -155,7 +167,9 @@ fun InboxScreen(
                     InboxFilterSegmentedBar(
                         selectedFilter = uiState.selectedFilter,
                         onSelectFilter = viewModel::selectFilter,
-                        modifier = Modifier.padding(top = 14.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 6.dp),
                     )
                 }
 
@@ -163,6 +177,7 @@ fun InboxScreen(
                     item(key = "inbox-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 16.dp)
                                 .animateItem(),
                             contentPadding = PaddingValues(16.dp),
@@ -197,6 +212,7 @@ fun InboxScreen(
                         LitHubListSkeleton(
                             itemCount = 5,
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 16.dp)
                                 .animateItem(),
                         )
@@ -208,6 +224,7 @@ fun InboxScreen(
                             hasOtherNotifications = uiState.totalActiveCount > 0,
                             onShowAll = { viewModel.selectFilter(InboxFilter.ALL) },
                             modifier = Modifier
+                                .padding(horizontal = 16.dp)
                                 .padding(top = 16.dp)
                                 .animateItem(),
                         )
@@ -249,63 +266,6 @@ fun InboxScreen(
     }
 }
 
-@Composable
-private fun InboxHeader(
-    unreadCount: Int,
-    onMarkAllRead: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val hasUnread = unreadCount > 0
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Inbox,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp),
-            )
-            Column {
-                Text(
-                    text = "Inbox",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = if (hasUnread) "$unreadCount unread" else "All caught up",
-                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    color = if (hasUnread) MaterialTheme.colorScheme.primary else extended.textTertiary,
-                )
-            }
-        }
-
-        TextButton(
-            onClick = onMarkAllRead,
-            enabled = hasUnread,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = "Mark all read",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (hasUnread) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    extended.textTertiary
-                },
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InboxFilterSegmentedBar(
@@ -318,10 +278,9 @@ private fun InboxFilterSegmentedBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(36.dp)
             .clip(CircleShape)
             .background(extended.surfaceInset)
-            .border(0.5.dp, extended.cardBorder, CircleShape)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +294,7 @@ private fun InboxFilterSegmentedBar(
             )
             val textColor by animateColorAsState(
                 targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -350,15 +309,15 @@ private fun InboxFilterSegmentedBar(
                     .fillMaxHeight(),
                 shape = CircleShape,
                 color = containerColor,
-                border = if (selected) BorderStroke(0.5.dp, extended.cardBorder) else null,
-                shadowElevation = if (selected) 1.dp else 0.dp,
+                border = null,
+                shadowElevation = if (selected) 2.dp else 0.dp,
                 tonalElevation = 0.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = filter.label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = textColor,
                         maxLines = 1,
@@ -383,6 +342,7 @@ private fun LazyListScope.notificationGroupSection(
         LitHubSectionHeader(
             title = title,
             modifier = Modifier
+                .padding(horizontal = 16.dp)
                 .padding(top = 18.dp, bottom = 6.dp)
                 .animateItem(),
             trailing = if (sectionUnread > 0) {
@@ -401,7 +361,9 @@ private fun LazyListScope.notificationGroupSection(
 
     item(key = "$sectionKey-card", contentType = "notification-card") {
         LitHubGroupedCard(
-            modifier = Modifier.animateItem(),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .animateItem(),
         ) {
             notifications.forEachIndexed { index, item ->
                 SwipeableNotificationRow(
@@ -522,14 +484,14 @@ private fun NotificationRowContent(
     val (statusIcon, iconTint) = when {
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.STATE_CHANGE ->
-            LitHubIcons.Merge to extended.purple
+            LitHubIcons.GitMerge to extended.purple
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.REVIEW_REQUESTED ->
-            LitHubIcons.CallSplit to MaterialTheme.colorScheme.primary
+            LitHubIcons.GitPullRequest to MaterialTheme.colorScheme.primary
         item.subjectType.equals("PullRequest", ignoreCase = true) ->
-            LitHubIcons.CallSplit to extended.emerald
+            LitHubIcons.GitPullRequest to extended.emerald
         item.subjectType.equals("Issue", ignoreCase = true) ->
-            LitHubIcons.Adjust to extended.emerald
+            LitHubIcons.IssueOpened to extended.emerald
         isRelease ->
             LitHubIcons.LocalOffer to MaterialTheme.colorScheme.primary
         isDiscussion ->

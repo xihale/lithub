@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,12 +33,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -117,149 +120,147 @@ fun IssueDetailScreen(
         viewModel.clearSnackbar()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Column(
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Box(modifier = Modifier.statusBarsPadding()) {
+                IssueDetailTopBar(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = issueNumber,
+                    isOpen = uiState.isOpen,
+                    hasIssue = uiState.issue != null,
+                    isUpdatingState = uiState.isUpdatingState,
+                    onBack = onBack,
+                    onRepoClick = { onRepoClick(owner, repo) },
+                    onEditClick = viewModel::openEditSheet,
+                    onToggleStateClick = viewModel::toggleIssueState,
+                )
+            }
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                LitHubSnackbar(snackbarData = data)
+            }
+        },
+        bottomBar = {
+            if (uiState.issue != null) {
+                IssueFloatingCommentBar(
+                    draft = uiState.commentDraft,
+                    isPosting = uiState.isPostingComment,
+                    onDraftChange = viewModel::updateCommentDraft,
+                    onSend = viewModel::postComment,
+                    modifier = Modifier.imePadding(),
+                )
+            }
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
-            IssueDetailTopBar(
-                owner = owner,
-                repo = repo,
-                issueNumber = issueNumber,
-                isOpen = uiState.isOpen,
-                hasIssue = uiState.issue != null,
-                isUpdatingState = uiState.isUpdatingState,
-                onBack = onBack,
-                onRepoClick = { onRepoClick(owner, repo) },
-                onEditClick = viewModel::openEditSheet,
-                onToggleStateClick = viewModel::toggleIssueState,
-            )
-
-            PullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
-                onRefresh = viewModel::refresh,
-                modifier = Modifier.weight(1f),
-            ) {
-                when {
-                    uiState.isLoading && uiState.issue == null -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            item { LitHubListSkeleton(itemCount = 4) }
-                        }
+            when {
+                uiState.isLoading && uiState.issue == null -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        item { LitHubListSkeleton(itemCount = 4) }
                     }
+                }
 
-                    uiState.issue == null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LitHubErrorState(
-                                title = "Unable to load issue #$issueNumber",
-                                message = uiState.errorMessage ?: "Check your connection and try again.",
-                                onRetry = viewModel::refresh,
+                uiState.issue == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LitHubErrorState(
+                            title = "Unable to load issue #$issueNumber",
+                            message = uiState.errorMessage ?: "Check your connection and try again.",
+                            onRetry = viewModel::refresh,
+                        )
+                    }
+                }
+
+                else -> {
+                    val issue = uiState.issue!!
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "issue-header") {
+                            IssueHeaderCard(
+                                issue = issue,
+                                onUserClick = onUserClick,
                             )
                         }
-                    }
 
-                    else -> {
-                        val issue = uiState.issue!!
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 12.dp,
-                                bottom = 104.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            item(key = "issue-header") {
-                                IssueHeaderCard(
-                                    issue = issue,
-                                    onUserClick = onUserClick,
-                                )
-                            }
+                        item(key = "issue-body") {
+                            IssueBodyCard(
+                                issue = issue,
+                                reactionCounts = uiState.reactionCounts,
+                                userReactedContents = uiState.userReactedContents,
+                                onUserClick = onUserClick,
+                                onOpenUrl = onOpenUrl,
+                                onReact = viewModel::addReaction,
+                            )
+                        }
 
-                            item(key = "issue-body") {
-                                IssueBodyCard(
-                                    issue = issue,
-                                    reactionCounts = uiState.reactionCounts,
-                                    userReactedContents = uiState.userReactedContents,
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
-                                    onReact = viewModel::addReaction,
-                                )
-                            }
+                        item(key = "issue-comments-header") {
+                            LitHubSectionHeader(
+                                title = if (issue.comments.isEmpty()) {
+                                    "Discussion"
+                                } else {
+                                    "Discussion (${issue.comments.size})"
+                                },
+                            )
+                        }
 
-                            item(key = "issue-comments-header") {
-                                LitHubSectionHeader(
-                                    title = if (issue.comments.isEmpty()) {
-                                        "Discussion"
-                                    } else {
-                                        "Discussion (${issue.comments.size})"
-                                    },
-                                )
-                            }
-
-                            if (issue.comments.isEmpty()) {
-                                item(key = "issue-no-comments") {
-                                    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-                                        Text(
-                                            text = "No comments yet. Start the conversation below.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(
-                                    items = issue.comments,
-                                    key = { it.id },
-                                ) { comment ->
-                                    IssueCommentCard(
-                                        comment = comment,
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
-                                        onReplyClick = { viewModel.startReply(comment.authorLogin) },
+                        if (issue.comments.isEmpty()) {
+                            item(key = "issue-no-comments") {
+                                LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                                    Text(
+                                        text = "No comments yet. Start the conversation below.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                        } else {
+                            items(
+                                items = issue.comments,
+                                key = { it.id },
+                            ) { comment ->
+                                IssueCommentCard(
+                                    comment = comment,
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
+                                    onReplyClick = { viewModel.startReply(comment.authorLogin) },
+                                )
                             }
                         }
                     }
                 }
             }
-        }
-
-        if (uiState.issue != null) {
-            IssueFloatingCommentBar(
-                draft = uiState.commentDraft,
-                isPosting = uiState.isPostingComment,
-                onDraftChange = viewModel::updateCommentDraft,
-                onSend = viewModel::postComment,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .imePadding(),
-            )
-        }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
         }
     }
 
@@ -338,6 +339,14 @@ private fun IssueDetailTopBar(
                 LitHubStatusPill(
                     label = if (isOpen) "Open" else "Closed",
                     tone = if (isOpen) LitHubStatusTone.OPEN else LitHubStatusTone.CLOSED,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LitHubIcons.IssueOpened,
+                            contentDescription = null,
+                            tint = if (isOpen) extended.emerald else extended.coral,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    },
                 )
 
                 Box {
@@ -696,65 +705,69 @@ private fun IssueFloatingCommentBar(
     val extended = LitHubTheme.extendedColors
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.fillMaxWidth(),
         color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
-        shadowElevation = 4.dp,
         tonalElevation = 1.dp,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .navigationBarsPadding(),
         ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                modifier = Modifier.weight(1f),
-                placeholder = {
-                    Text(
-                        text = "Write a comment…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                    )
-                },
-                maxLines = 4,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extended.hairline,
             )
-
-            Button(
-                onClick = onSend,
-                enabled = draft.isNotBlank() && !isPosting,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (isPosting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(
-                        text = "Send",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = "Write a comment…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extended.textTertiary,
+                        )
+                    },
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                )
+
+                Button(
+                    onClick = onSend,
+                    enabled = draft.isNotBlank() && !isPosting,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    if (isPosting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text(
+                            text = "Send",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }

@@ -14,9 +14,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,12 +76,13 @@ import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
@@ -169,11 +174,17 @@ fun RepoOverviewScreen(
     val resolvedName = repo?.name ?: name
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding(),
+            ) { data ->
                 LitHubSnackbar(snackbarData = data)
             }
         },
@@ -285,13 +296,18 @@ fun RepoOverviewScreen(
             onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
             when {
                 uiState.isLoading && repo == null -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = 12.dp,
+                            end = 16.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "hero_skeleton") {
@@ -319,78 +335,122 @@ fun RepoOverviewScreen(
                 }
 
                 else -> {
+                    val baseRawImageUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
+                        "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${uiState.activeBranch}/"
+                    }
+                    val readmeBlocks = rememberParsedMarkdown(
+                        markdown = uiState.effectiveReadme,
+                        baseRawImageUrl = baseRawImageUrl,
+                    )
+
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = 8.dp,
+                            end = 16.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
                     ) {
-                        item(key = "repo_hero") {
-                            RepoHeroCard(
-                                repo = repo,
-                                activeBranch = uiState.activeBranch,
-                                licenseName = uiState.effectiveLicenseName,
-                                isWatching = uiState.isWatching,
-                                isTogglingWatch = uiState.isTogglingWatch,
-                                isForking = uiState.isForking,
-                                hasForked = uiState.hasForked,
-                                effectiveForksCount = uiState.effectiveForksCount,
-                                onUserClick = { onUserClick(repo.owner) },
-                                onOpenHomepage = { url -> openUrl(url) },
-                                onOpenBranchSwitcher = viewModel::openBranchSheet,
-                                onToggleStar = {
-                                    val nextStarred = !repo.isStarred
-                                    viewModel.toggleStar()
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            if (nextStarred) "Starred ${repo.fullName}" else "Removed star from ${repo.fullName}",
-                                        )
-                                    }
-                                },
-                                onToggleWatch = {
-                                    viewModel.toggleWatch { result ->
+                        item(key = "repo_hero", contentType = "repo_hero") {
+                            Box(modifier = Modifier.padding(bottom = 16.dp)) {
+                                RepoHeroCard(
+                                    repo = repo,
+                                    activeBranch = uiState.activeBranch,
+                                    licenseName = uiState.effectiveLicenseName,
+                                    isWatching = uiState.isWatching,
+                                    isTogglingWatch = uiState.isTogglingWatch,
+                                    isForking = uiState.isForking,
+                                    hasForked = uiState.hasForked,
+                                    effectiveForksCount = uiState.effectiveForksCount,
+                                    onUserClick = { onUserClick(repo.owner) },
+                                    onOpenHomepage = { url -> openUrl(url) },
+                                    onOpenBranchSwitcher = viewModel::openBranchSheet,
+                                    onToggleStar = {
+                                        val nextStarred = !repo.isStarred
+                                        viewModel.toggleStar()
                                         coroutineScope.launch {
-                                            result.onSuccess { watching ->
-                                                snackbarHostState.showSnackbar(
-                                                    if (watching) "Watching ${repo.fullName}" else "Stopped watching ${repo.fullName}",
-                                                )
-                                            }.onFailure { error ->
-                                                snackbarHostState.showSnackbar(
-                                                    error.message ?: "Failed to update watch status",
-                                                )
+                                            snackbarHostState.showSnackbar(
+                                                if (nextStarred) "Starred ${repo.fullName}" else "Removed star from ${repo.fullName}",
+                                            )
+                                        }
+                                    },
+                                    onToggleWatch = {
+                                        viewModel.toggleWatch { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess { watching ->
+                                                    snackbarHostState.showSnackbar(
+                                                        if (watching) "Watching ${repo.fullName}" else "Stopped watching ${repo.fullName}",
+                                                    )
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(
+                                                        error.message ?: "Failed to update watch status",
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                onForkClick = { showForkDialog = true },
-                            )
+                                    },
+                                    onForkClick = { showForkDialog = true },
+                                )
+                            }
                         }
 
-                        item(key = "repo_nav") {
-                            RepoNavigationCard(
-                                repo = repo,
-                                activeBranch = uiState.activeBranch,
-                                openPrsCount = uiState.effectiveOpenPrsCount,
-                                workflowRuns = uiState.workflowRuns,
-                                onCodeClick = { viewModel.openCodeBrowser() },
-                                onIssuesClick = viewModel::openIssuesSheet,
-                                onPullRequestsClick = viewModel::openPullRequestsSheet,
-                                onCommitsClick = viewModel::openCommitsSheet,
-                                onActionsClick = { showActionsSheet = true },
-                                onReleasesClick = viewModel::openReleasesSheet,
-                                onPeopleClick = { viewModel.openPeopleSheet(0) },
-                            )
+                        item(key = "repo_nav", contentType = "repo_nav") {
+                            Box(modifier = Modifier.padding(bottom = 16.dp)) {
+                                RepoNavigationCard(
+                                    repo = repo,
+                                    activeBranch = uiState.activeBranch,
+                                    openPrsCount = uiState.effectiveOpenPrsCount,
+                                    workflowRuns = uiState.workflowRuns,
+                                    onCodeClick = { viewModel.openCodeBrowser() },
+                                    onIssuesClick = viewModel::openIssuesSheet,
+                                    onPullRequestsClick = viewModel::openPullRequestsSheet,
+                                    onCommitsClick = viewModel::openCommitsSheet,
+                                    onActionsClick = { showActionsSheet = true },
+                                    onReleasesClick = viewModel::openReleasesSheet,
+                                    onPeopleClick = { viewModel.openPeopleSheet(0) },
+                                )
+                            }
                         }
 
-                        item(key = "repo_readme") {
-                            RepoReadmeCard(
-                                owner = repo.owner,
-                                repoName = repo.name,
+                        item(key = "repo_readme_header", contentType = "readme_header") {
+                            RepoReadmeHeader(
                                 activeBranch = uiState.activeBranch,
-                                markdown = uiState.effectiveReadme,
                                 isLoading = uiState.isLoadingReadme,
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            )
+                        }
+
+                        if (readmeBlocks.isNotEmpty()) {
+                            litHubMarkdownItems(
+                                blocks = readmeBlocks,
+                                keyPrefix = "readme",
                                 onLinkClick = openUrl,
                                 onUserClick = onUserClick,
+                                baseRawImageUrl = baseRawImageUrl,
+                                contentPadding = PaddingValues(horizontal = 4.dp),
                             )
+                        } else if (!uiState.isLoadingReadme && uiState.effectiveReadme.isBlank()) {
+                            item(key = "repo_readme_empty", contentType = "readme_empty") {
+                                LitHubGroupedCard(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = "No README.md",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "No README file was found on ${uiState.activeBranch}.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LitHubTheme.extendedColors.textTertiary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -725,7 +785,7 @@ private fun RepoHeroCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (repo.primaryLanguage.isNotBlank()) {
+                if (repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)) {
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -764,7 +824,6 @@ private fun RepoHeroCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
-                        .border(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
                         .clickable(onClick = onOpenBranchSwitcher)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -801,11 +860,11 @@ private fun RepoHeroCard(
                 }
             }
 
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            // 3-Action Bar: Star / Watch / Fork
+            // Sleek borderless tonal 3-action row: Star / Watch / Fork
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // 1. Star / Starred
@@ -823,7 +882,6 @@ private fun RepoHeroCard(
                     countText = formatCompactCount(repo.starsCount),
                     containerColor = starContainer,
                     contentColor = starContent,
-                    borderColor = if (repo.isStarred) extended.amber.copy(alpha = 0.30f) else extended.cardBorder,
                     iconModifier = Modifier.graphicsLayer {
                         scaleX = starScale
                         scaleY = starScale
@@ -850,7 +908,6 @@ private fun RepoHeroCard(
                     countText = null,
                     containerColor = watchContainer,
                     contentColor = watchContent,
-                    borderColor = if (isWatching) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else extended.cardBorder,
                     enabled = !isTogglingWatch,
                     onClick = onToggleWatch,
                     modifier = Modifier.weight(1f),
@@ -871,7 +928,6 @@ private fun RepoHeroCard(
                     countText = formatCompactCount(effectiveForksCount),
                     containerColor = forkContainer,
                     contentColor = forkContent,
-                    borderColor = if (hasForked) extended.emerald.copy(alpha = 0.28f) else extended.cardBorder,
                     enabled = !isForking,
                     onClick = onForkClick,
                     modifier = Modifier.weight(1f),
@@ -888,7 +944,6 @@ private fun RepoActionPill(
     countText: String?,
     containerColor: Color,
     contentColor: Color,
-    borderColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -897,10 +952,9 @@ private fun RepoActionPill(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(11.dp),
+        modifier = modifier.height(38.dp),
+        shape = CircleShape,
         color = containerColor,
-        border = BorderStroke(0.5.dp, borderColor),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -975,16 +1029,16 @@ private fun RepoNavigationCard(
         LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
 
         RepoNavRow(
-            icon = LitHubIcons.BugReport,
+            icon = LitHubIcons.IssueOpened,
             iconTint = extended.emerald,
             title = "Issues",
-            countText = formatCompactCount(repo.openIssuesCount),
+            countText = if (repo.openIssuesCount > 0) formatCompactCount(repo.openIssuesCount) else null,
             onClick = onIssuesClick,
         )
         LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
 
         RepoNavRow(
-            icon = LitHubIcons.Merge,
+            icon = LitHubIcons.GitPullRequest,
             iconTint = extended.purple,
             title = "Pull Requests",
             countText = if (openPrsCount > 0) formatCompactCount(openPrsCount) else null,
@@ -1087,25 +1141,18 @@ private fun RepoNavRow(
 }
 
 @Composable
-private fun RepoReadmeCard(
-    owner: String,
-    repoName: String,
+private fun RepoReadmeHeader(
     activeBranch: String,
-    markdown: String,
     isLoading: Boolean,
-    onLinkClick: (String) -> Unit,
-    onUserClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val baseRawImageUrl = remember(owner, repoName, activeBranch) {
-        "https://raw.githubusercontent.com/$owner/$repoName/$activeBranch/"
-    }
 
-    LitHubGroupedCard {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1143,41 +1190,6 @@ private fun RepoReadmeCard(
                 }
             }
         }
-
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-        if (markdown.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            ) {
-                LitHubMarkdown(
-                    markdown = markdown,
-                    baseRawImageUrl = baseRawImageUrl,
-                    onLinkClick = onLinkClick,
-                    onUserClick = onUserClick,
-                )
-            }
-        } else if (!isLoading) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "No README.md",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "No README file was found on $activeBranch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
-                )
-            }
-        }
     }
 }

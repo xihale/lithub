@@ -45,9 +45,22 @@ private val DarkMonogramPalette = listOf(
     Color(0xFF132D35) to Color(0xFF56D4DD),
 )
 
+private val GitHubLoginRegex = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+
+private fun resolveAvatarUrl(avatarUrl: String?, fallbackName: String): String? {
+    val explicit = avatarUrl?.trim()
+    if (!explicit.isNullOrEmpty()) return explicit
+    val login = fallbackName.trim()
+    if (login.isNotEmpty() && GitHubLoginRegex.matches(login)) {
+        return "https://github.com/$login.png?size=128"
+    }
+    return null
+}
+
 /**
  * Circular user/organization avatar powered by Coil 3 with exact pixel sizing,
- * subtle 0.5dp hairline ring, and deterministic tonal monogram fallback.
+ * subtle 0.5dp hairline ring, automatic GitHub avatar resolution when [avatarUrl]
+ * is missing, and deterministic tonal monogram fallback.
  */
 @Composable
 fun LitHubAvatar(
@@ -60,6 +73,9 @@ fun LitHubAvatar(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    val resolvedUrl = remember(avatarUrl, fallbackName) {
+        resolveAvatarUrl(avatarUrl, fallbackName)
+    }
 
     val palette = if (extended.isDark) DarkMonogramPalette else LightMonogramPalette
     val (bgColor, fgColor) = remember(fallbackName, extended.isDark) {
@@ -96,10 +112,10 @@ fun LitHubAvatar(
             maxLines = 1,
         )
 
-        if (!avatarUrl.isNullOrBlank()) {
-            val request = remember(avatarUrl, sizePx, context) {
+        if (resolvedUrl != null) {
+            val request = remember(resolvedUrl, sizePx, context) {
                 ImageRequest.Builder(context)
-                    .data(avatarUrl)
+                    .data(resolvedUrl)
                     .size(sizePx, sizePx)
                     .crossfade(true)
                     .build()

@@ -26,21 +26,51 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
+private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
+
 /**
- * Calm, tonal shimmer placeholder box. Uses subtle surface sweep with no harsh flash.
+ * Shares a single [rememberInfiniteTransition] across all descendant [LitHubShimmerBox]es
+ * so an entire skeleton screen runs on ONE animation clock with zero recomposition.
+ */
+@Composable
+fun LitHubShimmerGroup(
+    content: @Composable () -> Unit,
+) {
+    val transition = rememberInfiniteTransition(label = "lithubShimmerGroup")
+    val progressState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "lithubShimmerGroupOffset",
+    )
+    CompositionLocalProvider(LocalShimmerProgress provides progressState, content = content)
+}
+
+/**
+ * Calm, tonal shimmer placeholder box. Reads animation state strictly in the draw phase
+ * via [drawWithCache] with zero composition-phase reads and zero per-frame Brush allocations.
  */
 @Composable
 fun LitHubShimmerBox(
@@ -48,78 +78,98 @@ fun LitHubShimmerBox(
     shape: Shape = RoundedCornerShape(8.dp),
 ) {
     val extended = LitHubTheme.extendedColors
-    val transition = rememberInfiniteTransition(label = "lithubShimmer")
-    val progress by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "lithubShimmerOffset",
-    )
+    val baseColor = extended.shimmerBase
+    val highlightColor = extended.shimmerHighlight
 
-    val brush = Brush.linearGradient(
-        colors = listOf(
-            extended.shimmerBase,
-            extended.shimmerHighlight,
-            extended.shimmerBase,
-        ),
-        start = Offset(x = progress * 600f, y = 0f),
-        end = Offset(x = (progress + 1f) * 600f, y = 200f),
-    )
+    val progressState: State<Float> = LocalShimmerProgress.current ?: run {
+        val transition = rememberInfiniteTransition(label = "lithubShimmer")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1250, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "lithubShimmerOffset",
+        )
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(brush),
+            .drawWithCache {
+                val bandWidth = (size.width * 0.65f).coerceAtLeast(160f)
+                val highlightBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        highlightColor,
+                        Color.Transparent,
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(x = bandWidth, y = size.height * 0.35f),
+                )
+                onDrawBehind {
+                    drawRect(color = baseColor)
+                    val progress = progressState.value
+                    val offsetX = progress * (size.width + bandWidth) - bandWidth
+                    translate(left = offsetX) {
+                        drawRect(
+                            brush = highlightBrush,
+                            size = Size(width = bandWidth, height = size.height),
+                        )
+                    }
+                }
+            },
     )
 }
 
 /**
  * Grouped-card list skeleton matching LitHub's Things 3 card rhythm.
+ * Powered by a single shared shimmer transition across all rows.
  */
 @Composable
 fun LitHubListSkeleton(
     itemCount: Int = 5,
     modifier: Modifier = Modifier,
 ) {
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(vertical = 4.dp),
-    ) {
-        repeat(itemCount) { index ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LitHubShimmerBox(
-                    modifier = Modifier.size(34.dp),
-                    shape = CircleShape,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+    LitHubShimmerGroup {
+        LitHubGroupedCard(
+            modifier = modifier,
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            repeat(itemCount) { index ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LitHubShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
-                            .height(14.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.size(34.dp),
+                        shape = CircleShape,
                     )
-                    LitHubShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
-                            .height(11.dp),
-                        shape = RoundedCornerShape(6.dp),
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
+                                .height(14.dp),
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
+                                .height(11.dp),
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                    }
                 }
-            }
-            if (index < itemCount - 1) {
-                LitHubHairlineDivider(startIndent = 62.dp, endIndent = 16.dp)
+                if (index < itemCount - 1) {
+                    LitHubHairlineDivider(startIndent = 62.dp, endIndent = 16.dp)
+                }
             }
         }
     }

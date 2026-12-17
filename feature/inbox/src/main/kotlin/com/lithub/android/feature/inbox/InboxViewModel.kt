@@ -78,10 +78,7 @@ class InboxViewModel @Inject constructor(
             }
         }
 
-        val (newItems, earlierItems) = filtered.partition {
-            it.groupSection.equals("TODAY", ignoreCase = true) ||
-                it.groupSection.equals("NEW", ignoreCase = true)
-        }
+        val (newItems, earlierItems) = filtered.partition { it.isUnread }
 
         InboxUiState(
             selectedFilter = filter,
