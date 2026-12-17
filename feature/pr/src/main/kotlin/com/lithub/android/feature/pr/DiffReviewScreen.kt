@@ -32,11 +32,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.WrapText
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -354,7 +353,7 @@ private fun DiffStickyHeader(
                                 imageVector = if (isViewed) {
                                     Icons.Rounded.CheckCircle
                                 } else {
-                                    Icons.Outlined.RadioButtonUnchecked
+                                    Icons.Rounded.RadioButtonUnchecked
                                 },
                                 contentDescription = null,
                                 tint = if (isViewed) {
@@ -1014,7 +1013,7 @@ private fun DiffReviewFloatingDock(
             onClick = onPrevClick,
         )
         DockCompactIconLabelButton(
-            icon = Icons.Outlined.Folder,
+            icon = Icons.Rounded.Folder,
             label = "Files",
             enabled = true,
             onClick = onFilesClick,
@@ -1039,7 +1038,7 @@ private fun DiffReviewFloatingDock(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.CheckCircle,
+                imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -1168,7 +1167,7 @@ private fun FileTreeBottomSheet(
                                 imageVector = if (file.isViewed) {
                                     Icons.Rounded.CheckCircle
                                 } else {
-                                    Icons.Outlined.RadioButtonUnchecked
+                                    Icons.Rounded.RadioButtonUnchecked
                                 },
                                 contentDescription = if (file.isViewed) "Viewed" else "Not viewed",
                                 tint = if (file.isViewed) {

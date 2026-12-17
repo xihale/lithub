@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -137,10 +137,10 @@ private data class TopLevelTab(
 )
 
 private val topLevelTabs = listOf(
-    TopLevelTab(LitHubRoute.Today, "Today", Icons.Outlined.WbSunny),
-    TopLevelTab(LitHubRoute.Inbox, "Inbox", Icons.Outlined.Inbox),
-    TopLevelTab(LitHubRoute.Explore, "Explore", Icons.Outlined.Explore),
-    TopLevelTab(LitHubRoute.Profile, "Profile", Icons.Outlined.Person),
+    TopLevelTab(LitHubRoute.Today, "Today", Icons.Rounded.WbSunny),
+    TopLevelTab(LitHubRoute.Inbox, "Inbox", Icons.Rounded.Inbox),
+    TopLevelTab(LitHubRoute.Explore, "Explore", Icons.Rounded.Explore),
+    TopLevelTab(LitHubRoute.Profile, "Profile", Icons.Rounded.Person),
 )
 
 @Composable

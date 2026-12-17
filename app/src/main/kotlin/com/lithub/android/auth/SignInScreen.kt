@@ -31,12 +31,12 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -489,7 +489,7 @@ private fun DeviceApprovalCard(
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Icon(
-                    imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -514,7 +514,7 @@ private fun DeviceApprovalCard(
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -584,13 +584,13 @@ private fun MoreSignInOptionsSheet(
 
             LitHubGroupedCard {
                 OptionRow(
-                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
                     title = "Browser OAuth (PKCE)",
                     onClick = onBrowserPkce,
                 )
                 LitHubHairlineDivider(startIndent = 48.dp)
                 OptionRow(
-                    icon = Icons.Outlined.Key,
+                    icon = Icons.Rounded.Key,
                     title = "Personal Access Token",
                     onClick = onPersonalAccessToken,
                 )
@@ -719,7 +719,7 @@ private fun PersonalAccessTokenBottomSheet(
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(
-                            imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = if (visible) "Hide token" else "Show token",
                         )
                     }

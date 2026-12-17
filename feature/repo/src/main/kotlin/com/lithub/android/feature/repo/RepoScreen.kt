@@ -31,21 +31,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.MergeType
-import androidx.compose.material.icons.outlined.Adjust
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -610,7 +609,7 @@ private fun RepoHeroCard(
             )
 
             QuietRepoActionButton(
-                icon = if (isWatching) Icons.Rounded.Visibility else Icons.Outlined.Visibility,
+                icon = Icons.Rounded.Visibility,
                 label = if (isWatching) "Watching" else "Watch",
                 isActive = isWatching,
                 onClick = onToggleWatch,
@@ -669,7 +668,7 @@ private fun StarSplitButton(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isStarred) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+                    imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = if (isStarred) "Unstar repository" else "Star repository",
                     modifier = Modifier.size(16.dp),
                     tint = starTint,
@@ -779,7 +778,7 @@ private fun RepoNavigationCard(
         )
         LitHubHairlineDivider(startIndent = 52.dp)
         RepoNavRow(
-            icon = Icons.Outlined.Adjust,
+            icon = Icons.Rounded.Adjust,
             title = "Issues",
             trailing = {
                 Text(
@@ -805,7 +804,7 @@ private fun RepoNavigationCard(
         )
         LitHubHairlineDivider(startIndent = 52.dp)
         RepoNavRow(
-            icon = Icons.Outlined.PlayCircle,
+            icon = Icons.Rounded.PlayCircle,
             title = "Actions",
             trailing = {
                 LitHubStatusPill(
@@ -882,7 +881,7 @@ private fun RepoReadmeCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Description,
+                imageVector = Icons.Rounded.Description,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.outline,
@@ -1309,7 +1308,7 @@ private fun RepoCodeBrowserSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = if (item.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description,
+                                imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                                 tint = if (item.isDirectory) {

@@ -521,6 +521,30 @@ private fun PrChecksCard(
     onToggleExpand: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    if (summary.total == 0) {
+        LitHubGroupedCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+                Text(
+                    text = "No CI checks",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     val density = LocalDensity.current
     val strokePx = with(density) { 2.dp.toPx() }
     val chevronRotation by animateFloatAsState(

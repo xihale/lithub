@@ -25,12 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MergeType
-import androidx.compose.material.icons.outlined.Adjust
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -337,7 +337,7 @@ private fun CodeMatchesResultsList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Description,
+                            imageVector = Icons.Rounded.Description,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.outline,
@@ -472,7 +472,7 @@ private fun ReposResultsList(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.StarOutline,
+                                        imageVector = Icons.Rounded.StarOutline,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.outline,
@@ -533,7 +533,7 @@ private fun IssuesResultsList(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Adjust,
+                            imageVector = Icons.Rounded.Adjust,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(top = 2.dp)

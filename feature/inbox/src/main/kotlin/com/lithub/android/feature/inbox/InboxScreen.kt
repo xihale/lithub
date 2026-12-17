@@ -25,14 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.CallSplit
-import androidx.compose.material.icons.outlined.Adjust
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircleOutline
-import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Merge
-import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Adjust
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Merge
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -272,7 +272,7 @@ private fun InboxHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Inbox,
+                imageVector = Icons.Rounded.Inbox,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(26.dp),
@@ -427,7 +427,7 @@ private fun SwipeableNotificationRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = Icons.Rounded.Check,
                     contentDescription = "Mark as done",
                     tint = extended.emerald,
                     modifier = Modifier.size(18.dp),
@@ -459,18 +459,18 @@ private fun NotificationRowContent(
     val (statusIcon, iconTint) = when {
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.STATE_CHANGE ->
-            Icons.Outlined.Merge to extended.purple
+            Icons.Rounded.Merge to extended.purple
         item.subjectType.equals("PullRequest", ignoreCase = true) &&
             item.reason == NotificationReason.REVIEW_REQUESTED ->
-            Icons.AutoMirrored.Outlined.CallSplit to MaterialTheme.colorScheme.primary
+            Icons.AutoMirrored.Rounded.CallSplit to MaterialTheme.colorScheme.primary
         item.subjectType.equals("PullRequest", ignoreCase = true) ->
-            Icons.AutoMirrored.Outlined.CallSplit to extended.emerald
+            Icons.AutoMirrored.Rounded.CallSplit to extended.emerald
         item.subjectType.equals("Issue", ignoreCase = true) ->
-            Icons.Outlined.Adjust to extended.coral
+            Icons.Rounded.Adjust to extended.coral
         item.subjectType.equals("CheckSuite", ignoreCase = true) ->
-            Icons.Outlined.CheckCircleOutline to extended.emerald
+            Icons.Rounded.CheckCircleOutline to extended.emerald
         else ->
-            Icons.Outlined.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
+            Icons.Rounded.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     val subtitle = buildString {
@@ -577,7 +577,7 @@ private fun InboxAllClearState(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.DoneAll,
+                imageVector = Icons.Rounded.DoneAll,
                 contentDescription = null,
                 tint = extended.emerald,
                 modifier = Modifier.size(28.dp),

@@ -23,19 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.CallSplit
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Commit
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Merge
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Commit
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Merge
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -421,7 +421,7 @@ private fun TodayHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.WbSunny,
+                imageVector = Icons.Rounded.WbSunny,
                 contentDescription = null,
                 tint = extended.amber,
                 modifier = Modifier.size(26.dp),
@@ -436,7 +436,7 @@ private fun TodayHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onToggleTheme) {
                 Icon(
-                    imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                     contentDescription = if (isDark) "Switch to light mode" else "Switch to dark mode",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
@@ -444,7 +444,7 @@ private fun TodayHeader(
             }
             IconButton(onClick = onOpenSearch) {
                 Icon(
-                    imageVector = Icons.Outlined.Search,
+                    imageVector = Icons.Rounded.Search,
                     contentDescription = "Quick search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
@@ -485,7 +485,7 @@ private fun ActivePrRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.CallSplit,
+                imageVector = Icons.AutoMirrored.Rounded.CallSplit,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(16.dp),
@@ -539,25 +539,42 @@ private fun ActivePrRow(
                         .padding(end = 8.dp),
                 )
 
-                when (pr.checks.status) {
-                    CheckStatus.PASSING -> LitHubStatusPill(
-                        label = "Passing",
-                        tone = LitHubStatusTone.OPEN,
-                    )
-                    CheckStatus.FAILING -> LitHubStatusPill(
-                        label = "Failing",
-                        tone = LitHubStatusTone.CLOSED,
-                    )
-                    CheckStatus.RUNNING, CheckStatus.PENDING -> Unit
+                if (pr.checks.total > 0) {
+                    when (pr.checks.status) {
+                        CheckStatus.PASSING -> LitHubStatusPill(
+                            label = "Passing",
+                            tone = LitHubStatusTone.OPEN,
+                        )
+                        CheckStatus.FAILING -> LitHubStatusPill(
+                            label = "Failing",
+                            tone = LitHubStatusTone.CLOSED,
+                        )
+                        CheckStatus.RUNNING, CheckStatus.PENDING -> Unit
+                    }
+                } else {
+                    when (pr.state) {
+                        PrState.OPEN -> LitHubStatusPill(
+                            label = "Open",
+                            tone = LitHubStatusTone.OPEN,
+                        )
+                        PrState.DRAFT -> LitHubStatusPill(
+                            label = "Draft",
+                            tone = LitHubStatusTone.NEUTRAL,
+                        )
+                        PrState.MERGED -> LitHubStatusPill(
+                            label = "Merged",
+                            tone = LitHubStatusTone.MERGED,
+                        )
+                        PrState.CLOSED -> LitHubStatusPill(
+                            label = "Closed",
+                            tone = LitHubStatusTone.CLOSED,
+                        )
+                    }
                 }
             }
 
-            if (pr.checks.status == CheckStatus.RUNNING || pr.checks.status == CheckStatus.PENDING) {
-                val progressFraction = if (pr.checks.total > 0) {
-                    (pr.checks.passed.toFloat() / pr.checks.total.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
+            if (pr.checks.total > 0 && (pr.checks.status == CheckStatus.RUNNING || pr.checks.status == CheckStatus.PENDING)) {
+                val progressFraction = (pr.checks.passed.toFloat() / pr.checks.total.toFloat()).coerceIn(0f, 1f)
                 val strokePx = with(density) { 2.dp.toPx() }
                 val progressStroke = remember(strokePx) {
                     Stroke(width = strokePx, cap = StrokeCap.Round)
@@ -659,7 +676,7 @@ private fun PinnedRepoRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = if (repo.isStarred) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                imageVector = if (repo.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 contentDescription = null,
                 tint = extended.amber,
                 modifier = Modifier.size(15.dp),
@@ -682,17 +699,17 @@ private fun ActivityEventRow(
     val summaryLower = event.actionSummary.lowercase(Locale.US)
     val (icon, iconBg, iconTint) = when {
         summaryLower.contains("merge") -> Triple(
-            Icons.Outlined.Merge,
+            Icons.Rounded.Merge,
             extended.purpleContainer,
             extended.purple,
         )
         summaryLower.contains("comment") || summaryLower.contains("review") -> Triple(
-            Icons.Outlined.ChatBubbleOutline,
+            Icons.Rounded.ChatBubbleOutline,
             extended.subtlePill,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         else -> Triple(
-            Icons.Outlined.Commit,
+            Icons.Rounded.Commit,
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
         )
@@ -803,7 +820,7 @@ private fun TodayQuickActionSheetContent(
 
         LitHubGroupedCard {
             QuickActionRow(
-                icon = Icons.Outlined.AddCircleOutline,
+                icon = Icons.Rounded.AddCircleOutline,
                 iconContainer = extended.emeraldContainer,
                 iconTint = extended.emerald,
                 title = "New Issue",
@@ -814,7 +831,7 @@ private fun TodayQuickActionSheetContent(
             if (topRepo != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 QuickActionRow(
-                    icon = Icons.Outlined.FolderOpen,
+                    icon = Icons.Rounded.FolderOpen,
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.primary,
                     title = "Jump to Repo",
@@ -824,7 +841,7 @@ private fun TodayQuickActionSheetContent(
             }
             Spacer(modifier = Modifier.height(2.dp))
             QuickActionRow(
-                icon = Icons.Outlined.Search,
+                icon = Icons.Rounded.Search,
                 iconContainer = extended.amberContainer,
                 iconTint = extended.amber,
                 title = "Quick Search",
