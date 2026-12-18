@@ -30,29 +30,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -70,15 +68,30 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.isImageFilePath
+import com.lithub.android.core.designsystem.component.isMarkdownFilePath
+import com.lithub.android.core.designsystem.component.isSvgFilePath
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -110,6 +123,12 @@ internal fun CodeBrowserScreen(
 ) {
     val context = LocalContext.current
     val selectedFile = browserState.selectedFile
+    val isImageFile = selectedFile?.let { isImageFilePath(it.path) } == true
+    val isSvgFile = selectedFile?.let { isSvgFilePath(it.path) } == true
+    val isMarkdownFile = selectedFile?.let { isMarkdownFilePath(it.path) } == true
+    val isBinaryImage = isImageFile && !isSvgFile
+    val canTogglePreviewSource = isSvgFile || isMarkdownFile
+    var showSource by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -128,7 +147,7 @@ internal fun CodeBrowserScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
+            LitHubTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(
@@ -143,6 +162,8 @@ internal fun CodeBrowserScreen(
                         val fileName = selectedFile.path.substringAfterLast('/')
                         val metaDetail = if (browserState.selectedFileSize > 0L) {
                             "${selectedFile.path} · ${Formatter.formatShortFileSize(context, browserState.selectedFileSize)}"
+                        } else if (isBinaryImage) {
+                            "${selectedFile.path} · Image"
                         } else {
                             val count = selectedFile.lines.size
                             "${selectedFile.path} · $count ${if (count == 1) "line" else "lines"}"
@@ -190,38 +211,62 @@ internal fun CodeBrowserScreen(
                         val knownSha = remember(selectedFile.path, browserState.entries) {
                             browserState.entries.firstOrNull { it.path == selectedFile.path }?.sha
                         }
-                        IconButton(
-                            onClick = { wrapLines = !wrapLines },
-                            colors = if (wrapLines) {
-                                IconButtonDefaults.iconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.primary,
+                        if (canTogglePreviewSource) {
+                            IconButton(
+                                onClick = { showSource = !showSource },
+                                colors = if (showSource) {
+                                    IconButtonDefaults.iconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    IconButtonDefaults.iconButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (showSource) LitHubIcons.Description else LitHubIcons.Code,
+                                    contentDescription = if (showSource) "Preview file" else "View source",
                                 )
-                            } else {
-                                IconButtonDefaults.iconButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.WrapText,
-                                contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
-                            )
+                            }
                         }
-                        IconButton(
-                            onClick = {
-                                powerViewModel.openEditFileSheet(
-                                    path = selectedFile.path,
-                                    content = selectedFile.lines.joinToString("\n"),
-                                    knownSha = knownSha,
+                        if (!isBinaryImage && (!canTogglePreviewSource || showSource)) {
+                            IconButton(
+                                onClick = { wrapLines = !wrapLines },
+                                colors = if (wrapLines) {
+                                    IconButtonDefaults.iconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    IconButtonDefaults.iconButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.WrapText,
+                                    contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
                                 )
-                            },
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Edit,
-                                contentDescription = "Edit file",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            }
+                        }
+                        if (!isBinaryImage) {
+                            IconButton(
+                                onClick = {
+                                    powerViewModel.openEditFileSheet(
+                                        path = selectedFile.path,
+                                        content = selectedFile.lines.joinToString("\n"),
+                                        knownSha = knownSha,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Edit,
+                                    contentDescription = "Edit file",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -247,19 +292,13 @@ internal fun CodeBrowserScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            DropdownMenu(
+                            LitHubDropdownMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Jump to file / Search") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.Search,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
+                                LitHubDropdownMenuItem(
+                                    text = "Jump to file / Search",
+                                    leadingIcon = LitHubIcons.Search,
                                     onClick = {
                                         showOverflowMenu = false
                                         powerViewModel.openFinder(
@@ -269,50 +308,27 @@ internal fun CodeBrowserScreen(
                                         )
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Copy file") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.ContentCopy,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
+                                LitHubDropdownMenuItem(
+                                    text = "Copy file",
+                                    leadingIcon = LitHubIcons.ContentCopy,
                                     onClick = {
                                         showOverflowMenu = false
                                         onCopyFile(selectedFile.lines.joinToString("\n"))
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Open in browser") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
+                                LitHubDropdownMenuItem(
+                                    text = "Open in browser",
+                                    leadingIcon = LitHubIcons.OpenInNew,
                                     onClick = {
                                         showOverflowMenu = false
                                         val url = "https://github.com/$owner/$repoName/blob/$branch/${selectedFile.path}"
                                         onOpenInBrowser(url)
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Delete file",
-                                            color = LitHubTheme.extendedColors.coral,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = LitHubTheme.extendedColors.coral,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
+                                LitHubDropdownMenuItem(
+                                    text = "Delete file",
+                                    leadingIcon = LitHubIcons.DeleteOutline,
+                                    destructive = true,
                                     onClick = {
                                         showOverflowMenu = false
                                         powerViewModel.openDeleteFileSheet(
@@ -352,10 +368,6 @@ internal fun CodeBrowserScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
     ) { innerPadding ->
@@ -395,7 +407,12 @@ internal fun CodeBrowserScreen(
                 selectedFile != null -> {
                     CodeFileViewer(
                         codeFile = selectedFile,
+                        owner = owner,
+                        repoName = repoName,
+                        branch = branch,
                         wrapLines = wrapLines,
+                        showSource = showSource,
+                        onOpenInBrowser = onOpenInBrowser,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -555,7 +572,7 @@ private fun CodeBreadcrumbBar(
             color = if (segments.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
             maxLines = 1,
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(LitHubControlShape)
                 .clickable { onSelectPath("") }
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         )
@@ -579,7 +596,7 @@ private fun CodeBreadcrumbBar(
                 },
                 maxLines = 1,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(LitHubControlShape)
                     .then(
                         if (isClickable) {
                             Modifier.clickable { onSelectPath(targetPath) }
@@ -647,13 +664,157 @@ private const val CODE_VIEWER_INITIAL_MAX_LINES = 2000
 @Composable
 private fun CodeFileViewer(
     codeFile: CodeFile,
+    owner: String,
+    repoName: String,
+    branch: String,
     wrapLines: Boolean,
+    showSource: Boolean,
+    onOpenInBrowser: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showAllLines by remember(codeFile.path) { mutableStateOf(false) }
+
+    val isImageFile = remember(codeFile.path) { isImageFilePath(codeFile.path) }
+    val isSvgFile = remember(codeFile.path) { isSvgFilePath(codeFile.path) }
+    val isMarkdownFile = remember(codeFile.path) { isMarkdownFilePath(codeFile.path) }
+
+    if (isImageFile && (!isSvgFile || !showSource)) {
+        val rawUrl = remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path) {
+            codeFile.rawUrl?.takeIf { it.isNotBlank() }
+                ?: "https://raw.githubusercontent.com/$owner/$repoName/$branch/${codeFile.path}"
+        }
+        val blobUrl = remember(owner, repoName, branch, codeFile.path) {
+            "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path}"
+        }
+        val imagePreviewer = LocalImagePreviewer.current
+        var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
+        var currentScale by remember(codeFile.path) { mutableFloatStateOf(1f) }
+        var resetSignal by remember(codeFile.path) { mutableIntStateOf(0) }
+        val backdropColor = if (useLightBackdrop) Color(0xFFF6F8FA) else Color(0xFF0D1117)
+        val contentColor = if (useLightBackdrop) Color(0xFF1F2328) else Color.White
+
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(backdropColor)
+                .padding(bottom = navBarBottom),
+        ) {
+            ZoomableImageCanvas(
+                imageUrl = rawUrl,
+                contentDescription = codeFile.path.substringAfterLast('/'),
+                applySvgDarkModeAdaptation = !useLightBackdrop,
+                contentColor = contentColor,
+                resetSignal = resetSignal,
+                onTap = {
+                    imagePreviewer?.invoke(
+                        MediaPreviewRequest(
+                            imageUrl = rawUrl,
+                            title = codeFile.path.substringAfterLast('/'),
+                            sourceUrl = blobUrl,
+                        ),
+                    )
+                },
+                onScaleChanged = { currentScale = it },
+                onOpenExternal = { onOpenInBrowser(blobUrl) },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = { useLightBackdrop = !useLightBackdrop },
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.68f),
+                ) {
+                    Text(
+                        text = if (useLightBackdrop) "Light" else "Dark",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+                if (currentScale > 1.02f) {
+                    Surface(
+                        onClick = { resetSignal++ },
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                    ) {
+                        Text(
+                            text = "${(currentScale * 100).toInt()}% · Reset",
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                } else if (imagePreviewer != null) {
+                    Surface(
+                        onClick = {
+                            imagePreviewer(
+                                MediaPreviewRequest(
+                                    imageUrl = rawUrl,
+                                    title = codeFile.path.substringAfterLast('/'),
+                                    sourceUrl = blobUrl,
+                                ),
+                            )
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                    ) {
+                        Text(
+                            text = "Fullscreen",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    if (isMarkdownFile && !showSource && codeFile.lines.isNotEmpty()) {
+        val markdownText = remember(codeFile.lines) { codeFile.lines.joinToString("\n") }
+        val parentDir = remember(codeFile.path) {
+            codeFile.path.substringBeforeLast('/', missingDelimiterValue = "")
+        }
+        val baseRawImageUrl = remember(owner, repoName, branch, parentDir) {
+            if (parentDir.isBlank()) {
+                "https://raw.githubusercontent.com/$owner/$repoName/$branch/"
+            } else {
+                "https://raw.githubusercontent.com/$owner/$repoName/$branch/$parentDir/"
+            }
+        }
+        val baseWebUrl = remember(owner, repoName, branch, parentDir) {
+            if (parentDir.isBlank()) {
+                "https://github.com/$owner/$repoName/blob/$branch/"
+            } else {
+                "https://github.com/$owner/$repoName/blob/$branch/$parentDir/"
+            }
+        }
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 12.dp, bottom = 24.dp + navBarBottom),
+        ) {
+            LitHubMarkdown(
+                markdown = markdownText,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                contentHorizontalPadding = 16.dp,
+            )
+        }
+        return
+    }
 
     if (codeFile.lines.isEmpty()) {
         Box(
@@ -742,7 +903,7 @@ private fun CodeFileViewer(
                 Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
                     onClick = { showAllLines = true },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 ) {
                     Text(
@@ -787,10 +948,9 @@ private fun CodeFinderSheet(
         filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
     }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -837,7 +997,7 @@ private fun CodeFinderSheet(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                LitHubFilterChip(
                     selected = state.finderMode == CodeFinderMode.FILES,
                     onClick = { onSelectMode(CodeFinderMode.FILES) },
                     label = { Text("Jump to file") },
@@ -849,7 +1009,7 @@ private fun CodeFinderSheet(
                         )
                     },
                 )
-                FilterChip(
+                LitHubFilterChip(
                     selected = state.finderMode == CodeFinderMode.CODE_SEARCH,
                     onClick = { onSelectMode(CodeFinderMode.CODE_SEARCH) },
                     label = { Text("Search code") },
@@ -864,7 +1024,7 @@ private fun CodeFinderSheet(
             }
 
             if (state.finderMode == CodeFinderMode.FILES) {
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = state.fileQuery,
                     onValueChange = onFileQueryChange,
                     singleLine = true,
@@ -892,7 +1052,7 @@ private fun CodeFinderSheet(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             } else {
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = state.codeQuery,
                     onValueChange = onCodeQueryChange,
                     singleLine = true,
@@ -1117,7 +1277,7 @@ private fun RepoCodeSearchResultRow(
             if (match.lineNumber > 0) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.surfaceInset)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -1133,7 +1293,7 @@ private fun RepoCodeSearchResultRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(LitHubCodeShape)
                     .background(extended.codeWell)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
@@ -1162,10 +1322,9 @@ private fun FileCommitHistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -1340,7 +1499,7 @@ private fun FileHistoryCommitRow(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.surfaceInset)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {

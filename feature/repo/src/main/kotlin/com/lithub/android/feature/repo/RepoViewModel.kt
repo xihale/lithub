@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -349,6 +350,13 @@ class RepoViewModel @Inject constructor(
         .filterNotNull()
         .flatMapLatest { key ->
             repository.observeRepo(key.owner, key.name)
+                .map { repo ->
+                    key to repo?.takeIf {
+                        it.owner.equals(key.owner, ignoreCase = true) &&
+                            it.name.equals(key.name, ignoreCase = true)
+                    }
+                }
+                .onStart { emit(key to null) }
         }
 
     val uiState: StateFlow<RepoUiState> = combine(
@@ -357,7 +365,8 @@ class RepoViewModel @Inject constructor(
         localOverrides,
         isFetching,
         sheetStates,
-    ) { repo, pullRequests, overrides, fetching, sheets ->
+    ) { repoEntry, pullRequests, overrides, fetching, sheets ->
+        val (_, repo) = repoEntry
         val repoPrs = if (repo != null) {
             pullRequests
                 .filter { it.repoFullName.equals(repo.fullName, ignoreCase = true) }
@@ -447,12 +456,12 @@ class RepoViewModel @Inject constructor(
             pullRequestsLoadJob?.cancel()
             repoLabelsLoadJob?.cancel()
             labelsLoadedForKey = null
-            repoKey.value = next
+            isFetching.value = true
             appliedInitialDestination = null
             localOverrides.value = LocalOverrides()
             sheetStates.value = SheetStates()
+            repoKey.value = next
             loadRepoJob = viewModelScope.launch {
-                isFetching.value = true
                 val loaded = repository.getRepoOverview(next.owner, next.name)
                 if (repoKey.value != next) return@launch
                 if (loaded == null) {

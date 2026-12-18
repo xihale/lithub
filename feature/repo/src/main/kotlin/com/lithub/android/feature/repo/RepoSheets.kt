@@ -33,31 +33,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,16 +71,28 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.isImageFilePath
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -118,7 +124,7 @@ private fun RepoMicroTag(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(LitHubControlShape)
             .background(containerColor)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +154,7 @@ internal fun RepoSegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(LitHubCodeShape)
             .background(extended.surfaceInset)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -159,12 +165,12 @@ internal fun RepoSegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 42.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(LitHubControlShape)
                     .then(
                         if (selected) {
                             Modifier
                                 .background(extended.cardSurface)
-                                .border(0.5.dp, extended.cardBorder, RoundedCornerShape(9.dp))
+                                .border(0.5.dp, extended.cardBorder, LitHubControlShape)
                         } else {
                             Modifier
                         },
@@ -214,10 +220,9 @@ internal fun StarListsSheet(
     var listToDelete by remember { mutableStateOf<UserStarList?>(null) }
     val extended = LitHubTheme.extendedColors
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = { if (!state.isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -280,23 +285,21 @@ internal fun StarListsSheet(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = newListName,
                         onValueChange = { newListName = it },
                         label = { Text("List name") },
                         placeholder = { Text("e.g. Android, Reading, Inspiration") },
                         singleLine = true,
                         enabled = !state.isCreatingList,
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = newListDescription,
                         onValueChange = { newListDescription = it },
                         label = { Text("Description (optional)") },
                         singleLine = true,
                         enabled = !state.isCreatingList,
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -338,7 +341,7 @@ internal fun StarListsSheet(
                                 }
                             },
                             enabled = newListName.isNotBlank() && !state.isCreatingList,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = LitHubControlShape,
                         ) {
                             if (state.isCreatingList) {
                                 CircularProgressIndicator(
@@ -471,7 +474,7 @@ internal fun StarListsSheet(
                 Button(
                     onClick = if (state.hasListChanges) onSave else onDismiss,
                     enabled = !state.isSaving && !state.isCreatingList && state.deletingListId == null,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = LitHubControlShape,
                 ) {
                     if (state.isSaving) {
                         CircularProgressIndicator(
@@ -489,7 +492,7 @@ internal fun StarListsSheet(
 
     val pendingDelete = listToDelete
     if (pendingDelete != null) {
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { listToDelete = null },
             title = { Text("Delete star list?") },
             text = {
@@ -616,10 +619,9 @@ internal fun ForkRepoSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = { if (!isForking) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -713,7 +715,7 @@ internal fun ForkRepoSheet(
                 Button(
                     onClick = onConfirmFork,
                     enabled = !isForking,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = LitHubControlShape,
                 ) {
                     if (isForking) {
                         CircularProgressIndicator(
@@ -739,10 +741,9 @@ internal fun WatchOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -869,10 +870,9 @@ internal fun BranchTagSwitcherSheet(
     var newBranchName by remember { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -917,7 +917,7 @@ internal fun BranchTagSwitcherSheet(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = newBranchName,
                         onValueChange = { newBranchName = it },
                         label = { Text("New branch name") },
@@ -925,7 +925,6 @@ internal fun BranchTagSwitcherSheet(
                         supportingText = { Text("Branched from $activeBranch") },
                         singleLine = true,
                         enabled = !state.isMutatingBranch,
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -942,7 +941,7 @@ internal fun BranchTagSwitcherSheet(
                                 }
                             },
                             enabled = newBranchName.isNotBlank() && !state.isMutatingBranch,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = LitHubControlShape,
                         ) {
                             if (state.isMutatingBranch) {
                                 CircularProgressIndicator(
@@ -1038,7 +1037,7 @@ internal fun BranchTagSwitcherSheet(
 
     val pendingDeleteBranch = branchToDelete
     if (pendingDeleteBranch != null) {
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { branchToDelete = null },
             title = { Text("Delete branch?") },
             text = { Text("Delete branch \"$pendingDeleteBranch\" from this repository?") },
@@ -1172,7 +1171,7 @@ internal fun EditTopicsDialog(
     var topicsInput by remember(initialTopics) {
         mutableStateOf(initialTopics.joinToString(", "))
     }
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text("Edit repository topics") },
         text = {
@@ -1182,13 +1181,12 @@ internal fun EditTopicsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = topicsInput,
                     onValueChange = { topicsInput = it },
                     label = { Text("Topics") },
                     placeholder = { Text("android, kotlin, jetpack-compose") },
                     enabled = !isSaving,
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1265,9 +1263,9 @@ private fun RepoListFilterBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(LitHubControlShape)
                 .background(extended.surfaceInset)
-                .border(0.5.dp, extended.cardBorder, RoundedCornerShape(10.dp))
+                .border(0.5.dp, extended.cardBorder, LitHubControlShape)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1341,20 +1339,13 @@ private fun RepoListFilterBar(
                     leadingIcon = LitHubIcons.Sort,
                     onClick = { showSortMenu = true },
                 )
-                DropdownMenu(
+                LitHubDropdownMenu(
                     expanded = showSortMenu,
                     onDismissRequest = { showSortMenu = false },
                 ) {
                     RepoIssueSort.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (option == sortOption) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                )
-                            },
+                        LitHubDropdownMenuItem(
+                            text = option.label,
                             trailingIcon = if (option == sortOption) {
                                 {
                                     Icon(
@@ -1379,7 +1370,7 @@ private fun RepoListFilterBar(
             if (hasActiveFilters) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.coralContainer)
                         .clickable(onClick = onClearFilters)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1405,10 +1396,9 @@ private fun RepoListFilterBar(
 
     if (showLabelSheet) {
         val labelSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = { showLabelSheet = false },
             sheetState = labelSheetState,
-            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
             RepoLabelFilterPickerContent(
@@ -1447,39 +1437,29 @@ private fun RepoFilterChip(
     onClick: () -> Unit,
     leadingIcon: ImageVector? = null,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val bgColor = if (active) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset
-    val fgColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val borderColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else extended.cardBorder
-
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .border(0.5.dp, borderColor, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(14.dp),
+    LitHubFilterChip(
+        selected = active,
+        onClick = onClick,
+        leadingIcon = leadingIcon?.let { icon ->
+            {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        },
+        label = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = fgColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+        },
+    )
 }
 
 @Composable
@@ -1527,7 +1507,7 @@ private fun RepoLabelFilterPickerContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = customInput,
                 onValueChange = { customInput = it },
                 placeholder = { Text("Type or pick a label") },
@@ -1542,7 +1522,7 @@ private fun RepoLabelFilterPickerContent(
             )
             FilledTonalButton(
                 onClick = { onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() }) },
-                shape = RoundedCornerShape(10.dp),
+                shape = LitHubControlShape,
             ) {
                 Text("Apply")
             }
@@ -1633,11 +1613,11 @@ private fun RepoAuthorFilterDialog(
     onDismiss: () -> Unit,
 ) {
     var authorInput by remember(initialAuthor) { mutableStateOf(initialAuthor) }
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Filter by author") },
         text = {
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = authorInput,
                 onValueChange = { authorInput = it },
                 placeholder = { Text("GitHub username (e.g. octocat)") },
@@ -1706,7 +1686,7 @@ internal fun RepoIssuesScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            LitHubTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -1759,7 +1739,7 @@ internal fun RepoIssuesScreen(
                     }
                     FilledTonalButton(
                         onClick = onOpenComposer,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = LitHubControlShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1779,10 +1759,6 @@ internal fun RepoIssuesScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
     ) { innerPadding ->
@@ -1885,10 +1861,9 @@ internal fun RepoIssuesScreen(
 
     if (state.isComposerOpen) {
         val composerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = { if (!state.isCreatingIssue) onDismissComposer() },
             sheetState = composerSheetState,
-            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
             Box(
@@ -2082,18 +2057,17 @@ private fun NewIssueComposerContent(
             }
         }
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = title,
             onValueChange = { title = it },
             label = { Text("Title") },
             placeholder = { Text("Concise summary of the issue") },
             singleLine = true,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = body,
             onValueChange = { body = it },
             label = { Text("Description (Markdown)") },
@@ -2101,7 +2075,6 @@ private fun NewIssueComposerContent(
             minLines = 4,
             maxLines = 8,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -2113,7 +2086,7 @@ private fun NewIssueComposerContent(
             Button(
                 onClick = { onSubmit(title, body) },
                 enabled = title.isNotBlank() && !isSubmitting,
-                shape = RoundedCornerShape(12.dp),
+                shape = LitHubControlShape,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
@@ -2165,7 +2138,7 @@ internal fun RepoPullRequestsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            LitHubTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -2218,7 +2191,7 @@ internal fun RepoPullRequestsScreen(
                     }
                     FilledTonalButton(
                         onClick = onOpenComposer,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = LitHubControlShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -2238,10 +2211,6 @@ internal fun RepoPullRequestsScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
     ) { innerPadding ->
@@ -2348,10 +2317,9 @@ internal fun RepoPullRequestsScreen(
 
     if (state.isComposerOpen) {
         val composerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = { if (!state.isCreatingPr) onDismissComposer() },
             sheetState = composerSheetState,
-            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
             Box(
@@ -2529,18 +2497,17 @@ private fun CreatePullRequestSheetContent(
             }
         }
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = title,
             onValueChange = { title = it },
             label = { Text("Title") },
             placeholder = { Text("Concise summary of the pull request") },
             singleLine = true,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = body,
             onValueChange = { body = it },
             label = { Text("Description (Markdown)") },
@@ -2548,7 +2515,6 @@ private fun CreatePullRequestSheetContent(
             minLines = 4,
             maxLines = 8,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -2592,7 +2558,7 @@ private fun CreatePullRequestSheetContent(
             Button(
                 onClick = { onSubmit(title, body, headBranch, baseBranch, isDraft) },
                 enabled = canSubmit,
-                shape = RoundedCornerShape(12.dp),
+                shape = LitHubControlShape,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
@@ -2625,11 +2591,11 @@ internal fun FlatBranchPickerField(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(LitHubControlShape)
                 .border(
                     width = 1.dp,
                     color = extended.cardBorder,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = LitHubControlShape,
                 )
                 .clickable(enabled = enabled && branches.isNotEmpty()) { expanded = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2677,26 +2643,13 @@ internal fun FlatBranchPickerField(
             }
         }
 
-        DropdownMenu(
+        LitHubDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             branches.forEach { branchName ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = branchName,
-                            style = LitHubMonoMetaTextStyle,
-                            color = if (branchName == selectedBranch) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                LitHubDropdownMenuItem(
+                    text = branchName,
                     trailingIcon = if (branchName == selectedBranch) {
                         {
                             Icon(
@@ -2909,7 +2862,7 @@ internal fun RepoReleasesScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            LitHubTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -2939,7 +2892,7 @@ internal fun RepoReleasesScreen(
                     if (canManageReleases) {
                         FilledTonalButton(
                             onClick = onOpenCreateRelease,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = LitHubControlShape,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -2960,10 +2913,6 @@ internal fun RepoReleasesScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
     ) { innerPadding ->
@@ -3196,7 +3145,7 @@ private fun ReleaseCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.surfaceInset),
                 ) {
                     release.assets.forEachIndexed { index, asset ->
@@ -3232,6 +3181,10 @@ private fun ReleaseAssetRow(
 ) {
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
+    val imagePreviewer = LocalImagePreviewer.current
+    val isPreviewableImage = remember(asset.name, asset.downloadUrl) {
+        asset.downloadUrl.isNotBlank() && isImageFilePath(asset.name)
+    }
     val activeTask = downloadTask?.takeIf { it.status != DownloadStatus.CANCELLED }
 
     Column(
@@ -3397,6 +3350,28 @@ private fun ReleaseAssetRow(
                     }
                 }
                 else -> {
+                    if (isPreviewableImage && imagePreviewer != null) {
+                        Surface(
+                            onClick = {
+                                imagePreviewer(
+                                    MediaPreviewRequest(
+                                        imageUrl = asset.downloadUrl,
+                                        title = asset.name,
+                                        sourceUrl = asset.downloadUrl,
+                                    ),
+                                )
+                            },
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = "Preview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     if (asset.downloadUrl.isNotBlank()) {
                         IconButton(
                             onClick = { onOpenUrl(asset.downloadUrl) },
@@ -3463,10 +3438,9 @@ private fun ReleaseDetailSheet(
     val publishedRelative = remember(release.publishedAt) { formatRelativeTime(release.publishedAt) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = { if (!isDeleting) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -3563,7 +3537,7 @@ private fun ReleaseDetailSheet(
                     FilledTonalButton(
                         onClick = onEdit,
                         enabled = !isDeleting,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = LitHubControlShape,
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Edit,
@@ -3626,7 +3600,7 @@ private fun ReleaseDetailSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.surfaceInset),
                 ) {
                     release.assets.forEachIndexed { index, asset ->
@@ -3650,7 +3624,7 @@ private fun ReleaseDetailSheet(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete release?") },
             text = { Text("Delete release \"${release.name.ifBlank { release.tagName }}\"? This action cannot be undone.") },
@@ -3694,10 +3668,9 @@ private fun ReleaseComposerSheet(
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -3727,25 +3700,23 @@ private fun ReleaseComposerSheet(
                 }
             }
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = tagName,
                 onValueChange = { tagName = it },
                 label = { Text("Tag name") },
                 placeholder = { Text("v1.0.0") },
                 singleLine = true,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = releaseName,
                 onValueChange = { releaseName = it },
                 label = { Text("Release title") },
                 placeholder = { Text("Optional title (defaults to tag)") },
                 singleLine = true,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -3789,14 +3760,13 @@ private fun ReleaseComposerSheet(
                 }
             }
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = releaseBody,
                 onValueChange = { releaseBody = it },
                 placeholder = { Text("Describe changes in this release (Markdown supported)") },
                 minLines = 5,
                 maxLines = 12,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -3849,7 +3819,7 @@ private fun ReleaseComposerSheet(
                         )
                     },
                     enabled = tagName.isNotBlank() && !isSaving,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = LitHubControlShape,
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(
@@ -3885,36 +3855,10 @@ internal fun RepoPeopleScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = "People",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = repoFullName,
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
+            LitHubTopAppBar(
+                title = "People",
+                subtitle = repoFullName,
+                onBack = onDismiss,
             )
         },
     ) { innerPadding ->

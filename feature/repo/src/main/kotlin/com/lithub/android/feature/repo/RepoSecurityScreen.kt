@@ -22,16 +22,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,11 +51,14 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -218,10 +216,9 @@ fun RepoSecuritySheet(
         uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
     }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -393,8 +390,7 @@ private fun SecuritySeverityFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    FilterChip(
+    LitHubFilterChip(
         selected = selected,
         onClick = onClick,
         label = {
@@ -405,19 +401,6 @@ private fun SecuritySeverityFilterChip(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.primary,
-            containerColor = extended.surfaceInset,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = extended.hairline,
-            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-        ),
     )
 }
 
@@ -460,7 +443,7 @@ private fun DependabotPermissionState(
         ) {
             FilledTonalButton(
                 onClick = onOpenGitHub,
-                shape = RoundedCornerShape(8.dp),
+                shape = LitHubControlShape,
             ) {
                 Icon(
                     imageVector = LitHubIcons.OpenInNew,
@@ -475,7 +458,7 @@ private fun DependabotPermissionState(
             }
             OutlinedButton(
                 onClick = onRetry,
-                shape = RoundedCornerShape(8.dp),
+                shape = LitHubControlShape,
                 border = BorderStroke(1.dp, extended.cardBorder),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.primary,
@@ -557,7 +540,7 @@ private fun SecurityAlertRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(LitHubControlShape)
                     .background(extended.surfaceInset)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -635,7 +618,7 @@ private fun SeverityPill(
     val normalized = normalizeSeverityKey(severity)
     val label = normalized.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }
     val (containerColor, contentColor) = when (normalized) {
-        "critical" -> extended.coral to Color.White
+        "critical" -> extended.coral to MaterialTheme.colorScheme.onError
         "high" -> extended.coral.copy(alpha = 0.14f) to extended.coral
         "medium" -> extended.amber.copy(alpha = 0.16f) to extended.amber
         "low" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) to MaterialTheme.colorScheme.primary
@@ -644,7 +627,7 @@ private fun SeverityPill(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(LitHubControlShape)
             .background(containerColor)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -15,19 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,9 +33,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
@@ -77,12 +78,11 @@ internal fun RepoCodeEditSheet(
         else -> "Commit changes"
     }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = {
             if (!state.isSubmitting) onDismiss()
         },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -136,7 +136,7 @@ internal fun RepoCodeEditSheet(
             ) {
                 // Path input (editable for CREATE, read-only badge for EDIT/DELETE)
                 if (isCreate) {
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = state.path,
                         onValueChange = onPathChange,
                         enabled = !state.isSubmitting,
@@ -150,11 +150,7 @@ internal fun RepoCodeEditSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isDelete) extended.coralContainer.copy(alpha = 0.45f)
-                                else extended.surfaceInset,
-                            )
+                            .clip(LitHubCodeShape)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,7 +180,7 @@ internal fun RepoCodeEditSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = state.content,
                         onValueChange = onContentChange,
                         enabled = !state.isSubmitting,
@@ -200,7 +196,7 @@ internal fun RepoCodeEditSheet(
                 }
 
                 // Commit message
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = state.commitMessage,
                     onValueChange = onCommitMessageChange,
                     enabled = !state.isSubmitting,
@@ -229,7 +225,7 @@ internal fun RepoCodeEditSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
+                        LitHubFilterChip(
                             selected = state.commitTarget == FileCommitTarget.DIRECT,
                             onClick = { onCommitTargetChange(FileCommitTarget.DIRECT) },
                             enabled = !state.isSubmitting,
@@ -248,7 +244,7 @@ internal fun RepoCodeEditSheet(
                                 )
                             },
                         )
-                        FilterChip(
+                        LitHubFilterChip(
                             selected = state.commitTarget == FileCommitTarget.NEW_BRANCH_PR,
                             onClick = { onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR) },
                             enabled = !state.isSubmitting,
@@ -265,7 +261,7 @@ internal fun RepoCodeEditSheet(
                 }
 
                 if (state.commitTarget == FileCommitTarget.NEW_BRANCH_PR) {
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = state.newBranchName,
                         onValueChange = onNewBranchNameChange,
                         enabled = !state.isSubmitting,
@@ -282,7 +278,7 @@ internal fun RepoCodeEditSheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = state.prTitle,
                         onValueChange = onPrTitleChange,
                         enabled = !state.isSubmitting,
@@ -291,7 +287,7 @@ internal fun RepoCodeEditSheet(
                         placeholder = { Text("Defaults to commit message") },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = state.prBody,
                         onValueChange = onPrBodyChange,
                         enabled = !state.isSubmitting,
@@ -306,7 +302,7 @@ internal fun RepoCodeEditSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(LitHubControlShape)
                             .background(MaterialTheme.colorScheme.errorContainer)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
@@ -331,6 +327,7 @@ internal fun RepoCodeEditSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     enabled = !state.isSubmitting,
+                    shape = LitHubControlShape,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancel")
@@ -338,6 +335,7 @@ internal fun RepoCodeEditSheet(
                 Button(
                     onClick = onSubmit,
                     enabled = !state.isSubmitting,
+                    shape = LitHubControlShape,
                     colors = if (isDelete) {
                         ButtonDefaults.buttonColors(
                             containerColor = extended.coral,

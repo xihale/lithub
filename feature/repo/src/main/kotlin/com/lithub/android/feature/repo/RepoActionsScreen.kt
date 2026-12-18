@@ -27,25 +27,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,12 +60,17 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -136,7 +135,7 @@ internal fun RepoActionsScreen(
                         selectedJob.runnerName?.takeIf { it.isNotBlank() },
                     ).joinToString(" · ")
                     val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
-                    TopAppBar(
+                    LitHubTopAppBar(
                         navigationIcon = {
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
@@ -208,10 +207,6 @@ internal fun RepoActionsScreen(
                                 }
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            scrolledContainerColor = MaterialTheme.colorScheme.background,
-                        ),
                     )
                 }
 
@@ -221,7 +216,7 @@ internal fun RepoActionsScreen(
                         selectedRun.name.takeIf { it.isNotBlank() },
                         selectedRun.runNumber.takeIf { it > 0 }?.let { "#$it" },
                     ).joinToString(" ")
-                    TopAppBar(
+                    LitHubTopAppBar(
                         navigationIcon = {
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
@@ -273,15 +268,11 @@ internal fun RepoActionsScreen(
                                 }
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            scrolledContainerColor = MaterialTheme.colorScheme.background,
-                        ),
                     )
                 }
 
                 else -> {
-                    TopAppBar(
+                    LitHubTopAppBar(
                         navigationIcon = {
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
@@ -311,7 +302,7 @@ internal fun RepoActionsScreen(
                             if (canManageActions) {
                                 FilledTonalButton(
                                     onClick = onOpenDispatchSheet,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = LitHubControlShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -332,10 +323,6 @@ internal fun RepoActionsScreen(
                                 }
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            scrolledContainerColor = MaterialTheme.colorScheme.background,
-                        ),
                     )
                 }
             }
@@ -562,10 +549,9 @@ internal fun RepoActionsScreen(
 
     if (state.isDispatchSheetOpen) {
         val dispatchSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
             sheetState = dispatchSheetState,
-            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
             Box(
@@ -894,7 +880,7 @@ private fun WorkflowArtifactsSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(LitHubControlShape)
                         .background(extended.surfaceInset),
                 ) {
                     artifacts.forEachIndexed { index, artifact ->
@@ -1069,7 +1055,7 @@ private fun WorkflowJobSection(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(LitHubControlShape)
                     .clickable(onClick = onOpenLogs)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -1239,7 +1225,7 @@ private fun WorkflowJobLogsViewer(
                 Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
                     onClick = { showAllLines = true },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 ) {
                     Text(
@@ -1479,57 +1465,33 @@ private fun WorkflowRunActionMenuButton(
             }
         }
 
-        DropdownMenu(
+        LitHubDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             if (isActive) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Cancel run",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
+                LitHubDropdownMenuItem(
+                    text = "Cancel run",
+                    leadingIcon = LitHubIcons.Close,
+                    destructive = true,
                     onClick = {
                         expanded = false
                         onCancelRun()
                     },
                 )
             } else {
-                DropdownMenuItem(
-                    text = { Text("Re-run all jobs") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Sync,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
+                LitHubDropdownMenuItem(
+                    text = "Re-run all jobs",
+                    leadingIcon = LitHubIcons.Sync,
                     onClick = {
                         expanded = false
                         onRerunAll()
                     },
                 )
                 if (isFailed) {
-                    DropdownMenuItem(
-                        text = { Text("Re-run failed jobs") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.PlayCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
+                    LitHubDropdownMenuItem(
+                        text = "Re-run failed jobs",
+                        leadingIcon = LitHubIcons.PlayCircle,
                         onClick = {
                             expanded = false
                             onRerunFailedJobs()
@@ -1655,11 +1617,11 @@ private fun DispatchWorkflowSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(LitHubControlShape)
                         .border(
                             width = 1.dp,
                             color = extended.cardBorder,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = LitHubControlShape,
                         )
                         .verticalScroll(rememberScrollState()),
                 ) {
@@ -1741,7 +1703,7 @@ private fun DispatchWorkflowSheetContent(
                     onSubmit(workflowId, selectedBranch)
                 },
                 enabled = canSubmit,
-                shape = RoundedCornerShape(12.dp),
+                shape = LitHubControlShape,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(

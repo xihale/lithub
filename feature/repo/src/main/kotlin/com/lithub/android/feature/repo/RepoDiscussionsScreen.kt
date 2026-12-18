@@ -27,21 +27,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,17 +58,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
@@ -517,10 +516,9 @@ fun RepoDiscussionsSheet(
         viewModel.bind(owner, repo)
     }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -812,8 +810,7 @@ private fun DiscussionCategoryChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    FilterChip(
+    LitHubFilterChip(
         selected = selected,
         onClick = onClick,
         label = {
@@ -824,19 +821,6 @@ private fun DiscussionCategoryChip(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        shape = RoundedCornerShape(8.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.primary,
-            containerColor = extended.surfaceInset,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = extended.hairline,
-            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-        ),
     )
 }
 
@@ -1341,9 +1325,9 @@ private fun DiscussionCommentItem(
                     .border(
                         width = 0.5.dp,
                         color = extended.hairline,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = LitHubControlShape,
                     )
-                    .background(extended.surfaceInset.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .background(extended.surfaceInset.copy(alpha = 0.45f), LitHubControlShape)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1431,7 +1415,7 @@ private fun DiscussionCommentComposer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(LitHubControlShape)
                     .background(extended.surfaceInset)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1461,7 +1445,7 @@ private fun DiscussionCommentComposer(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
                 modifier = Modifier.weight(1f),
@@ -1474,12 +1458,11 @@ private fun DiscussionCommentComposer(
                 minLines = 1,
                 maxLines = 4,
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(10.dp),
             )
             FilledTonalButton(
                 onClick = onSubmit,
                 enabled = !isSubmitting && draft.isNotBlank(),
-                shape = RoundedCornerShape(10.dp),
+                shape = LitHubControlShape,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 if (isSubmitting) {
@@ -1518,7 +1501,7 @@ private fun CreateDiscussionDialog(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
 
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -1575,17 +1558,16 @@ private fun CreateDiscussionDialog(
                         }
                     }
 
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text("Title") },
                         singleLine = true,
                         enabled = !isSubmitting,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
                     )
 
-                    OutlinedTextField(
+                    LitHubOutlinedTextField(
                         value = body,
                         onValueChange = { body = it },
                         label = { Text("Body (Markdown)") },
@@ -1593,7 +1575,6 @@ private fun CreateDiscussionDialog(
                         maxLines = 8,
                         enabled = !isSubmitting,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
                     )
                 }
             }
@@ -1642,7 +1623,7 @@ private fun DiscussionErrorBanner(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = LitHubControlShape,
         color = container.copy(alpha = 0.55f),
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f)),
     ) {

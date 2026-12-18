@@ -8,7 +8,6 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.core.content.ContextCompat
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
@@ -44,11 +43,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -63,8 +59,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,14 +84,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -304,7 +304,10 @@ fun RepoOverviewScreen(
     var showDiscussionsSheet by rememberSaveable { mutableStateOf(false) }
     var showSecuritySheet by rememberSaveable { mutableStateOf(false) }
 
-    val repo = uiState.repo
+    val repo = uiState.repo?.takeIf {
+        it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
+    }
+    val isRepoMismatch = uiState.repo != null && repo == null
     val resolvedOwner = repo?.owner ?: owner
     val resolvedName = repo?.name ?: name
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
@@ -320,6 +323,24 @@ fun RepoOverviewScreen(
         uiState.peopleSheet.isOpen -> RepoActiveSubpage.PEOPLE
         else -> RepoActiveSubpage.NONE
     }
+    val navigateBackFromSubpage: () -> Unit = {
+        when (activeSubpage) {
+            RepoActiveSubpage.NONE -> Unit
+            RepoActiveSubpage.CODE -> viewModel.navigateUpInCodeBrowser()
+            RepoActiveSubpage.ISSUES -> viewModel.dismissIssuesSheet()
+            RepoActiveSubpage.PULL_REQUESTS -> viewModel.dismissPullRequestsSheet()
+            RepoActiveSubpage.COMMITS -> {
+                if (uiState.commitsSheet.selectedCommitSha != null) {
+                    viewModel.closeCommitDetail()
+                } else {
+                    viewModel.dismissCommitsSheet()
+                }
+            }
+            RepoActiveSubpage.ACTIONS -> viewModel.navigateUpInActions()
+            RepoActiveSubpage.RELEASES -> viewModel.dismissReleasesSheet()
+            RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
@@ -327,25 +348,9 @@ fun RepoOverviewScreen(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = resolvedName.ifBlank { "Repository" },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
+            LitHubTopAppBar(
+                title = resolvedName.ifBlank { "Repository" },
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = {
@@ -369,33 +374,21 @@ fun RepoOverviewScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        DropdownMenu(
+                        LitHubDropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Open on GitHub") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
+                            LitHubDropdownMenuItem(
+                                text = "Open on GitHub",
+                                leadingIcon = LitHubIcons.OpenInNew,
                                 onClick = {
                                     showOverflowMenu = false
                                     openExternalUrl(repoUrl)
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Copy clone URL") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
+                            LitHubDropdownMenuItem(
+                                text = "Copy clone URL",
+                                leadingIcon = LitHubIcons.ContentCopy,
                                 onClick = {
                                     showOverflowMenu = false
                                     val cloneUrl = "$repoUrl.git"
@@ -405,30 +398,18 @@ fun RepoOverviewScreen(
                                     }
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Refresh") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.Sync,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
+                            LitHubDropdownMenuItem(
+                                text = "Refresh",
+                                leadingIcon = LitHubIcons.Sync,
                                 onClick = {
                                     showOverflowMenu = false
                                     viewModel.refresh()
                                 },
                             )
                             if (uiState.canManageActions && repo != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Edit topics") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.Edit,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
+                                LitHubDropdownMenuItem(
+                                    text = "Edit topics",
+                                    leadingIcon = LitHubIcons.Edit,
                                     onClick = {
                                         showOverflowMenu = false
                                         showEditTopicsDialog = true
@@ -438,10 +419,6 @@ fun RepoOverviewScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
     ) { innerPadding ->
@@ -453,7 +430,7 @@ fun RepoOverviewScreen(
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
             when {
-                uiState.isLoading && repo == null -> {
+                (uiState.isLoading || isRepoMismatch) && repo == null -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -624,19 +601,23 @@ fun RepoOverviewScreen(
     }
 
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
-        AnimatedContent(
-            targetState = activeSubpage,
-            transitionSpec = {
-                when {
-                    initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
-                        LitHubMotion.screenPushTransform(fromTabsHost = true)
-                    initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
-                        LitHubMotion.screenPopTransform(toTabsHost = true)
-                    else -> LitHubMotion.tabSwitchTransform(0)
-                }
-            },
-            label = "repo_subpage_transition",
-        ) { subpage ->
+        LitHubPredictiveBackContainer(
+            enabled = activeSubpage != RepoActiveSubpage.NONE,
+            onBack = navigateBackFromSubpage,
+        ) {
+            AnimatedContent(
+                targetState = activeSubpage,
+                transitionSpec = {
+                    when {
+                        initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
+                            LitHubMotion.screenPushTransform(fromTabsHost = true)
+                        initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
+                            LitHubMotion.screenPopTransform(toTabsHost = true)
+                        else -> LitHubMotion.tabSwitchTransform(0)
+                    }
+                },
+                label = "repo_subpage_transition",
+            ) { subpage ->
             when (subpage) {
                 RepoActiveSubpage.NONE -> Unit
 
@@ -1072,6 +1053,7 @@ fun RepoOverviewScreen(
                 }
             }
         }
+        }
 
         // --- Shared SnackbarHost above Overview and Full-Screen Subpages ---
         SnackbarHost(
@@ -1279,7 +1261,7 @@ fun RepoOverviewScreen(
                     "${conflict.fileName} ($sizeText) already exists in Downloads. Overwrite the existing file or keep both?"
                 }
             }
-            AlertDialog(
+            LitHubAlertDialog(
                 onDismissRequest = { pendingDownloadConflict = null },
                 title = { Text(text = title) },
                 text = { Text(text = body) },
@@ -1435,7 +1417,7 @@ private fun RepoHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .clickable(onClick = onUserClick)
                         .padding(vertical = 2.dp, horizontal = 2.dp),
                 ) {
@@ -1471,7 +1453,7 @@ private fun RepoHeroCard(
                 if (repo.isPrivate) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(LitHubControlShape)
                             .background(extended.surfaceInset)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -1500,7 +1482,7 @@ private fun RepoHeroCard(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .clickable { onOpenHomepage(homepage) }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1532,7 +1514,7 @@ private fun RepoHeroCard(
                     topics.forEach { topic ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(LitHubControlShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
@@ -1576,7 +1558,7 @@ private fun RepoHeroCard(
                 // Borderless tappable branch switcher
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .clickable(onClick = onOpenBranchSwitcher)
                         .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
