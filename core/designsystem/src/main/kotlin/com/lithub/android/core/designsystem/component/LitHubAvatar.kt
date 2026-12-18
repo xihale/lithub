@@ -15,9 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -63,8 +61,8 @@ private fun resolveAvatarUrl(avatarUrl: String?, fallbackName: String): String? 
 
 /**
  * Circular user/organization avatar powered by Coil 3 with exact pixel sizing,
- * subtle 0.5dp hairline ring, automatic GitHub avatar resolution when [avatarUrl]
- * is missing, and deterministic tonal monogram fallback.
+ * automatic GitHub avatar resolution when [avatarUrl] is missing, and
+ * deterministic tonal monogram fallback.
  */
 @Composable
 fun LitHubAvatar(
@@ -100,22 +98,12 @@ fun LitHubAvatar(
     }
 
     var imageLoaded by remember(resolvedUrl) { mutableStateOf(false) }
-    val borderColor = extended.cardBorder
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
-            .drawWithContent {
-                drawContent()
-                val strokePx = 0.5.dp.toPx()
-                drawCircle(
-                    color = borderColor,
-                    radius = (this.size.minDimension - strokePx) / 2f,
-                    style = Stroke(width = strokePx),
-                )
-            }
             .then(clickableModifier),
         contentAlignment = Alignment.Center,
     ) {
