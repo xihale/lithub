@@ -91,6 +91,15 @@ object SvgDarkModeRewriter {
     private const val DARK_SURFACE_SUBTLE = "#161B22"
     private const val DARK_SURFACE_ELEVATED = "#21262D"
     private const val DARK_BORDER = "#30363D"
+    private const val MIN_RESPONSIVE_SVG_WIDTH_DP = 360f
+    private const val MAX_RESPONSIVE_SVG_HEIGHT_DP = 420f
+    private const val MAX_DECODE_DIMENSION_PX = 2048
+
+    internal data class SvgDecodePlan(
+        val useViewBoundsAsIntrinsicSize: Boolean,
+        val targetWidthPx: Int?,
+        val targetHeightPx: Int?,
+    )
 
     private val PREFERS_DARK_CSS_REGEX = Regex(
         """prefers-color-scheme\s*:\s*dark""",
@@ -225,6 +234,164 @@ object SvgDarkModeRewriter {
         val svgWidth: Float?,
         val svgHeight: Float?,
     )
+
+    /**
+     * Ensures that an SVG with explicit numeric `width` and `height` attributes but no `viewBox`
+     * (such as shields.io and GitHub Actions workflow badges) receives `viewBox="0 0 W H"`.
+     *
+     * Without an explicit `viewBox`, Coil 3.2.0's `SvgDecoder(scaleToDensity = true)` multiplies
+     * `svgWidth`/`svgHeight` by screen density BEFORE synthesizing the missing `viewBox`, which
+     * makes AndroidSVG render the badge into only the top-left `1/density` corner of the bitmap
+     * (~7-8dp tall with huge blank space on the right).
+     */
+    internal fun ensureViewBox(svgXml: String): String {
+        val svgMatch = SVG_OPEN_TAG_REGEX.find(svgXml) ?: return svgXml
+        val svgAttrs = svgMatch.groupValues[1]
+        if (VIEWBOX_REGEX.containsMatchIn(svgAttrs)) return svgXml
+
+        val explicitWidth = parseExplicitCssPxDimension(
+            ATTR_WIDTH_REGEX.find(svgAttrs)?.groupValues?.get(1)?.trim(),
+        ) ?: return svgXml
+        val explicitHeight = parseExplicitCssPxDimension(
+            ATTR_HEIGHT_REGEX.find(svgAttrs)?.groupValues?.get(1)?.trim(),
+        ) ?: return svgXml
+
+        val wStr = formatSvgNumber(explicitWidth)
+        val hStr = formatSvgNumber(explicitHeight)
+        return svgXml.replaceRange(
+            svgMatch.range,
+            "<svg$svgAttrs viewBox=\"0 0 $wStr $hStr\">",
+        )
+    }
+
+    private fun formatSvgNumber(value: Float): String {
+        val rounded = value.roundToInt()
+        return if (abs(value - rounded) < 0.001f) {
+            rounded.toString()
+        } else {
+            String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+        }
+    }
+
+    /**
+     * Computes optimal Coil decode dimensions & `useViewBoundsAsIntrinsicSize` for an SVG so:
+     * - SVGs with explicit pixel `width`/`height` larger than a normalized `viewBox` (e.g.
+     *   `width="800" height="400" viewBox="0 0 100 50"`) aren't collapsed to tiny `viewBox` sizes.
+     * - Responsive SVGs with percentage/missing `width`/`height` and small `viewBox` (e.g.
+     *   `width="100%" viewBox="0 0 180 80"`) decode at full display resolution instead of tiny stamps.
+     * - Shields.io / compact badges and small icons (`<= 48dp`) keep their crisp natural size.
+     */
+    internal fun resolveDecodePlan(
+        svgXml: String,
+        density: Float,
+        isOriginalSizeRequest: Boolean,
+    ): SvgDecodePlan {
+        val safeDensity = density.coerceIn(1f, 4.5f)
+        val svgAttrs = SVG_OPEN_TAG_REGEX.find(svgXml)?.groupValues?.get(1).orEmpty()
+        val viewBoxMatch = VIEWBOX_REGEX.find(svgAttrs)
+        val vbWidth = viewBoxMatch?.groupValues?.get(3)?.toFloatOrNull()?.takeIf { it > 0f }
+        val vbHeight = viewBoxMatch?.groupValues?.get(4)?.toFloatOrNull()?.takeIf { it > 0f }
+
+        val rawWidthAttr = ATTR_WIDTH_REGEX.find(svgAttrs)?.groupValues?.get(1)?.trim()
+        val rawHeightAttr = ATTR_HEIGHT_REGEX.find(svgAttrs)?.groupValues?.get(1)?.trim()
+        val explicitWidth = parseExplicitCssPxDimension(rawWidthAttr)
+        val explicitHeight = parseExplicitCssPxDimension(rawHeightAttr)
+
+        val profile = analyzeSvg(svgXml)
+
+        // Case 1: Both explicit numeric width & height are present (not % / auto).
+        if (explicitWidth != null && explicitHeight != null) {
+            if (isOriginalSizeRequest &&
+                !profile.isLikelyBadge &&
+                explicitWidth >= 64f &&
+                explicitHeight >= 32f &&
+                explicitWidth < MIN_RESPONSIVE_SVG_WIDTH_DP
+            ) {
+                val (scaledW, scaledH) = scaleToReadableDp(explicitWidth, explicitHeight)
+                return SvgDecodePlan(
+                    useViewBoundsAsIntrinsicSize = false,
+                    targetWidthPx = (scaledW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                    targetHeightPx = (scaledH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                )
+            }
+            return SvgDecodePlan(
+                useViewBoundsAsIntrinsicSize = false,
+                targetWidthPx = null,
+                targetHeightPx = null,
+            )
+        }
+
+        // Case 2: One explicit numeric dimension + viewBox aspect ratio.
+        if (vbWidth != null && vbHeight != null && (explicitWidth != null || explicitHeight != null)) {
+            val aspect = vbWidth / vbHeight
+            val logicalW = explicitWidth ?: (explicitHeight!! * aspect)
+            val logicalH = explicitHeight ?: (explicitWidth!! / aspect)
+            val (finalW, finalH) = if (
+                isOriginalSizeRequest &&
+                !profile.isLikelyBadge &&
+                logicalW >= 64f &&
+                logicalH >= 32f &&
+                logicalW < MIN_RESPONSIVE_SVG_WIDTH_DP
+            ) {
+                scaleToReadableDp(logicalW, logicalH)
+            } else {
+                logicalW to logicalH
+            }
+            return SvgDecodePlan(
+                useViewBoundsAsIntrinsicSize = true,
+                targetWidthPx = (finalW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                targetHeightPx = (finalH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+            )
+        }
+
+        // Case 3: Missing or percentage width/height with a valid viewBox (e.g. width="100%").
+        if (vbWidth != null && vbHeight != null) {
+            if (isOriginalSizeRequest && !profile.isLikelyBadge && vbWidth < MIN_RESPONSIVE_SVG_WIDTH_DP) {
+                val (scaledW, scaledH) = scaleToReadableDp(vbWidth, vbHeight)
+                return SvgDecodePlan(
+                    useViewBoundsAsIntrinsicSize = true,
+                    targetWidthPx = (scaledW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                    targetHeightPx = (scaledH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                )
+            }
+            return SvgDecodePlan(
+                useViewBoundsAsIntrinsicSize = true,
+                targetWidthPx = null,
+                targetHeightPx = null,
+            )
+        }
+
+        return SvgDecodePlan(
+            useViewBoundsAsIntrinsicSize = true,
+            targetWidthPx = null,
+            targetHeightPx = null,
+        )
+    }
+
+    private fun scaleToReadableDp(widthDp: Float, heightDp: Float): Pair<Float, Float> {
+        val aspect = (widthDp / heightDp).coerceIn(0.1f, 20f)
+        var targetW = max(widthDp, MIN_RESPONSIVE_SVG_WIDTH_DP)
+        var targetH = targetW / aspect
+        if (targetH > MAX_RESPONSIVE_SVG_HEIGHT_DP) {
+            targetH = MAX_RESPONSIVE_SVG_HEIGHT_DP
+            targetW = targetH * aspect
+        }
+        return targetW to targetH
+    }
+
+    private fun parseExplicitCssPxDimension(raw: String?): Float? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim().lowercase(Locale.US)
+        if (trimmed.endsWith("%") || trimmed == "auto" || trimmed.endsWith("em") || trimmed.endsWith("rem")) {
+            return null
+        }
+        val value = when {
+            trimmed.endsWith("px") -> trimmed.removeSuffix("px").trim().toFloatOrNull()
+            trimmed.endsWith("pt") -> trimmed.removeSuffix("pt").trim().toFloatOrNull()?.times(4f / 3f)
+            else -> trimmed.toFloatOrNull()
+        }
+        return value?.takeIf { it > 0f && it.isFinite() }
+    }
 
     /**
      * Adapts [svgXml] for dark theme according to [mode]. Returns [svgXml] unchanged when

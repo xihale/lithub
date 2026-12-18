@@ -1,9 +1,13 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -243,5 +247,158 @@ class AdaptiveSvgTest {
         assertTrue(lightContent.contains("![Light Diagram](https://raw.githubusercontent.com/org/repo/main/assets/diagram-light.svg)"))
         assertFalse(lightContent.contains("GH-LIGHT-MODE-ONLY"))
         assertFalse(lightContent.contains("diagram-dark.svg"))
+    }
+
+    @Test
+    fun `resolveDecodePlan upscales responsive and small-viewBox diagrams while preserving badges and icons`() {
+        val density = 3f
+
+        // 1. Responsive width="100%" diagram with small viewBox -> upscaled to 360dp * 3 = 1080px wide
+        val responsiveSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 180 80">
+              <rect width="100%" height="100%" fill="#ffffff"/>
+              <text x="10" y="40" fill="#000000">Architecture</text>
+            </svg>
+        """.trimIndent()
+        val responsivePlan = SvgDarkModeRewriter.resolveDecodePlan(responsiveSvg, density, isOriginalSizeRequest = true)
+        assertEquals(1080, responsivePlan.targetWidthPx)
+        assertEquals(480, responsivePlan.targetHeightPx)
+
+        // 2. Explicit 800x400 SVG with normalized 100x50 viewBox -> uses explicit dimensions, not tiny viewBox
+        val explicitLargeSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 100 50">
+              <rect width="100" height="50" fill="#ffffff"/>
+            </svg>
+        """.trimIndent()
+        val explicitPlan = SvgDarkModeRewriter.resolveDecodePlan(explicitLargeSvg, density, isOriginalSizeRequest = true)
+        assertFalse(explicitPlan.useViewBoundsAsIntrinsicSize)
+        assertNull(explicitPlan.targetWidthPx)
+
+        // 3. Shields.io badge -> keeps natural compact size (not upscaled)
+        val badgeSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="104" height="20">
+              <linearGradient id="s"><stop offset="0" stop-color="#bbb"/></linearGradient>
+              <rect width="37" height="20" fill="#555"/>
+              <rect x="37" width="67" height="20" fill="#4c1"/>
+              <g fill="#fff"><text x="19" y="14">build</text></g>
+            </svg>
+        """.trimIndent()
+        val badgePlan = SvgDarkModeRewriter.resolveDecodePlan(badgeSvg, density, isOriginalSizeRequest = true)
+        assertFalse(badgePlan.useViewBoundsAsIntrinsicSize)
+        assertNull(badgePlan.targetWidthPx)
+
+        // 4. Small 24x24 icon -> keeps natural 24x24 size
+        val iconSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <path d="M4 4h16v16H4z"/>
+            </svg>
+        """.trimIndent()
+        val iconPlan = SvgDarkModeRewriter.resolveDecodePlan(iconSvg, density, isOriginalSizeRequest = true)
+        assertNull(iconPlan.targetWidthPx)
+    }
+
+    @Test
+    fun `computeMarkdownImagePlaceholderSize scales diagrams to container width while preserving badges and icons`() {
+        val density = Density(density = 3f, fontScale = 1f)
+        val container = Size(width = 328f * 3f, height = 800f * 3f)
+
+        // Diagram (200dp x 100dp) -> fills 328dp width x 164dp height
+        val diagramSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size(200f * 3f, 100f * 3f),
+        )
+        assertEquals(328f, diagramSize.width, 0.5f)
+        assertEquals(164f, diagramSize.height, 0.5f)
+
+        // Shields.io badge (104dp x 20dp) -> stays compact 104dp x 20dp
+        val badgeSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size(104f * 3f, 20f * 3f),
+        )
+        assertEquals(104f, badgeSize.width, 0.5f)
+        assertEquals(20f, badgeSize.height, 0.5f)
+
+        // Tiny badge (70dp x 14dp) -> lifted to readable 20dp height (100dp x 20dp)
+        val tinyBadgeSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size(70f * 3f, 14f * 3f),
+        )
+        assertEquals(100f, tinyBadgeSize.width, 0.5f)
+        assertEquals(20f, tinyBadgeSize.height, 0.5f)
+
+        // Small 24x24 inline icon -> stays 24dp x 24dp
+        val iconSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size(24f * 3f, 24f * 3f),
+        )
+        assertEquals(24f, iconSize.width, 0.5f)
+        assertEquals(24f, iconSize.height, 0.5f)
+
+        // Tall portrait graphic (300dp x 900dp) -> capped at 420dp height, width 140dp
+        val tallSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size(300f * 3f, 900f * 3f),
+        )
+        assertEquals(140f, tallSize.width, 0.5f)
+        assertEquals(420f, tallSize.height, 0.5f)
+    }
+
+    @Test
+    fun `classifyTableCellImage treats standalone diagram SVGs as SCREENSHOT instead of tiny ICON`() {
+        assertEquals(
+            TableCellImageKind.SCREENSHOT,
+            classifyTableCellImage(
+                ParsedTableImage("Architecture", "https://raw.githubusercontent.com/org/repo/main/docs/architecture.svg"),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.ICON,
+            classifyTableCellImage(
+                ParsedTableImage("Check", "https://raw.githubusercontent.com/org/repo/main/docs/check.svg"),
+                cellHasText = true,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.BADGE,
+            classifyTableCellImage(
+                ParsedTableImage("Coverage", "https://codecov.io/gh/org/repo/branch/main/graph/badge.svg"),
+                cellHasText = false,
+            ),
+        )
+        assertNotNull(smartInvertColorFilter())
+    }
+
+    @Test
+    fun `ensureViewBox synthesizes missing viewBox on shields-io badges to prevent Coil density shrink`() {
+        val shieldsBadgeNoViewBox = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" role="img" aria-label="CI: passing">
+              <rect width="30" height="20" fill="#555"/>
+              <rect x="30" width="60" height="20" fill="#4c1"/>
+              <g fill="#fff"><text x="15" y="14">CI</text></g>
+            </svg>
+        """.trimIndent()
+
+        val normalized = SvgDarkModeRewriter.ensureViewBox(shieldsBadgeNoViewBox)
+        assertTrue(normalized.contains("""viewBox="0 0 90 20""""))
+
+        // Already having viewBox should remain untouched
+        val withViewBox = """<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" viewBox="0 0 90 20"></svg>"""
+        assertEquals(withViewBox, SvgDarkModeRewriter.ensureViewBox(withViewBox))
+
+        // On a 3x density phone, 90x20 badge decodes at 270px x 60px -> placeholder is exact 90dp x 20dp
+        val density3x = Density(density = 3f, fontScale = 1f)
+        val placeholder = computeMarkdownImagePlaceholderSize(
+            density = density3x,
+            containerSize = Size(width = 360f * 3f, height = 800f * 3f),
+            intrinsicImageSize = Size(width = 90f * 3f, height = 20f * 3f),
+        )
+        assertEquals(90f, placeholder.width, 0.5f)
+        assertEquals(20f, placeholder.height, 0.5f)
     }
 }

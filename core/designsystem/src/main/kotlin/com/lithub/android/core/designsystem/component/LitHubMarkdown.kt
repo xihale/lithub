@@ -945,7 +945,7 @@ private val MAX_TABLE_COLUMN_WIDTH = 260.dp
 private val TABLE_CELL_H_PADDING = 12.dp
 private val TABLE_CELL_V_PADDING = 8.dp
 private val TABLE_ICON_HEIGHT = 18.dp
-private val TABLE_BADGE_HEIGHT = 20.dp
+private val TABLE_BADGE_HEIGHT = 22.dp
 private val TABLE_SCREENSHOT_WIDTH = 168.dp
 private val TABLE_SCREENSHOT_MAX_HEIGHT = 360.dp
 
@@ -965,31 +965,37 @@ internal fun classifyTableCellImage(
     if (
         lower.contains("shields.io") ||
         lower.contains("badgen.net") ||
-        lower.contains("badge")
+        lower.contains("forthebadge.com") ||
+        lower.contains("badge") ||
+        lower.contains("travis-ci") ||
+        lower.contains("codecov.io") ||
+        lower.contains("coveralls.io")
     ) {
         return TableCellImageKind.BADGE
     }
     if (
         cellHasText ||
-        path.endsWith(".svg") ||
         path.endsWith(".ico") ||
         lower.contains("review-comment-icons") ||
         lower.contains("pre-merge-checks") ||
         lower.contains("coderabbit_public_assets") ||
         lower.contains("favicon") ||
-        lower.contains("/icons/")
+        lower.contains("/icons/") ||
+        lower.contains("octicon") ||
+        lower.contains("emoji")
     ) {
         return TableCellImageKind.ICON
     }
-    val isRaster = path.endsWith(".png") ||
+    val isRasterOrVectorGraphic = path.endsWith(".png") ||
         path.endsWith(".jpg") ||
         path.endsWith(".jpeg") ||
         path.endsWith(".webp") ||
         path.endsWith(".gif") ||
-        path.endsWith(".avif")
+        path.endsWith(".avif") ||
+        path.endsWith(".svg")
     val isGitHubAttachment = lower.contains("user-attachments/assets/") ||
         lower.contains("githubusercontent.com/")
-    return if (isRaster || isGitHubAttachment) {
+    return if (isRasterOrVectorGraphic || isGitHubAttachment) {
         TableCellImageKind.SCREENSHOT
     } else {
         TableCellImageKind.ICON
@@ -1453,7 +1459,7 @@ private fun TableCellImage(
 
         TableCellImageKind.BADGE -> Modifier
             .height(TABLE_BADGE_HEIGHT)
-            .widthIn(min = TABLE_BADGE_HEIGHT, max = 180.dp)
+            .widthIn(min = TABLE_BADGE_HEIGHT, max = 220.dp)
 
         TableCellImageKind.ICON -> Modifier.size(TABLE_ICON_HEIGHT)
     }
@@ -1507,6 +1513,87 @@ internal fun isAllowedRemoteImageUrl(url: String): Boolean {
         trimmed.startsWith("http://", ignoreCase = true)
 }
 
+private const val MAX_MARKDOWN_IMAGE_HEIGHT_DP = 420f
+private const val MIN_BADGE_HEIGHT_DP = 20f
+private const val MAX_BADGE_HEIGHT_DP = 36f
+private const val MAX_BADGE_WIDTH_DP = 260f
+private const val MAX_INLINE_ICON_DP = 40f
+private const val MIN_INLINE_ICON_DP = 18f
+private const val MIN_LOGO_WIDTH_DP = 120f
+
+internal fun computeMarkdownImagePlaceholderSize(
+    density: Density,
+    containerSize: Size,
+    intrinsicImageSize: Size,
+): Size {
+    if (containerSize == Size.Unspecified || containerSize.width <= 0f || !containerSize.width.isFinite()) {
+        return Size(180f, 180f)
+    }
+    val containerWDp = containerSize.width / density.density
+    if (intrinsicImageSize == Size.Unspecified ||
+        intrinsicImageSize.width <= 0f ||
+        intrinsicImageSize.height <= 0f ||
+        !intrinsicImageSize.width.isFinite() ||
+        !intrinsicImageSize.height.isFinite()
+    ) {
+        val loadingWDp = minOf(containerWDp, 240f)
+        val loadingHDp = 96f
+        return with(density) {
+            Size(
+                (loadingWDp * density.density).toSp().value,
+                (loadingHDp * density.density).toSp().value,
+            )
+        }
+    }
+
+    val wDp = intrinsicImageSize.width / density.density
+    val hDp = intrinsicImageSize.height / density.density
+    val aspectRatio = (wDp / hDp).coerceIn(0.1f, 20f)
+
+    val isBadge = hDp <= MAX_BADGE_HEIGHT_DP && aspectRatio >= 1.5f && wDp <= MAX_BADGE_WIDTH_DP
+    val isInlineIcon = maxOf(wDp, hDp) <= MAX_INLINE_ICON_DP && aspectRatio in 0.6f..1.5f
+
+    var targetWDp: Float
+    var targetHDp: Float
+    when {
+        isBadge -> {
+            targetHDp = maxOf(hDp, MIN_BADGE_HEIGHT_DP)
+            targetWDp = targetHDp * aspectRatio
+            if (targetWDp > containerWDp) {
+                targetWDp = containerWDp
+                targetHDp = targetWDp / aspectRatio
+            }
+        }
+        isInlineIcon -> {
+            val base = maxOf(wDp, hDp, MIN_INLINE_ICON_DP)
+            targetWDp = minOf(base, containerWDp)
+            targetHDp = targetWDp / aspectRatio
+        }
+        else -> {
+            // Diagrams, charts, banners, screenshots, and larger logos: scale cleanly to fill
+            // available width (or a readable minimum width for compact square/portrait logos)
+            // while preserving exact aspect ratio and capping vertical height.
+            targetWDp = if (aspectRatio >= 1.3f || wDp >= MIN_LOGO_WIDTH_DP) {
+                containerWDp
+            } else {
+                minOf(containerWDp, maxOf(wDp, MIN_LOGO_WIDTH_DP))
+            }
+            targetHDp = targetWDp / aspectRatio
+            if (targetHDp > MAX_MARKDOWN_IMAGE_HEIGHT_DP) {
+                targetHDp = MAX_MARKDOWN_IMAGE_HEIGHT_DP
+                targetWDp = minOf(containerWDp, targetHDp * aspectRatio)
+            }
+        }
+    }
+
+    return with(density) {
+        Size(
+            (targetWDp * density.density).toSp().value,
+            (targetHDp * density.density).toSp().value,
+        )
+    }
+}
+
 private object SafeCoil3ImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData? {
@@ -1521,7 +1608,11 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
                 .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
                 .build()
         }
-        return ImageData(rememberAsyncImagePainter(model = request))
+        return ImageData(
+            painter = rememberAsyncImagePainter(model = request),
+            modifier = Modifier.fillMaxWidth(),
+            contentScale = ContentScale.Fit,
+        )
     }
 
     @Composable
@@ -1532,8 +1623,13 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         density: Density,
         containerSize: Size,
         intrinsicImageSize: Size,
-    ): PlaceholderConfig =
-        Coil3ImageTransformerImpl.placeholderConfig(density, containerSize, intrinsicImageSize)
+    ): PlaceholderConfig = PlaceholderConfig(
+        size = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = containerSize,
+            intrinsicImageSize = intrinsicImageSize,
+        ),
+    )
 }
 
 internal fun createMarkdownUriHandler(

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,16 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -55,7 +52,7 @@ fun AppearanceSettingsScreen(
         onBack = onBack,
     ) {
         item(key = "appearance-theme") {
-            SettingsGroupLabel(title = "Theme")
+            SettingsGroupLabel(title = "Theme & Display")
             SettingsGroupCard {
                 Column(
                     modifier = Modifier
@@ -114,73 +111,54 @@ fun AppearanceSettingsScreen(
                         },
                     )
                 }
+            }
+        }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-
+        item(key = "appearance-language-navigation") {
+            SettingsGroupLabel(title = "Language & Navigation")
+            SettingsGroupCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "Contrast level",
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "App language",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     SettingsSegmentedRow(
                         options = listOf(
-                            UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
-                            UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
-                            UserPreferencesDataStore.CONTRAST_HIGH to "High",
+                            "" to "System",
+                            "en" to "English",
+                            "zh" to "中文",
                         ),
-                        selected = state.themeContrast.uppercase().let {
-                            when (it) {
-                                UserPreferencesDataStore.CONTRAST_MEDIUM,
-                                UserPreferencesDataStore.CONTRAST_HIGH,
-                                -> it
-                                else -> UserPreferencesDataStore.CONTRAST_STANDARD
-                            }
+                        selected = when {
+                            state.appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
+                            state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
+                            else -> ""
                         },
-                        onSelect = { contrast ->
+                        onSelect = { tag ->
                             haptics.segmentTick()
-                            callbacks.onSelectThemeContrast(contrast)
+                            callbacks.onSelectAppLanguage(tag)
                         },
                     )
                 }
-            }
-        }
 
-        item(key = "appearance-interaction") {
-            SettingsGroupLabel(title = "Interaction & Motion")
-            SettingsGroupCard {
-                SettingsToggleRow(
-                    icon = LitHubIcons.Pause,
-                    title = "Reduced motion",
-                    subtitle = "Minimize transitions and spring animations across the app",
-                    checked = state.reducedMotionEnabled,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn() else haptics.toggleOff()
-                        callbacks.onToggleReducedMotion(checked)
-                    },
-                )
                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                SettingsToggleRow(
-                    icon = LitHubIcons.CheckCircleOutline,
-                    title = "Haptic feedback",
-                    subtitle = "Subtle tactile confirmation for switches, tabs, and actions",
-                    checked = state.hapticFeedbackEnabled,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn()
-                        callbacks.onToggleHapticFeedback(checked)
-                    },
-                )
-            }
-        }
 
-        item(key = "appearance-navigation-language") {
-            SettingsGroupLabel(title = "Navigation & Language")
-            SettingsGroupCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -225,48 +203,69 @@ fun AppearanceSettingsScreen(
                         },
                     )
                 }
+            }
+        }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-
+        item(key = "appearance-accessibility-interaction") {
+            SettingsGroupLabel(title = "Contrast & Interaction")
+            SettingsGroupCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "App language",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    Text(
+                        text = "Contrast level",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
                     SettingsSegmentedRow(
                         options = listOf(
-                            "" to "System",
-                            "en" to "English",
-                            "zh" to "中文",
+                            UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
+                            UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
+                            UserPreferencesDataStore.CONTRAST_HIGH to "High",
                         ),
-                        selected = when {
-                            state.appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
-                            state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
-                            else -> ""
+                        selected = state.themeContrast.uppercase().let {
+                            when (it) {
+                                UserPreferencesDataStore.CONTRAST_MEDIUM,
+                                UserPreferencesDataStore.CONTRAST_HIGH,
+                                -> it
+                                else -> UserPreferencesDataStore.CONTRAST_STANDARD
+                            }
                         },
-                        onSelect = { tag ->
+                        onSelect = { contrast ->
                             haptics.segmentTick()
-                            callbacks.onSelectAppLanguage(tag)
+                            callbacks.onSelectThemeContrast(contrast)
                         },
                     )
                 }
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.CheckCircleOutline,
+                    title = "Haptic feedback",
+                    subtitle = "Subtle tactile confirmation for switches, tabs, and actions",
+                    checked = state.hapticFeedbackEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn()
+                        callbacks.onToggleHapticFeedback(checked)
+                    },
+                )
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.Pause,
+                    title = "Reduced motion",
+                    subtitle = "Minimize transitions and spring animations across the app",
+                    checked = state.reducedMotionEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleReducedMotion(checked)
+                    },
+                )
             }
         }
     }
@@ -325,12 +324,22 @@ fun ReadingSettingsScreen(
                         callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_OFF)
                     },
                 )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsSvgAdaptationPreviewCard(
+                    svgModeKey = normalizedSvgMode,
+                )
             }
         }
 
         item(key = "reading-code-theme") {
-            SettingsGroupLabel(title = "Code Theme")
+            SettingsGroupLabel(title = "Code & Syntax Highlighting")
             SettingsGroupCard {
+                SettingsCodePreviewCard(
+                    codeTheme = state.codeTheme,
+                    codeFontSizeSp = state.codeFontSizeSp,
+                    wordWrap = state.codeWordWrapDefault,
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 CodeTheme.entries.forEachIndexed { index, theme ->
                     if (index > 0) {
                         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -345,12 +354,9 @@ fun ReadingSettingsScreen(
                         },
                     )
                 }
-            }
-        }
 
-        item(key = "reading-code-display") {
-            SettingsGroupLabel(title = "Code Display")
-            SettingsGroupCard {
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
                 val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
                 Column(
                     modifier = Modifier
@@ -397,21 +403,6 @@ fun ReadingSettingsScreen(
                         valueRange = 11f..18f,
                         steps = 6,
                     )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = extended.segmentedTrack,
-                    ) {
-                        Text(
-                            text = "val review = pullRequest.approve()",
-                            fontFamily = LitHubMonoFamily,
-                            fontSize = clampedFontSize.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
-                    }
                 }
 
                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -740,7 +731,7 @@ fun StorageSettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
 
     if (showClearDialog) {
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Clear local cache?") },
             text = {
@@ -807,6 +798,15 @@ fun StorageSettingsScreen(
             SettingsGroupLabel(title = "Maintenance")
             SettingsGroupCard {
                 SettingsActionRow(
+                    icon = LitHubIcons.DeleteOutline,
+                    iconTint = extended.coral,
+                    title = "Clear local cache",
+                    titleColor = extended.coral,
+                    subtitle = "Free disk space without signing out",
+                    onClick = { showClearDialog = true },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     title = "Refresh storage stats",
@@ -815,15 +815,6 @@ fun StorageSettingsScreen(
                         haptics.segmentTick()
                         callbacks.onRefreshCacheStats()
                     },
-                )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                SettingsActionRow(
-                    icon = LitHubIcons.DeleteOutline,
-                    iconTint = extended.coral,
-                    title = "Clear local cache",
-                    titleColor = extended.coral,
-                    subtitle = "Free disk space without signing out",
-                    onClick = { showClearDialog = true },
                 )
             }
         }
@@ -870,15 +861,6 @@ fun AccountsSettingsScreen(
                         )
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                SettingsActionRow(
-                    icon = LitHubIcons.Logout,
-                    iconTint = extended.coral,
-                    title = "Sign out",
-                    titleColor = extended.coral,
-                    subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
-                    onClick = callbacks.onSignOut,
-                )
             }
         }
 
@@ -904,6 +886,20 @@ fun AccountsSettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     },
+                )
+            }
+        }
+
+        item(key = "accounts-session") {
+            SettingsGroupLabel(title = "Session")
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = LitHubIcons.Logout,
+                    iconTint = extended.coral,
+                    title = "Sign out",
+                    titleColor = extended.coral,
+                    subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
+                    onClick = callbacks.onSignOut,
                 )
             }
         }

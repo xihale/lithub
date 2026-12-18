@@ -6,17 +6,22 @@ import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
+import coil3.size.Size
 import coil3.svg.SvgDecoder
 import okio.Buffer
 import okio.BufferedSource
 
 /**
- * Coil 3 [Decoder] wrapping [SvgDecoder] that rewrites forced-light SVG XML for dark theme
- * according to [SvgDarkThemeExtraKey] and [SvgAdaptationModeExtraKey] before rasterization.
+ * Coil 3 [Decoder] wrapping [SvgDecoder] that:
+ * 1. Normalizes SVG decode dimensions so responsive (`width="100%"`), small-`viewBox`, and
+ *    explicit-size SVGs decode at crisp, properly proportioned dimensions instead of tiny stamps.
+ * 2. Rewrites forced-light SVG XML for dark theme according to [SvgDarkThemeExtraKey] and
+ *    [SvgAdaptationModeExtraKey] before rasterization.
  */
 class DarkModeSvgDecoder(
     private val source: ImageSource,
     private val options: Options,
+    private val isDarkTheme: Boolean,
     private val mode: SvgAdaptationMode,
     private val useViewBoundsAsIntrinsicSize: Boolean = true,
     private val renderToBitmap: Boolean = true,
@@ -27,13 +32,34 @@ class DarkModeSvgDecoder(
         val rawBytes = source.use { imageSource ->
             imageSource.source().readByteArray()
         }
+
+        var effectiveOptions = options
+        var effectiveUseViewBounds = useViewBoundsAsIntrinsicSize
         val finalBytes = if (rawBytes.size <= MAX_REWRITE_BYTES) {
             val rawXml = rawBytes.decodeToString()
-            val adaptedXml = SvgDarkModeRewriter.adapt(
-                svgXml = rawXml,
-                isDarkTheme = true,
-                mode = mode,
+            val normalizedXml = SvgDarkModeRewriter.ensureViewBox(rawXml)
+            val density = options.context.resources.displayMetrics.density
+            val plan = SvgDarkModeRewriter.resolveDecodePlan(
+                svgXml = normalizedXml,
+                density = density,
+                isOriginalSizeRequest = options.size == Size.ORIGINAL,
             )
+            effectiveUseViewBounds = plan.useViewBoundsAsIntrinsicSize
+            if (plan.targetWidthPx != null && plan.targetHeightPx != null) {
+                effectiveOptions = options.copy(
+                    size = Size(plan.targetWidthPx, plan.targetHeightPx),
+                )
+            }
+
+            val adaptedXml = if (isDarkTheme && mode != SvgAdaptationMode.OFF) {
+                SvgDarkModeRewriter.adapt(
+                    svgXml = normalizedXml,
+                    isDarkTheme = true,
+                    mode = mode,
+                )
+            } else {
+                normalizedXml
+            }
             if (adaptedXml === rawXml) rawBytes else adaptedXml.encodeToByteArray()
         } else {
             rawBytes
@@ -42,12 +68,12 @@ class DarkModeSvgDecoder(
         val buffer = Buffer().write(finalBytes)
         val adaptedSource = ImageSource(
             source = buffer,
-            fileSystem = options.fileSystem,
+            fileSystem = effectiveOptions.fileSystem,
         )
         return SvgDecoder(
             source = adaptedSource,
-            options = options,
-            useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
+            options = effectiveOptions,
+            useViewBoundsAsIntrinsicSize = effectiveUseViewBounds,
             renderToBitmap = renderToBitmap,
             scaleToDensity = scaleToDensity,
         ).decode()
@@ -58,12 +84,6 @@ class DarkModeSvgDecoder(
         val renderToBitmap: Boolean = true,
         val scaleToDensity: Boolean = false,
     ) : Decoder.Factory {
-
-        private val delegate = SvgDecoder.Factory(
-            useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
-            renderToBitmap = renderToBitmap,
-            scaleToDensity = scaleToDensity,
-        )
 
         override fun create(
             result: SourceFetchResult,
@@ -76,13 +96,11 @@ class DarkModeSvgDecoder(
 
             val isDarkTheme = options.extras[SvgDarkThemeExtraKey] ?: false
             val mode = options.extras[SvgAdaptationModeExtraKey] ?: SvgAdaptationMode.AUTO
-            if (!isDarkTheme || mode == SvgAdaptationMode.OFF) {
-                return delegate.create(result, options, imageLoader)
-            }
 
             return DarkModeSvgDecoder(
                 source = result.source,
                 options = options,
+                isDarkTheme = isDarkTheme,
                 mode = mode,
                 useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
                 renderToBitmap = renderToBitmap,

@@ -2,12 +2,16 @@ package com.lithub.android.profile
 
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.SvgDarkModeRewriter
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
 import com.lithub.android.profile.settings.SettingsGroup
+import com.lithub.android.profile.settings.SettingsSvgPreviewSamples
 import com.lithub.android.profile.settings.codeThemeSwatches
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,10 +21,61 @@ import org.junit.Test
 class SettingsFormattersAndStateTest {
 
     @Test
-    fun allCategoriesBelongToExactlyOneGroup() {
+    fun allCategoriesBelongToExactlyOneGroupInPriorityOrder() {
         val grouped = SettingsGroup.entries.flatMap { it.categories }
         assertEquals(SettingsCategory.entries.size, grouped.size)
         assertEquals(SettingsCategory.entries.toSet(), grouped.toSet())
+        assertEquals(
+            listOf(
+                SettingsGroup.CORE,
+                SettingsGroup.CONNECTIVITY,
+                SettingsGroup.MAINTENANCE,
+            ),
+            SettingsGroup.entries,
+        )
+        assertEquals(
+            listOf(
+                SettingsCategory.APPEARANCE,
+                SettingsCategory.READING,
+                SettingsCategory.ACCOUNTS,
+            ),
+            SettingsGroup.CORE.categories,
+        )
+        assertEquals(
+            listOf(
+                SettingsCategory.NETWORK,
+                SettingsCategory.SYNC,
+                SettingsCategory.PRIVACY,
+            ),
+            SettingsGroup.CONNECTIVITY.categories,
+        )
+        assertEquals(
+            listOf(
+                SettingsCategory.STORAGE,
+                SettingsCategory.ABOUT,
+            ),
+            SettingsGroup.MAINTENANCE.categories,
+        )
+    }
+
+    @Test
+    fun codeAndSvgPreviewSamplesAreRichAndAdaptProperly() {
+        val codeLines = SETTINGS_CODE_PREVIEW_SAMPLE.lines()
+        assertTrue("Expected >= 10 lines in code preview", codeLines.size >= 10)
+        assertTrue("Expected at least one long line (> 75 chars) for word wrap preview", codeLines.any { it.length > 75 })
+
+        val diagramXml = SettingsSvgPreviewSamples.forcedLightDiagramSvg.decodeToString()
+        val adaptedDiagram = SvgDarkModeRewriter.adapt(diagramXml, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertTrue(adaptedDiagram.contains("#0969da", ignoreCase = true))
+        assertTrue(adaptedDiagram != diagramXml)
+
+        val monoXml = SettingsSvgPreviewSamples.monochromeIconSvg.decodeToString()
+        val adaptedMono = SvgDarkModeRewriter.adapt(monoXml, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertTrue(adaptedMono != monoXml)
+
+        val badgeXml = SettingsSvgPreviewSamples.shieldsBadgeSvg.decodeToString()
+        val adaptedBadge = SvgDarkModeRewriter.adapt(badgeXml, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertEquals(badgeXml, adaptedBadge)
     }
 
     @Test

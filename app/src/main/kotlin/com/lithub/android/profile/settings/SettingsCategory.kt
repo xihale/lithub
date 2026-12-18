@@ -20,13 +20,17 @@ enum class SettingsCategory(
         title = "Reading & Markdown",
         description = "SVG dark mode, code theme, font size, word wrap & link handling",
     ),
-    SYNC(
-        title = "Sync & Offline",
-        description = "Background refresh schedule, manual sync & pending offline queue",
+    ACCOUNTS(
+        title = "Accounts & Saved Replies",
+        description = "Signed-in GitHub accounts, local saved replies & sign out",
     ),
     NETWORK(
         title = "Network & Endpoints",
         description = "GitHub host, DNS over HTTPS (DoH) & SNI optimization",
+    ),
+    SYNC(
+        title = "Sync & Offline",
+        description = "Background refresh schedule, manual sync & pending offline queue",
     ),
     PRIVACY(
         title = "Privacy & Security",
@@ -36,10 +40,6 @@ enum class SettingsCategory(
         title = "Storage & Cache",
         description = "Disk & memory cache breakdown and local data cleanup",
     ),
-    ACCOUNTS(
-        title = "Accounts & Saved Replies",
-        description = "Signed-in GitHub accounts, local saved replies & sign out",
-    ),
     ABOUT(
         title = "About & Diagnostics",
         description = "App version, runtime environment & GitHub repository",
@@ -47,32 +47,32 @@ enum class SettingsCategory(
 }
 
 /**
- * Logical visual groups displayed on the Settings Hub.
+ * Logical visual groups displayed on the Settings Hub, ordered by user impact.
  */
 enum class SettingsGroup(
     val title: String,
     val categories: List<SettingsCategory>,
 ) {
-    PERSONALIZATION(
-        title = "Personalization",
+    CORE(
+        title = "Core & Personalization",
         categories = listOf(
             SettingsCategory.APPEARANCE,
             SettingsCategory.READING,
+            SettingsCategory.ACCOUNTS,
         ),
     ),
     CONNECTIVITY(
-        title = "Connectivity & Sync",
+        title = "Connectivity & Security",
         categories = listOf(
-            SettingsCategory.SYNC,
             SettingsCategory.NETWORK,
+            SettingsCategory.SYNC,
+            SettingsCategory.PRIVACY,
         ),
     ),
-    SYSTEM(
-        title = "System & Privacy",
+    MAINTENANCE(
+        title = "Maintenance & Info",
         categories = listOf(
-            SettingsCategory.PRIVACY,
             SettingsCategory.STORAGE,
-            SettingsCategory.ACCOUNTS,
             SettingsCategory.ABOUT,
         ),
     ),
