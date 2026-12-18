@@ -28,6 +28,7 @@ import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
@@ -997,13 +998,25 @@ class DefaultLitHubRepository private constructor(
         ) {
             val dto = apiService.getRepoFileContent(owner = owner, repo = repo, path = cleanPath, ref = ref)
             withContext(Dispatchers.Default) {
-                val decoded = decodeGitHubBase64(dto.content, dto.encoding)
+                val resolvedPath = dto.path.ifBlank { cleanPath }
+                val resolvedBranch = ref ?: "main"
+                val ext = resolvedPath.substringAfterLast('.', missingDelimiterValue = "").lowercase()
+                val isBinaryImage = ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "avif", "heic", "heif")
+                val rawUrl = dto.downloadUrl?.takeIf { it.isNotBlank() }
+                    ?: "https://raw.githubusercontent.com/$owner/$repo/$resolvedBranch/$resolvedPath"
+                val lines = if (isBinaryImage) {
+                    emptyList()
+                } else {
+                    val decoded = decodeGitHubBase64(dto.content, dto.encoding)
+                    if (decoded.isEmpty()) emptyList() else decoded.lines()
+                }
                 CodeFile(
                     repoFullName = "$owner/$repo",
-                    path = dto.path.ifBlank { cleanPath },
-                    branch = ref ?: "main",
-                    language = cleanPath.substringAfterLast('.', missingDelimiterValue = "").ifBlank { "text" },
-                    lines = if (decoded.isEmpty()) emptyList() else decoded.lines(),
+                    path = resolvedPath,
+                    branch = resolvedBranch,
+                    language = ext.ifBlank { "text" },
+                    lines = lines,
+                    rawUrl = rawUrl,
                 )
             }
         }.onFailure { error ->
@@ -2754,6 +2767,46 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Paged commit search failed")
+    }
+
+    override suspend fun searchTopicsPaged(
+        query: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<TopicSearchItem>> = runCatching {
+        val trimmed = query.trim()
+        val safePage = page.coerceAtLeast(1)
+        if (trimmed.isEmpty()) {
+            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+        }
+        val response = apiService.searchTopicsPaged(
+            query = trimmed,
+            perPage = perPage,
+            page = safePage,
+        )
+        val body = response.requireBody()
+        val items = body.items
+            .filter { it.name.isNotBlank() }
+            .map { dto ->
+                TopicSearchItem(
+                    name = dto.name,
+                    displayName = dto.displayName.orEmpty(),
+                    shortDescription = dto.shortDescription.orEmpty(),
+                    description = dto.description.orEmpty(),
+                    createdBy = dto.createdBy.orEmpty(),
+                    featured = dto.featured,
+                    curated = dto.curated,
+                )
+            }
+        val hasNext = GitHubLinkHeaderParser.hasNextPage(
+            linkHeader = response.headers()["Link"],
+            itemCount = body.items.size,
+            perPage = perPage,
+        )
+        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Paged topic search failed")
     }
 
     // --- Search History ---

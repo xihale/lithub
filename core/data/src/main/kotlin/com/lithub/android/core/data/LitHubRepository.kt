@@ -9,6 +9,7 @@ import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.CreateRepoRequest
@@ -353,6 +354,13 @@ interface LitHubRepository {
         perPage: Int = 20,
     ): Result<PagedResult<CommitSearchResult>> =
         Result.failure(UnsupportedOperationException("Paged commit search not supported"))
+
+    suspend fun searchTopicsPaged(
+        query: String,
+        page: Int = 1,
+        perPage: Int = 30,
+    ): Result<PagedResult<TopicSearchItem>> =
+        Result.failure(UnsupportedOperationException("Paged topic search not supported"))
 
     // --- Search History ---
     fun observeSearchHistory(limit: Int = 20): Flow<List<SearchHistoryEntry>> = flowOf(emptyList())

@@ -325,6 +325,7 @@ data class CodeFile(
     val language: String,
     val lines: List<String>,
     val highlightedLine: Int? = null,
+    val rawUrl: String? = null,
 )
 
 @Serializable
@@ -636,6 +637,19 @@ data class SearchHistoryEntry(
     val scope: String,
     val updatedAtMs: Long,
 )
+
+@Serializable
+data class TopicSearchItem(
+    val name: String,
+    val displayName: String = "",
+    val shortDescription: String = "",
+    val description: String = "",
+    val createdBy: String = "",
+    val featured: Boolean = false,
+    val curated: Boolean = false,
+) {
+    val effectiveTitle: String get() = displayName.ifBlank { name }
+}
 
 // --- Phase 3: Discussions, Commit/Gist Comments, User Status, Org Teams, Repo Governance, Artifacts & Security ---
 

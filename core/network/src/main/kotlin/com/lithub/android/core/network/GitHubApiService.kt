@@ -352,6 +352,7 @@ data class GitHubContentItemDto(
     val type: String = "file",
     val content: String? = null,
     val encoding: String? = null,
+    @SerialName("download_url") val downloadUrl: String? = null,
 )
 
 @Serializable
@@ -426,6 +427,23 @@ data class GitHubCommitSearchItemDto(
 data class GitHubSearchCommitsResponseDto(
     @SerialName("total_count") val totalCount: Int = 0,
     val items: List<GitHubCommitSearchItemDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubTopicSearchItemDto(
+    val name: String = "",
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("short_description") val shortDescription: String? = null,
+    val description: String? = null,
+    @SerialName("created_by") val createdBy: String? = null,
+    val featured: Boolean = false,
+    val curated: Boolean = false,
+)
+
+@Serializable
+data class GitHubSearchTopicsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val items: List<GitHubTopicSearchItemDto> = emptyList(),
 )
 
 @Serializable
@@ -1084,6 +1102,13 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 20,
         @Query("page") page: Int = 1,
     ): Response<GitHubSearchCommitsResponseDto>
+
+    @GET("search/topics")
+    suspend fun searchTopicsPaged(
+        @Query("q") query: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchTopicsResponseDto>
 
     @GET("users/{username}/events")
     suspend fun getUserEvents(
