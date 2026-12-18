@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,7 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -163,35 +165,49 @@ fun LitHubGroupedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(14.dp)
-    val border = BorderStroke(0.5.dp, extended.cardBorder)
+    val hairlineColor = extended.hairline
+    val hairlineModifier = Modifier
+        .fillMaxWidth()
+        .drawBehind {
+            val strokePx = 0.5.dp.toPx()
+            val halfStroke = strokePx / 2f
+            drawLine(
+                color = hairlineColor,
+                start = Offset(0f, halfStroke),
+                end = Offset(size.width, halfStroke),
+                strokeWidth = strokePx,
+            )
+            drawLine(
+                color = hairlineColor,
+                start = Offset(0f, size.height - halfStroke),
+                end = Offset(size.width, size.height - halfStroke),
+                strokeWidth = strokePx,
+            )
+        }
+        .padding(contentPadding)
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
-            modifier = modifier
-                .fillMaxWidth()
-                .lithubPressScale(interactionSource),
-            shape = shape,
+            modifier = modifier.fillMaxWidth(),
+            shape = RectangleShape,
             color = extended.cardSurface,
-            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             interactionSource = interactionSource,
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(modifier = hairlineModifier, content = content)
         }
     } else {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = shape,
+            shape = RectangleShape,
             color = extended.cardSurface,
-            border = border,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(modifier = hairlineModifier, content = content)
         }
     }
 }
@@ -308,7 +324,7 @@ fun LitHubRepoRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -438,7 +454,7 @@ fun LitHubSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -461,24 +477,23 @@ fun LitHubStatusPill(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (container, content) = when (tone) {
-        LitHubStatusTone.OPEN -> extended.emeraldContainer to extended.emerald
-        LitHubStatusTone.MERGED -> extended.purpleContainer to extended.purple
-        LitHubStatusTone.CLOSED -> extended.coralContainer to extended.coral
-        LitHubStatusTone.DRAFT -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
-        LitHubStatusTone.WARNING -> extended.amberContainer to extended.amber
-        LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        LitHubStatusTone.NEUTRAL -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
+    val content = when (tone) {
+        LitHubStatusTone.OPEN -> extended.emerald
+        LitHubStatusTone.MERGED -> extended.purple
+        LitHubStatusTone.CLOSED -> extended.coral
+        LitHubStatusTone.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
+        LitHubStatusTone.WARNING -> extended.amber
+        LitHubStatusTone.INFO -> MaterialTheme.colorScheme.primary
+        LitHubStatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-
-    val shape = RoundedCornerShape(7.dp)
+    val container = content.copy(alpha = 0.12f)
+    val shape = RoundedCornerShape(4.dp)
 
     Row(
         modifier = modifier
             .clip(shape)
             .background(container)
-            .border(0.5.dp, content.copy(alpha = 0.18f), shape)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -503,7 +518,7 @@ fun LitHubCodeBlock(
     textStyle: TextStyle = LitHubCodeTextStyle,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     val scrollModifier = if (softWrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
 
     Box(
@@ -535,7 +550,7 @@ fun LitHubFloatingDock(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .heightIn(min = 52.dp),
-        shape = CircleShape,
+        shape = RoundedCornerShape(8.dp),
         color = extended.cardSurface,
         border = BorderStroke(0.5.dp, extended.hairline),
         shadowElevation = 2.dp,
@@ -559,7 +574,7 @@ fun LitHubSnackbar(
     Snackbar(
         snackbarData = snackbarData,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(6.dp),
         containerColor = MaterialTheme.colorScheme.onSurface,
         contentColor = extended.cardSurface,
         actionColor = MaterialTheme.colorScheme.primaryContainer,

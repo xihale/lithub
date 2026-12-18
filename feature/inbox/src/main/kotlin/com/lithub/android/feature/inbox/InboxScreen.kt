@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -166,9 +164,7 @@ fun InboxScreen(
                     InboxFilterSegmentedBar(
                         selectedFilter = uiState.selectedFilter,
                         onSelectFilter = viewModel::selectFilter,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
@@ -176,8 +172,7 @@ fun InboxScreen(
                     item(key = "inbox-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                             contentPadding = PaddingValues(16.dp),
                         ) {
@@ -211,8 +206,7 @@ fun InboxScreen(
                         LitHubListSkeleton(
                             itemCount = 5,
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 16.dp)
+                                .padding(top = 12.dp)
                                 .animateItem(),
                         )
                     }
@@ -272,64 +266,58 @@ private fun InboxFilterSegmentedBar(
     onSelectFilter: (InboxFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
-    val trackShape = RoundedCornerShape(10.dp)
-    val segmentShape = RoundedCornerShape(8.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .clip(trackShape)
-            .background(extended.segmentedTrack)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        InboxFilter.entries.forEach { filter ->
-            val selected = filter == selectedFilter
-            val containerColor by animateColorAsState(
-                targetValue = if (selected) extended.segmentedActive else Color.Transparent,
-                animationSpec = motionScheme.fastEffectsSpec(),
-                label = "filterBgColor",
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = motionScheme.fastEffectsSpec(),
-                label = "filterTextColor",
-            )
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InboxFilter.entries.forEach { filter ->
+                val selected = filter == selectedFilter
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = motionScheme.fastEffectsSpec(),
+                    label = "filterTextColor",
+                )
+                val indicatorColor by animateColorAsState(
+                    targetValue = if (selected) primaryColor else Color.Transparent,
+                    animationSpec = motionScheme.fastEffectsSpec(),
+                    label = "filterIndicatorColor",
+                )
 
-            Surface(
-                onClick = { onSelectFilter(filter) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                shape = segmentShape,
-                color = containerColor,
-                border = if (selected && extended.isDark) {
-                    BorderStroke(0.5.dp, extended.cardBorder)
-                } else {
-                    null
-                },
-                shadowElevation = if (selected && !extended.isDark) 1.dp else 0.dp,
-                tonalElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelectFilter(filter) },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = filter.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = textColor,
                         maxLines = 1,
                     )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(indicatorColor),
+                    )
                 }
             }
         }
+        LitHubHairlineDivider()
     }
 }
 
@@ -347,8 +335,7 @@ private fun LazyListScope.notificationGroupSection(
         LitHubSectionHeader(
             title = title,
             modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .padding(top = 18.dp, bottom = 6.dp)
+                .padding(top = 14.dp, bottom = 2.dp)
                 .animateItem(),
             trailing = if (sectionUnread > 0) {
                 {
@@ -366,9 +353,7 @@ private fun LazyListScope.notificationGroupSection(
 
     item(key = "$sectionKey-card", contentType = "notification-card") {
         LitHubGroupedCard(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .animateItem(),
+            modifier = Modifier.animateItem(),
         ) {
             notifications.forEachIndexed { index, item ->
                 SwipeableNotificationRow(
@@ -378,7 +363,7 @@ private fun LazyListScope.notificationGroupSection(
                     onSwipeMute = { onSwipeMute(item) },
                 )
                 if (index < notifications.lastIndex) {
-                    LitHubHairlineDivider(startIndent = 48.dp, endIndent = 14.dp)
+                    LitHubHairlineDivider(startIndent = 50.dp)
                 }
             }
         }
@@ -525,7 +510,7 @@ private fun NotificationRowContent(
             .fillMaxWidth()
             .background(extended.cardSurface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
@@ -630,8 +615,8 @@ private fun InboxAllClearState(
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(extended.emeraldContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -639,7 +624,7 @@ private fun InboxAllClearState(
                 imageVector = LitHubIcons.DoneAll,
                 contentDescription = null,
                 tint = extended.emerald,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
 

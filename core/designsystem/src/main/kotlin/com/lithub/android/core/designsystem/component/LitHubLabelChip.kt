@@ -1,10 +1,9 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,8 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
 /**
- * GitHub issue/PR label chip that automatically computes a crisp, WCAG-safe
- * background tint, text color, and subtle border in both Light and Dark themes.
+ * GitHub issue/PR label micro-tag that automatically computes a crisp, WCAG-safe
+ * subtle background tint and text color in both Light and Dark themes.
  */
 @Composable
 fun LitHubLabelChip(
@@ -32,12 +31,11 @@ fun LitHubLabelChip(
     val extended = LitHubTheme.extendedColors
     val fallbackBg = extended.surfaceInset
     val fallbackText = MaterialTheme.colorScheme.onSurfaceVariant
-    val fallbackBorder = extended.cardBorder
 
-    val (containerColor, contentColor, borderColor) = remember(colorHex, extended.isDark) {
+    val (containerColor, contentColor) = remember(colorHex, extended.isDark) {
         val parsed = parseHexColorOrNull(colorHex)
         if (parsed == null) {
-            Triple(fallbackBg, fallbackText, fallbackBorder)
+            fallbackBg to fallbackText
         } else {
             computeLabelColors(baseColor = parsed, isDark = extended.isDark)
         }
@@ -45,10 +43,9 @@ fun LitHubLabelChip(
 
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(4.dp))
             .background(containerColor)
-            .border(0.5.dp, borderColor, CircleShape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -87,7 +84,7 @@ private fun parseHexColorOrNull(raw: String?): Color? {
 private fun computeLabelColors(
     baseColor: Color,
     isDark: Boolean,
-): Triple<Color, Color, Color> {
+): Pair<Color, Color> {
     val hsl = FloatArray(3)
     rgbToHsl(baseColor.toArgb(), hsl)
     val hue = hsl[0]
@@ -95,19 +92,17 @@ private fun computeLabelColors(
     val lum = baseColor.luminance()
 
     return if (isDark) {
-        // Dark mode: translucent tinted pill, high-lightness pastel text, crisp tinted border
-        val container = baseColor.copy(alpha = 0.20f)
-        val border = baseColor.copy(alpha = 0.42f)
+        // Dark mode: subtle translucent tinted micro-tag, high-lightness pastel text
+        val container = baseColor.copy(alpha = 0.16f)
         val textLightness = if (lum < 0.35f) 0.76f else hsl[2].coerceIn(0.68f, 0.84f)
         val textColor = hslToColor(hue, (sat * 0.90f).coerceAtMost(0.88f), textLightness)
-        Triple(container, textColor, border)
+        container to textColor
     } else {
-        // Light mode: airy tinted pill, darkened high-contrast text, subtle edge
-        val container = baseColor.copy(alpha = 0.14f)
-        val border = baseColor.copy(alpha = 0.28f)
+        // Light mode: quiet tinted micro-tag, darkened high-contrast text
+        val container = baseColor.copy(alpha = 0.12f)
         val textLightness = if (lum > 0.25f) 0.28f else hsl[2].coerceIn(0.18f, 0.32f)
         val textColor = hslToColor(hue, (sat * 0.95f).coerceAtMost(0.90f), textLightness)
-        Triple(container, textColor, border)
+        container to textColor
     }
 }
 

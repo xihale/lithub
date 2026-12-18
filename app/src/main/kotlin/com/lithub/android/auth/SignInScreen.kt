@@ -240,7 +240,7 @@ fun SignInScreen(
                                     }
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = bannerBg,
                                         border = BorderStroke(0.5.dp, bannerAccent.copy(alpha = 0.35f)),
                                     ) {
@@ -291,7 +291,7 @@ fun SignInScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -314,6 +314,7 @@ fun SignInScreen(
 
             TextButton(
                 onClick = { showMoreOptionsSheet = true },
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.padding(bottom = 16.dp),
             ) {
                 Text(
@@ -500,12 +501,12 @@ private fun DeviceApprovalCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(extended.codeWell)
                 .border(
                     width = 1.dp,
                     color = codeBorderColor,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(8.dp),
                 )
                 .clickable(onClick = handleCopy),
             contentAlignment = Alignment.Center,
@@ -551,7 +552,7 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, copyButtonBorderColor),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.codeWell,
@@ -592,7 +593,7 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = primary,
                     contentColor = onPrimary,
@@ -631,7 +632,10 @@ private fun DeviceApprovalCard(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            TextButton(onClick = onCancel) {
+            TextButton(
+                onClick = onCancel,
+                shape = RoundedCornerShape(8.dp),
+            ) {
                 Text(
                     text = "Cancel",
                     style = MaterialTheme.typography.labelLarge,
@@ -660,14 +664,13 @@ private fun MoreSignInOptionsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp),
         ) {
             Text(
                 text = "More sign-in options",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
 
             LitHubGroupedCard {
@@ -750,7 +753,7 @@ private fun ClientIdBottomSheet(
                 placeholder = { Text("Ov23li...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
             )
             Button(
                 onClick = { onSaveAndContinue(clientId.trim()) },
@@ -758,7 +761,7 @@ private fun ClientIdBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -820,7 +823,7 @@ private fun PersonalAccessTokenBottomSheet(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
             )
             Button(
                 onClick = { onSubmit(token.trim()) },
@@ -828,7 +831,7 @@ private fun PersonalAccessTokenBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,

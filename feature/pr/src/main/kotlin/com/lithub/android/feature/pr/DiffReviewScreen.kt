@@ -6,7 +6,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,10 +68,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.LitHubFloatingDock
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -203,12 +201,10 @@ fun DiffReviewScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 12.dp,
-                                bottom = 112.dp,
+                                top = 0.dp,
+                                bottom = 96.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             itemsIndexed(
                                 items = currentFile.hunks,
@@ -451,11 +447,11 @@ private fun DiffStickyHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(4.dp),
                         color = viewedContainerColor,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -485,12 +481,12 @@ private fun DiffStickyHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = extended.subtlePill,
                 ) {
                     Row(
@@ -516,13 +512,13 @@ private fun DiffStickyHeader(
                             )
                             Surface(
                                 onClick = { onSelectDiffMode(mode) },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(4.dp),
                                 color = segmentBg,
                                 shadowElevation = 0.dp,
-                                modifier = Modifier.heightIn(min = 36.dp),
+                                modifier = Modifier.heightIn(min = 34.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -538,15 +534,15 @@ private fun DiffStickyHeader(
                     }
                 }
 
-                // Wrap toggle pill
+                // Wrap toggle button
                 Surface(
                     onClick = onToggleWrap,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = wrapContainerColor,
-                    modifier = Modifier.heightIn(min = 36.dp),
+                    modifier = Modifier.heightIn(min = 34.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -566,6 +562,11 @@ private fun DiffStickyHeader(
                     }
                 }
             }
+
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extended.hairline,
+            )
         }
     }
 }
@@ -596,7 +597,6 @@ private fun DiffHunkCard(
     onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = MaterialTheme.shapes.medium
     val sharedHorizontalScroll = rememberScrollState()
 
     val commentsByLine = remember(hunk.inlineComments) {
@@ -632,90 +632,86 @@ private fun DiffHunkCard(
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = extended.codeWell,
-        border = BorderStroke(0.5.dp, extended.hairline),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.codeWell)
+            .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
-        Column(
+        // Hunk header in subtle primaryContainer strip
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
-            // Hunk header in subtle primaryContainer strip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-            ) {
-                Text(
-                    text = hunk.header,
-                    style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = hunk.header,
+                style = LitHubMonoMetaTextStyle,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
 
-            segments.forEach { segment ->
-                when (segment) {
-                    is HunkSegment.CodeRun -> {
-                        if (diffMode == DiffViewMode.UNIFIED) {
-                            UnifiedCodeRun(
-                                lines = segment.lines,
-                                wrapLines = wrapLines,
-                                horizontalScrollState = sharedHorizontalScroll,
-                                activeComposerLine = activeComposerLine,
-                                onLineClick = onLineClick,
-                            )
-                        } else {
-                            SplitCodeRun(
-                                lines = segment.lines,
-                                wrapLines = wrapLines,
-                                onLineClick = onLineClick,
-                            )
-                        }
-                    }
-
-                    is HunkSegment.CommentThread -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            segment.comments.forEach { comment ->
-                                InlineReviewCommentCard(
-                                    comment = comment,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    onReply = { onReplyToComment(comment) },
-                                    onToggleResolve = { onToggleResolve(comment.id) },
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
-                                )
-                            }
-                        }
-                    }
-
-                    is HunkSegment.Composer -> {
-                        InlineCommentComposerCard(
-                            lineNumber = segment.lineNumber,
-                            draft = composerDraft,
-                            onDraftChange = onComposerDraftChange,
-                            onCancel = onDismissComposer,
-                            onSubmit = onSubmitInlineComment,
+        segments.forEach { segment ->
+            when (segment) {
+                is HunkSegment.CodeRun -> {
+                    if (diffMode == DiffViewMode.UNIFIED) {
+                        UnifiedCodeRun(
+                            lines = segment.lines,
+                            wrapLines = wrapLines,
+                            horizontalScrollState = sharedHorizontalScroll,
+                            activeComposerLine = activeComposerLine,
+                            onLineClick = onLineClick,
+                        )
+                    } else {
+                        SplitCodeRun(
+                            lines = segment.lines,
+                            wrapLines = wrapLines,
+                            onLineClick = onLineClick,
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+                is HunkSegment.CommentThread -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        segment.comments.forEach { comment ->
+                            InlineReviewCommentCard(
+                                comment = comment,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
+                                onReply = { onReplyToComment(comment) },
+                                onToggleResolve = { onToggleResolve(comment.id) },
+                                onUserClick = onUserClick,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                }
+
+                is HunkSegment.Composer -> {
+                    InlineCommentComposerCard(
+                        lineNumber = segment.lineNumber,
+                        draft = composerDraft,
+                        onDraftChange = onComposerDraftChange,
+                        onCancel = onDismissComposer,
+                        onSubmit = onSubmitInlineComment,
+                    )
+                }
+            }
         }
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -968,18 +964,19 @@ private fun InlineReviewCommentCard(
         formatRelativeTime(comment.createdAtRelative)
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.cardSurface),
     ) {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -1013,7 +1010,7 @@ private fun InlineReviewCommentCard(
                 }
 
                 if (comment.isResolved) {
-                    LitHubStatusPill(
+                    FlatStatusTag(
                         label = "Resolved",
                         tone = LitHubStatusTone.OPEN,
                     )
@@ -1065,6 +1062,10 @@ private fun InlineReviewCommentCard(
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -1078,18 +1079,19 @@ private fun InlineCommentComposerCard(
 ) {
     val extended = LitHubTheme.extendedColors
 
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = extended.cardSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            .background(extended.cardSurface),
     ) {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -1120,7 +1122,7 @@ private fun InlineCommentComposerCard(
                 },
                 minLines = 2,
                 maxLines = 4,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = extended.hairline,
@@ -1142,7 +1144,7 @@ private fun InlineCommentComposerCard(
                 Button(
                     onClick = onSubmit,
                     enabled = draft.isNotBlank(),
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1152,6 +1154,10 @@ private fun InlineCommentComposerCard(
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -1165,49 +1171,74 @@ private fun DiffReviewFloatingDock(
     onReviewClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LitHubFloatingDock(modifier = modifier) {
-        DockCompactIconLabelButton(
-            icon = LitHubIcons.ArrowBack,
-            label = "Prev",
-            enabled = canGoPrev,
-            onClick = onPrevClick,
-        )
-        DockCompactIconLabelButton(
-            icon = LitHubIcons.Folder,
-            label = "Files",
-            enabled = true,
-            onClick = onFilesClick,
-        )
-        DockCompactIconLabelButton(
-            icon = LitHubIcons.ArrowForward,
-            label = "Next",
-            enabled = canGoNext,
-            onClick = onNextClick,
-        )
-
-        Spacer(modifier = Modifier.width(2.dp))
-
-        Button(
-            onClick = onReviewClick,
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = extended.cardSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
         ) {
-            Icon(
-                imageVector = LitHubIcons.CheckCircle,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extended.hairline,
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Review",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    DockCompactIconLabelButton(
+                        icon = LitHubIcons.ArrowBack,
+                        label = "Prev",
+                        enabled = canGoPrev,
+                        onClick = onPrevClick,
+                    )
+                    DockCompactIconLabelButton(
+                        icon = LitHubIcons.Folder,
+                        label = "Files",
+                        enabled = true,
+                        onClick = onFilesClick,
+                    )
+                    DockCompactIconLabelButton(
+                        icon = LitHubIcons.ArrowForward,
+                        label = "Next",
+                        enabled = canGoNext,
+                        onClick = onNextClick,
+                    )
+                }
+
+                Button(
+                    onClick = onReviewClick,
+                    shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier.height(38.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Review",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -1227,8 +1258,8 @@ private fun DockCompactIconLabelButton(
 
     Column(
         modifier = Modifier
-            .defaultMinSize(minWidth = 52.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .defaultMinSize(minWidth = 52.dp, minHeight = 44.dp)
+            .clip(RoundedCornerShape(6.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1288,7 +1319,7 @@ private fun FileTreeBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                LitHubStatusPill(
+                FlatStatusTag(
                     label = "$viewedCount/${files.size} viewed",
                     tone = if (viewedCount == files.size && files.isNotEmpty()) {
                         LitHubStatusTone.OPEN
@@ -1372,7 +1403,10 @@ private fun FileTreeBottomSheet(
                     }
 
                     if (idx < files.lastIndex) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extended.hairline,
+                        )
                     }
                 }
             }
@@ -1439,14 +1473,14 @@ private fun SubmitReviewBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                LitHubStatusPill(
+                FlatStatusTag(
                     label = "$viewedCount/$totalFiles viewed",
                     tone = LitHubStatusTone.NEUTRAL,
                 )
             }
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = extended.subtlePill,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1474,7 +1508,7 @@ private fun SubmitReviewBottomSheet(
                         )
                         Surface(
                             onClick = { onSelectOption(option) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(4.dp),
                             color = segmentBg,
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1510,7 +1544,7 @@ private fun SubmitReviewBottomSheet(
                 },
                 minLines = 3,
                 maxLines = 5,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = extended.hairline,
@@ -1531,7 +1565,7 @@ private fun SubmitReviewBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onSubmit,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = submitContainerColor,
                         contentColor = submitContentColor,

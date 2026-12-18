@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,13 +87,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubLabelChip
-import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -227,14 +222,11 @@ fun PrDetailScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 12.dp,
+                            top = 0.dp,
                             bottom = innerPadding.calculateBottomPadding() + 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item { LitHubListSkeleton(itemCount = 4) }
+                        item { FlatDetailSkeleton(sectionCount = 4) }
                     }
                 }
 
@@ -263,45 +255,47 @@ fun PrDetailScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                top = 12.dp,
+                                top = 0.dp,
                                 bottom = innerPadding.calculateBottomPadding() + 16.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             if (uiState.errorMessage != null) {
                                 item(key = "pr-error-banner", contentType = "error-banner") {
-                                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = uiState.errorMessage.orEmpty(),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = LitHubTheme.extendedColors.coral,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                TextButton(onClick = viewModel::refresh) {
-                                                    Text("Retry")
-                                                }
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = uiState.errorMessage.orEmpty(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = LitHubTheme.extendedColors.coral,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = viewModel::refresh) {
+                                                Text("Retry")
                                             }
                                         }
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = LitHubTheme.extendedColors.hairline,
+                                        )
                                     }
                                 }
                             }
 
                             item(key = "pr-header", contentType = "pr-header") {
-                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    PrHeaderBlock(
-                                        pr = loadedPr,
-                                        effectiveState = uiState.effectivePrState,
-                                        reviewDecision = uiState.reviewDecision,
-                                        onUserClick = onUserClick,
-                                        onOpenCommits = viewModel::openCommitsSheet,
-                                    )
-                                }
+                                PrHeaderBlock(
+                                    pr = loadedPr,
+                                    effectiveState = uiState.effectivePrState,
+                                    reviewDecision = uiState.reviewDecision,
+                                    onUserClick = onUserClick,
+                                    onOpenCommits = viewModel::openCommitsSheet,
+                                )
                             }
 
                             if (loadedPr.checks.total > 0) {
@@ -326,29 +320,27 @@ fun PrDetailScreen(
                                         "https://github.com/$it/blob/HEAD/"
                                     }
                                 }
-                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    PrDescriptionCard(
-                                        pr = loadedPr,
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        reactions = uiState.descriptionReactions,
-                                        isReactedByUser = { emoji ->
-                                            uiState.isReactedByUser(
-                                                PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                                emoji,
-                                            )
-                                        },
-                                        onToggleReaction = { emoji ->
-                                            viewModel.toggleReaction(
-                                                targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                                emoji = emoji,
-                                                baseReactions = uiState.descriptionReactions,
-                                            )
-                                        },
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
-                                    )
-                                }
+                                PrDescriptionCard(
+                                    pr = loadedPr,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
+                                    reactions = uiState.descriptionReactions,
+                                    isReactedByUser = { emoji ->
+                                        uiState.isReactedByUser(
+                                            PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                            emoji,
+                                        )
+                                    },
+                                    onToggleReaction = { emoji ->
+                                        viewModel.toggleReaction(
+                                            targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                            emoji = emoji,
+                                            baseReactions = uiState.descriptionReactions,
+                                        )
+                                    },
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
+                                )
                             }
 
                             items(
@@ -385,9 +377,7 @@ fun PrDetailScreen(
                                     onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .animateItem(),
+                                    modifier = Modifier.animateItem(),
                                 )
                             }
                         }
@@ -449,64 +439,69 @@ private fun PrDetailTopBar(
     val extended = LitHubTheme.extendedColors
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = LitHubIcons.ArrowBack,
-                contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-
-        Text(
-            text = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                ) {
-                    append(repoFullName)
-                }
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                ) {
-                    append(" #$prNumber")
-                }
-            },
-            style = MaterialTheme.typography.titleSmall.tabularNumbers(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .padding(horizontal = 8.dp),
-        )
-
-        Box {
-            IconButton(onClick = { menuExpanded = true }) {
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = LitHubIcons.MoreVert,
-                    contentDescription = "More options",
+                    imageVector = LitHubIcons.ArrowBack,
+                    contentDescription = "Back",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(12.dp),
-                containerColor = extended.cardSurface,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
-                shadowElevation = 8.dp,
-            ) {
+
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    ) {
+                        append(repoFullName)
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ) {
+                        append(" #$prNumber")
+                    }
+                },
+                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 8.dp),
+            )
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = LitHubIcons.MoreVert,
+                        contentDescription = "More options",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(6.dp),
+                    containerColor = extended.cardSurface,
+                    border = BorderStroke(0.5.dp, extended.hairline),
+                    shadowElevation = 4.dp,
+                ) {
                 DropdownMenuItem(
                     text = { Text("Open diff review") },
                     leadingIcon = {
@@ -602,6 +597,11 @@ private fun PrDetailTopBar(
                 }
             }
         }
+        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -635,108 +635,115 @@ private fun PrHeaderBlock(
         formatRelativeTime(pr.createdAtRelative)
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = pr.title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        FlowRow(
-            itemVerticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LitHubStatusPill(
-                label = statusLabel,
-                tone = statusTone,
-                modifier = Modifier.height(26.dp),
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (effectiveState == PrState.MERGED) {
-                            LitHubIcons.GitMerge
-                        } else {
-                            LitHubIcons.GitPullRequest
-                        },
-                        contentDescription = null,
-                        tint = dotColor,
-                        modifier = Modifier.size(13.dp),
-                    )
-                },
+            Text(
+                text = pr.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
 
-            if (branchLabel.isNotEmpty()) {
-                Surface(
-                    onClick = onOpenCommits,
-                    modifier = Modifier.height(26.dp),
-                    shape = RoundedCornerShape(7.dp),
-                    color = extended.surfaceInset,
-                    border = BorderStroke(0.5.dp, extended.cardBorder),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = branchLabel,
-                            style = LitHubMonoMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            FlowRow(
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FlatStatusTag(
+                    label = statusLabel,
+                    tone = statusTone,
+                    modifier = Modifier.height(24.dp),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (effectiveState == PrState.MERGED) {
+                                LitHubIcons.GitMerge
+                            } else {
+                                LitHubIcons.GitPullRequest
+                            },
+                            contentDescription = null,
+                            tint = dotColor,
+                            modifier = Modifier.size(13.dp),
                         )
+                    },
+                )
+
+                if (branchLabel.isNotEmpty()) {
+                    Surface(
+                        onClick = onOpenCommits,
+                        modifier = Modifier.height(24.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        color = extended.surfaceInset,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = branchLabel,
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                }
+
+                if (reviewDecision == PrReviewAction.APPROVE && effectiveState != PrState.MERGED) {
+                    FlatStatusTag(
+                        label = "Approved",
+                        tone = LitHubStatusTone.OPEN,
+                        modifier = Modifier.height(24.dp),
+                    )
+                } else if (reviewDecision == PrReviewAction.REQUEST_CHANGES) {
+                    FlatStatusTag(
+                        label = "Changes requested",
+                        tone = LitHubStatusTone.WARNING,
+                        modifier = Modifier.height(24.dp),
+                    )
                 }
             }
 
-            if (reviewDecision == PrReviewAction.APPROVE && effectiveState != PrState.MERGED) {
-                LitHubStatusPill(
-                    label = "Approved",
-                    tone = LitHubStatusTone.OPEN,
-                    modifier = Modifier.height(26.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
+                    pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+                }
+                LitHubAvatar(
+                    avatarUrl = prAvatarUrl,
+                    fallbackName = pr.authorLogin,
+                    size = 22.dp,
+                    onClick = { onUserClick(pr.authorLogin) },
                 )
-            } else if (reviewDecision == PrReviewAction.REQUEST_CHANGES) {
-                LitHubStatusPill(
-                    label = "Changes requested",
-                    tone = LitHubStatusTone.WARNING,
-                    modifier = Modifier.height(26.dp),
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        ) {
+                            append(pr.authorLogin)
+                        }
+                        withStyle(SpanStyle(color = extended.textTertiary)) {
+                            append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
+                        }
+                    },
+                    style = LitHubMetaTextStyle,
+                    modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
                 )
             }
         }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
-                pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
-            }
-            LitHubAvatar(
-                avatarUrl = prAvatarUrl,
-                fallbackName = pr.authorLogin,
-                size = 22.dp,
-                onClick = { onUserClick(pr.authorLogin) },
-            )
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    ) {
-                        append(pr.authorLogin)
-                    }
-                    withStyle(SpanStyle(color = extended.textTertiary)) {
-                        append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
-                    }
-                },
-                style = LitHubMetaTextStyle,
-                modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
-            )
-        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -790,13 +797,8 @@ private fun PrChecksCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extended.cardSurface),
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -924,44 +926,52 @@ private fun PrDescriptionCard(
 ) {
     val extended = LitHubTheme.extendedColors
 
-    LitHubGroupedCard(
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        if (pr.body.isBlank()) {
-            Text(
-                text = "No description provided.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = extended.textTertiary,
-            )
-        } else {
-            LitHubMarkdown(
-                markdown = pr.body,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            if (pr.body.isBlank()) {
+                Text(
+                    text = "No description provided.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extended.textTertiary,
+                )
+            } else {
+                LitHubMarkdown(
+                    markdown = pr.body,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                )
+            }
 
-        if (pr.labels.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                pr.labels.forEach { label ->
-                    LitHubLabelChip(name = label)
+            if (pr.labels.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    pr.labels.forEach { label ->
+                        FlatInlineTag(text = label)
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            ReactionBar(
+                reactions = reactions,
+                isReactedByUser = isReactedByUser,
+                onToggleReaction = onToggleReaction,
+                onReply = null,
+            )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        ReactionBar(
-            reactions = reactions,
-            isReactedByUser = isReactedByUser,
-            onToggleReaction = onToggleReaction,
-            onReply = null,
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
         )
     }
 }
@@ -987,77 +997,84 @@ private fun TimelineCommentCard(
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }
 
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                LitHubAvatar(
-                    avatarUrl = commentAvatarUrl,
-                    fallbackName = comment.authorLogin,
-                    size = 28.dp,
-                    onClick = { onUserClick(comment.authorLogin) },
-                )
-                Text(
-                    text = comment.authorLogin,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
-                )
-                if (comment.isPendingSync) {
-                    LitHubStatusPill(
-                        label = "Queued",
-                        tone = LitHubStatusTone.NEUTRAL,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    LitHubAvatar(
+                        avatarUrl = commentAvatarUrl,
+                        fallbackName = comment.authorLogin,
+                        size = 28.dp,
+                        onClick = { onUserClick(comment.authorLogin) },
+                    )
+                    Text(
+                        text = comment.authorLogin,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                    )
+                    if (comment.isPendingSync) {
+                        FlatStatusTag(
+                            label = "Queued",
+                            tone = LitHubStatusTone.NEUTRAL,
+                        )
+                    }
+                }
+                val metaText = listOfNotNull(
+                    comment.authorRole.takeIf { it.isNotBlank() },
+                    relativeTime.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (metaText.isNotBlank()) {
+                    Text(
+                        text = metaText,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
                     )
                 }
             }
-            val metaText = listOfNotNull(
-                comment.authorRole.takeIf { it.isNotBlank() },
-                relativeTime.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (metaText.isNotBlank()) {
-                Text(
-                    text = metaText,
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LitHubMarkdown(
+                markdown = comment.body,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
+
+            if (!comment.codeSnippet.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                HighlightedCodeSnippetBlock(code = comment.codeSnippet!!)
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            ReactionBar(
+                reactions = reactions,
+                isReactedByUser = isReactedByUser,
+                onToggleReaction = onToggleReaction,
+                onReply = onReply,
+            )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LitHubMarkdown(
-            markdown = comment.body,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            onLinkClick = onOpenUrl,
-            onUserClick = onUserClick,
-        )
-
-        if (!comment.codeSnippet.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            HighlightedCodeSnippetBlock(code = comment.codeSnippet!!)
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        ReactionBar(
-            reactions = reactions,
-            isReactedByUser = isReactedByUser,
-            onToggleReaction = onToggleReaction,
-            onReply = onReply,
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
         )
     }
 }
@@ -1065,7 +1082,7 @@ private fun TimelineCommentCard(
 @Composable
 private fun HighlightedCodeSnippetBlock(code: String) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     val keywordColor = MaterialTheme.colorScheme.primary
     val stringColor = extended.emerald
     val commentColor = MaterialTheme.colorScheme.outline
@@ -1148,11 +1165,11 @@ private fun ReactionBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(4.dp),
                     color = chipBg,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -1180,7 +1197,7 @@ private fun ReactionBar(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = CircleShape,
+                shape = RoundedCornerShape(4.dp),
                 color = extended.subtlePill,
             ) {
                 Icon(
@@ -1188,17 +1205,17 @@ private fun ReactionBar(
                     contentDescription = "Add reaction",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(6.dp)
+                        .padding(horizontal = 7.dp, vertical = 5.dp)
                         .size(16.dp),
                 )
             }
             DropdownMenu(
                 expanded = pickerExpanded,
                 onDismissRequest = { pickerExpanded = false },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = extended.cardSurface,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
-                shadowElevation = 8.dp,
+                border = BorderStroke(0.5.dp, extended.hairline),
+                shadowElevation = 4.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1208,7 +1225,7 @@ private fun ReactionBar(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(4.dp))
                                 .clickable {
                                     pickerExpanded = false
                                     onToggleReaction(emoji)
@@ -1259,7 +1276,7 @@ private fun PrActionFloatingDock(
     val extended = LitHubTheme.extendedColors
     var actionMenuExpanded by remember { mutableStateOf(false) }
     val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val buttonShape = RoundedCornerShape(10.dp)
+    val buttonShape = RoundedCornerShape(6.dp)
     val showActionMenu = viewerCanMerge || viewerCanReview
 
     Surface(
@@ -1395,10 +1412,10 @@ private fun PrActionFloatingDock(
                         DropdownMenu(
                             expanded = actionMenuExpanded,
                             onDismissRequest = { actionMenuExpanded = false },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             containerColor = extended.cardSurface,
-                            border = BorderStroke(0.5.dp, extended.cardBorder),
-                            shadowElevation = 8.dp,
+                            border = BorderStroke(0.5.dp, extended.hairline),
+                            shadowElevation = 4.dp,
                         ) {
                             if (viewerCanReview) {
                                 DropdownMenuItem(
@@ -1507,7 +1524,7 @@ private fun QuickCommentBottomSheet(
                 },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = extended.hairline,
@@ -1525,12 +1542,12 @@ private fun QuickCommentBottomSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(4.dp),
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1542,12 +1559,12 @@ private fun QuickCommentBottomSheet(
                     }
                     Surface(
                         onClick = { onDraftChange("$draft`code`") },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(4.dp),
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1566,7 +1583,7 @@ private fun QuickCommentBottomSheet(
                     Button(
                         onClick = onSubmit,
                         enabled = draft.isNotBlank(),
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1612,14 +1629,15 @@ private fun PrMergeBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            LitHubGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 PrMergeMethod.entries.forEachIndexed { index, method ->
                     val selected = method == selectedMethod
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelectMethod(method) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 4.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -1643,9 +1661,10 @@ private fun PrMergeBottomSheet(
                         }
                     }
                     if (index < PrMergeMethod.entries.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 14.dp)
+                        LitHubHairlineDivider(startIndent = 36.dp, endIndent = 4.dp)
                     }
                 }
+                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             }
 
             Row(
@@ -1660,7 +1679,7 @@ private fun PrMergeBottomSheet(
                 Button(
                     onClick = onConfirmMerge,
                     enabled = !isMerging,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = extended.purple,
                         contentColor = Color.White,
@@ -1716,7 +1735,7 @@ private fun PrCommitsBottomSheet(
 
             when {
                 isLoading -> {
-                    LitHubListSkeleton(itemCount = 3)
+                    FlatDetailSkeleton(sectionCount = 3)
                 }
                 errorMessage != null -> {
                     LitHubErrorState(
@@ -1741,7 +1760,8 @@ private fun PrCommitsBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         item {
-                            LitHubGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                                 commits.forEachIndexed { index, commit ->
                                     val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
                                     val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
@@ -1750,7 +1770,7 @@ private fun PrCommitsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(horizontal = 4.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -1793,22 +1813,22 @@ private fun PrCommitsBottomSheet(
                                             }
                                         }
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = RoundedCornerShape(4.dp),
                                             color = extended.surfaceInset,
-                                            border = BorderStroke(0.5.dp, extended.cardBorder),
                                         ) {
                                             Text(
                                                 text = commit.shortSha.ifBlank { commit.sha.take(7) },
                                                 style = LitHubMonoMetaTextStyle,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                             )
                                         }
                                     }
                                     if (index < commits.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 14.dp)
+                                        LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
                                     }
                                 }
+                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                             }
                         }
                     }

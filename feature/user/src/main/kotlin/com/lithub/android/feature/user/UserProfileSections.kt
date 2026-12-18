@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,30 +50,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
-import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
+import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -122,156 +115,159 @@ internal fun UserProfileHeroCard(
         profile.twitterUsername.isNotBlank() ||
         joinedRelative.isNotBlank()
 
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(top = 18.dp, start = 16.dp, end = 16.dp, bottom = 12.dp),
+    Column(
+        modifier = modifier.fillMaxWidth(),
     ) {
-        // Identity Row: 64dp Avatar + Display Name / @login / Org pill + Follow Button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = profile.avatarUrl,
-                fallbackName = displayName,
-                size = 64.dp,
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+            // Identity Row: 64dp Avatar + Display Name / @login / Org tag + Follow Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                LitHubAvatar(
+                    avatarUrl = profile.avatarUrl,
+                    fallbackName = displayName,
+                    size = 64.dp,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isOrganization) {
-                        val orgBadgeShape = RoundedCornerShape(6.dp)
-                        Box(
-                            modifier = Modifier
-                                .clip(orgBadgeShape)
-                                .background(extended.surfaceInset)
-                                .border(0.5.dp, extended.cardBorder, orgBadgeShape)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = "Organization",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isOrganization) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(extended.surfaceInset)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "Organization",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = "@${profile.login}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+
+                if (!profile.isCurrentUser) {
+                    FollowActionButton(
+                        isFollowing = profile.isFollowing,
+                        isPending = isFollowPending,
+                        onClick = onToggleFollow,
+                    )
+                }
+            }
+
+            // Bio
+            if (profile.bio.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "@${profile.login}",
+                    text = profile.bio.trim(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = extended.textTertiary,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { bioExpanded = !bioExpanded },
                 )
             }
 
-            if (!profile.isCurrentUser) {
-                FollowExpressivePill(
-                    isFollowing = profile.isFollowing,
-                    isPending = isFollowPending,
-                    onClick = onToggleFollow,
-                )
-            }
-        }
-
-        // Bio
-        if (profile.bio.isNotBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = profile.bio.trim(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { bioExpanded = !bioExpanded },
-            )
-        }
-
-        // Compact Metadata Rows (only non-blank fields)
-        if (hasMetadata) {
-            Spacer(modifier = Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (profile.company.isNotBlank()) {
-                    ProfileMetaChip(
-                        icon = LitHubIcons.Business,
-                        text = profile.company.trim(),
-                    )
-                }
-                if (profile.location.isNotBlank()) {
-                    ProfileMetaChip(
-                        icon = LitHubIcons.LocationOn,
-                        text = profile.location.trim(),
-                    )
-                }
-                if (profile.blog.isNotBlank()) {
-                    val rawBlog = profile.blog.trim()
-                    val displayUrl = rawBlog
-                        .removePrefix("https://")
-                        .removePrefix("http://")
-                        .trimEnd('/')
-                    val normalizedUrl = if (
-                        rawBlog.startsWith("http://", ignoreCase = true) ||
-                        rawBlog.startsWith("https://", ignoreCase = true)
-                    ) {
-                        rawBlog
-                    } else {
-                        "https://$rawBlog"
+            // Compact Metadata Rows (only non-blank fields)
+            if (hasMetadata) {
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (profile.company.isNotBlank()) {
+                        ProfileMetaChip(
+                            icon = LitHubIcons.Business,
+                            text = profile.company.trim(),
+                        )
                     }
-                    ProfileMetaChip(
-                        icon = LitHubIcons.Language,
-                        text = displayUrl,
-                        tint = MaterialTheme.colorScheme.primary,
-                        onClick = { onOpenUrl(normalizedUrl) },
-                    )
-                }
-                if (profile.twitterUsername.isNotBlank()) {
-                    val cleanHandle = profile.twitterUsername.trim().removePrefix("@")
-                    ProfileMetaChip(
-                        leadingGlyph = "@",
-                        text = cleanHandle,
-                        tint = MaterialTheme.colorScheme.primary,
-                        onClick = { onOpenUrl("https://x.com/$cleanHandle") },
-                    )
-                }
-                if (joinedRelative.isNotBlank()) {
-                    ProfileMetaChip(
-                        icon = LitHubIcons.Schedule,
-                        text = "Joined $joinedRelative",
-                    )
+                    if (profile.location.isNotBlank()) {
+                        ProfileMetaChip(
+                            icon = LitHubIcons.LocationOn,
+                            text = profile.location.trim(),
+                        )
+                    }
+                    if (profile.blog.isNotBlank()) {
+                        val rawBlog = profile.blog.trim()
+                        val displayUrl = rawBlog
+                            .removePrefix("https://")
+                            .removePrefix("http://")
+                            .trimEnd('/')
+                        val normalizedUrl = if (
+                            rawBlog.startsWith("http://", ignoreCase = true) ||
+                            rawBlog.startsWith("https://", ignoreCase = true)
+                        ) {
+                            rawBlog
+                        } else {
+                            "https://$rawBlog"
+                        }
+                        ProfileMetaChip(
+                            icon = LitHubIcons.Language,
+                            text = displayUrl,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenUrl(normalizedUrl) },
+                        )
+                    }
+                    if (profile.twitterUsername.isNotBlank()) {
+                        val cleanHandle = profile.twitterUsername.trim().removePrefix("@")
+                        ProfileMetaChip(
+                            leadingGlyph = "@",
+                            text = cleanHandle,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenUrl("https://x.com/$cleanHandle") },
+                        )
+                    }
+                    if (joinedRelative.isNotBlank()) {
+                        ProfileMetaChip(
+                            icon = LitHubIcons.Schedule,
+                            text = "Joined $joinedRelative",
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-        Spacer(modifier = Modifier.height(8.dp))
 
         // Tappable 4-Column Stats Strip
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatStripCell(
@@ -308,12 +304,14 @@ internal fun UserProfileHeroCard(
                 modifier = Modifier.weight(1f),
             )
         }
+
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FollowExpressivePill(
+private fun FollowActionButton(
     isFollowing: Boolean,
     isPending: Boolean,
     onClick: () -> Unit,
@@ -341,12 +339,12 @@ private fun FollowExpressivePill(
         label = "followContent",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isFollowing) extended.cardBorder else Color.Transparent,
+        targetValue = if (isFollowing) extended.hairline else Color.Transparent,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "followBorder",
     )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
+        targetValue = if (isPressed) 0.96f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "followScale",
     )
@@ -355,7 +353,7 @@ private fun FollowExpressivePill(
         onClick = onClick,
         enabled = !isPending,
         interactionSource = interactionSource,
-        shape = CircleShape,
+        shape = RoundedCornerShape(6.dp),
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(0.5.dp, borderColor),
@@ -365,7 +363,7 @@ private fun FollowExpressivePill(
         },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -451,7 +449,7 @@ private fun StatStripCell(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -490,63 +488,116 @@ private fun VerticalStatHairline() {
 internal fun UserProfileHeroSkeleton(
     modifier: Modifier = Modifier,
 ) {
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            LitHubShimmerBox(
-                modifier = Modifier.size(64.dp),
-                shape = CircleShape,
-            )
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier.size(64.dp),
+                        shape = CircleShape,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height(18.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.38f)
+                                .height(13.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 LitHubShimmerBox(
                     modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .height(18.dp),
-                    shape = RoundedCornerShape(6.dp),
+                        .fillMaxWidth(0.9f)
+                        .height(12.dp),
+                    shape = RoundedCornerShape(4.dp),
                 )
+                Spacer(modifier = Modifier.height(8.dp))
                 LitHubShimmerBox(
                     modifier = Modifier
-                        .fillMaxWidth(0.38f)
-                        .height(13.dp),
-                    shape = RoundedCornerShape(6.dp),
+                        .fillMaxWidth(0.65f)
+                        .height(12.dp),
+                    shape = RoundedCornerShape(4.dp),
                 )
             }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                repeat(4) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(30.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        LitHubShimmerBox(
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .height(12.dp),
-            shape = RoundedCornerShape(6.dp),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        LitHubShimmerBox(
-            modifier = Modifier
-                .fillMaxWidth(0.65f)
-                .height(12.dp),
-            shape = RoundedCornerShape(6.dp),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            repeat(4) {
-                LitHubShimmerBox(
+    }
+}
+
+@Composable
+internal fun UserProfileListSkeleton(
+    itemCount: Int = 5,
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
+            repeat(itemCount) { index ->
+                Row(
                     modifier = Modifier
-                        .width(56.dp)
-                        .height(30.dp),
-                    shape = RoundedCornerShape(8.dp),
-                )
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier.size(34.dp),
+                        shape = CircleShape,
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
+                                .height(14.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
+                                .height(11.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    }
+                }
+                if (index < itemCount - 1) {
+                    LitHubHairlineDivider(startIndent = 62.dp, endIndent = 0.dp)
+                }
             }
         }
     }
@@ -603,12 +654,10 @@ internal fun UserProfileTabStrip(
                         .drawBehind {
                             if (indicatorAlpha > 0f) {
                                 val barHeight = 2.dp.toPx()
-                                val radius = barHeight / 2f
-                                drawRoundRect(
+                                drawRect(
                                     color = primaryColor.copy(alpha = indicatorAlpha),
                                     topLeft = Offset(0f, size.height - barHeight),
                                     size = Size(size.width, barHeight),
-                                    cornerRadius = CornerRadius(radius, radius),
                                 )
                             }
                         }
@@ -649,50 +698,58 @@ internal fun OverviewTabContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = tabListContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Popular Repositories section
         if (isLoadingRepos && popularRepos.isEmpty()) {
             item(key = "popular_header_loading", contentType = "header") {
-                LitHubSectionHeader(title = "Popular Repositories")
+                LitHubSectionHeader(
+                    title = "Popular Repositories",
+                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
+                )
             }
             item(key = "popular_skeleton", contentType = "skeleton") {
-                LitHubListSkeleton(itemCount = 3)
+                UserProfileListSkeleton(itemCount = 3)
             }
         } else if (popularRepos.isNotEmpty()) {
             item(key = "popular_header", contentType = "header") {
                 LitHubSectionHeader(
                     title = "Popular Repositories",
+                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
                     trailing = {
                         Text(
                             text = "See all",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(4.dp))
                                 .clickable(onClick = onViewAllRepos)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     },
                 )
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
-            item(key = "popular_repos_group", contentType = "popular_repo") {
-                LitHubGroupedCard {
-                    popularRepos.forEachIndexed { index, repo ->
-                        LitHubRepoRow(
-                            owner = repo.owner,
-                            name = repo.name,
-                            ownerAvatarUrl = repo.ownerAvatarUrl,
-                            description = repo.description,
-                            language = repo.primaryLanguage,
-                            starsCount = repo.starsCount,
-                            forksCount = repo.forksCount,
-                            updatedAt = repo.updatedAtRelative,
-                            onClick = { onRepoClick(repo.owner, repo.name) },
-                        )
-                        if (index < popularRepos.lastIndex) {
-                            LitHubHairlineDivider()
-                        }
+            itemsIndexed(
+                items = popularRepos,
+                key = { _, repo -> "popular_${repo.id}" },
+                contentType = { _, _ -> "popular_repo" },
+            ) { index, repo ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubRepoRow(
+                        owner = repo.owner,
+                        name = repo.name,
+                        ownerAvatarUrl = repo.ownerAvatarUrl,
+                        description = repo.description,
+                        language = repo.primaryLanguage,
+                        starsCount = repo.starsCount,
+                        forksCount = repo.forksCount,
+                        updatedAt = repo.updatedAtRelative,
+                        onClick = { onRepoClick(repo.owner, repo.name) },
+                    )
+                    if (index < popularRepos.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                    } else {
+                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                     }
                 }
             }
@@ -700,14 +757,17 @@ internal fun OverviewTabContent(
 
         // Recent Public Activity section
         item(key = "activity_header", contentType = "header") {
-            Spacer(modifier = Modifier.height(4.dp))
-            LitHubSectionHeader(title = "Recent Public Activity")
+            LitHubSectionHeader(
+                title = "Recent Public Activity",
+                modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+            )
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         when {
             isLoadingEvents && events.isEmpty() -> {
                 item(key = "events_skeleton", contentType = "skeleton") {
-                    LitHubListSkeleton(itemCount = 4)
+                    UserProfileListSkeleton(itemCount = 4)
                 }
             }
             eventsError != null && events.isEmpty() -> {
@@ -715,6 +775,7 @@ internal fun OverviewTabContent(
                     LitHubErrorState(
                         message = eventsError,
                         onRetry = onRetryEvents,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -724,20 +785,25 @@ internal fun OverviewTabContent(
                         title = "No recent public activity",
                         subtitle = "Public pushes, pull requests, and stars will appear here.",
                         icon = LitHubIcons.History,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
             else -> {
-                item(key = "events_card", contentType = "events_group") {
-                    LitHubGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        events.forEachIndexed { index, event ->
-                            ActivityEventRow(
-                                event = event,
-                                onRepoClick = onRepoClick,
-                            )
-                            if (index < events.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 60.dp, endIndent = 16.dp)
-                            }
+                itemsIndexed(
+                    items = events,
+                    key = { index, event -> "event_${index}_${event.createdAt}_${event.repoFullName}" },
+                    contentType = { _, _ -> "activity_event" },
+                ) { index, event ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ActivityEventRow(
+                            event = event,
+                            onRepoClick = onRepoClick,
+                        )
+                        if (index < events.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 60.dp, endIndent = 0.dp)
+                        } else {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                         }
                     }
                 }
@@ -840,75 +906,68 @@ internal fun RepositoriesTabContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = tabListContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "repo_sort_bar", contentType = "sort_bar") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.Sort,
-                    contentDescription = null,
-                    tint = extended.textTertiary,
-                    modifier = Modifier.size(16.dp),
-                )
-                UserRepoSort.entries.forEach { sort ->
-                    val isSelected = sort == selectedSort
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            extended.cardSurface
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "sortBg_${sort.name}",
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Sort,
+                        contentDescription = null,
+                        tint = extended.textTertiary,
+                        modifier = Modifier.size(16.dp),
                     )
-                    val chipFg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "sortFg_${sort.name}",
-                    )
-                    val chipBorder by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                        } else {
-                            extended.cardBorder
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "sortBorder_${sort.name}",
-                    )
-
-                    Surface(
-                        onClick = { onSelectSort(sort) },
-                        shape = CircleShape,
-                        color = chipBg,
-                        border = BorderStroke(0.5.dp, chipBorder),
-                    ) {
-                        Text(
-                            text = sort.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = chipFg,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    UserRepoSort.entries.forEach { sort ->
+                        val isSelected = sort == selectedSort
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "sortBg_${sort.name}",
                         )
+                        val chipFg by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "sortFg_${sort.name}",
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(chipBg)
+                                .clickable { onSelectSort(sort) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = sort.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = chipFg,
+                            )
+                        }
                     }
                 }
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
         }
 
         when {
             isLoading && repos.isEmpty() -> {
                 item(key = "repos_skeleton", contentType = "skeleton") {
-                    LitHubListSkeleton(itemCount = 5)
+                    UserProfileListSkeleton(itemCount = 5)
                 }
             }
             errorMessage != null && repos.isEmpty() -> {
@@ -916,6 +975,7 @@ internal fun RepositoriesTabContent(
                     LitHubErrorState(
                         message = errorMessage,
                         onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -925,16 +985,21 @@ internal fun RepositoriesTabContent(
                         title = "No public repositories",
                         subtitle = "This account hasn't published any public repositories yet.",
                         icon = LitHubIcons.Folder,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
             else -> {
-                items(
+                itemsIndexed(
                     items = repos,
-                    key = { it.id },
-                    contentType = { "repo_card" },
-                ) { repo ->
-                    LitHubGroupedCard(modifier = Modifier.animateItem()) {
+                    key = { _, repo -> repo.id },
+                    contentType = { _, _ -> "repo_row" },
+                ) { index, repo ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
                         LitHubRepoRow(
                             owner = repo.owner,
                             name = repo.name,
@@ -946,6 +1011,11 @@ internal fun RepositoriesTabContent(
                             updatedAt = repo.updatedAtRelative,
                             onClick = { onRepoClick(repo.owner, repo.name) },
                         )
+                        if (index < repos.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                        } else {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
                     }
                 }
             }
@@ -969,12 +1039,11 @@ internal fun StarredTabContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = tabListContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when {
             isLoading && starredRepos.isEmpty() -> {
                 item(key = "starred_skeleton", contentType = "skeleton") {
-                    LitHubListSkeleton(itemCount = 5)
+                    UserProfileListSkeleton(itemCount = 5)
                 }
             }
             errorMessage != null && starredRepos.isEmpty() -> {
@@ -982,6 +1051,7 @@ internal fun StarredTabContent(
                     LitHubErrorState(
                         message = errorMessage,
                         onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -991,16 +1061,21 @@ internal fun StarredTabContent(
                         title = "No starred repositories",
                         subtitle = "Repositories starred by this user will appear here.",
                         icon = LitHubIcons.StarOutline,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
             else -> {
-                items(
+                itemsIndexed(
                     items = starredRepos,
-                    key = { "starred_${it.id}" },
-                    contentType = { "starred_repo_card" },
-                ) { repo ->
-                    LitHubGroupedCard(modifier = Modifier.animateItem()) {
+                    key = { _, repo -> "starred_${repo.id}" },
+                    contentType = { _, _ -> "starred_repo_row" },
+                ) { index, repo ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
                         LitHubRepoRow(
                             owner = repo.owner,
                             name = repo.name,
@@ -1012,6 +1087,11 @@ internal fun StarredTabContent(
                             updatedAt = repo.updatedAtRelative,
                             onClick = { onRepoClick(repo.owner, repo.name) },
                         )
+                        if (index < starredRepos.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                        } else {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
                     }
                 }
             }
@@ -1020,7 +1100,7 @@ internal fun StarredTabContent(
 }
 
 // ---------------------------------------------------------------------------
-// Tab 4: Social (Followers / Following Inner Toggle)
+// Tab 4: Social (Followers / Following Underline Sub-Tab Bar)
 // ---------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1038,7 +1118,7 @@ internal fun SocialTabContent(
     onUserClick: (username: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
+    val primaryColor = MaterialTheme.colorScheme.primary
     val users = if (segment == UserSocialSegment.FOLLOWERS) followers else following
     val isLoading = if (segment == UserSocialSegment.FOLLOWERS) isLoadingFollowers else isLoadingFollowing
     val error = if (segment == UserSocialSegment.FOLLOWERS) followersError else followingError
@@ -1046,54 +1126,53 @@ internal fun SocialTabContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = tabListContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "social_segment_toggle", contentType = "segment_toggle") {
-            val trackShape = RoundedCornerShape(10.dp)
-            val segmentShape = RoundedCornerShape(8.dp)
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
-                    .clip(trackShape)
-                    .background(extended.segmentedTrack)
-                    .border(0.5.dp, extended.cardBorder, trackShape)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    .testTag("social_segment_toggle"),
             ) {
-                UserSocialSegment.entries.forEach { option ->
-                    val isSelected = option == segment
-                    val bg by animateColorAsState(
-                        targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "socialBg_${option.name}",
-                    )
-                    val fg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "socialFg_${option.name}",
-                    )
-                    val borderColor by animateColorAsState(
-                        targetValue = if (isSelected && extended.isDark) extended.cardBorder else Color.Transparent,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "socialBorder_${option.name}",
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UserSocialSegment.entries.forEach { option ->
+                        val isSelected = option == segment
+                        val fg by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "socialFg_${option.name}",
+                        )
+                        val indicatorAlpha by animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "socialIndicator_${option.name}",
+                        )
 
-                    Surface(
-                        onClick = { onSelectSegment(option) },
-                        shape = segmentShape,
-                        color = bg,
-                        border = BorderStroke(0.5.dp, borderColor),
-                        shadowElevation = if (isSelected && !extended.isDark) 1.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    ) {
                         Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectSegment(option) },
+                                )
+                                .drawBehind {
+                                    if (indicatorAlpha > 0f) {
+                                        val barHeight = 2.dp.toPx()
+                                        drawRect(
+                                            color = primaryColor.copy(alpha = indicatorAlpha),
+                                            topLeft = Offset(0f, size.height - barHeight),
+                                            size = Size(size.width, barHeight),
+                                        )
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1107,13 +1186,14 @@ internal fun SocialTabContent(
                         }
                     }
                 }
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
         }
 
         when {
             isLoading && users.isEmpty() -> {
                 item(key = "social_skeleton", contentType = "skeleton") {
-                    LitHubListSkeleton(itemCount = 6)
+                    UserProfileListSkeleton(itemCount = 6)
                 }
             }
             error != null && users.isEmpty() -> {
@@ -1121,6 +1201,7 @@ internal fun SocialTabContent(
                     LitHubErrorState(
                         message = error,
                         onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -1138,6 +1219,7 @@ internal fun SocialTabContent(
                             "Accounts followed by this user will appear here."
                         },
                         icon = LitHubIcons.Group,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -1146,12 +1228,22 @@ internal fun SocialTabContent(
                     items = users,
                     key = { _, user -> "${segment.name}_${user.login}" },
                     contentType = { _, _ -> "user_row" },
-                ) { _, user ->
-                    UserSummaryCard(
-                        user = user,
-                        onClick = { onUserClick(user.login) },
-                        modifier = Modifier.animateItem(),
-                    )
+                ) { index, user ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
+                        UserSummaryRow(
+                            user = user,
+                            onClick = { onUserClick(user.login) },
+                        )
+                        if (index < users.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 68.dp, endIndent = 0.dp)
+                        } else {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
+                    }
                 }
             }
         }
@@ -1159,7 +1251,7 @@ internal fun SocialTabContent(
 }
 
 @Composable
-private fun UserSummaryCard(
+private fun UserSummaryRow(
     user: UserSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1167,67 +1259,64 @@ private fun UserSummaryCard(
     val extended = LitHubTheme.extendedColors
     val displayName = user.name.trim().ifEmpty { user.login }
 
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        onClick = onClick,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        LitHubAvatar(
+            avatarUrl = user.avatarUrl,
+            fallbackName = displayName,
+            size = 40.dp,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = user.avatarUrl,
-                fallbackName = displayName,
-                size = 40.dp,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (user.type.equals("Organization", ignoreCase = true)) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(extended.surfaceInset)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                text = "Org",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
                 Text(
-                    text = "@${user.login}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (user.type.equals("Organization", ignoreCase = true)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = "Org",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            Icon(
-                imageVector = LitHubIcons.ChevronRight,
-                contentDescription = null,
-                tint = extended.textTertiary,
-                modifier = Modifier.size(18.dp),
+            Text(
+                text = "@${user.login}",
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Icon(
+            imageVector = LitHubIcons.ChevronRight,
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -1247,12 +1336,11 @@ internal fun GistsTabContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = tabListContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when {
             isLoading && gists.isEmpty() -> {
                 item(key = "gists_skeleton", contentType = "skeleton") {
-                    LitHubListSkeleton(itemCount = 5)
+                    UserProfileListSkeleton(itemCount = 5)
                 }
             }
             errorMessage != null && gists.isEmpty() -> {
@@ -1260,6 +1348,7 @@ internal fun GistsTabContent(
                     LitHubErrorState(
                         message = errorMessage,
                         onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -1269,20 +1358,31 @@ internal fun GistsTabContent(
                         title = "No public gists",
                         subtitle = "Code snippets shared as public gists will appear here.",
                         icon = LitHubIcons.DataObject,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
             }
             else -> {
-                items(
+                itemsIndexed(
                     items = gists,
-                    key = { it.id },
-                    contentType = { "gist_card" },
-                ) { gist ->
-                    GistListCard(
-                        gist = gist,
-                        onClick = { onGistClick(gist) },
-                        modifier = Modifier.animateItem(),
-                    )
+                    key = { _, gist -> gist.id },
+                    contentType = { _, _ -> "gist_row" },
+                ) { index, gist ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
+                        GistListRow(
+                            gist = gist,
+                            onClick = { onGistClick(gist) },
+                        )
+                        if (index < gists.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                        } else {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
+                    }
                 }
             }
         }
@@ -1290,7 +1390,7 @@ internal fun GistsTabContent(
 }
 
 @Composable
-private fun GistListCard(
+private fun GistListRow(
     gist: GistSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1301,10 +1401,11 @@ private fun GistListCard(
     val fileCount = gist.files.size
     val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
 
-    LitHubGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        onClick = onClick,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1406,7 +1507,6 @@ internal fun GistDetailBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val extended = LitHubTheme.extendedColors
     val primaryTitle = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "Gist"
     val scrollState = rememberScrollState()
 
@@ -1419,12 +1519,13 @@ internal fun GistDetailBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
             // Sheet Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1467,36 +1568,41 @@ internal fun GistDetailBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when {
                     isLoading -> {
-                        LitHubListSkeleton(itemCount = 3)
+                        UserProfileListSkeleton(itemCount = 3)
                     }
                     errorMessage != null -> {
                         LitHubErrorState(
                             message = errorMessage,
                             onRetry = onRetry,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
                     }
                     gist.files.isEmpty() -> {
                         LitHubEmptyState(
                             title = "No files in this gist",
                             icon = LitHubIcons.Description,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
                     }
                     else -> {
-                        gist.files.forEach { file ->
-                            GistFileCodeCard(
+                        gist.files.forEachIndexed { index, file ->
+                            GistFileCodeSection(
                                 file = file,
                                 onOpenUrl = onOpenUrl,
                             )
+                            if (index < gist.files.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            }
                         }
                     }
                 }
@@ -1506,7 +1612,7 @@ internal fun GistDetailBottomSheet(
 }
 
 @Composable
-private fun GistFileCodeCard(
+private fun GistFileCodeSection(
     file: GistFileItem,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -1518,8 +1624,10 @@ private fun GistFileCodeCard(
         )
     }
 
-    LitHubGroupedCard(
-        contentPadding = PaddingValues(14.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1600,8 +1708,6 @@ private fun formatByteSize(bytes: Long): String {
 
 @Composable
 private fun tabListContentPadding(): PaddingValues = PaddingValues(
-    start = 16.dp,
-    end = 16.dp,
-    top = 12.dp,
+    top = 0.dp,
     bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
 )

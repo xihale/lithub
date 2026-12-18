@@ -75,7 +75,7 @@ fun LitHubShimmerGroup(
 @Composable
 fun LitHubShimmerBox(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape = RoundedCornerShape(4.dp),
 ) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
@@ -124,7 +124,7 @@ fun LitHubShimmerBox(
 }
 
 /**
- * Grouped-card list skeleton matching LitHub's Things 3 card rhythm.
+ * Edge-to-edge flat architectural list skeleton separated by 0.5dp hairlines.
  * Powered by a single shared shimmer transition across all rows.
  */
 @Composable
@@ -133,10 +133,7 @@ fun LitHubListSkeleton(
     modifier: Modifier = Modifier,
 ) {
     LitHubShimmerGroup {
-        LitHubGroupedCard(
-            modifier = modifier,
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
+        Column(modifier = modifier.fillMaxWidth()) {
             repeat(itemCount) { index ->
                 Row(
                     modifier = Modifier
@@ -157,13 +154,13 @@ fun LitHubListSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
                                 .height(14.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(4.dp),
                         )
                         LitHubShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
                                 .height(11.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(4.dp),
                         )
                     }
                 }
@@ -199,8 +196,8 @@ fun LitHubEmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(extended.surfaceInset),
                 contentAlignment = Alignment.Center,
             ) {
@@ -230,7 +227,7 @@ fun LitHubEmptyState(
                 Spacer(modifier = Modifier.height(6.dp))
                 FilledTonalButton(
                     onClick = onAction,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.primary,
@@ -269,8 +266,8 @@ fun LitHubErrorState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(extended.coralContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -298,7 +295,7 @@ fun LitHubErrorState(
                 Spacer(modifier = Modifier.height(6.dp))
                 FilledTonalButton(
                     onClick = onRetry,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.primary,

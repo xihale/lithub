@@ -27,14 +27,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -58,8 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -169,7 +165,6 @@ fun TodayScreen(
                     item(key = "today-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
                                 .padding(top = 12.dp)
                                 .animateItem(),
                             contentPadding = PaddingValues(16.dp),
@@ -205,7 +200,6 @@ fun TodayScreen(
                         LitHubListSkeleton(
                             itemCount = 5,
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
                                 .padding(top = 12.dp)
                                 .animateItem(),
                         )
@@ -239,8 +233,7 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 12.dp, bottom = 6.dp)
+                                .padding(top = 12.dp, bottom = 2.dp)
                                 .animateItem(),
                             trailing = {
                                 Text(
@@ -253,9 +246,7 @@ fun TodayScreen(
                     }
                     item(key = "active-prs-card", contentType = "pr-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem(),
+                            modifier = Modifier.animateItem(),
                         ) {
                             visiblePrs.forEachIndexed { index, pr ->
                                 ActivePrRow(
@@ -263,7 +254,7 @@ fun TodayScreen(
                                     onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                 )
                                 if (index < visiblePrs.lastIndex || uiState.openPrCount > 4) {
-                                    LitHubHairlineDivider(startIndent = 44.dp, endIndent = 14.dp)
+                                    LitHubHairlineDivider(startIndent = 46.dp)
                                 }
                             }
                             if (uiState.openPrCount > 4) {
@@ -292,12 +283,13 @@ fun TodayScreen(
                     item(key = "active-prs-empty", contentType = "empty-section") {
                         Column(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
                                 .padding(top = 12.dp)
                                 .animateItem(),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            LitHubSectionHeader(title = "ACTIVE PRS")
+                            LitHubSectionHeader(
+                                title = "ACTIVE PRS",
+                            )
                             LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
                                 Text(
                                     text = "No open pull requests",
@@ -314,16 +306,13 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = if (uiState.pinnedRepos.isNotEmpty()) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 18.dp, bottom = 6.dp)
+                                .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "pinned-repos-card", contentType = "repo-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem(),
+                            modifier = Modifier.animateItem(),
                         ) {
                             displayRepos.forEachIndexed { index, repo ->
                                 LitHubRepoRow(
@@ -339,7 +328,7 @@ fun TodayScreen(
                                     onOwnerClick = { onUserClick(repo.owner) },
                                 )
                                 if (index < displayRepos.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp)
                                 }
                             }
                         }
@@ -351,16 +340,13 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "FOLLOWING ACTIVITY",
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 18.dp, bottom = 6.dp)
+                                .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "following-activity-card", contentType = "following-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem(),
+                            modifier = Modifier.animateItem(),
                         ) {
                             uiState.followingEvents.forEachIndexed { index, event ->
                                 FollowingEventRow(
@@ -374,7 +360,7 @@ fun TodayScreen(
                                     },
                                 )
                                 if (index < uiState.followingEvents.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
+                                    LitHubHairlineDivider(startIndent = 56.dp)
                                 }
                             }
                         }
@@ -384,16 +370,13 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = "RECENT ACTIVITY",
                             modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 18.dp, bottom = 6.dp)
+                                .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(),
                         )
                     }
                     item(key = "recent-activity-card", contentType = "activity-card") {
                         LitHubGroupedCard(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem(),
+                            modifier = Modifier.animateItem(),
                         ) {
                             uiState.recentActivity.forEachIndexed { index, event ->
                                 ActivityEventRow(
@@ -414,7 +397,7 @@ fun TodayScreen(
                                     },
                                 )
                                 if (index < uiState.recentActivity.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
+                                    LitHubHairlineDivider(startIndent = 56.dp)
                                 }
                             }
                         }
@@ -528,7 +511,7 @@ private fun ActivePrRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
@@ -678,7 +661,7 @@ private fun FollowingEventRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onRepoClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         LitHubAvatar(
@@ -791,7 +774,7 @@ private fun ActivityEventRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LitHubAvatar(
@@ -846,7 +829,6 @@ private fun TodayQuickActionSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -854,7 +836,7 @@ private fun TodayQuickActionSheetContent(
             text = "Quick Actions",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
 
         LitHubGroupedCard {
@@ -867,7 +849,7 @@ private fun TodayQuickActionSheetContent(
                     ?: "Pick a repository to create a GitHub issue",
                 onClick = onNewIssue,
             )
-            LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
+            LitHubHairlineDivider(startIndent = 60.dp)
             QuickActionRow(
                 icon = LitHubIcons.Add,
                 iconContainer = extended.purpleContainer,
@@ -877,7 +859,7 @@ private fun TodayQuickActionSheetContent(
                 onClick = onCreateRepo,
             )
             if (topRepo != null) {
-                LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
+                LitHubHairlineDivider(startIndent = 60.dp)
                 QuickActionRow(
                     icon = LitHubIcons.FolderOpen,
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
@@ -887,7 +869,7 @@ private fun TodayQuickActionSheetContent(
                     onClick = { onJumpToRepo(topRepo) },
                 )
             }
-            LitHubHairlineDivider(startIndent = 58.dp, endIndent = 14.dp)
+            LitHubHairlineDivider(startIndent = 60.dp)
             QuickActionRow(
                 icon = LitHubIcons.Search,
                 iconContainer = extended.amberContainer,
@@ -913,13 +895,13 @@ private fun QuickActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(iconContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -988,18 +970,35 @@ private fun NewIssueSheetContent(
             ) {
                 items(items = repos, key = { it.id }) { repo ->
                     val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectRepo(repo.fullName) },
-                        label = {
-                            Text(
-                                text = repo.fullName,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    Box(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    extended.surfaceInset
+                                },
                             )
-                        },
-                    )
+                            .clickable { onSelectRepo(repo.fullName) }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = repo.fullName,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -1012,7 +1011,7 @@ private fun NewIssueSheetContent(
             placeholder = { Text("Brief summary of the issue") },
             singleLine = true,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = extended.hairline,
@@ -1028,7 +1027,7 @@ private fun NewIssueSheetContent(
             minLines = 3,
             maxLines = 6,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = extended.hairline,
@@ -1050,7 +1049,7 @@ private fun NewIssueSheetContent(
             Button(
                 onClick = onSubmit,
                 enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1108,7 +1107,7 @@ private fun CreateRepoSheetContent(
             placeholder = { Text("e.g. awesome-kotlin-app") },
             singleLine = true,
             enabled = !isCreating,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = extended.hairline,
@@ -1124,7 +1123,7 @@ private fun CreateRepoSheetContent(
             minLines = 2,
             maxLines = 4,
             enabled = !isCreating,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = extended.hairline,
@@ -1194,7 +1193,7 @@ private fun CreateRepoSheetContent(
             Button(
                 onClick = onSubmit,
                 enabled = !isCreating && name.isNotBlank(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1212,11 +1211,4 @@ private fun CreateRepoSheetContent(
             }
         }
     }
-}
-
-private fun groupedItemShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(12.dp)
-    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-    index == count - 1 -> RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
-    else -> RectangleShape
 }

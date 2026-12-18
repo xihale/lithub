@@ -2,7 +2,6 @@ package com.lithub.android.feature.pr
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,13 +67,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubLabelChip
-import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -174,14 +168,11 @@ fun IssueDetailScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 12.dp,
+                            top = 0.dp,
                             bottom = innerPadding.calculateBottomPadding() + 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        item { LitHubListSkeleton(itemCount = 4) }
+                        item { FlatDetailSkeleton(sectionCount = 4) }
                     }
                 }
 
@@ -202,15 +193,14 @@ fun IssueDetailScreen(
 
                 else -> {
                     val issue = uiState.issue!!
+                    val extended = LitHubTheme.extendedColors
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 12.dp,
+                            top = 0.dp,
                             bottom = innerPadding.calculateBottomPadding() + 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         item(key = "issue-header") {
                             IssueHeaderCard(
@@ -239,18 +229,29 @@ fun IssueDetailScreen(
                         }
 
                         item(key = "issue-comments-header") {
-                            LitHubSectionHeader(
-                                title = if (issue.comments.isEmpty()) {
-                                    "Discussion"
-                                } else {
-                                    "Discussion (${issue.comments.size})"
-                                },
-                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                LitHubSectionHeader(
+                                    title = if (issue.comments.isEmpty()) {
+                                        "Discussion"
+                                    } else {
+                                        "Discussion (${issue.comments.size})"
+                                    },
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = extended.hairline,
+                                )
+                            }
                         }
 
                         if (issue.comments.isEmpty()) {
                             item(key = "issue-no-comments") {
-                                LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                                ) {
                                     Text(
                                         text = "No comments yet. Start the conversation below.",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -359,16 +360,16 @@ private fun IssueDetailTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(onClick = onRepoClick)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
             )
 
             if (hasIssue) {
-                LitHubStatusPill(
+                FlatStatusTag(
                     label = if (isOpen) "Open" else "Closed",
                     tone = if (isOpen) LitHubStatusTone.OPEN else LitHubStatusTone.CLOSED,
-                    modifier = Modifier.height(26.dp),
+                    modifier = Modifier.height(24.dp),
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.IssueOpened,
@@ -392,10 +393,10 @@ private fun IssueDetailTopBar(
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             containerColor = extended.cardSurface,
-                            border = BorderStroke(0.5.dp, extended.cardBorder),
-                            shadowElevation = 8.dp,
+                            border = BorderStroke(0.5.dp, extended.hairline),
+                            shadowElevation = 4.dp,
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Edit Issue") },
@@ -459,114 +460,122 @@ private fun IssueHeaderCard(
         issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
     }
 
-    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-        Text(
-            text = issue.title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = avatarUrl,
-                fallbackName = issue.author,
-                size = 28.dp,
-                onClick = { onUserClick(issue.author) },
+            Text(
+                text = issue.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = issue.author,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clickable { onUserClick(issue.author) },
-                )
-                val openedText = listOfNotNull(
-                    "Opened",
-                    relativeTime.takeIf { it.isNotBlank() },
-                ).joinToString(" ")
-                Text(
-                    text = openedText,
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                )
-            }
-        }
 
-        if (issue.labels.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                issue.labels.forEach { label ->
-                    LitHubLabelChip(name = label)
-                }
-            }
-        }
+            Spacer(modifier = Modifier.height(10.dp))
 
-        if (issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            FlowRow(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                issue.assignees.forEach { assignee ->
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(extended.surfaceInset)
-                            .border(0.5.dp, extended.cardBorder, CircleShape)
-                            .clickable { onUserClick(assignee) }
-                            .padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        LitHubAvatar(
-                            avatarUrl = githubAvatarUrl(assignee),
-                            fallbackName = assignee,
-                            size = 18.dp,
-                        )
-                        Text(
-                            text = assignee,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
+                LitHubAvatar(
+                    avatarUrl = avatarUrl,
+                    fallbackName = issue.author,
+                    size = 28.dp,
+                    onClick = { onUserClick(issue.author) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = issue.author,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.clickable { onUserClick(issue.author) },
+                    )
+                    val openedText = listOfNotNull(
+                        "Opened",
+                        relativeTime.takeIf { it.isNotBlank() },
+                    ).joinToString(" ")
+                    Text(
+                        text = openedText,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+
+            if (issue.labels.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    issue.labels.forEach { label ->
+                        FlatInlineTag(text = label)
                     }
                 }
+            }
 
-                issue.milestone?.takeIf { it.isNotBlank() }?.let { milestone ->
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(extended.surfaceInset)
-                            .border(0.5.dp, extended.cardBorder, CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.LocalOffer,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = milestone,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            if (issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    issue.assignees.forEach { assignee ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(extended.surfaceInset)
+                                .clickable { onUserClick(assignee) }
+                                .padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            LitHubAvatar(
+                                avatarUrl = githubAvatarUrl(assignee),
+                                fallbackName = assignee,
+                                size = 18.dp,
+                            )
+                            Text(
+                                text = assignee,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    issue.milestone?.takeIf { it.isNotBlank() }?.let { milestone ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(extended.surfaceInset)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.LocalOffer,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = milestone,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -584,80 +593,79 @@ private fun IssueBodyCard(
 ) {
     val extended = LitHubTheme.extendedColors
 
-    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-        if (issue.body.isBlank()) {
-            Text(
-                text = "No description provided.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = extended.textTertiary,
-            )
-        } else {
-            LitHubMarkdown(
-                markdown = issue.body,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        Box(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(extended.hairline),
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            IssueReactionSpecs.forEach { spec ->
-                val count = reactionCounts[spec.apiContent] ?: reactionCounts[spec.emoji] ?: 0
-                val reacted = spec.apiContent in userReactedContents
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "React with ${spec.emoji}",
-                        ) { onReact(spec.apiContent) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
-                        border = BorderStroke(
-                            width = 0.5.dp,
-                            color = if (reacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else extended.cardBorder,
-                        ),
+            if (issue.body.isBlank()) {
+                Text(
+                    text = "No description provided.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extended.textTertiary,
+                )
+            } else {
+                LitHubMarkdown(
+                    markdown = issue.body,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                IssueReactionSpecs.forEach { spec ->
+                    val count = reactionCounts[spec.apiContent] ?: reactionCounts[spec.emoji] ?: 0
+                    val reacted = spec.apiContent in userReactedContents
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "React with ${spec.emoji}",
+                            ) { onReact(spec.apiContent) },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 32.dp)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {
-                            Text(text = spec.emoji, fontSize = 13.sp)
-                            if (count > 0) {
-                                Text(
-                                    text = count.toString(),
-                                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                                    color = if (reacted) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 30.dp)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(text = spec.emoji, fontSize = 13.sp)
+                                if (count > 0) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                        color = if (reacted) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -676,75 +684,85 @@ private fun IssueCommentCard(
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }
 
-    LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            LitHubAvatar(
-                avatarUrl = commentAvatarUrl,
-                fallbackName = comment.authorLogin,
-                size = 28.dp,
-                onClick = { onUserClick(comment.authorLogin) },
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = comment.authorLogin,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
-                    )
-                    if (comment.authorRole.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(extended.surfaceInset)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                text = comment.authorRole,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LitHubAvatar(
+                    avatarUrl = commentAvatarUrl,
+                    fallbackName = comment.authorLogin,
+                    size = 28.dp,
+                    onClick = { onUserClick(comment.authorLogin) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = comment.authorLogin,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                        )
+                        if (comment.authorRole.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(extended.surfaceInset)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = comment.authorRole,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
+                    if (relativeTime.isNotBlank()) {
+                        Text(
+                            text = relativeTime,
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                        )
+                    }
                 }
-                if (relativeTime.isNotBlank()) {
+
+                TextButton(
+                    onClick = onReplyClick,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
                     Text(
-                        text = relativeTime,
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
+                        text = "Reply",
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
             }
 
-            TextButton(
-                onClick = onReplyClick,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LitHubMarkdown(
+                markdown = comment.body,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LitHubMarkdown(
-            markdown = comment.body,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            onLinkClick = onOpenUrl,
-            onUserClick = onUserClick,
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
         )
     }
 }
@@ -758,7 +776,7 @@ private fun IssueFloatingCommentBar(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val controlShape = RoundedCornerShape(10.dp)
+    val controlShape = RoundedCornerShape(6.dp)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -771,7 +789,7 @@ private fun IssueFloatingCommentBar(
         ) {
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = extended.cardBorder,
+                color = extended.hairline,
             )
             Row(
                 modifier = Modifier
@@ -796,7 +814,7 @@ private fun IssueFloatingCommentBar(
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = extended.cardBorder,
+                        unfocusedBorderColor = extended.hairline,
                         focusedContainerColor = extended.surfaceInset,
                         unfocusedContainerColor = extended.surfaceInset,
                     ),
@@ -870,7 +888,7 @@ private fun EditIssueBottomSheet(
                 label = { Text("Title") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(6.dp),
             )
 
             OutlinedTextField(
@@ -880,7 +898,7 @@ private fun EditIssueBottomSheet(
                 minLines = 5,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(6.dp),
             )
 
             Row(
@@ -895,7 +913,7 @@ private fun EditIssueBottomSheet(
                 Button(
                     onClick = onSave,
                     enabled = titleDraft.isNotBlank() && !isSaving,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(6.dp),
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(

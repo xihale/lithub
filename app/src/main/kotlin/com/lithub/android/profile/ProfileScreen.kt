@@ -2,11 +2,9 @@ package com.lithub.android.profile
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -107,8 +104,6 @@ fun ProfileScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
                         top = 4.dp,
                         bottom = 24.dp,
                     ),
@@ -200,7 +195,7 @@ private fun ProfileSectionLabel(title: String) {
         ),
         color = LitHubTheme.extendedColors.textTertiary,
         maxLines = 1,
-        modifier = Modifier.padding(horizontal = 6.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
     )
 }
 
@@ -226,7 +221,7 @@ private fun IdentityHeroCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
@@ -560,8 +555,8 @@ private fun ThemeSegmentedControl(
     selected: ThemeMode,
     onSelect: (ThemeMode) -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     val colorAnimSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val primaryColor = MaterialTheme.colorScheme.primary
     val options = listOf(
         ThemeMode.SYSTEM to "System",
         ThemeMode.LIGHT to "Light",
@@ -569,70 +564,46 @@ private fun ThemeSegmentedControl(
     )
 
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(extended.segmentedTrack)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { (mode, label) ->
             val isSelected = selected == mode
-            val segmentShape = RoundedCornerShape(8.dp)
-            val pillBackground by animateColorAsState(
+            val tabBackground by animateColorAsState(
                 targetValue = if (isSelected) {
-                    extended.segmentedActive
+                    primaryColor.copy(alpha = 0.12f)
                 } else {
                     Color.Transparent
                 },
                 animationSpec = colorAnimSpec,
                 label = "theme-segment-bg",
             )
-            val pillBorder by animateColorAsState(
-                targetValue = if (isSelected && extended.isDark) {
-                    extended.cardBorder
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = colorAnimSpec,
-                label = "theme-segment-border",
-            )
-            val pillElevation by animateDpAsState(
-                targetValue = if (isSelected && !extended.isDark) 1.5.dp else 0.dp,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "theme-segment-elevation",
-            )
             val labelColor by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
+                    primaryColor
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 animationSpec = colorAnimSpec,
                 label = "theme-segment-text",
             )
-            Surface(
-                shape = segmentShape,
-                color = pillBackground,
-                shadowElevation = pillElevation,
-                border = if (extended.isDark) BorderStroke(0.5.dp, pillBorder) else null,
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(tabBackground)
+                    .clickable(role = Role.RadioButton) { onSelect(mode) }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 34.dp)
-                        .clickable(role = Role.RadioButton) { onSelect(mode) }
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = labelColor,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -641,17 +612,12 @@ private fun ThemeSegmentedControl(
 @Composable
 private fun SignOutCard(onSignOut: () -> Unit) {
     val extended = LitHubTheme.extendedColors
-    Surface(
-        onClick = onSignOut,
-        shape = RoundedCornerShape(14.dp),
-        color = extended.coralContainer.copy(alpha = if (extended.isDark) 0.55f else 0.72f),
-        border = BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    LitHubGroupedCard {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .height(48.dp)
+                .clickable(onClick = onSignOut),
             contentAlignment = Alignment.Center,
         ) {
             Text(

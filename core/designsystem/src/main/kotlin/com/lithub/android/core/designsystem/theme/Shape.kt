@@ -5,9 +5,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 val LitHubShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),     // Buttons & connected segments
-    medium = RoundedCornerShape(10.dp),   // Code & diff recessed wells
-    large = RoundedCornerShape(16.dp),    // Grouped cards (Things 3)
-    extraLarge = RoundedCornerShape(18.dp), // Soft squircle FAB / bottom sheets
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(12.dp),
 )

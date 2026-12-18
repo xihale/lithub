@@ -5,15 +5,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 
@@ -129,18 +125,15 @@ fun UserProfileScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 8.dp,
+                            top = 0.dp,
                             bottom = navBarBottom + 24.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "hero_skeleton") {
                             UserProfileHeroSkeleton()
                         }
                         item(key = "list_skeleton") {
-                            LitHubListSkeleton(itemCount = 5)
+                            UserProfileListSkeleton(itemCount = 5)
                         }
                     }
                 }
@@ -177,10 +170,7 @@ fun UserProfileScreen(
                             onToggleFollow = viewModel::toggleFollow,
                             onOpenUrl = onOpenUrl,
                             onStatClick = viewModel::selectStatTarget,
-                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
 
                         UserProfileTabStrip(
                             selectedTab = uiState.selectedTab,

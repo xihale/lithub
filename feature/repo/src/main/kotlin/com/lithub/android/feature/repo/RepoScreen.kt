@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,13 +79,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubStatusPill
-import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -343,12 +339,9 @@ fun RepoOverviewScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            top = 12.dp,
-                            end = 16.dp,
+                            top = 8.dp,
                             bottom = navBarBottom + 24.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "hero_skeleton") {
                             LitHubListSkeleton(itemCount = 2)
@@ -390,78 +383,71 @@ fun RepoOverviewScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            top = 8.dp,
-                            end = 16.dp,
                             bottom = navBarBottom + 24.dp,
                         ),
                     ) {
                         item(key = "repo_hero", contentType = "repo_hero") {
-                            Box(modifier = Modifier.padding(bottom = 16.dp)) {
-                                RepoHeroCard(
-                                    repo = repo,
-                                    activeBranch = uiState.activeBranch,
-                                    licenseName = uiState.effectiveLicenseName,
-                                    isWatching = uiState.isWatching,
-                                    isTogglingWatch = uiState.isTogglingWatch,
-                                    isForking = uiState.isForking,
-                                    hasForked = uiState.hasForked,
-                                    effectiveForksCount = uiState.effectiveForksCount,
-                                    onUserClick = { onUserClick(repo.owner) },
-                                    onOpenHomepage = { url -> openUrl(url) },
-                                    onOpenBranchSwitcher = viewModel::openBranchSheet,
-                                    onToggleStar = {
-                                        val nextStarred = !repo.isStarred
-                                        viewModel.toggleStar()
+                            RepoHeroCard(
+                                repo = repo,
+                                activeBranch = uiState.activeBranch,
+                                licenseName = uiState.effectiveLicenseName,
+                                isWatching = uiState.isWatching,
+                                isTogglingWatch = uiState.isTogglingWatch,
+                                isForking = uiState.isForking,
+                                hasForked = uiState.hasForked,
+                                effectiveForksCount = uiState.effectiveForksCount,
+                                onUserClick = { onUserClick(repo.owner) },
+                                onOpenHomepage = { url -> openUrl(url) },
+                                onOpenBranchSwitcher = viewModel::openBranchSheet,
+                                onToggleStar = {
+                                    val nextStarred = !repo.isStarred
+                                    viewModel.toggleStar()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (nextStarred) "Starred ${repo.fullName}" else "Removed star from ${repo.fullName}",
+                                        )
+                                    }
+                                },
+                                onToggleWatch = {
+                                    viewModel.toggleWatch { result ->
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                if (nextStarred) "Starred ${repo.fullName}" else "Removed star from ${repo.fullName}",
-                                            )
-                                        }
-                                    },
-                                    onToggleWatch = {
-                                        viewModel.toggleWatch { result ->
-                                            coroutineScope.launch {
-                                                result.onSuccess { watching ->
-                                                    snackbarHostState.showSnackbar(
-                                                        if (watching) "Watching ${repo.fullName}" else "Stopped watching ${repo.fullName}",
-                                                    )
-                                                }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(
-                                                        GitHubErrorFormatter.format(error),
-                                                    )
-                                                }
+                                            result.onSuccess { watching ->
+                                                snackbarHostState.showSnackbar(
+                                                    if (watching) "Watching ${repo.fullName}" else "Stopped watching ${repo.fullName}",
+                                                )
+                                            }.onFailure { error ->
+                                                snackbarHostState.showSnackbar(
+                                                    GitHubErrorFormatter.format(error),
+                                                )
                                             }
                                         }
-                                    },
-                                    onForkClick = { showForkDialog = true },
-                                )
-                            }
+                                    }
+                                },
+                                onForkClick = { showForkDialog = true },
+                            )
                         }
 
                         item(key = "repo_nav", contentType = "repo_nav") {
-                            Box(modifier = Modifier.padding(bottom = 16.dp)) {
-                                RepoNavigationCard(
-                                    repo = repo,
-                                    activeBranch = uiState.activeBranch,
-                                    openPrsCount = uiState.effectiveOpenPrsCount,
-                                    workflowRuns = uiState.workflowRuns,
-                                    onCodeClick = { viewModel.openCodeBrowser() },
-                                    onIssuesClick = viewModel::openIssuesSheet,
-                                    onPullRequestsClick = viewModel::openPullRequestsSheet,
-                                    onCommitsClick = viewModel::openCommitsSheet,
-                                    onActionsClick = { showActionsSheet = true },
-                                    onReleasesClick = viewModel::openReleasesSheet,
-                                    onPeopleClick = { viewModel.openPeopleSheet(0) },
-                                )
-                            }
+                            RepoNavigationCard(
+                                repo = repo,
+                                activeBranch = uiState.activeBranch,
+                                openPrsCount = uiState.effectiveOpenPrsCount,
+                                workflowRuns = uiState.workflowRuns,
+                                onCodeClick = { viewModel.openCodeBrowser() },
+                                onIssuesClick = viewModel::openIssuesSheet,
+                                onPullRequestsClick = viewModel::openPullRequestsSheet,
+                                onCommitsClick = viewModel::openCommitsSheet,
+                                onActionsClick = { showActionsSheet = true },
+                                onReleasesClick = viewModel::openReleasesSheet,
+                                onPeopleClick = { viewModel.openPeopleSheet(0) },
+                            )
                         }
 
                         item(key = "repo_readme_header", contentType = "readme_header") {
                             RepoReadmeHeader(
                                 activeBranch = uiState.activeBranch,
                                 isLoading = uiState.isLoadingReadme,
-                                modifier = Modifier.padding(bottom = 12.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                             )
                         }
 
@@ -473,51 +459,51 @@ fun RepoOverviewScreen(
                                 onUserClick = onUserClick,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
-                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                             )
                         } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
                             item(key = "repo_readme_error", contentType = "readme_error") {
-                                LitHubGroupedCard(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = "Couldn't load README",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = repo.readmeError.orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        TextButton(onClick = viewModel::refresh) {
-                                            Text("Retry")
-                                        }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "Couldn't load README",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = repo.readmeError.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(onClick = viewModel::refresh) {
+                                        Text("Retry")
                                     }
                                 }
                             }
                         } else if (!uiState.isLoadingReadme && uiState.effectiveReadme.isBlank()) {
                             item(key = "repo_readme_empty", contentType = "readme_empty") {
-                                LitHubGroupedCard(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp)) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(
-                                            text = "No README.md",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Text(
-                                            text = "No README file was found on ${uiState.activeBranch}.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LitHubTheme.extendedColors.textTertiary,
-                                        )
-                                    }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "No README.md",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "No README file was found on ${uiState.activeBranch}.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LitHubTheme.extendedColors.textTertiary,
+                                    )
                                 }
                             }
                         }
@@ -610,7 +596,6 @@ fun RepoOverviewScreen(
                                 }
                             },
                             onOpenInBrowser = openUrl,
-                            onDismiss = viewModel::dismissCodeBrowser,
                         )
                     }
                 }
@@ -824,10 +809,13 @@ private fun RepoHeroCard(
         }
     }
 
-    LitHubGroupedCard(
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             // Tappable owner / bold repo name
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -838,7 +826,7 @@ private fun RepoHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable(onClick = onUserClick)
                         .padding(vertical = 2.dp, horizontal = 2.dp),
                 ) {
@@ -872,7 +860,18 @@ private fun RepoHeroCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (repo.isPrivate) {
-                    LitHubStatusPill(label = "Private", tone = LitHubStatusTone.NEUTRAL)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "Private",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -892,7 +891,7 @@ private fun RepoHeroCard(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable { onOpenHomepage(homepage) }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -914,59 +913,40 @@ private fun RepoHeroCard(
                 }
             }
 
-            // Crisp Metadata Row: Language dot, License chip, Branch switcher chip, updated time
-            val chipShape = RoundedCornerShape(7.dp)
+            // Clean inline typography metadata: ● Kotlin · main ▾ · MIT · 2h ago (zero capsules)
+            val hasLanguage = repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)) {
+                if (hasLanguage) {
                     Row(
-                        modifier = Modifier
-                            .clip(chipShape)
-                            .background(extended.surfaceInset)
-                            .border(0.5.dp, extended.cardBorder, chipShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         LitHubLanguageDot(language = repo.primaryLanguage, size = 8.dp)
                         Text(
                             text = repo.primaryLanguage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                if (!licenseName.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(chipShape)
-                            .background(extended.surfaceInset)
-                            .border(0.5.dp, extended.cardBorder, chipShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = licenseName,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = LitHubMetaTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
                         )
                     }
+                    Text(
+                        text = "·",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
                 }
 
-                // Tappable Branch/Tag Switcher Chip
+                // Borderless tappable branch switcher
                 Row(
                     modifier = Modifier
-                        .clip(chipShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-                        .border(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), chipShape)
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable(onClick = onOpenBranchSwitcher)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.AccountTree,
@@ -989,103 +969,118 @@ private fun RepoHeroCard(
                     )
                 }
 
+                if (!licenseName.isNullOrBlank()) {
+                    Text(
+                        text = "·",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
+                    Text(
+                        text = licenseName,
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+
                 if (updatedRelative.isNotBlank()) {
+                    Text(
+                        text = "·",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
                     Text(
                         text = updatedRelative,
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
-                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }
-
-            // Unified 3-segment bordered action bar: Star | Watch | Fork
-            val barShape = RoundedCornerShape(10.dp)
-            val starSegmentBg by animateColorAsState(
-                targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.10f) else Color.Transparent,
-                label = "starBg",
-            )
-            val starContent by animateColorAsState(
-                targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
-                label = "starFg",
-            )
-            val watchSegmentBg by animateColorAsState(
-                targetValue = if (isWatching) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
-                label = "watchBg",
-            )
-            val watchContent by animateColorAsState(
-                targetValue = if (isWatching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                label = "watchFg",
-            )
-            val forkSegmentBg by animateColorAsState(
-                targetValue = if (hasForked) extended.emerald.copy(alpha = 0.10f) else Color.Transparent,
-                label = "forkBg",
-            )
-            val forkContent by animateColorAsState(
-                targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
-                label = "forkFg",
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp)
-                    .height(38.dp)
-                    .clip(barShape)
-                    .background(extended.surfaceInset)
-                    .border(0.5.dp, extended.cardBorder, barShape),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RepoActionSegment(
-                    icon = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
-                    label = if (repo.isStarred) "Starred" else "Star",
-                    countText = formatCompactCount(repo.starsCount),
-                    segmentColor = starSegmentBg,
-                    contentColor = starContent,
-                    iconModifier = Modifier.graphicsLayer {
-                        scaleX = starScale
-                        scaleY = starScale
-                    },
-                    onClick = {
-                        starPulsing = true
-                        onToggleStar()
-                    },
-                    modifier = Modifier.weight(1.15f),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(0.5.dp)
-                        .fillMaxHeight()
-                        .background(extended.cardBorder),
-                )
-                RepoActionSegment(
-                    icon = LitHubIcons.Visibility,
-                    label = if (isWatching) "Watching" else "Watch",
-                    countText = null,
-                    segmentColor = watchSegmentBg,
-                    contentColor = watchContent,
-                    enabled = !isTogglingWatch,
-                    onClick = onToggleWatch,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(0.5.dp)
-                        .fillMaxHeight()
-                        .background(extended.cardBorder),
-                )
-                RepoActionSegment(
-                    icon = LitHubIcons.CallSplit,
-                    label = if (isForking) "Forking" else "Fork",
-                    countText = formatCompactCount(effectiveForksCount),
-                    segmentColor = forkSegmentBg,
-                    contentColor = forkContent,
-                    enabled = !isForking,
-                    onClick = onForkClick,
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
+
+        // Full-bleed edge-to-edge 44.dp action strip: Star | Watch | Fork
+        val starSegmentBg by animateColorAsState(
+            targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.08f) else Color.Transparent,
+            label = "starBg",
+        )
+        val starContent by animateColorAsState(
+            targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
+            label = "starFg",
+        )
+        val watchSegmentBg by animateColorAsState(
+            targetValue = if (isWatching) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+            label = "watchBg",
+        )
+        val watchContent by animateColorAsState(
+            targetValue = if (isWatching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            label = "watchFg",
+        )
+        val forkSegmentBg by animateColorAsState(
+            targetValue = if (hasForked) extended.emerald.copy(alpha = 0.08f) else Color.Transparent,
+            label = "forkBg",
+        )
+        val forkContent by animateColorAsState(
+            targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
+            label = "forkFg",
+        )
+
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RepoActionSegment(
+                icon = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
+                label = if (repo.isStarred) "Starred" else "Star",
+                countText = formatCompactCount(repo.starsCount),
+                segmentColor = starSegmentBg,
+                contentColor = starContent,
+                iconModifier = Modifier.graphicsLayer {
+                    scaleX = starScale
+                    scaleY = starScale
+                },
+                onClick = {
+                    starPulsing = true
+                    onToggleStar()
+                },
+                modifier = Modifier.weight(1.15f),
+            )
+            Box(
+                modifier = Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(extended.hairline),
+            )
+            RepoActionSegment(
+                icon = LitHubIcons.Visibility,
+                label = if (isWatching) "Watching" else "Watch",
+                countText = null,
+                segmentColor = watchSegmentBg,
+                contentColor = watchContent,
+                enabled = !isTogglingWatch,
+                onClick = onToggleWatch,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(extended.hairline),
+            )
+            RepoActionSegment(
+                icon = LitHubIcons.CallSplit,
+                label = if (isForking) "Forking" else "Fork",
+                countText = formatCompactCount(effectiveForksCount),
+                segmentColor = forkSegmentBg,
+                contentColor = forkContent,
+                enabled = !isForking,
+                onClick = onForkClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -1156,31 +1151,22 @@ private fun RepoNavigationCard(
     val latestWorkflow = workflowRuns.firstOrNull()
     val isCiFailing = latestWorkflow?.status == CheckStatus.FAILING
 
-    LitHubGroupedCard {
+    Column(modifier = Modifier.fillMaxWidth()) {
         RepoNavRow(
             icon = LitHubIcons.Code,
             title = "Code",
             trailing = {
-                val badgeShape = RoundedCornerShape(6.dp)
-                Box(
-                    modifier = Modifier
-                        .clip(badgeShape)
-                        .background(extended.surfaceInset)
-                        .border(0.5.dp, extended.cardBorder, badgeShape)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = activeBranch,
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = activeBranch,
+                    style = LitHubMonoMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
             onClick = onCodeClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.IssueOpened,
@@ -1188,7 +1174,7 @@ private fun RepoNavigationCard(
             countText = if (repo.openIssuesCount > 0) formatCompactCount(repo.openIssuesCount) else null,
             onClick = onIssuesClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.GitPullRequest,
@@ -1196,47 +1182,52 @@ private fun RepoNavigationCard(
             countText = if (openPrsCount > 0) formatCompactCount(openPrsCount) else null,
             onClick = onPullRequestsClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Commit,
             title = "Commits",
             onClick = onCommitsClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.PlayCircle,
             iconTint = if (isCiFailing) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
-            iconContainerColor = if (isCiFailing) extended.coralContainer else extended.surfaceInset,
             title = "Actions",
             trailing = latestWorkflow?.let { run ->
                 {
-                    val (label, tone) = when (run.status) {
-                        CheckStatus.PASSING -> "Passing" to LitHubStatusTone.OPEN
-                        CheckStatus.RUNNING -> "Running" to LitHubStatusTone.INFO
-                        CheckStatus.FAILING -> "Failing" to LitHubStatusTone.CLOSED
-                        CheckStatus.PENDING -> "Pending" to LitHubStatusTone.WARNING
+                    val (label, color) = when (run.status) {
+                        CheckStatus.PASSING -> "Passing" to extended.emerald
+                        CheckStatus.RUNNING -> "Running" to MaterialTheme.colorScheme.primary
+                        CheckStatus.FAILING -> "Failing" to extended.coral
+                        CheckStatus.PENDING -> "Pending" to extended.amber
                     }
-                    LitHubStatusPill(label = label, tone = tone)
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = color,
+                        maxLines = 1,
+                    )
                 }
             },
             onClick = onActionsClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.LocalOffer,
             title = "Releases",
             onClick = onReleasesClick,
         )
-        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Group,
             title = "Contributors & Stargazers",
             onClick = onPeopleClick,
         )
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -1246,32 +1237,24 @@ private fun RepoNavRow(
     title: String,
     onClick: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    iconContainerColor: Color = LitHubTheme.extendedColors.surfaceInset,
     countText: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(iconContainerColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(18.dp),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -1306,13 +1289,12 @@ private fun RepoReadmeHeader(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val badgeShape = RoundedCornerShape(6.dp)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1335,20 +1317,12 @@ private fun RepoReadmeHeader(
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .clip(badgeShape)
-                        .background(extended.surfaceInset)
-                        .border(0.5.dp, extended.cardBorder, badgeShape)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = activeBranch,
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = activeBranch,
+                    style = LitHubMonoMetaTextStyle,
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
             }
         }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)

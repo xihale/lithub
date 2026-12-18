@@ -268,7 +268,7 @@ private fun MarkdownBlockView(
         }
 
         is MarkdownBlock.BlockQuote -> {
-            val shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp, topStart = 3.dp, bottomStart = 3.dp)
+            val shape = RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp, topStart = 2.dp, bottomStart = 2.dp)
             val quoteBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)
             val barColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
             val quoteTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
@@ -523,7 +523,7 @@ private fun MarkdownAlertView(
         }
     }
 
-    val shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp, topStart = 3.dp, bottomStart = 3.dp)
+    val shape = RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp, topStart = 2.dp, bottomStart = 2.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -573,7 +573,7 @@ private fun MarkdownDetailsView(
     onUserClick: ((String) -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     var expanded by remember(block) { mutableStateOf(block.initiallyOpen) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
@@ -585,7 +585,7 @@ private fun MarkdownDetailsView(
             .fillMaxWidth()
             .clip(shape)
             .background(extended.surfaceInset.copy(alpha = 0.5f))
-            .border(0.5.dp, extended.cardBorder, shape),
+            .border(0.5.dp, extended.hairline, shape),
     ) {
         Row(
             modifier = Modifier
@@ -643,7 +643,7 @@ private fun MarkdownCodeBlockView(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -662,7 +662,7 @@ private fun MarkdownCodeBlockView(
             .fillMaxWidth()
             .clip(shape)
             .background(extended.codeWell)
-            .border(0.5.dp, extended.cardBorder, shape),
+            .border(0.5.dp, extended.hairline, shape),
     ) {
         Row(
             modifier = Modifier
@@ -686,7 +686,7 @@ private fun MarkdownCodeBlockView(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 34.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(role = Role.Button) {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText("code", code))
@@ -736,7 +736,7 @@ private fun MarkdownTableView(
     onUserClick: ((String) -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0)
     if (colCount == 0) return
 
@@ -747,7 +747,7 @@ private fun MarkdownTableView(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(0.5.dp, extended.cardBorder, shape)
+            .border(0.5.dp, extended.hairline, shape)
             .horizontalScroll(rememberScrollState()),
     ) {
         Column(modifier = Modifier.width(totalTableWidth)) {
@@ -893,7 +893,7 @@ private fun MarkdownTableCellView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 120.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .then(clickModifier),
                 )
             }
@@ -1003,7 +1003,7 @@ private fun MarkdownImageView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(extended.surfaceInset.copy(alpha = 0.6f))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -1012,7 +1012,7 @@ private fun MarkdownImageView(
         return
     }
 
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     val request = remember(effectiveUrl, context) {
         ImageRequest.Builder(context)
             .data(effectiveUrl)
