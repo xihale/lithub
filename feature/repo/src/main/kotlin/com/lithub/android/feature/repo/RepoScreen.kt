@@ -288,7 +288,6 @@ fun RepoOverviewScreen(
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
-    var showEditTopicsDialog by rememberSaveable { mutableStateOf(false) }
     var showDiscussionsSheet by rememberSaveable { mutableStateOf(false) }
     var showSecuritySheet by rememberSaveable { mutableStateOf(false) }
 
@@ -384,24 +383,6 @@ fun RepoOverviewScreen(
                                     }
                                 },
                             )
-                            LitHubDropdownMenuItem(
-                                text = "Refresh",
-                                leadingIcon = LitHubIcons.Sync,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    viewModel.refresh()
-                                },
-                            )
-                            if (uiState.canManageActions && repo != null) {
-                                LitHubDropdownMenuItem(
-                                    text = "Edit topics",
-                                    leadingIcon = LitHubIcons.Edit,
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showEditTopicsDialog = true
-                                    },
-                                )
-                            }
                             if (uiState.canManageSettings && repo != null) {
                                 LitHubDropdownMenuItem(
                                     text = "Settings",
@@ -1238,26 +1219,6 @@ fun RepoOverviewScreen(
                 },
                 onRetry = viewModel::loadBranchesAndTags,
                 onDismiss = viewModel::dismissBranchSheet,
-            )
-        }
-
-        if (showEditTopicsDialog && repo != null) {
-            EditTopicsDialog(
-                initialTopics = uiState.topics,
-                isSaving = uiState.isUpdatingTopics,
-                onSave = { updatedTopics ->
-                    viewModel.updateRepoTopics(updatedTopics) { result ->
-                        coroutineScope.launch {
-                            result.onSuccess {
-                                showEditTopicsDialog = false
-                                snackbarHostState.showSnackbar("Updated repository topics")
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
-                            }
-                        }
-                    }
-                },
-                onDismiss = { showEditTopicsDialog = false },
             )
         }
 
