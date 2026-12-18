@@ -386,7 +386,7 @@ internal fun RepoActionsScreen(
                             ) {
                                 itemsIndexed(
                                     items = state.runs,
-                                    key = { index, run -> "${run.id}_$index" },
+                                    key = { index, run -> run.id.ifBlank { "run_$index" } },
                                 ) { index, run ->
                                     WorkflowRunRow(
                                         run = run,
@@ -514,7 +514,7 @@ private fun WorkflowRunDetailContent(
                 ) {
                     itemsIndexed(
                         items = jobs,
-                        key = { index, job -> "${job.id}_$index" },
+                        key = { _, job -> job.id },
                     ) { index, job ->
                         val isExpanded = job.id in expandedJobIds
                         WorkflowJobSection(
@@ -585,15 +585,20 @@ private fun WorkflowJobSection(
                     maxLines = 1,
                 )
             }
-            Text(
-                text = "Logs",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+            Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onOpenLogs)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Logs",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (hasSteps) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowDown,

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +34,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -115,6 +120,18 @@ fun DiffReviewScreen(
         }
     }
 
+    val baseRawImageUrl = remember(repoFullName) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://raw.githubusercontent.com/$it/HEAD/"
+        }
+    }
+    val baseWebUrl = remember(repoFullName) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://github.com/$it/blob/HEAD/"
+        }
+    }
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -123,7 +140,8 @@ fun DiffReviewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .imePadding(),
         ) {
             DiffStickyHeader(
                 file = uiState.currentFile,
@@ -204,31 +222,29 @@ fun DiffReviewScreen(
                     }
 
                     else -> {
+                        val targetFile = remember(targetKey, uiState.files) {
+                            uiState.files.firstOrNull { "file:${it.path}" == targetKey }
+                        } ?: currentFile
+                        val listState = rememberLazyListState()
+                        LaunchedEffect(targetKey) {
+                            listState.scrollToItem(0)
+                        }
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 0.dp,
-                                bottom = 96.dp,
+                                bottom = 96.dp + navBarBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             itemsIndexed(
-                                items = currentFile.hunks,
-                                key = { idx, hunk -> "${currentFile.path}-hunk-$idx-${hunk.header}" },
+                                items = targetFile.hunks,
+                                key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
                                 contentType = { _, _ -> "diff-hunk" },
                             ) { _, hunk ->
-                                val baseRawImageUrl = remember(repoFullName) {
-                                    repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://raw.githubusercontent.com/$it/HEAD/"
-                                    }
-                                }
-                                val baseWebUrl = remember(repoFullName) {
-                                    repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://github.com/$it/blob/HEAD/"
-                                    }
-                                }
                                 DiffHunkCard(
-                                    fileName = currentFile.path,
+                                    fileName = targetFile.path,
                                     hunk = hunk,
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
@@ -258,6 +274,7 @@ fun DiffReviewScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
         ) { data ->
@@ -408,7 +425,7 @@ private fun DiffStickyHeader(
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = TextOverflow.StartEllipsis,
                         )
                     }
                     if (file != null) {
@@ -726,6 +743,7 @@ private fun DiffHunkCard(
                             lines = segment.lines,
                             highlightedLines = runHighlighted,
                             wrapLines = wrapLines,
+                            horizontalScrollState = sharedHorizontalScroll,
                             onLineClick = onLineClick,
                         )
                     }
@@ -876,6 +894,7 @@ private fun SplitCodeRun(
     lines: List<DiffLine>,
     highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
+    horizontalScrollState: ScrollState,
     onLineClick: (Int) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -894,6 +913,7 @@ private fun SplitCodeRun(
                     line = row.left,
                     highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
+                    horizontalScrollState = horizontalScrollState,
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -907,6 +927,7 @@ private fun SplitCodeRun(
                     line = row.right,
                     highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
+                    horizontalScrollState = horizontalScrollState,
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -920,6 +941,7 @@ private fun SplitHalfCell(
     line: DiffLine?,
     highlightedCode: AnnotatedString,
     wrapLines: Boolean,
+    horizontalScrollState: ScrollState,
     onLineClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -930,7 +952,7 @@ private fun SplitHalfCell(
         else -> Color.Transparent
     }
     val lineNumber = line?.newLineNumber ?: line?.oldLineNumber
-    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState())
+    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
 
     Row(
         modifier = modifier
@@ -942,13 +964,17 @@ private fun SplitHalfCell(
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = (lineNumber?.toString() ?: "").padStart(2, ' '),
-            style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
+            text = (lineNumber?.toString() ?: "").padStart(4, ' '),
+            style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.width(22.dp),
+            modifier = Modifier.width(28.dp),
             maxLines = 1,
         )
-        Box(modifier = Modifier.then(scrollMod)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .then(scrollMod),
+        ) {
             Text(
                 text = highlightedCode,
                 style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
@@ -1045,9 +1071,10 @@ private fun InlineReviewCommentCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1061,13 +1088,18 @@ private fun InlineReviewCommentCard(
                         text = comment.authorLogin,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable { onUserClick(comment.authorLogin) },
                     )
                     if (relativeTime.isNotBlank()) {
                         Text(
                             text = "· $relativeTime",
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -1447,7 +1479,7 @@ private fun FileTreeBottomSheet(
                                 style = LitHubMonoMetaTextStyle.copy(fontSize = 11.sp),
                                 color = MaterialTheme.colorScheme.outline,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                overflow = TextOverflow.StartEllipsis,
                             )
                         }
 
@@ -1522,6 +1554,7 @@ private fun SubmitReviewBottomSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

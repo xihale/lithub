@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -973,6 +974,7 @@ private fun RepoHeroCard(
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Icon(
                         imageVector = LitHubIcons.KeyboardArrowDown,
@@ -993,6 +995,7 @@ private fun RepoHeroCard(
                         style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -1011,7 +1014,7 @@ private fun RepoHeroCard(
             }
         }
 
-        // Full-bleed edge-to-edge 44.dp action strip: Star | Watch | Fork
+        // Full-bleed edge-to-edge 48.dp action strip: Star | Watch | Fork
         val starSegmentBg by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.08f) else Color.Transparent,
             label = "starBg",
@@ -1041,7 +1044,7 @@ private fun RepoHeroCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RepoActionSegment(
@@ -1133,6 +1136,7 @@ private fun RepoActionSegment(
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (!countText.isNullOrBlank()) {
                 Text(
@@ -1175,6 +1179,7 @@ private fun RepoNavigationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 160.dp),
                 )
             },
             onClick = onCodeClick,
@@ -1334,6 +1339,8 @@ private fun RepoReadmeHeader(
                     style = LitHubMonoMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 160.dp),
                 )
             }
         }

@@ -135,4 +135,24 @@ class LitHubMarkdownParserTest {
         assertTrue(content.contains("// @ignored"))
         assertFalse(content.contains("lithub-user://ignored"))
     }
+
+    @Test
+    fun `details tag inside fenced code block is preserved as content`() {
+        val md = """
+            Example:
+
+            ```html
+            <details>
+              <summary>Title</summary>
+              Hidden body
+            </details>
+            ```
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        assertEquals(1, sections.size)
+        val content = (sections.single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("<details>"))
+        assertTrue(content.contains("Hidden body"))
+    }
 }

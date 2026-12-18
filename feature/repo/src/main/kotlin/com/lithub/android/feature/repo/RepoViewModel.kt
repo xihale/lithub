@@ -981,7 +981,7 @@ class RepoViewModel @Inject constructor(
                     sheetStates.update {
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
-                                jobs = jobs.toImmutableList(),
+                                jobs = jobs.distinctBy { job -> job.id }.toImmutableList(),
                                 isLoadingJobs = false,
                                 jobsError = null,
                             ),
@@ -1070,7 +1070,7 @@ class RepoViewModel @Inject constructor(
                     sheetStates.update {
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
-                                runs = runs.toImmutableList(),
+                                runs = runs.distinctBy { run -> run.id }.toImmutableList(),
                                 isLoading = false,
                                 hasLoaded = true,
                                 errorMessage = null,

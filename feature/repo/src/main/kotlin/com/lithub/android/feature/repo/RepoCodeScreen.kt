@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -295,11 +297,15 @@ private fun CodeBreadcrumbBar(
     val segments = remember(currentPath) {
         currentPath.split('/').filter { it.isNotBlank() }
     }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(currentPath, scrollState.maxValue) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(extended.surfaceInset.copy(alpha = 0.6f))
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -310,6 +316,7 @@ private fun CodeBreadcrumbBar(
                 fontWeight = if (segments.isEmpty()) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = if (segments.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+            maxLines = 1,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .clickable { onSelectPath("") }
@@ -333,6 +340,7 @@ private fun CodeBreadcrumbBar(
                     isLast -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.primary
                 },
+                maxLines = 1,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .then(
@@ -357,6 +365,7 @@ private fun CodeDirectoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

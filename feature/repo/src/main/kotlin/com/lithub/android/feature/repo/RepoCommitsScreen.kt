@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -123,6 +126,8 @@ internal fun RepoCommitsScreen(
                                     text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
                                     style = LitHubMetaTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -161,6 +166,7 @@ internal fun RepoCommitsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 140.dp),
                             )
                         }
                     }
@@ -594,59 +600,68 @@ private fun CommitDiffHunkBlock(
             )
         }
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        hunk.lines.forEachIndexed { index, line ->
-            val rowBg = when (line.type) {
-                DiffLineType.ADD -> extended.diffAddBackground
-                DiffLineType.DELETE -> extended.diffDeleteBackground
-                DiffLineType.CONTEXT -> Color.Transparent
-            }
-            val prefix = when (line.type) {
-                DiffLineType.ADD -> "+"
-                DiffLineType.DELETE -> "-"
-                DiffLineType.CONTEXT -> " "
-            }
-            val prefixColor = when (line.type) {
-                DiffLineType.ADD -> extended.emerald
-                DiffLineType.DELETE -> extended.coral
-                DiffLineType.CONTEXT -> extended.textTertiary
-            }
-            val highlightedLine = highlightedLines.getOrElse(index) { plainLines[index] }
-            Row(
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val minContentWidth = maxWidth
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(rowBg)
-                    .padding(horizontal = 8.dp, vertical = 1.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .widthIn(min = minContentWidth)
+                    .width(IntrinsicSize.Max),
             ) {
-                Text(
-                    text = line.oldLineNumber?.toString()?.padStart(4) ?: "    ",
-                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
-                    color = extended.textTertiary,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = line.newLineNumber?.toString()?.padStart(4) ?: "    ",
-                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
-                    color = extended.textTertiary,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = prefix,
-                    style = LitHubCodeTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = prefixColor,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = highlightedLine,
-                    style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false,
-                )
+                hunk.lines.forEachIndexed { index, line ->
+                    val rowBg = when (line.type) {
+                        DiffLineType.ADD -> extended.diffAddBackground
+                        DiffLineType.DELETE -> extended.diffDeleteBackground
+                        DiffLineType.CONTEXT -> Color.Transparent
+                    }
+                    val prefix = when (line.type) {
+                        DiffLineType.ADD -> "+"
+                        DiffLineType.DELETE -> "-"
+                        DiffLineType.CONTEXT -> " "
+                    }
+                    val prefixColor = when (line.type) {
+                        DiffLineType.ADD -> extended.emerald
+                        DiffLineType.DELETE -> extended.coral
+                        DiffLineType.CONTEXT -> extended.textTertiary
+                    }
+                    val highlightedLine = highlightedLines.getOrElse(index) { plainLines[index] }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(rowBg)
+                            .padding(horizontal = 8.dp, vertical = 1.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = line.oldLineNumber?.toString()?.padStart(4) ?: "    ",
+                            style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
+                            color = extended.textTertiary,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = line.newLineNumber?.toString()?.padStart(4) ?: "    ",
+                            style = LitHubCodeTextStyle.copy(fontSize = 11.sp),
+                            color = extended.textTertiary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = prefix,
+                            style = LitHubCodeTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                            color = prefixColor,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = highlightedLine,
+                            style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                        )
+                    }
+                }
             }
         }
     }

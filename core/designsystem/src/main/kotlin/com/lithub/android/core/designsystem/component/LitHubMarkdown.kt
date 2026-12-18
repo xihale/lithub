@@ -31,7 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.SpanStyle
@@ -178,6 +178,8 @@ private fun MarkdownSectionView(
     }
 }
 
+private val DetailsCardShape = RoundedCornerShape(8.dp)
+
 @Composable
 private fun MarkdownDetailsCard(
     section: MarkdownSection.Details,
@@ -185,9 +187,8 @@ private fun MarkdownDetailsCard(
     onUserClick: ((String) -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(8.dp)
     var expanded by remember(section) { mutableStateOf(section.initiallyOpen) }
-    val chevronRotation by animateFloatAsState(
+    val chevronRotation = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         label = "detailsChevron",
     )
@@ -195,9 +196,9 @@ private fun MarkdownDetailsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(DetailsCardShape)
             .background(extended.cardSurface)
-            .border(0.5.dp, extended.hairline, shape),
+            .border(0.5.dp, extended.hairline, DetailsCardShape),
     ) {
         Row(
             modifier = Modifier
@@ -212,13 +213,14 @@ private fun MarkdownDetailsCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(16.dp)
-                    .rotate(chevronRotation),
+                    .graphicsLayer { rotationZ = chevronRotation.value },
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = section.summary,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
         }
         AnimatedVisibility(visible = expanded) {
@@ -406,9 +408,11 @@ internal fun preprocessGitHubMarkdownSections(
         )
     }
 
+    val fenceRanges = FENCE_SPLIT_REGEX.findAll(preprocessed).map { it.range }.toList()
     val sections = mutableListOf<MarkdownSection>()
     var cursor = 0
     for (match in DETAILS_REGEX.findAll(preprocessed)) {
+        if (fenceRanges.any { match.range.first in it }) continue
         if (match.range.first > cursor) {
             appendSplitSections(preprocessed.substring(cursor, match.range.first), sections)
         }

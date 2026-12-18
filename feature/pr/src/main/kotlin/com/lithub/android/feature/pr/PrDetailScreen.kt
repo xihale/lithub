@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -231,7 +233,7 @@ fun PrDetailScreen(
                             bottom = innerPadding.calculateBottomPadding() + 16.dp,
                         ),
                     ) {
-                        item { FlatDetailSkeleton(sectionCount = 4) }
+                        item(key = "pr-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
                     }
                 }
 
@@ -252,6 +254,16 @@ fun PrDetailScreen(
 
                 else -> {
                     val loadedPr = pr ?: return@AnimatedContent
+                    val baseRawImageUrl = remember(loadedPr.repoFullName) {
+                        loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                            "https://raw.githubusercontent.com/$it/HEAD/"
+                        }
+                    }
+                    val baseWebUrl = remember(loadedPr.repoFullName) {
+                        loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                            "https://github.com/$it/blob/HEAD/"
+                        }
+                    }
                     PullToRefreshBox(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = viewModel::refresh,
@@ -315,16 +327,6 @@ fun PrDetailScreen(
                             }
 
                             item(key = "pr-description", contentType = "pr-description") {
-                                val baseRawImageUrl = remember(loadedPr.repoFullName) {
-                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://raw.githubusercontent.com/$it/HEAD/"
-                                    }
-                                }
-                                val baseWebUrl = remember(loadedPr.repoFullName) {
-                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://github.com/$it/blob/HEAD/"
-                                    }
-                                }
                                 PrDescriptionCard(
                                     pr = loadedPr,
                                     baseRawImageUrl = baseRawImageUrl,
@@ -354,16 +356,6 @@ fun PrDetailScreen(
                                 contentType = { "timeline-comment" },
                             ) { comment ->
                                 val reactions = uiState.reactionsFor(comment.id, comment.reactions)
-                                val baseRawImageUrl = remember(loadedPr.repoFullName) {
-                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://raw.githubusercontent.com/$it/HEAD/"
-                                    }
-                                }
-                                val baseWebUrl = remember(loadedPr.repoFullName) {
-                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                        "https://github.com/$it/blob/HEAD/"
-                                    }
-                                }
                                 TimelineCommentCard(
                                     comment = comment,
                                     baseRawImageUrl = baseRawImageUrl,
@@ -464,32 +456,33 @@ private fun PrDetailTopBar(
                 )
             }
 
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    ) {
-                        append(repoFullName)
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    ) {
-                        append(" #$prNumber")
-                    }
-                },
-                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .padding(horizontal = 8.dp),
-            )
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = repoFullName,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                    ).tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = " #$prNumber",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ).tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
 
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
@@ -626,16 +619,8 @@ private fun PrHeaderBlock(
         PrState.CLOSED -> Triple("Closed", LitHubStatusTone.CLOSED, extended.coral)
         PrState.DRAFT -> Triple("Draft", LitHubStatusTone.DRAFT, MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val branchLabel = remember(pr.sourceBranch, pr.targetBranch) {
-        val head = pr.sourceBranch.trim()
-        val base = pr.targetBranch.trim()
-        when {
-            head.isNotEmpty() && base.isNotEmpty() -> "$head → $base"
-            head.isNotEmpty() -> head
-            base.isNotEmpty() -> base
-            else -> ""
-        }
-    }
+    val headBranch = remember(pr.sourceBranch) { pr.sourceBranch.trim() }
+    val baseBranch = remember(pr.targetBranch) { pr.targetBranch.trim() }
     val relativeCreatedAt = remember(pr.createdAtRelative) {
         formatRelativeTime(pr.createdAtRelative)
     }
@@ -676,7 +661,7 @@ private fun PrHeaderBlock(
                     },
                 )
 
-                if (branchLabel.isNotEmpty()) {
+                if (headBranch.isNotEmpty() || baseBranch.isNotEmpty()) {
                     Surface(
                         onClick = onOpenCommits,
                         modifier = Modifier.height(24.dp),
@@ -687,13 +672,42 @@ private fun PrHeaderBlock(
                             modifier = Modifier.padding(horizontal = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = branchLabel,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            when {
+                                headBranch.isNotEmpty() && baseBranch.isNotEmpty() -> {
+                                    Text(
+                                        text = headBranch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Text(
+                                        text = " → ",
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = extended.textTertiary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    Text(
+                                        text = baseBranch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = headBranch.ifEmpty { baseBranch },
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1011,7 +1025,7 @@ private fun TimelineCommentCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1030,7 +1044,9 @@ private fun TimelineCommentCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable { onUserClick(comment.authorLogin) },
                     )
                     if (comment.isPendingSync) {
                         FlatStatusTag(
@@ -1507,6 +1523,7 @@ private fun QuickCommentBottomSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1622,7 +1639,9 @@ private fun PrMergeBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1763,77 +1782,83 @@ private fun PrCommitsBottomSheet(
                             .heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
-                        item {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-                                commits.forEachIndexed { index, commit ->
-                                    val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
-                                    val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
-                                    val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
+                        item(key = "commits-top-divider") {
+                            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                        }
+                        itemsIndexed(
+                            items = commits,
+                            key = { index, commit -> commit.sha.ifBlank { "commit-$index" } },
+                            contentType = { _, _ -> "commit-row" },
+                        ) { index, commit ->
+                            val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
+                            val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+                            val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
 
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    LitHubAvatar(
+                                        avatarUrl = avatarUrl,
+                                        fallbackName = authorLogin,
+                                        size = 28.dp,
+                                        onClick = if (commit.authorLogin.isNotBlank()) {
+                                            {
+                                                onDismiss()
+                                                onUserClick(commit.authorLogin)
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
-                                        LitHubAvatar(
-                                            avatarUrl = avatarUrl,
-                                            fallbackName = authorLogin,
-                                            size = 28.dp,
-                                            onClick = if (commit.authorLogin.isNotBlank()) {
-                                                {
-                                                    onDismiss()
-                                                    onUserClick(commit.authorLogin)
-                                                }
-                                            } else {
-                                                null
-                                            },
+                                        Text(
+                                            text = commit.messageHeadline,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
+                                        val meta = listOfNotNull(
+                                            authorLogin.takeIf { it.isNotBlank() },
+                                            relativeDate.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · ")
+                                        if (meta.isNotBlank()) {
                                             Text(
-                                                text = commit.messageHeadline,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
+                                                text = meta,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = extended.textTertiary,
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            val meta = listOfNotNull(
-                                                authorLogin.takeIf { it.isNotBlank() },
-                                                relativeDate.takeIf { it.isNotBlank() },
-                                            ).joinToString(" · ")
-                                            if (meta.isNotBlank()) {
-                                                Text(
-                                                    text = meta,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = extended.textTertiary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = extended.surfaceInset,
-                                        ) {
-                                            Text(
-                                                text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                            )
                                         }
                                     }
-                                    if (index < commits.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = extended.surfaceInset,
+                                    ) {
+                                        Text(
+                                            text = commit.shortSha.ifBlank { commit.sha.take(7) },
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        )
                                     }
                                 }
-                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                                if (index < commits.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
+                                }
                             }
+                        }
+                        item(key = "commits-bottom-divider") {
+                            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                         }
                     }
                 }

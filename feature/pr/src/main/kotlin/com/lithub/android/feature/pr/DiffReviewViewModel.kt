@@ -106,8 +106,23 @@ class DiffReviewViewModel @Inject constructor(
     ) { key, files, local ->
         val mergedFiles = files.map { file ->
             val extraComments = local.addedInlineComments[file.path].orEmpty()
+            val hunkLineNumbers = if (extraComments.isNotEmpty()) {
+                file.hunks.map { hunk ->
+                    hunk.lines.mapNotNullTo(mutableSetOf()) { it.newLineNumber ?: it.oldLineNumber }
+                }
+            } else {
+                emptyList()
+            }
             val updatedHunks = file.hunks.mapIndexed { idx, hunk ->
-                val combined = (hunk.inlineComments + if (idx == 0) extraComments else emptyList())
+                val matchingExtra = if (extraComments.isEmpty()) {
+                    emptyList()
+                } else {
+                    extraComments.filter { comment ->
+                        val targetIdx = hunkLineNumbers.indexOfFirst { comment.lineNumber in it }
+                        if (targetIdx >= 0) targetIdx == idx else idx == 0
+                    }
+                }
+                val combined = (hunk.inlineComments + matchingExtra)
                     .map { comment ->
                         if (comment.id in local.resolvedCommentIds) {
                             comment.copy(isResolved = !comment.isResolved)

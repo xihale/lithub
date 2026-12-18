@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,11 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -172,7 +171,7 @@ fun IssueDetailScreen(
                             bottom = innerPadding.calculateBottomPadding() + 16.dp,
                         ),
                     ) {
-                        item { FlatDetailSkeleton(sectionCount = 4) }
+                        item(key = "issue-skeleton") { FlatDetailSkeleton(sectionCount = 4) }
                     }
                 }
 
@@ -194,6 +193,12 @@ fun IssueDetailScreen(
                 else -> {
                     val issue = uiState.issue!!
                     val extended = LitHubTheme.extendedColors
+                    val baseRawImageUrl = remember(owner, repo) {
+                        "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                    }
+                    val baseWebUrl = remember(owner, repo) {
+                        "https://github.com/$owner/$repo/blob/HEAD/"
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -210,12 +215,6 @@ fun IssueDetailScreen(
                         }
 
                         item(key = "issue-body") {
-                            val baseRawImageUrl = remember(owner, repo) {
-                                "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
-                            }
-                            val baseWebUrl = remember(owner, repo) {
-                                "https://github.com/$owner/$repo/blob/HEAD/"
-                            }
                             IssueBodyCard(
                                 issue = issue,
                                 baseRawImageUrl = baseRawImageUrl,
@@ -264,12 +263,6 @@ fun IssueDetailScreen(
                                 items = issue.comments,
                                 key = { it.id },
                             ) { comment ->
-                                val baseRawImageUrl = remember(owner, repo) {
-                                    "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
-                                }
-                                val baseWebUrl = remember(owner, repo) {
-                                    "https://github.com/$owner/$repo/blob/HEAD/"
-                                }
                                 IssueCommentCard(
                                     comment = comment,
                                     baseRawImageUrl = baseRawImageUrl,
@@ -336,34 +329,34 @@ private fun IssueDetailTopBar(
                 )
             }
 
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    ) {
-                        append("$owner/$repo")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    ) {
-                        append(" #$issueNumber")
-                    }
-                },
-                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(4.dp))
                     .clickable(onClick = onRepoClick)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$owner/$repo",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                    ).tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = " #$issueNumber",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ).tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
 
             if (hasIssue) {
                 FlatStatusTag(
@@ -489,6 +482,8 @@ private fun IssueHeaderCard(
                         text = issue.author,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { onUserClick(issue.author) },
                     )
                     val openedText = listOfNotNull(
@@ -712,7 +707,9 @@ private fun IssueCommentCard(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable { onUserClick(comment.authorLogin) },
                         )
                         if (comment.authorRole.isNotBlank()) {
                             Box(
@@ -871,8 +868,9 @@ private fun EditIssueBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

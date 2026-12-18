@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +67,7 @@ fun LitHubFreePanCodeSurface(
     modifier: Modifier = Modifier,
     showLineNumbers: Boolean = true,
     lineBackgrounds: List<Color>? = null,
+    contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
 ) {
     if (lines.isEmpty()) {
         Box(modifier = modifier)
@@ -77,6 +79,7 @@ fun LitHubFreePanCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
             lineBackgrounds = lineBackgrounds,
+            contentPadding = contentPadding,
             modifier = modifier,
         )
     } else {
@@ -84,6 +87,7 @@ fun LitHubFreePanCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
             lineBackgrounds = lineBackgrounds,
+            contentPadding = contentPadding,
             modifier = modifier,
         )
     }
@@ -94,16 +98,33 @@ private fun WrappedCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
     lineBackgrounds: List<Color>?,
+    contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val listState = rememberLazyListState()
     val gutterDigits = remember(lines.size) { max(2, lines.size.toString().length) }
-    val gutterWidthDp = remember(gutterDigits) { (gutterDigits * 8 + 18).dp }
+    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
+        val digitsWidthPx = textMeasurer.measure(
+            text = "9".repeat(gutterDigits),
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        with(density) { digitsWidthPx.toDp() } + 18.dp
+    }
+
+    LaunchedEffect(lines) {
+        listState.scrollToItem(0)
+    }
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = contentPadding,
     ) {
         itemsIndexed(
             items = lines,
@@ -124,6 +145,7 @@ private fun WrappedCodeSurface(
                         color = extended.textTertiary,
                         textAlign = TextAlign.End,
                         softWrap = false,
+                        maxLines = 1,
                         modifier = Modifier
                             .width(gutterWidthDp)
                             .padding(start = 8.dp, end = 10.dp),
@@ -148,6 +170,7 @@ private fun FreePan2DCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
     lineBackgrounds: List<Color>?,
+    contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -158,7 +181,15 @@ private fun FreePan2DCodeSurface(
     val textMeasurer = rememberTextMeasurer()
 
     val gutterDigits = remember(lines.size) { max(2, lines.size.toString().length) }
-    val gutterWidthDp = remember(gutterDigits) { (gutterDigits * 8 + 20).dp }
+    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
+        val digitsWidthPx = textMeasurer.measure(
+            text = "9".repeat(gutterDigits),
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        with(density) { digitsWidthPx.toDp() } + 20.dp
+    }
     val gutterWidthPx = if (showLineNumbers) with(density) { gutterWidthDp.toPx() } else 0f
     val horizontalPaddingPx = with(density) { 24.dp.toPx() }
     val dividerStrokePx = with(density) { 0.5.dp.toPx() }
@@ -195,13 +226,23 @@ private fun FreePan2DCodeSurface(
     val latestGutterWidthPx = rememberUpdatedState(gutterWidthPx)
 
     fun currentMaxScrollX(): Float {
-        val codeViewportWidth =
-            (viewportWidthPxState.intValue - latestGutterWidthPx.value).coerceAtLeast(0f)
-        return (latestContentWidthPx.value - codeViewportWidth).coerceAtLeast(0f)
+        val viewportWidth = viewportWidthPxState.intValue
+        if (viewportWidth <= 0) return 0f
+        val codeViewportWidth = (viewportWidth - latestGutterWidthPx.value).coerceAtLeast(0f)
+        val raw = latestContentWidthPx.value - codeViewportWidth
+        return if (raw.isFinite() && raw > 0f) raw else 0f
+    }
+
+    LaunchedEffect(lines) {
+        flingJobs.cancelAll()
+        scrollXState.floatValue = 0f
+        listState.scrollToItem(0)
     }
 
     SideEffect {
-        scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
+        val maxScroll = currentMaxScrollX()
+        val current = scrollXState.floatValue
+        scrollXState.floatValue = if (current.isFinite()) current.coerceIn(0f, maxScroll) else 0f
     }
 
     DisposableEffect(flingJobs) {
@@ -221,7 +262,7 @@ private fun FreePan2DCodeSurface(
 
     fun launchIndependentFlings(velocity: Velocity) {
         flingJobs.cancelAll()
-        if (abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
+        if (velocity.y.isFinite() && abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
             flingJobs.y = coroutineScope.launch {
                 var lastValue = 0f
                 AnimationState(
@@ -240,7 +281,7 @@ private fun FreePan2DCodeSurface(
                 }
             }
         }
-        if (abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
+        if (velocity.x.isFinite() && abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
             flingJobs.x = coroutineScope.launch {
                 var lastValue = 0f
                 AnimationState(
@@ -267,7 +308,7 @@ private fun FreePan2DCodeSurface(
     LazyColumn(
         state = listState,
         userScrollEnabled = false,
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = contentPadding,
         modifier = modifier
             .clipToBounds()
             .onSizeChanged { size ->
@@ -332,7 +373,14 @@ private fun FreePan2DCodeSurface(
                                 val atVerticalEdge =
                                     (accumulated.y > 0f && !listState.canScrollBackward) ||
                                         (accumulated.y < 0f && !listState.canScrollForward)
-                                if (primarilyVertical && atVerticalEdge) {
+                                val maxScrollX = currentMaxScrollX()
+                                val currentX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
+                                val atHorizontalEdge = maxScrollX <= 0f ||
+                                    (accumulated.x > 0f && currentX <= 0f) ||
+                                    (accumulated.x < 0f && currentX >= maxScrollX)
+                                if ((primarilyVertical && atVerticalEdge) ||
+                                    (!primarilyVertical && atHorizontalEdge)
+                                ) {
                                     cancelled = true
                                     break
                                 }

@@ -747,7 +747,9 @@ internal fun LazyListScope.overviewTabItems(
         else -> {
             itemsIndexed(
                 items = events,
-                key = { index, event -> "event_${index}_${event.createdAt}_${event.repoFullName}" },
+                key = { index, event ->
+                    if (event.id.isNotBlank()) "event_${event.id}" else "event_${index}_${event.createdAt}_${event.repoFullName}"
+                },
                 contentType = { _, _ -> "activity_event" },
             ) { index, event ->
                 Column(modifier = Modifier.fillMaxWidth()) {

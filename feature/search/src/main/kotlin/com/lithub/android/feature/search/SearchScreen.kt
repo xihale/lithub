@@ -47,17 +47,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,7 +145,26 @@ fun SearchCodeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val motionScheme = MaterialTheme.motionScheme
+    var isSearchFocused by remember { mutableStateOf(false) }
+
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    val scrollDismissKeyboardConnection = remember(focusManager, keyboardController) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f && isSearchFocused) {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -158,8 +184,9 @@ fun SearchCodeScreen(
                 query = uiState.query,
                 placeholder = uiState.activeScope.placeholder,
                 onQueryChange = viewModel::onQueryChange,
+                onFocusChanged = { isSearchFocused = it },
                 onSearchSubmit = {
-                    focusManager.clearFocus()
+                    dismissKeyboard()
                     viewModel.submitQuery(uiState.query)
                 },
                 onClear = viewModel::clearQuery,
@@ -207,7 +234,8 @@ fun SearchCodeScreen(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .nestedScroll(scrollDismissKeyboardConnection),
             ) {
                 if (uiState.query.isBlank()) {
                     ExploreDiscoveryFeed(
@@ -216,17 +244,23 @@ fun SearchCodeScreen(
                         isTrendingLoading = uiState.isTrendingLoading,
                         trendingError = uiState.trendingError,
                         onSelectRecent = { term ->
-                            focusManager.clearFocus()
+                            dismissKeyboard()
                             viewModel.submitQuery(term)
                         },
                         onRemoveRecent = viewModel::removeRecentSearch,
                         onClearRecent = viewModel::clearRecentSearches,
                         onSelectTopic = { topic ->
-                            focusManager.clearFocus()
+                            dismissKeyboard()
                             viewModel.submitQuery(topic, forceReposScope = true)
                         },
-                        onOpenRepo = onOpenRepo,
-                        onUserClick = onUserClick,
+                        onOpenRepo = { owner, name ->
+                            dismissKeyboard()
+                            onOpenRepo(owner, name)
+                        },
+                        onUserClick = { login ->
+                            dismissKeyboard()
+                            onUserClick(login)
+                        },
                         onRetryTrending = viewModel::retryTrending,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -235,9 +269,16 @@ fun SearchCodeScreen(
                         uiState = uiState,
                         onRetry = viewModel::retrySearch,
                         onClearQuery = viewModel::clearQuery,
-                        onOpenRepo = onOpenRepo,
-                        onUserClick = onUserClick,
+                        onOpenRepo = { owner, name ->
+                            dismissKeyboard()
+                            onOpenRepo(owner, name)
+                        },
+                        onUserClick = { login ->
+                            dismissKeyboard()
+                            onUserClick(login)
+                        },
                         onIssueClick = { issue ->
+                            dismissKeyboard()
                             if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
                                 onIssueClick(issue.owner, issue.repo, issue.number)
                             } else {
@@ -246,7 +287,10 @@ fun SearchCodeScreen(
                                 }
                             }
                         },
-                        onOpenPr = onOpenPr,
+                        onOpenPr = { repoFullName, number ->
+                            dismissKeyboard()
+                            onOpenPr(repoFullName, number)
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -270,6 +314,7 @@ private fun SearchInputBar(
     query: String,
     placeholder: String,
     onQueryChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
     onSearchSubmit: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -324,7 +369,9 @@ private fun SearchInputBar(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { onFocusChanged(it.isFocused) },
                 )
             }
             AnimatedVisibility(

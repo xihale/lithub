@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,7 +28,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -129,6 +133,7 @@ internal fun RepoSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minHeight = 42.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .then(
                         if (selected) {
@@ -498,6 +503,7 @@ internal fun RepoIssuesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
             ) {
@@ -633,24 +639,30 @@ private fun NewIssueComposerContent(
     var body by remember { mutableStateOf("") }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "New Issue",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = repoFullName,
                     style = LitHubMonoMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             TextButton(
@@ -1072,39 +1084,45 @@ private fun ReleaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RepoMicroTag(
-                    label = release.tagName,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.LocalOffer,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp),
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RepoMicroTag(
+                        label = release.tagName,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f, fill = false),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LitHubIcons.LocalOffer,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        },
+                    )
+                    if (isLatest) {
+                        RepoMicroTag(
+                            label = "Latest",
+                            containerColor = extended.emeraldContainer,
+                            contentColor = extended.emerald,
                         )
-                    },
-                )
-                if (isLatest) {
-                    RepoMicroTag(
-                        label = "Latest",
-                        containerColor = extended.emeraldContainer,
-                        contentColor = extended.emerald,
-                    )
-                } else if (release.isPrerelease) {
-                    RepoMicroTag(
-                        label = "Pre-release",
-                        containerColor = extended.amberContainer,
-                        contentColor = extended.amber,
-                    )
-                } else if (release.isDraft) {
-                    RepoMicroTag(
-                        label = "Draft",
-                        containerColor = extended.surfaceInset,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    } else if (release.isPrerelease) {
+                        RepoMicroTag(
+                            label = "Pre-release",
+                            containerColor = extended.amberContainer,
+                            contentColor = extended.amber,
+                        )
+                    } else if (release.isDraft) {
+                        RepoMicroTag(
+                            label = "Draft",
+                            containerColor = extended.surfaceInset,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.weight(1f))
                 if (release.htmlUrl.isNotBlank()) {
                     IconButton(
                         onClick = { onOpenUrl(release.htmlUrl) },

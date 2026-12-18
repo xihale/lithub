@@ -42,6 +42,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -356,14 +357,16 @@ private fun LazyListScope.notificationGroupSection(
             modifier = Modifier.animateItem(),
         ) {
             notifications.forEachIndexed { index, item ->
-                SwipeableNotificationRow(
-                    item = item,
-                    onClick = { onClick(item) },
-                    onSwipeDone = { onSwipeDone(item) },
-                    onSwipeMute = { onSwipeMute(item) },
-                )
-                if (index < notifications.lastIndex) {
-                    LitHubHairlineDivider(startIndent = 50.dp)
+                key(item.id) {
+                    SwipeableNotificationRow(
+                        item = item,
+                        onClick = { onClick(item) },
+                        onSwipeDone = { onSwipeDone(item) },
+                        onSwipeMute = { onSwipeMute(item) },
+                    )
+                    if (index < notifications.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 50.dp)
+                    }
                 }
             }
         }
@@ -380,7 +383,9 @@ private fun SwipeableNotificationRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = LocalHapticFeedback.current
-    val dismissState = rememberSwipeToDismissBoxState()
+    val dismissState = rememberSwipeToDismissBoxState(
+        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+    )
 
     LaunchedEffect(dismissState.currentValue) {
         when (dismissState.currentValue) {
@@ -401,54 +406,59 @@ private fun SwipeableNotificationRow(
         enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = true,
         backgroundContent = {
-            val isMuting = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            if (isMuting) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(extended.amberContainer)
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.NotificationsOff,
-                        contentDescription = "Mute thread",
-                        tint = extended.amber,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Mute",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = extended.amber,
-                    )
+            when (dismissState.dismissDirection) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(extended.amberContainer)
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.NotificationsOff,
+                            contentDescription = "Mute thread",
+                            tint = extended.amber,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Mute",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = extended.amber,
+                        )
+                    }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(extended.emeraldContainer)
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Check,
-                        contentDescription = "Mark as done",
-                        tint = extended.emerald,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Done",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = extended.emerald,
-                    )
+                SwipeToDismissBoxValue.EndToStart -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(extended.emeraldContainer)
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Check,
+                            contentDescription = "Mark as done",
+                            tint = extended.emerald,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Done",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = extended.emerald,
+                        )
+                    }
+                }
+                SwipeToDismissBoxValue.Settled -> {
+                    Box(modifier = Modifier.fillMaxSize())
                 }
             }
         },

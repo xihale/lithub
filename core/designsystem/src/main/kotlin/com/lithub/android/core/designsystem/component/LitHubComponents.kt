@@ -101,6 +101,11 @@ private data class PressScaleElement(
     }
 }
 
+private val PressScaleSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+
 private class PressScaleNode(
     private var interactionSource: InteractionSource,
     private var pressedScale: Float,
@@ -110,6 +115,11 @@ private class PressScaleNode(
 
     override fun onAttach() {
         startCollecting()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
     }
 
     fun updateParams(newSource: InteractionSource, newPressedScale: Float) {
@@ -125,17 +135,16 @@ private class PressScaleNode(
     private fun startCollecting() {
         collectJob?.cancel()
         collectJob = coroutineScope.launch {
-            val pressSpec = spring<Float>(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            )
+            if (scale.value != 1f) {
+                scale.snapTo(1f)
+            }
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> {
-                        launch { scale.animateTo(pressedScale, pressSpec) }
+                        launch { scale.animateTo(pressedScale, PressScaleSpec) }
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        launch { scale.animateTo(1f, pressSpec) }
+                        launch { scale.animateTo(1f, PressScaleSpec) }
                     }
                 }
             }
@@ -384,61 +393,68 @@ fun LitHubRepoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (showLanguage) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    LitHubLanguageDot(language = language!!, size = 8.dp)
-                    Text(
-                        text = language,
-                        style = LitHubMetaTextStyle,
-                        color = onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = LitHubIcons.StarBorder,
-                    contentDescription = null,
-                    tint = onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = formatCompactCount(starsCount),
-                    style = LitHubMetaTextStyle,
-                    color = onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+                if (showLanguage) {
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        LitHubLanguageDot(language = language!!, size = 8.dp)
+                        Text(
+                            text = language,
+                            style = LitHubMetaTextStyle,
+                            color = onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
 
-            if (forksCount > 0) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Icon(
-                        imageVector = LitHubIcons.CallSplit,
+                        imageVector = LitHubIcons.StarBorder,
                         contentDescription = null,
                         tint = onSurfaceVariant,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = formatCompactCount(forksCount),
+                        text = formatCompactCount(starsCount),
                         style = LitHubMetaTextStyle,
                         color = onSurfaceVariant,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.weight(1f))
+                if (forksCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.CallSplit,
+                            contentDescription = null,
+                            tint = onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = formatCompactCount(forksCount),
+                            style = LitHubMetaTextStyle,
+                            color = onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
 
             if (formattedUpdatedAt.isNotEmpty()) {
                 Text(
@@ -446,6 +462,8 @@ fun LitHubRepoRow(
                     style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
