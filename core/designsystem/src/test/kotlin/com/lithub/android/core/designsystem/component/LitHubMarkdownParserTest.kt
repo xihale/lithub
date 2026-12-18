@@ -852,4 +852,35 @@ class LitHubMarkdownParserTest {
         assertTrue(truncated)
         assertEquals(MAX_CLIPBOARD_CHARS, sanitized.length)
     }
+
+    @Test
+    fun `standalone non-badge image lines after prose are isolated into their own paragraph`() {
+        val md = """
+            Here is the screenshot:
+            ![Demo](https://raw.githubusercontent.com/org/repo/main/demo.png)
+            Caption text below.
+
+            Inline icon ![icon](https://raw.githubusercontent.com/org/repo/main/icon.png) stays inline.
+
+            ![CI](https://img.shields.io/badge/ci-passing-green) ![License](https://img.shields.io/badge/license-MIT-blue)
+            Next line after badges.
+        """.trimIndent()
+
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertTrue(
+            content.contains(
+                "Here is the screenshot:\n\n![Demo](https://raw.githubusercontent.com/org/repo/main/demo.png)\n\nCaption text below.",
+            ),
+        )
+        assertTrue(
+            content.contains(
+                "Inline icon ![icon](https://raw.githubusercontent.com/org/repo/main/icon.png) stays inline.",
+            ),
+        )
+        assertTrue(
+            content.contains(
+                "![CI](https://img.shields.io/badge/ci-passing-green) ![License](https://img.shields.io/badge/license-MIT-blue)\nNext line after badges.",
+            ),
+        )
+    }
 }

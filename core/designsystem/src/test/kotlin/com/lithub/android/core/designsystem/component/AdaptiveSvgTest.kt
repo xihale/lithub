@@ -346,6 +346,16 @@ class AdaptiveSvgTest {
         )
         assertEquals(140f, tallSize.width, 0.5f)
         assertEquals(420f, tallSize.height, 0.5f)
+
+        // Loading placeholder for a badge stays compact instead of jumping to 240x96dp
+        val badgeLoadingSize = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = Size.Unspecified,
+            isLikelyBadge = true,
+        )
+        assertEquals(96f, badgeLoadingSize.width, 0.5f)
+        assertEquals(22f, badgeLoadingSize.height, 0.5f)
     }
 
     @Test

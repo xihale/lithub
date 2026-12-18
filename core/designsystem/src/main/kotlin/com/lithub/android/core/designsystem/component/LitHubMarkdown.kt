@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -1664,8 +1667,13 @@ private fun TableCellImage(
         ImageRequest.Builder(context)
             .data(image.url)
             .apply {
-                if (kind == TableCellImageKind.ICON) {
-                    size(iconPx, iconPx)
+                when {
+                    kind == TableCellImageKind.ICON -> size(iconPx, iconPx)
+                    isLikelySvgUrl(image.url) -> size(CoilSize.ORIGINAL)
+                    kind == TableCellImageKind.SCREENSHOT -> {
+                        size(MARKDOWN_RASTER_MAX_SIZE)
+                        precision(Precision.INEXACT)
+                    }
                 }
             }
             .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
@@ -1683,11 +1691,7 @@ private fun TableCellImage(
 
         TableCellImageKind.ICON -> Modifier.size(TABLE_ICON_HEIGHT)
     }
-    val contentScale = if (kind == TableCellImageKind.SCREENSHOT) {
-        ContentScale.FillWidth
-    } else {
-        ContentScale.Fit
-    }
+    val contentScale = ContentScale.Fit
     val clipShape = if (kind == TableCellImageKind.SCREENSHOT) {
         TableScreenshotShape
     } else {
@@ -1745,9 +1749,10 @@ internal fun computeMarkdownImagePlaceholderSize(
     density: Density,
     containerSize: Size,
     intrinsicImageSize: Size,
+    isLikelyBadge: Boolean = false,
 ): Size {
     if (containerSize == Size.Unspecified || containerSize.width <= 0f || !containerSize.width.isFinite()) {
-        return Size(180f, 180f)
+        return if (isLikelyBadge) Size(96f, 22f) else Size(180f, 180f)
     }
     val containerWDp = containerSize.width / density.density
     if (intrinsicImageSize == Size.Unspecified ||
@@ -1756,6 +1761,9 @@ internal fun computeMarkdownImagePlaceholderSize(
         !intrinsicImageSize.width.isFinite() ||
         !intrinsicImageSize.height.isFinite()
     ) {
+        if (isLikelyBadge) {
+            return Size(minOf(containerWDp, 96f), 22f)
+        }
         val loadingWDp = minOf(containerWDp, 240f)
         val loadingHDp = 96f
         return Size(loadingWDp, loadingHDp)
@@ -1907,11 +1915,13 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
     return images
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownBlockImages(
     images: List<MarkdownBlockImageSpec>,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val isDark = LitHubTheme.extendedColors.isDark
     val svgAdaptationMode = LocalSvgAdaptationMode.current
     val imagePreviewer = LocalImagePreviewer.current
@@ -1922,49 +1932,150 @@ private fun MarkdownBlockImages(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        images.forEach { spec ->
-            val request = remember(spec.imageUrl, context, isDark, svgAdaptationMode) {
-                ImageRequest.Builder(context)
-                    .data(spec.imageUrl)
-                    .apply {
-                        if (isLikelySvgUrl(spec.imageUrl)) {
-                            size(CoilSize.ORIGINAL)
-                        } else {
-                            size(MARKDOWN_RASTER_MAX_SIZE)
-                            precision(Precision.INEXACT)
-                        }
-                    }
-                    .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
-                    .build()
-            }
-            val clickModifier = when {
-                imagePreviewer != null -> Modifier.clickable(
-                    interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    imagePreviewer(
-                        MediaPreviewRequest(
-                            imageUrl = spec.imageUrl,
-                            title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
-                            sourceUrl = spec.linkUrl,
-                        ),
-                    )
+        var idx = 0
+        while (idx < images.size) {
+            if (isLikelyBadgeUrl(images[idx].imageUrl)) {
+                val badgeGroup = mutableListOf<MarkdownBlockImageSpec>()
+                while (idx < images.size && isLikelyBadgeUrl(images[idx].imageUrl)) {
+                    badgeGroup += images[idx]
+                    idx++
                 }
-                spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-                else -> Modifier
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    badgeGroup.forEach { spec ->
+                        MarkdownBlockImageItem(
+                            spec = spec,
+                            isBadge = true,
+                            context = context,
+                            density = density,
+                            isDark = isDark,
+                            svgAdaptationMode = svgAdaptationMode,
+                            imagePreviewer = imagePreviewer,
+                            uriHandler = uriHandler,
+                        )
+                    }
+                }
+            } else {
+                MarkdownBlockImageItem(
+                    spec = images[idx],
+                    isBadge = false,
+                    context = context,
+                    density = density,
+                    isDark = isDark,
+                    svgAdaptationMode = svgAdaptationMode,
+                    imagePreviewer = imagePreviewer,
+                    uriHandler = uriHandler,
+                )
+                idx++
             }
-            AsyncImage(
-                model = request,
-                contentDescription = spec.alt.ifBlank { null },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-                    .clip(BlockImageShape)
-                    .then(clickModifier),
-            )
         }
     }
+}
+
+@Composable
+private fun MarkdownBlockImageItem(
+    spec: MarkdownBlockImageSpec,
+    isBadge: Boolean,
+    context: Context,
+    density: Density,
+    isDark: Boolean,
+    svgAdaptationMode: SvgAdaptationMode,
+    imagePreviewer: ((MediaPreviewRequest) -> Unit)?,
+    uriHandler: UriHandler,
+) {
+    var loadFailed by remember(spec.imageUrl) { mutableStateOf(false) }
+    var smallRasterMaxWidthDp by remember(spec.imageUrl) { mutableStateOf<Dp?>(null) }
+
+    val clickModifier = when {
+        imagePreviewer != null -> Modifier.clickable(
+            interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
+            indication = null,
+        ) {
+            imagePreviewer(
+                MediaPreviewRequest(
+                    imageUrl = spec.imageUrl,
+                    title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
+                    sourceUrl = spec.linkUrl,
+                ),
+            )
+        }
+        spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+        else -> Modifier
+    }
+
+    if (loadFailed) {
+        if (spec.alt.isNotBlank()) {
+            Text(
+                text = spec.alt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (spec.linkUrl != null) {
+                    Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+                } else {
+                    Modifier
+                },
+            )
+        }
+        return
+    }
+
+    val isSvg = remember(spec.imageUrl) { isLikelySvgUrl(spec.imageUrl) }
+    val request = remember(spec.imageUrl, isSvg, context, isDark, svgAdaptationMode) {
+        ImageRequest.Builder(context)
+            .data(spec.imageUrl)
+            .apply {
+                if (isSvg) {
+                    size(CoilSize.ORIGINAL)
+                } else {
+                    size(MARKDOWN_RASTER_MAX_SIZE)
+                    precision(Precision.INEXACT)
+                }
+            }
+            .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+            .build()
+    }
+
+    val sizingModifier = if (isBadge) {
+        Modifier
+            .height(TABLE_BADGE_HEIGHT)
+            .widthIn(min = TABLE_BADGE_HEIGHT, max = 220.dp)
+            .clip(TableBadgeShape)
+    } else {
+        val cappedWidth = smallRasterMaxWidthDp
+        val widthModifier = if (cappedWidth != null) {
+            Modifier.widthIn(max = cappedWidth)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        widthModifier
+            .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+            .clip(BlockImageShape)
+    }
+
+    AsyncImage(
+        model = request,
+        contentDescription = spec.alt.ifBlank { null },
+        contentScale = ContentScale.Fit,
+        onSuccess = { state ->
+            if (!isBadge && !isSvg) {
+                val intrinsic = state.painter.intrinsicSize
+                if (intrinsic != Size.Unspecified &&
+                    intrinsic.width.isFinite() &&
+                    intrinsic.height.isFinite() &&
+                    intrinsic.width in 1f..320f &&
+                    intrinsic.height in 1f..320f
+                ) {
+                    val naturalDp = intrinsic.width / density.density
+                    smallRasterMaxWidthDp = maxOf(naturalDp, MIN_LOGO_WIDTH_DP).dp
+                }
+            }
+        },
+        onError = { loadFailed = true },
+        modifier = sizingModifier.then(clickModifier),
+    )
 }
 
 private val MARKDOWN_RASTER_MAX_SIZE = CoilSize(1440, 1440)
@@ -2003,7 +2114,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         }
         val imageModifier = if (imagePreviewer != null) {
             Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .clickable(
                     interactionSource = remember(link) { MutableInteractionSource() },
                     indication = null,
@@ -2016,7 +2127,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
                     )
                 }
         } else {
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxSize()
         }
         return ImageData(
             painter = rememberAsyncImagePainter(model = request),
@@ -2041,6 +2152,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
             density = density,
             containerSize = containerSize,
             intrinsicImageSize = imageSize,
+            isLikelyBadge = isLikelyBadgeUrl(link),
         ),
     )
 }
@@ -3109,7 +3221,56 @@ private fun preprocessProseChunk(
     // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
     out = decodeHtmlEntities(out)
 
+    // Ensure standalone non-badge image lines (e.g. `Text\n![screenshot](url)` in issues/PRs/READMEs)
+    // become their own paragraph so MarkdownBlockImages renders them natively without inline clipping.
+    out = isolateStandaloneBlockImageLines(out)
+
     out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+}
+
+private val STANDALONE_MD_IMAGE_LINE_REGEX = Regex(
+    """^\s*(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\))(?:\s+(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\)))*\s*$""",
+)
+private val MD_IMAGE_URL_EXTRACT_REGEX = Regex("""!\[[^\]]*]\(([^)\s]+)\)""")
+
+private fun isolateStandaloneBlockImageLines(text: String): String {
+    if (!text.contains("![")) return text
+    val lines = text.split('\n')
+    var changed = false
+    val sb = StringBuilder(text.length + 32)
+    for (i in lines.indices) {
+        val line = lines[i]
+        val trimmed = line.trim()
+        val shouldIsolate = trimmed.isNotEmpty() &&
+            !trimmed.startsWith("|") &&
+            !trimmed.startsWith(">") &&
+            !trimmed.startsWith("#") &&
+            STANDALONE_MD_IMAGE_LINE_REGEX.matches(trimmed) &&
+            MD_IMAGE_URL_EXTRACT_REGEX.findAll(trimmed).any { match ->
+                val url = match.groupValues[1]
+                isAllowedRemoteImageUrl(url) && !isLikelyBadgeUrl(url)
+            }
+        if (shouldIsolate) {
+            val prevBlank = i == 0 || lines[i - 1].isBlank()
+            val nextBlank = i == lines.lastIndex || lines[i + 1].isBlank()
+            if (!prevBlank) {
+                sb.append('\n')
+                changed = true
+            }
+            sb.append(line)
+            if (i < lines.lastIndex) {
+                sb.append('\n')
+                if (!nextBlank) {
+                    sb.append('\n')
+                    changed = true
+                }
+            }
+        } else {
+            sb.append(line)
+            if (i < lines.lastIndex) sb.append('\n')
+        }
+    }
+    return if (changed) sb.toString() else text
 }
 
 private const val GH_DARK_MODE_ONLY_FRAGMENT = "#gh-dark-mode-only"

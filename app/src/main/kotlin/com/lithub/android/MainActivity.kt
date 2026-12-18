@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -84,6 +85,8 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -1407,6 +1410,22 @@ private fun KeepAliveTopLevelTabs(
                         .zIndex(if (isSelected) 1f else 0f)
                         .graphicsLayer { alpha = tabAlpha }
                         .background(backgroundColor)
+                        .focusProperties { canFocus = isSelected }
+                        .then(
+                            if (!isSelected) {
+                                Modifier.pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                                it.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .semantics {
                             if (!isSelected) {
                                 hideFromAccessibility()
@@ -1431,13 +1450,18 @@ private class TabLifecycleOwner : LifecycleOwner {
         get() = registry
 
     fun syncState(parentState: Lifecycle.State, isActive: Boolean) {
+        val current = registry.currentState
+        if (current == Lifecycle.State.DESTROYED) return
         val target = when {
             parentState == Lifecycle.State.DESTROYED -> Lifecycle.State.DESTROYED
             isActive -> parentState
             parentState.isAtLeast(Lifecycle.State.CREATED) -> Lifecycle.State.CREATED
             else -> parentState
         }
-        if (registry.currentState != target) {
+        if (current == Lifecycle.State.INITIALIZED && target == Lifecycle.State.DESTROYED) {
+            return
+        }
+        if (current != target) {
             registry.currentState = target
         }
     }
