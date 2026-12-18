@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -200,7 +201,6 @@ fun RepoOverviewScreen(
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
-    var showActionsSheet by remember { mutableStateOf(false) }
 
     val repo = uiState.repo
     val resolvedOwner = repo?.owner ?: owner
@@ -213,7 +213,7 @@ fun RepoOverviewScreen(
         uiState.issuesSheet.isOpen && repo != null -> RepoActiveSubpage.ISSUES
         uiState.pullRequestsSheet.isOpen && repo != null -> RepoActiveSubpage.PULL_REQUESTS
         uiState.commitsSheet.isOpen -> RepoActiveSubpage.COMMITS
-        showActionsSheet -> RepoActiveSubpage.ACTIONS
+        uiState.actionsSheet.isOpen -> RepoActiveSubpage.ACTIONS
         uiState.releasesSheet.isOpen -> RepoActiveSubpage.RELEASES
         uiState.peopleSheet.isOpen -> RepoActiveSubpage.PEOPLE
         else -> RepoActiveSubpage.NONE
@@ -437,7 +437,7 @@ fun RepoOverviewScreen(
                                 onIssuesClick = viewModel::openIssuesSheet,
                                 onPullRequestsClick = viewModel::openPullRequestsSheet,
                                 onCommitsClick = viewModel::openCommitsSheet,
-                                onActionsClick = { showActionsSheet = true },
+                                onActionsClick = viewModel::openActionsSheet,
                                 onReleasesClick = viewModel::openReleasesSheet,
                                 onPeopleClick = { viewModel.openPeopleSheet(0) },
                             )
@@ -689,8 +689,10 @@ fun RepoOverviewScreen(
                     ) {
                         RepoActionsScreen(
                             repoFullName = "$resolvedOwner/$resolvedName",
-                            runs = uiState.workflowRuns,
-                            onDismiss = { showActionsSheet = false },
+                            state = uiState.actionsSheet,
+                            onRetry = viewModel::loadWorkflowRuns,
+                            onOpenUrl = openUrl,
+                            onDismiss = viewModel::dismissActionsSheet,
                         )
                     }
                 }
@@ -1138,7 +1140,7 @@ private fun RepoNavigationCard(
     repo: RepoSummary,
     activeBranch: String,
     openPrsCount: Int,
-    workflowRuns: List<RepoWorkflowRun>,
+    workflowRuns: List<WorkflowRunItem>,
     onCodeClick: () -> Unit,
     onIssuesClick: () -> Unit,
     onPullRequestsClick: () -> Unit,

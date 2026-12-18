@@ -40,6 +40,7 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubBranchDto
 import com.lithub.android.core.network.GitHubCheckRunDto
@@ -61,6 +62,7 @@ import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
@@ -1023,6 +1025,15 @@ class DefaultLitHubRepository @Inject constructor(
         Timber.w(error, "Failed to fetch releases for %s/%s", owner, repo)
     }
 
+    override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> = runCatching {
+        apiService.getRepoWorkflowRuns(owner = owner, repo = repo, perPage = 25)
+            .workflowRuns
+            .map { it.toWorkflowRunItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch workflow runs for %s/%s", owner, repo)
+    }
+
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = runCatching {
         apiService.getRepoContributors(owner = owner, repo = repo, perPage = 30)
             .map { it.toUserSummary() }
@@ -1909,6 +1920,37 @@ internal fun GitHubReleaseDto.toReleaseItem(): ReleaseItem = ReleaseItem(
         )
     },
 )
+
+internal fun GitHubWorkflowRunDto.toWorkflowRunItem(): WorkflowRunItem {
+    val normalizedStatus = status?.lowercase().orEmpty()
+    val normalizedConclusion = conclusion?.lowercase()
+    val checkStatus = when (normalizedStatus) {
+        "in_progress" -> CheckStatus.RUNNING
+        "queued", "waiting", "requested", "pending" -> CheckStatus.PENDING
+        "completed" -> when (normalizedConclusion) {
+            "success", "neutral", "skipped" -> CheckStatus.PASSING
+            "failure", "timed_out", "startup_failure", "action_required" -> CheckStatus.FAILING
+            else -> CheckStatus.PENDING
+        }
+        else -> CheckStatus.PENDING
+    }
+    val resolvedName = name?.takeIf { it.isNotBlank() } ?: "Workflow"
+    val resolvedTitle = displayTitle?.takeIf { it.isNotBlank() } ?: resolvedName
+    val rawTimestamp = updatedAt?.takeIf { it.isNotBlank() } ?: createdAt.orEmpty()
+    return WorkflowRunItem(
+        id = id.toString(),
+        name = resolvedName,
+        displayTitle = resolvedTitle,
+        runNumber = runNumber,
+        branch = headBranch.orEmpty(),
+        event = event.orEmpty(),
+        status = checkStatus,
+        conclusion = normalizedConclusion,
+        actorLogin = actor?.login.orEmpty(),
+        updatedAt = formatRelativeIsoTime(rawTimestamp).ifBlank { rawTimestamp },
+        htmlUrl = htmlUrl.orEmpty(),
+    )
+}
 
 internal fun GitHubReactionsDto?.toReactionMap(): Map<String, Int> {
     if (this == null) return emptyMap()

@@ -337,6 +337,21 @@ data class ReleaseItem(
 )
 
 @Serializable
+data class WorkflowRunItem(
+    val id: String,
+    val name: String,
+    val displayTitle: String = "",
+    val runNumber: Int = 0,
+    val branch: String = "",
+    val event: String = "",
+    val status: CheckStatus = CheckStatus.PENDING,
+    val conclusion: String? = null,
+    val actorLogin: String = "",
+    val updatedAt: String = "",
+    val htmlUrl: String = "",
+)
+
+@Serializable
 data class IssueSummary(
     val id: String,
     val owner: String,

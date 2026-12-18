@@ -100,6 +100,7 @@ import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowRunItem
 import java.util.Locale
 
 @Composable
@@ -2154,7 +2155,9 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
 @Composable
 internal fun RepoActionsScreen(
     repoFullName: String,
-    runs: List<RepoWorkflowRun>,
+    state: RepoActionsSheetState,
+    onRetry: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -2206,8 +2209,19 @@ internal fun RepoActionsScreen(
                 .padding(innerPadding),
         ) {
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-            if (runs.isEmpty()) {
-                Box(
+            when {
+                state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                state.errorMessage != null && state.runs.isEmpty() -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    LitHubErrorState(
+                        message = state.errorMessage,
+                        onRetry = onRetry,
+                    )
+                }
+                state.runs.isEmpty() -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -2218,59 +2232,28 @@ internal fun RepoActionsScreen(
                         icon = LitHubIcons.PlayCircle,
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                ) {
-                    itemsIndexed(
-                        items = runs,
-                        key = { index, run -> "${run.id}_$index" },
-                    ) { index, run ->
-                        val (label, tagBg, tagFg) = when (run.status) {
-                            CheckStatus.PASSING -> Triple("Passing", extended.emeraldContainer, extended.emerald)
-                            CheckStatus.RUNNING -> Triple("Running", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-                            CheckStatus.FAILING -> Triple("Failing", extended.coralContainer, extended.coral)
-                            CheckStatus.PENDING -> Triple("Pending", extended.amberContainer, extended.amber)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = run.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = listOf(run.branch, run.duration)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                    style = LitHubMonoMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            RepoMicroTag(
-                                label = label,
-                                containerColor = tagBg,
-                                contentColor = tagFg,
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                    ) {
+                        itemsIndexed(
+                            items = state.runs,
+                            key = { index, run -> "${run.id}_$index" },
+                        ) { index, run ->
+                            WorkflowRunRow(
+                                run = run,
+                                onClick = {
+                                    if (run.htmlUrl.isNotBlank()) {
+                                        onOpenUrl(run.htmlUrl)
+                                    }
+                                },
                             )
-                        }
-                        if (index < runs.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                            if (index < state.runs.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                            }
                         }
                     }
                 }
@@ -2278,6 +2261,114 @@ internal fun RepoActionsScreen(
         }
     }
 }
+
+@Composable
+private fun WorkflowRunRow(
+    run: WorkflowRunItem,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val (label, icon, tagBg, tagFg) = when {
+        run.conclusion == "cancelled" -> Quadruple(
+            "Cancelled",
+            LitHubIcons.Schedule,
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        run.conclusion == "skipped" -> Quadruple(
+            "Skipped",
+            LitHubIcons.Schedule,
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        run.status == CheckStatus.PASSING -> Quadruple(
+            "Passing",
+            LitHubIcons.CheckCircle,
+            extended.emeraldContainer,
+            extended.emerald,
+        )
+        run.status == CheckStatus.RUNNING -> Quadruple(
+            "Running",
+            LitHubIcons.Sync,
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.primary,
+        )
+        run.status == CheckStatus.FAILING -> Quadruple(
+            "Failing",
+            LitHubIcons.ErrorOutline,
+            extended.coralContainer,
+            extended.coral,
+        )
+        else -> Quadruple(
+            "Pending",
+            LitHubIcons.Schedule,
+            extended.amberContainer,
+            extended.amber,
+        )
+    }
+
+    val primaryTitle = run.displayTitle.ifBlank { run.name }
+    val metaLine = buildList {
+        if (run.name.isNotBlank() && !run.name.equals(primaryTitle, ignoreCase = true)) {
+            add(run.name)
+        }
+        if (run.runNumber > 0) add("#${run.runNumber}")
+        if (run.branch.isNotBlank()) add(run.branch)
+        if (run.event.isNotBlank()) add(run.event.replace('_', ' '))
+        if (run.updatedAt.isNotBlank()) add(run.updatedAt)
+    }.joinToString(" · ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = run.htmlUrl.isNotBlank(), onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tagFg,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(18.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = primaryTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metaLine.isNotBlank()) {
+                Text(
+                    text = metaLine,
+                    style = LitHubMonoMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        RepoMicroTag(
+            label = label,
+            containerColor = tagBg,
+            contentColor = tagFg,
+        )
+    }
+}
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+)
 
 // --- 7. Releases Screen ---
 

@@ -15,6 +15,7 @@ import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowRunItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -33,12 +34,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class RepoWorkflowRun(
-    val id: String,
-    val name: String,
-    val branch: String,
-    val duration: String,
-    val status: CheckStatus,
+data class RepoActionsSheetState(
+    val isOpen: Boolean = false,
+    val runs: ImmutableList<WorkflowRunItem> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val hasLoaded: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 data class RepoCodeBrowserState(
@@ -122,12 +123,13 @@ data class RepoUiState(
     val extraForks: Int = 0,
     val hasForked: Boolean = false,
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
-    val workflowRuns: ImmutableList<RepoWorkflowRun> = persistentListOf(),
+    val workflowRuns: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
     val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
     val issuesSheet: RepoIssuesSheetState = RepoIssuesSheetState(),
     val pullRequestsSheet: RepoPullRequestsSheetState = RepoPullRequestsSheetState(),
     val commitsSheet: RepoCommitsSheetState = RepoCommitsSheetState(),
+    val actionsSheet: RepoActionsSheetState = RepoActionsSheetState(),
     val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
     val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
 ) {
@@ -171,6 +173,7 @@ class RepoViewModel @Inject constructor(
         val issuesSheet: RepoIssuesSheetState = RepoIssuesSheetState(),
         val pullRequestsSheet: RepoPullRequestsSheetState = RepoPullRequestsSheetState(),
         val commitsSheet: RepoCommitsSheetState = RepoCommitsSheetState(),
+        val actionsSheet: RepoActionsSheetState = RepoActionsSheetState(),
         val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
         val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
     )
@@ -219,12 +222,13 @@ class RepoViewModel @Inject constructor(
             extraForks = overrides.extraForks,
             hasForked = overrides.hasForked,
             activePullRequests = repoPrs,
-            workflowRuns = persistentListOf(),
+            workflowRuns = sheets.actionsSheet.runs,
             codeBrowser = sheets.codeBrowser,
             branchSheet = sheets.branchSheet,
             issuesSheet = sheets.issuesSheet,
             pullRequestsSheet = sheets.pullRequestsSheet,
             commitsSheet = sheets.commitsSheet,
+            actionsSheet = sheets.actionsSheet,
             releasesSheet = sheets.releasesSheet,
             peopleSheet = sheets.peopleSheet,
         )
@@ -249,6 +253,7 @@ class RepoViewModel @Inject constructor(
                 }
                 isFetching.value = false
             }
+            loadWorkflowRuns()
         }
     }
 
@@ -858,6 +863,54 @@ class RepoViewModel @Inject constructor(
                     detailErrorMessage = null,
                 ),
             )
+        }
+    }
+
+    // --- Actions Sheet ---
+
+    fun openActionsSheet() {
+        val current = sheetStates.value.actionsSheet
+        sheetStates.update { it.copy(actionsSheet = current.copy(isOpen = true, errorMessage = null)) }
+        if ((!current.hasLoaded || current.runs.isEmpty()) && !current.isLoading) {
+            loadWorkflowRuns()
+        }
+    }
+
+    fun dismissActionsSheet() {
+        sheetStates.update { it.copy(actionsSheet = it.actionsSheet.copy(isOpen = false)) }
+    }
+
+    fun loadWorkflowRuns() {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(actionsSheet = it.actionsSheet.copy(isLoading = true, errorMessage = null))
+            }
+            repository.getRepoWorkflowRuns(key.owner, key.name)
+                .onSuccess { runs ->
+                    if (repoKey.value != key) return@onSuccess
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                runs = runs.toImmutableList(),
+                                isLoading = false,
+                                hasLoaded = true,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key) return@onFailure
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                isLoading = false,
+                                errorMessage = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
         }
     }
 

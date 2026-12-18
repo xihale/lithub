@@ -20,9 +20,11 @@ import com.lithub.android.core.network.GitHubReleaseAssetDto
 import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.RepoPermissionsDto
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -319,5 +321,107 @@ class GitHubMappersTest {
                 viewerLogin = null,
             ).viewerCanEdit,
         )
+    }
+
+    @Test
+    fun `deserializes real github actions json with null fields and maps workflow runs cleanly`() {
+        val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+            isLenient = true
+        }
+        val rawPayload = """
+            {
+              "total_count": 4,
+              "workflow_runs": [
+                {
+                  "id": 50111826291,
+                  "name": "Release",
+                  "head_branch": "v0.0.1-beta.49",
+                  "display_title": "chore(release): prepare v0.0.1-beta.49",
+                  "run_number": 57,
+                  "event": "push",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "html_url": "https://github.com/xihale/goke/actions/runs/50111826291",
+                  "created_at": "2026-12-17T17:17:33Z",
+                  "updated_at": "2026-12-17T17:21:33Z",
+                  "actor": {
+                    "login": "xihale",
+                    "avatar_url": "https://avatars.githubusercontent.com/u/62087089?v=4"
+                  }
+                },
+                {
+                  "id": 50111826292,
+                  "name": "CI",
+                  "head_branch": "main",
+                  "display_title": "feat: add actions support",
+                  "run_number": 58,
+                  "event": "pull_request",
+                  "status": "in_progress",
+                  "conclusion": null,
+                  "html_url": "https://github.com/xihale/goke/actions/runs/50111826292",
+                  "created_at": "2026-12-18T01:00:00Z",
+                  "updated_at": "2026-12-18T01:02:00Z",
+                  "actor": null
+                },
+                {
+                  "id": 50111826293,
+                  "name": "Lint",
+                  "head_branch": null,
+                  "display_title": null,
+                  "run_number": 59,
+                  "event": "schedule",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "html_url": "https://github.com/xihale/goke/actions/runs/50111826293",
+                  "created_at": "2026-12-17T12:00:00Z",
+                  "updated_at": null
+                },
+                {
+                  "id": 50111826294,
+                  "name": null,
+                  "head_branch": null,
+                  "display_title": null,
+                  "run_number": 60,
+                  "event": "workflow_dispatch",
+                  "status": "completed",
+                  "conclusion": "cancelled",
+                  "html_url": null
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<GitHubWorkflowRunsResponseDto>(rawPayload)
+        assertEquals(4, decoded.totalCount)
+        assertEquals(4, decoded.workflowRuns.size)
+
+        val mapped = decoded.workflowRuns.map { it.toWorkflowRunItem() }
+
+        assertEquals("50111826291", mapped[0].id)
+        assertEquals("Release", mapped[0].name)
+        assertEquals("chore(release): prepare v0.0.1-beta.49", mapped[0].displayTitle)
+        assertEquals(57, mapped[0].runNumber)
+        assertEquals("v0.0.1-beta.49", mapped[0].branch)
+        assertEquals("push", mapped[0].event)
+        assertEquals(CheckStatus.PASSING, mapped[0].status)
+        assertEquals("success", mapped[0].conclusion)
+        assertEquals("xihale", mapped[0].actorLogin)
+        assertEquals("https://github.com/xihale/goke/actions/runs/50111826291", mapped[0].htmlUrl)
+
+        assertEquals(CheckStatus.RUNNING, mapped[1].status)
+        assertEquals(null, mapped[1].conclusion)
+        assertEquals("", mapped[1].actorLogin)
+
+        assertEquals(CheckStatus.FAILING, mapped[2].status)
+        assertEquals("Lint", mapped[2].displayTitle)
+        assertEquals("", mapped[2].branch)
+
+        assertEquals("Workflow", mapped[3].name)
+        assertEquals("Workflow", mapped[3].displayTitle)
+        assertEquals(CheckStatus.PENDING, mapped[3].status)
+        assertEquals("cancelled", mapped[3].conclusion)
+        assertEquals("", mapped[3].htmlUrl)
     }
 }

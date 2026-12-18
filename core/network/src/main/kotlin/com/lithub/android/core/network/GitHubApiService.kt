@@ -399,6 +399,28 @@ data class GitHubReleaseAssetDto(
 )
 
 @Serializable
+data class GitHubWorkflowRunDto(
+    val id: Long = 0,
+    val name: String? = null,
+    @SerialName("display_title") val displayTitle: String? = null,
+    @SerialName("run_number") val runNumber: Int = 0,
+    @SerialName("head_branch") val headBranch: String? = null,
+    val event: String? = null,
+    val status: String? = null,
+    val conclusion: String? = null,
+    val actor: GitHubOwnerDto? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("html_url") val htmlUrl: String? = null,
+)
+
+@Serializable
+data class GitHubWorkflowRunsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    @SerialName("workflow_runs") val workflowRuns: List<GitHubWorkflowRunDto> = emptyList(),
+)
+
+@Serializable
 data class GitHubReleaseDto(
     val id: Long = 0,
     @SerialName("tag_name") val tagName: String = "",
@@ -809,6 +831,13 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 20,
     ): List<GitHubReleaseDto>
+
+    @GET("repos/{owner}/{repo}/actions/runs")
+    suspend fun getRepoWorkflowRuns(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 25,
+    ): GitHubWorkflowRunsResponseDto
 
     @GET("repos/{owner}/{repo}/contributors")
     suspend fun getRepoContributors(
