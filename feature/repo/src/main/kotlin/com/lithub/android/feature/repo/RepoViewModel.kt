@@ -718,21 +718,33 @@ class RepoViewModel @Inject constructor(
         viewModelScope.launch {
             if (!wasStarred) {
                 localOverrides.update { it.copy(isTogglingStar = true) }
-                val starResult = try {
-                    repository.setRepoStarred(key.owner, key.name, starred = true)
-                } finally {
-                    if (repoKey.value == key) {
-                        localOverrides.update { it.copy(isTogglingStar = false) }
+                val starResult = coroutineScope {
+                    val listsDeferred = async { fetchStarListsForCurrentRepo(key, forceRefresh = false) }
+                    val starDeferred = async { repository.setRepoStarred(key.owner, key.name, starred = true) }
+                    val result = try {
+                        starDeferred.await()
+                    } finally {
+                        if (repoKey.value == key) {
+                            localOverrides.update { it.copy(isTogglingStar = false) }
+                        }
                     }
+                    if (repoKey.value != key) {
+                        listsDeferred.cancel()
+                        return@coroutineScope null
+                    }
+                    onStarred(result)
+                    if (result.isFailure) {
+                        listsDeferred.cancel()
+                        sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false, isLoading = false)) }
+                        return@coroutineScope null
+                    }
+                    listsDeferred.await()
+                    result
                 }
-                if (repoKey.value != key) return@launch
-                onStarred(starResult)
-                if (starResult.isFailure) {
-                    sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false, isLoading = false)) }
-                    return@launch
-                }
+                if (starResult == null) return@launch
+            } else {
+                fetchStarListsForCurrentRepo(key, forceRefresh = false)
             }
-            fetchStarListsForCurrentRepo(key)
         }
     }
 
@@ -746,12 +758,12 @@ class RepoViewModel @Inject constructor(
             it.copy(starSheet = it.starSheet.copy(isLoading = true, errorMessage = null))
         }
         viewModelScope.launch {
-            fetchStarListsForCurrentRepo(key)
+            fetchStarListsForCurrentRepo(key, forceRefresh = true)
         }
     }
 
-    private suspend fun fetchStarListsForCurrentRepo(key: RepoKey) {
-        val result = repository.getRepoStarLists(key.owner, key.name)
+    private suspend fun fetchStarListsForCurrentRepo(key: RepoKey, forceRefresh: Boolean = false) {
+        val result = repository.getRepoStarLists(key.owner, key.name, forceRefresh = forceRefresh)
         if (repoKey.value != key) return
         result.onSuccess { fetched ->
             val currentIds = fetched.lists.filter { it.containsRepo }.map { it.id }.toSet()

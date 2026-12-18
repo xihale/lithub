@@ -97,7 +97,11 @@ interface LitHubRepository {
     suspend fun toggleStar(owner: String, name: String)
     suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> =
         Result.failure(UnsupportedOperationException("Star update not supported"))
-    suspend fun getRepoStarLists(owner: String, name: String): Result<RepoStarListsState> =
+    suspend fun getRepoStarLists(
+        owner: String,
+        name: String,
+        forceRefresh: Boolean = false,
+    ): Result<RepoStarListsState> =
         Result.failure(UnsupportedOperationException("Star lists not supported"))
     suspend fun updateRepoStarLists(
         owner: String,

@@ -15,6 +15,7 @@ import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,29 @@ import javax.inject.Singleton
  * requests are deduplicated via [SingleFlight], and failed network calls gracefully fall
  * back to stale cached entries when available.
  */
+/**
+ * Cached snapshot of a viewer's custom star list with its known repository node IDs.
+ * Allows opening the star-lists picker for any repository without re-fetching all lists
+ * and items from GitHub GraphQL on every tap.
+ */
+data class CachedUserStarList(
+    val id: String,
+    val name: String,
+    val description: String,
+    val isPrivate: Boolean,
+    val itemsCount: Int,
+    val repoNodeIds: Set<String>,
+) {
+    fun toUserStarList(repoNodeId: String): UserStarList = UserStarList(
+        id = id,
+        name = name,
+        description = description,
+        isPrivate = isPrivate,
+        itemsCount = itemsCount,
+        containsRepo = repoNodeId.isNotBlank() && repoNodeId in repoNodeIds,
+    )
+}
+
 @Singleton
 class RepositoryMemoryCache internal constructor(
     private val clock: () -> Long,
@@ -82,6 +106,8 @@ class RepositoryMemoryCache internal constructor(
     val searchCode = TtlLruCache<String, List<CodeSearchMatch>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val searchRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val searchUsers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val viewerStarLists = TtlLruCache<String, List<CachedUserStarList>>(maxSize = 2, ttlMs = 5 * MINUTE_MS, clock = clock)
+    val repoNodeIds = TtlLruCache<String, String>(maxSize = 200, ttlMs = 30 * MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
@@ -112,6 +138,8 @@ class RepositoryMemoryCache internal constructor(
         searchCode,
         searchRepos,
         searchUsers,
+        viewerStarLists,
+        repoNodeIds,
     )
 
     /**

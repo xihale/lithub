@@ -1,6 +1,7 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.data.cache.ImageCacheCleaner
+import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.data.cache.SingleFlight
 import com.lithub.android.core.database.CacheMetadataEntity
@@ -664,6 +665,9 @@ class DefaultLitHubRepository private constructor(
                     apiService.starRepository(owner, name)
                 }
             }.onSuccess {
+                if (currentlyStarred) {
+                    removeRepoFromCachedStarLists(owner, name)
+                }
                 invalidateRepoCaches(owner, name)
             }.onFailure { error ->
                 if (error is CancellationException) throw error
@@ -688,6 +692,7 @@ class DefaultLitHubRepository private constructor(
                     apiService.starRepository(owner, name)
                 } else {
                     apiService.unstarRepository(owner, name)
+                    removeRepoFromCachedStarLists(owner, name)
                 }
                 invalidateRepoCaches(owner, name)
             } catch (error: Throwable) {
@@ -703,17 +708,58 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to set star state=%s for %s/%s", starred, owner, name)
     }
 
-    override suspend fun getRepoStarLists(owner: String, name: String): Result<RepoStarListsState> = runCatching {
+    override suspend fun getRepoStarLists(
+        owner: String,
+        name: String,
+        forceRefresh: Boolean,
+    ): Result<RepoStarListsState> = runCatching {
         requireSignedIn("manage star lists")
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_REPO_STAR_LISTS,
-            variables = buildJsonObject {
-                put("owner", owner)
-                put("repo", name)
-            },
+        val normalizedOwner = owner.trim()
+        val normalizedRepo = name.trim()
+        val repoCacheKey = "${normalizedOwner.lowercase()}/${normalizedRepo.lowercase()}"
+
+        if (!forceRefresh) {
+            val cachedLists = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            if (cachedLists != null) {
+                val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
+                val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
+                return@runCatching RepoStarListsState(
+                    repoNodeId = repoNodeId,
+                    viewerHasStarred = viewerHasStarred,
+                    lists = cachedLists.map { it.toUserStarList(repoNodeId) },
+                )
+            }
+        }
+
+        val fetched = memoryCache.getOrFetchResult(
+            namespace = "viewer_star_lists",
+            cache = memoryCache.viewerStarLists,
+            key = VIEWER_STAR_LISTS_CACHE_KEY,
+            forceRefresh = forceRefresh,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_REPO_STAR_LISTS,
+                variables = buildJsonObject {
+                    put("owner", normalizedOwner)
+                    put("repo", normalizedRepo)
+                },
+            )
+            val snapshot = response.parseRepoStarListsSnapshot()
+            if (snapshot.repoNodeId.isNotBlank()) {
+                memoryCache.repoNodeIds.put(repoCacheKey, snapshot.repoNodeId)
+            }
+            snapshot.lists
+        }.getOrThrow()
+
+        val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
+        val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
+        RepoStarListsState(
+            repoNodeId = repoNodeId,
+            viewerHasStarred = viewerHasStarred,
+            lists = fetched.map { it.toUserStarList(repoNodeId) },
         )
-        response.parseRepoStarLists()
     }.onFailure { error ->
+        if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch star lists for %s/%s", owner, name)
     }
 
@@ -735,9 +781,12 @@ class DefaultLitHubRepository private constructor(
                 )
             },
         )
+        val confirmedIds = response.parseUpdatedUserStarListIds()
+        updateCachedStarListMembership(repoNodeId, confirmedIds.toSet())
         invalidateRepoCaches(owner, name)
-        response.parseUpdatedUserStarListIds()
+        confirmedIds
     }.onFailure { error ->
+        if (error is CancellationException) throw error
         Timber.w(error, "Failed to update star lists for %s/%s", owner, name)
     }
 
@@ -760,8 +809,23 @@ class DefaultLitHubRepository private constructor(
                 put("isPrivate", isPrivate)
             },
         )
-        response.parseCreatedUserStarList()
+        val created = response.parseCreatedUserStarList()
+        val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+        if (cached != null) {
+            val newEntry = CachedUserStarList(
+                id = created.id,
+                name = created.name,
+                description = created.description,
+                isPrivate = created.isPrivate,
+                itemsCount = 0,
+                repoNodeIds = emptySet(),
+            )
+            memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, listOf(newEntry) + cached)
+        }
+        created
     }.onFailure { error ->
+        if (error is CancellationException) throw error
         Timber.w(error, "Failed to create star list %s", name)
     }
 
@@ -4045,6 +4109,15 @@ class DefaultLitHubRepository private constructor(
                 put("listId", listId.trim())
             },
         )
+        val trimmedId = listId.trim()
+        val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+        if (cached != null) {
+            memoryCache.viewerStarLists.put(
+                VIEWER_STAR_LISTS_CACHE_KEY,
+                cached.filterNot { it.id == trimmedId },
+            )
+        }
         Unit
     }.onFailure { error ->
         if (error is CancellationException) throw error
@@ -4541,18 +4614,56 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
+    private fun updateCachedStarListMembership(repoNodeId: String, confirmedListIds: Set<String>) {
+        if (repoNodeId.isBlank()) return
+        val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: return
+        val updated = cached.map { list ->
+            val wasIn = repoNodeId in list.repoNodeIds
+            val isIn = list.id in confirmedListIds
+            when {
+                !wasIn && isIn -> list.copy(
+                    itemsCount = list.itemsCount + 1,
+                    repoNodeIds = list.repoNodeIds + repoNodeId,
+                )
+                wasIn && !isIn -> list.copy(
+                    itemsCount = (list.itemsCount - 1).coerceAtLeast(0),
+                    repoNodeIds = list.repoNodeIds - repoNodeId,
+                )
+                else -> list
+            }
+        }
+        memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
+    }
+
+    private fun removeRepoFromCachedStarLists(owner: String, name: String) {
+        val repoCacheKey = "${owner.trim().lowercase()}/${name.trim().lowercase()}"
+        val repoNodeId = memoryCache.repoNodeIds.getFresh(repoCacheKey)
+            ?: memoryCache.repoNodeIds.getStale(repoCacheKey)
+            ?: return
+        updateCachedStarListMembership(repoNodeId, emptySet())
+    }
+
     private suspend fun resolveRepositoryNodeId(owner: String, repo: String): String {
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_REPO_NODE_ID,
-            variables = buildJsonObject {
-                put("owner", owner)
-                put("repo", repo)
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val repoObj = data["repository"] as? JsonObject ?: error("Repository $owner/$repo not found")
-        return repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: error("Repository $owner/$repo is missing GraphQL node ID")
+        val cacheKey = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_node_id",
+            cache = memoryCache.repoNodeIds,
+            key = cacheKey,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_REPO_NODE_ID,
+                variables = buildJsonObject {
+                    put("owner", owner)
+                    put("repo", repo)
+                },
+            )
+            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject ?: error("Repository $owner/$repo not found")
+            repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: error("Repository $owner/$repo is missing GraphQL node ID")
+        }.getOrThrow()
     }
 
     private suspend fun resolvePullRequestNodeId(owner: String, repo: String, number: Int): String {
@@ -5049,7 +5160,13 @@ mutation(${'$'}emoji: String, ${'$'}message: String, ${'$'}limitedAvailability: 
 }
 """
 
-private fun JsonObject.parseRepoStarLists(): RepoStarListsState {
+private data class RepoStarListsSnapshot(
+    val repoNodeId: String,
+    val viewerHasStarred: Boolean,
+    val lists: List<CachedUserStarList>,
+)
+
+private fun JsonObject.parseRepoStarListsSnapshot(): RepoStarListsSnapshot {
     val data = this["data"] as? JsonObject ?: error("Missing GraphQL data")
     val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
     val repoNodeId = repoObj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -5066,19 +5183,19 @@ private fun JsonObject.parseRepoStarLists(): RepoStarListsState {
         val itemsObj = obj["items"] as? JsonObject
         val totalCount = itemsObj?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0
         val itemNodes = itemsObj?.get("nodes") as? JsonArray
-        val containsRepo = repoNodeId.isNotBlank() && itemNodes.orEmpty().any { itemEl ->
-            (itemEl as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull == repoNodeId
-        }
-        UserStarList(
+        val repoNodeIds = itemNodes.orEmpty().mapNotNull { itemEl ->
+            (itemEl as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        }.toSet()
+        CachedUserStarList(
             id = id,
             name = name,
             description = description,
             isPrivate = isPrivate,
             itemsCount = totalCount,
-            containsRepo = containsRepo,
+            repoNodeIds = repoNodeIds,
         )
     }
-    return RepoStarListsState(
+    return RepoStarListsSnapshot(
         repoNodeId = repoNodeId,
         viewerHasStarred = viewerHasStarred,
         lists = lists,
@@ -5111,6 +5228,7 @@ private fun JsonObject.parseCreatedUserStarList(): UserStarList {
 }
 
 private const val MAX_PR_CACHE_ENTRIES = 20
+private const val VIEWER_STAR_LISTS_CACHE_KEY = "viewer"
 private const val PR_DETAIL_TTL_MS = 60_000L
 private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
