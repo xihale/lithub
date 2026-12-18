@@ -34,6 +34,7 @@ import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowJobItem
@@ -223,6 +224,140 @@ class SearchViewModelTest {
         }
     }
 
+    @Test
+    fun buildTrendingQuery_formatsDefaultAndTopicQueries() {
+        assertEquals(SearchViewModel.TRENDING_QUERY, buildTrendingQuery(null))
+        val kotlinTopic = ExploreTopicsCatalog.all.first { it.id == "kotlin" }
+        assertEquals("language:kotlin stars:>300", buildTrendingQuery(kotlinTopic))
+        val androidTopic = ExploreTopicsCatalog.all.first { it.id == "android" }
+        assertEquals("topic:android stars:>300", buildTrendingQuery(androidTopic))
+    }
+
+    @Test
+    fun selectExploreTopic_filtersTrendingAndTogglesBackToAll() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            awaitIdle { !vm.uiState.value.isTrendingLoading }
+            assertNull(vm.uiState.value.selectedExploreTopic)
+            assertEquals(SearchViewModel.TRENDING_QUERY, repo.lastTrendingQuery)
+
+            val rustTopic = ExploreTopicsCatalog.all.first { it.id == "rust" }
+            vm.selectExploreTopic(rustTopic)
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.selectedExploreTopic?.id == "rust" }
+            assertEquals(rustTopic, vm.uiState.value.selectedExploreTopic)
+            assertEquals("language:rust stars:>300", repo.lastTrendingQuery)
+
+            // Tapping the same topic toggles back to All
+            vm.selectExploreTopic(rustTopic)
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.selectedExploreTopic == null }
+            assertNull(vm.uiState.value.selectedExploreTopic)
+            assertEquals(SearchViewModel.TRENDING_QUERY, repo.lastTrendingQuery)
+
+            // Switching trending sort passes stars sort
+            vm.selectTrendingSort(TrendingSortOption.TOP_STARRED)
+            awaitIdle { !vm.uiState.value.isTrendingLoading && repo.lastTrendingSort == "stars" }
+            assertEquals(TrendingSortOption.TOP_STARRED, vm.uiState.value.trendingSort)
+            assertEquals("stars", repo.lastTrendingSort)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun searchQueryParser_normalizesColonFreeQualifiersSafely() {
+        val parsed = SearchQueryParser.parse("repo square/okhttp lang kt is open stars 1000 cache")
+        assertEquals(
+            "repo:square/okhttp language:kotlin is:open stars:>=1000 cache",
+            parsed.normalizedQuery,
+        )
+        assertEquals(4, parsed.qualifiers.size)
+        assertTrue(parsed.qualifiers.all { it.inferredWithoutColon })
+        assertEquals("square" to "okhttp", parsed.directRepoTarget)
+        assertEquals("cache", parsed.freeText)
+
+        // Negation without colon
+        val negated = SearchQueryParser.parse("-is closed -lang java compose")
+        assertEquals("-is:closed -language:java compose", negated.normalizedQuery)
+
+        // Safety guard: natural language phrases must NOT be falsely rewritten
+        val natural = SearchQueryParser.parse("repo manager is great for android")
+        assertEquals("repo manager is great for android", natural.normalizedQuery)
+        assertTrue(natural.qualifiers.isEmpty())
+
+        // Direct user target via @handle
+        val userJump = SearchQueryParser.parse("@torvalds")
+        assertEquals("torvalds", userJump.directUserTarget)
+    }
+
+    @Test
+    fun searchQueryParser_suggestsWithoutColonAndRemovesQualifier() {
+        val prefixSuggestions = SearchQueryParser.suggest("rep", SearchScope.REPOSITORIES)
+        assertTrue(prefixSuggestions.any { it.insertText == "repo:" })
+
+        val colonFreeValueSuggestions = SearchQueryParser.suggest("lang ko", SearchScope.REPOSITORIES)
+        assertTrue(colonFreeValueSuggestions.any { it.insertText == "language:kotlin" })
+
+        val repoValueSuggestions = SearchQueryParser.suggest(
+            rawQuery = "repo ",
+            activeScope = SearchScope.REPOSITORIES,
+            recentRepoSlugs = listOf("square/okhttp", "JetBrains/kotlin"),
+        )
+        assertTrue(repoValueSuggestions.any { it.insertText == "repo:square/okhttp" })
+
+        val parsed = SearchQueryParser.parse("org google lang kotlin compose")
+        val afterRemove = SearchQueryParser.removeQualifier(parsed.rawQuery, parsed.qualifiers.first())
+        assertEquals("lang kotlin compose", afterRemove)
+    }
+
+    @Test
+    fun submitColonFreeQuery_sendsNormalizedQueryToRepository() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.submitQuery("repo square/okhttp lang kt cache")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+            assertEquals("repo:square/okhttp language:kotlin cache", repo.lastRepoPagedQuery)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun liveGitHubTopics_loadsFeaturedSearchesAnyTopicAndSupportsCustomSlug() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            awaitIdle {
+                !vm.uiState.value.isTopicsLoading &&
+                    vm.uiState.value.featuredTopics.any { it.id == "docker" }
+            }
+            assertEquals(SearchViewModel.FEATURED_TOPICS_QUERY, repo.lastTopicsQuery)
+            assertTrue(vm.uiState.value.featuredTopics.any { it.id == "docker" })
+            assertTrue(vm.uiState.value.hasMoreTopics)
+
+            // Search live GitHub topics
+            vm.onTopicSearchQueryChange("wayland")
+            awaitIdle {
+                !vm.uiState.value.isTopicsLoading &&
+                    vm.uiState.value.topicCatalogItems.any { it.id == "wayland" }
+            }
+            assertEquals("wayland", repo.lastTopicsQuery)
+            assertEquals("Wayland", vm.uiState.value.topicCatalogItems.first().label)
+
+            // Select custom slug directly
+            vm.selectCustomTopicSlug("Jetpack Compose")
+            awaitIdle { vm.uiState.value.selectedExploreTopic?.id == "jetpack-compose" }
+            assertEquals("topic:jetpack-compose", vm.uiState.value.selectedExploreTopic?.query)
+            assertEquals("topic:jetpack-compose stars:>300", repo.lastTrendingQuery)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
     private suspend fun awaitIdle(predicate: () -> Boolean) {
         repeat(50) {
             if (predicate()) return
@@ -235,15 +370,60 @@ private class FakeSearchRepository : LitHubRepository {
     private val historyFlow = MutableStateFlow<List<SearchHistoryEntry>>(emptyList())
     private var nextHistoryId = 1L
 
+    var lastTrendingQuery: String? = null
+    var lastTrendingSort: String? = null
+    var lastTopicsQuery: String? = null
+    var lastRepoPagedQuery: String? = null
     var lastUserQuery: String? = null
     var lastIssueQuery: String? = null
     var lastIssueSort: String? = null
     var failNextRepoPage: Boolean = false
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
-    override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> {
+        lastTrendingQuery = query
+        lastTrendingSort = sort
+        return flowOf(emptyList())
+    }
     override fun searchUsers(query: String, sort: String?): Flow<List<UserSummary>> = flowOf(emptyList())
     override fun searchCode(query: String): Flow<List<CodeSearchMatch>> = flowOf(emptyList())
+
+    override suspend fun searchTopicsPaged(
+        query: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<TopicSearchItem>> {
+        lastTopicsQuery = query
+        val items = if (query == SearchViewModel.FEATURED_TOPICS_QUERY) {
+            listOf(
+                TopicSearchItem(
+                    name = "docker",
+                    displayName = "Docker",
+                    shortDescription = "Containers for building and shipping apps",
+                    featured = true,
+                    curated = true,
+                ),
+                TopicSearchItem(
+                    name = "kotlin",
+                    displayName = "Kotlin",
+                    shortDescription = "Concise multiplatform language",
+                    featured = true,
+                    curated = true,
+                ),
+            )
+        } else {
+            listOf(
+                TopicSearchItem(
+                    name = query.lowercase(),
+                    displayName = query.replaceFirstChar { it.uppercase() },
+                    shortDescription = "Live GitHub topic for $query",
+                    featured = false,
+                    curated = true,
+                ),
+            )
+        }
+        return Result.success(PagedResult(items = items, page = page, hasNextPage = page < 2))
+    }
 
     override suspend fun searchReposPaged(
         query: String,
@@ -252,6 +432,7 @@ private class FakeSearchRepository : LitHubRepository {
         page: Int,
         perPage: Int,
     ): Result<PagedResult<RepoSummary>> {
+        lastRepoPagedQuery = query
         if (failNextRepoPage && page > 1) {
             failNextRepoPage = false
             return Result.failure(IllegalStateException("Network timeout"))
