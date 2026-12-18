@@ -1,7 +1,18 @@
 package com.lithub.android.feature.repo
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.core.content.ContextCompat
+import com.lithub.android.core.model.DownloadConflictStrategy
+import com.lithub.android.core.model.DownloadEnqueueResult
+import com.lithub.android.core.model.ExistingDownloadConflict
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,7 +45,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -44,6 +54,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -61,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +97,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -92,15 +105,26 @@ import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DefaultOpenUrl: (String) -> Unit = {}
+
+private data class PendingDownloadConflict(
+    val url: String,
+    val fileName: String,
+    val expectedSizeBytes: Long,
+    val expectedSha256: String?,
+    val conflict: ExistingDownloadConflict,
+)
 
 private enum class RepoActiveSubpage {
     NONE,
@@ -111,6 +135,15 @@ private enum class RepoActiveSubpage {
     ACTIONS,
     RELEASES,
     PEOPLE,
+}
+
+sealed interface RepoInitialDestination {
+    data object Overview : RepoInitialDestination
+    data class CodeBrowser(val ref: String? = null, val path: String? = null) : RepoInitialDestination
+    data class CodeViewer(val ref: String, val path: String) : RepoInitialDestination
+    data class CommitDetail(val sha: String) : RepoInitialDestination
+    data class Actions(val runId: Long? = null) : RepoInitialDestination
+    data class Releases(val tag: String? = null) : RepoInitialDestination
 }
 
 @Composable
@@ -124,6 +157,7 @@ fun RepoScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
     modifier: Modifier = Modifier,
+    initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
     viewModel: RepoViewModel = hiltViewModel(),
 ) {
     RepoOverviewScreen(
@@ -136,6 +170,7 @@ fun RepoScreen(
         onIssueClick = onIssueClick,
         onOpenUrl = onOpenUrl,
         modifier = modifier,
+        initialDestination = initialDestination,
         viewModel = viewModel,
     )
 }
@@ -152,19 +187,77 @@ fun RepoOverviewScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
     modifier: Modifier = Modifier,
+    initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
     viewModel: RepoViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(owner, name) {
-        viewModel.loadRepo(owner, name)
+    LaunchedEffect(owner, name, initialDestination) {
+        viewModel.loadRepo(owner, name, initialDestination)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val downloadsByUrl by viewModel.downloadsByUrl.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+
+    var pendingDownloadConflict by remember { mutableStateOf<PendingDownloadConflict?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
+
+    val startManagedDownload: (
+        url: String,
+        fileName: String,
+        expectedSizeBytes: Long,
+        expectedSha256: String?,
+        conflictStrategy: DownloadConflictStrategy,
+    ) -> Unit = remember(context, viewModel, coroutineScope, snackbarHostState) {
+        { url, fileName, expectedSizeBytes, expectedSha256, conflictStrategy ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            viewModel.enqueueDownload(
+                url = url,
+                fileName = fileName,
+                expectedSizeBytes = expectedSizeBytes,
+                expectedSha256 = expectedSha256,
+                conflictStrategy = conflictStrategy,
+            ) { outcome ->
+                when (outcome) {
+                    is DownloadEnqueueResult.Conflict -> {
+                        pendingDownloadConflict = PendingDownloadConflict(
+                            url = url,
+                            fileName = fileName,
+                            expectedSizeBytes = expectedSizeBytes,
+                            expectedSha256 = expectedSha256,
+                            conflict = outcome.conflict,
+                        )
+                    }
+                    else -> {
+                        coroutineScope.launch {
+                            val message = when (outcome) {
+                                is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
+                                is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
+                                is DownloadEnqueueResult.AlreadyRunning -> "Already downloading ${outcome.task.fileName}"
+                                is DownloadEnqueueResult.Failed -> outcome.message
+                                is DownloadEnqueueResult.Conflict -> return@launch
+                            }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     val openUrl: (String) -> Unit = remember(onOpenUrl, context, uriHandler) {
         { rawUrl ->
@@ -200,9 +293,16 @@ fun RepoOverviewScreen(
             }
         }
     }
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, openUrl) {
+        { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
+    }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
+    var showEditTopicsDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiscussionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showSecuritySheet by rememberSaveable { mutableStateOf(false) }
 
     val repo = uiState.repo
     val resolvedOwner = repo?.owner ?: owner
@@ -284,7 +384,7 @@ fun RepoOverviewScreen(
                                 },
                                 onClick = {
                                     showOverflowMenu = false
-                                    openUrl(repoUrl)
+                                    openExternalUrl(repoUrl)
                                 },
                             )
                             DropdownMenuItem(
@@ -319,6 +419,22 @@ fun RepoOverviewScreen(
                                     viewModel.refresh()
                                 },
                             )
+                            if (uiState.canManageActions && repo != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit topics") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LitHubIcons.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showEditTopicsDialog = true
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -393,7 +509,9 @@ fun RepoOverviewScreen(
                                 repo = repo,
                                 activeBranch = uiState.activeBranch,
                                 licenseName = uiState.effectiveLicenseName,
-                                isWatching = uiState.isWatching,
+                                topics = uiState.topics,
+                                watchState = uiState.watchState,
+                                watchersCount = uiState.watchersCount,
                                 isTogglingWatch = uiState.isTogglingWatch,
                                 isForking = uiState.isForking,
                                 hasForked = uiState.hasForked,
@@ -402,22 +520,9 @@ fun RepoOverviewScreen(
                                 onOpenHomepage = { url -> openUrl(url) },
                                 onOpenBranchSwitcher = viewModel::openBranchSheet,
                                 onToggleStar = {
-                                    val nextStarred = !repo.isStarred
-                                    viewModel.toggleStar()
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            if (nextStarred) "Starred ${repo.fullName}" else "Removed star from ${repo.fullName}",
-                                        )
-                                    }
-                                },
-                                onToggleWatch = {
-                                    viewModel.toggleWatch { result ->
-                                        coroutineScope.launch {
-                                            result.onSuccess { watching ->
-                                                snackbarHostState.showSnackbar(
-                                                    if (watching) "Watching ${repo.fullName}" else "Stopped watching ${repo.fullName}",
-                                                )
-                                            }.onFailure { error ->
+                                    viewModel.onStarActionClick { result ->
+                                        result.onFailure { error ->
+                                            coroutineScope.launch {
                                                 snackbarHostState.showSnackbar(
                                                     GitHubErrorFormatter.format(error),
                                                 )
@@ -425,6 +530,7 @@ fun RepoOverviewScreen(
                                         }
                                     }
                                 },
+                                onWatchClick = viewModel::openWatchSheet,
                                 onForkClick = { showForkDialog = true },
                             )
                         }
@@ -441,6 +547,8 @@ fun RepoOverviewScreen(
                                 onCommitsClick = viewModel::openCommitsSheet,
                                 onActionsClick = viewModel::openActionsSheet,
                                 onReleasesClick = viewModel::openReleasesSheet,
+                                onDiscussionsClick = { showDiscussionsSheet = true },
+                                onSecurityClick = { showSecuritySheet = true },
                                 onPeopleClick = { viewModel.openPeopleSheet(0) },
                             )
                         }
@@ -515,62 +623,17 @@ fun RepoOverviewScreen(
         }
     }
 
-    // --- Fork Confirmation Dialog ---
-    if (showForkDialog && repo != null) {
-        AlertDialog(
-            onDismissRequest = { if (!uiState.isForking) showForkDialog = false },
-            title = { Text("Fork ${repo.name}?") },
-            text = {
-                Text(
-                    text = "Create a personal fork of ${repo.fullName} under your GitHub account.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = !uiState.isForking,
-                    onClick = {
-                        showForkDialog = false
-                        viewModel.forkRepo { result ->
-                            coroutineScope.launch {
-                                result.onSuccess { forked ->
-                                    val action = snackbarHostState.showSnackbar(
-                                        message = "Forked to ${forked.fullName}",
-                                        actionLabel = "Open",
-                                        duration = SnackbarDuration.Long,
-                                    )
-                                    if (action == SnackbarResult.ActionPerformed) {
-                                        viewModel.loadRepo(forked.owner, forked.name)
-                                    }
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(
-                                        GitHubErrorFormatter.format(error),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                ) {
-                    Text("Fork")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !uiState.isForking,
-                    onClick = { showForkDialog = false },
-                ) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
         AnimatedContent(
             targetState = activeSubpage,
             transitionSpec = {
-                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(150))
+                when {
+                    initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
+                        LitHubMotion.screenPushTransform(fromTabsHost = true)
+                    initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
+                        LitHubMotion.screenPopTransform(toTabsHost = true)
+                    else -> LitHubMotion.tabSwitchTransform(0)
+                }
             },
             label = "repo_subpage_transition",
         ) { subpage ->
@@ -592,12 +655,17 @@ fun RepoOverviewScreen(
                             onOpenItem = viewModel::openContentItem,
                             onRetry = viewModel::retryCodeBrowser,
                             onCopyFile = { content ->
-                                clipboardManager.setText(AnnotatedString(content))
+                                val result = copySensitiveTextToClipboard(context, "file", content)
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Copied file contents")
+                                    val message = when {
+                                        !result.copied -> "Failed to copy file contents"
+                                        result.truncated -> "Copied file contents (truncated to 256 KB)"
+                                        else -> "Copied file contents"
+                                    }
+                                    snackbarHostState.showSnackbar(message)
                                 }
                             },
-                            onOpenInBrowser = openUrl,
+                            onOpenInBrowser = openExternalUrl,
                         )
                     }
                 }
@@ -607,31 +675,49 @@ fun RepoOverviewScreen(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        RepoIssuesScreen(
-                            owner = repo.owner,
-                            repoName = repo.name,
-                            state = uiState.issuesSheet,
-                            onSelectFilter = viewModel::setIssuesFilter,
-                            onRetry = { viewModel.loadIssues() },
-                            onOpenIssue = { issueNumber ->
-                                viewModel.dismissIssuesSheet()
-                                onIssueClick(repo.owner, repo.name, issueNumber)
-                            },
-                            onOpenComposer = viewModel::openIssueComposer,
-                            onDismissComposer = viewModel::dismissIssueComposer,
-                            onCreateIssue = { title, body ->
-                                viewModel.createIssue(title, body) { result ->
-                                    coroutineScope.launch {
-                                        result.onSuccess { number ->
-                                            snackbarHostState.showSnackbar("Created issue #$number")
-                                        }.onFailure { error ->
-                                            snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoIssuesScreen(
+                                    owner = repo.owner,
+                                    repoName = repo.name,
+                                    state = uiState.issuesSheet,
+                                    onSelectFilter = viewModel::setIssuesFilter,
+                                    onSearchQueryChange = viewModel::setIssuesSearchQuery,
+                                    onSearchSubmit = { viewModel.loadIssues() },
+                                    onLabelFilterChange = viewModel::setIssuesLabelFilter,
+                                    onAuthorFilterChange = viewModel::setIssuesAuthorFilter,
+                                    onSortOptionChange = viewModel::setIssuesSortOption,
+                                    onClearFilters = viewModel::clearIssuesFilters,
+                                    onRetry = { viewModel.loadIssues() },
+                                    onOpenIssue = { issueNumber ->
+                                        viewModel.dismissIssuesSheet()
+                                        onIssueClick(repo.owner, repo.name, issueNumber)
+                                    },
+                                    onOpenComposer = viewModel::openIssueComposer,
+                                    onDismissComposer = viewModel::dismissIssueComposer,
+                                    onCreateIssue = { title, body ->
+                                        viewModel.createIssue(title, body) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess { number ->
+                                                    snackbarHostState.showSnackbar("Created issue #$number")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
                                         }
-                                    }
-                                }
-                            },
-                            onDismiss = viewModel::dismissIssuesSheet,
-                        )
+                                    },
+                                    onDismiss = viewModel::dismissIssuesSheet,
+                                )
+                            }
+                            if (!uiState.issuesSheet.isComposerOpen) {
+                                RepoPaginationFooterBar(
+                                    hasMore = uiState.issuesSheet.hasMore,
+                                    isLoadingMore = uiState.issuesSheet.isLoadingMore,
+                                    label = "Load more issues",
+                                    onLoadMore = viewModel::loadMoreIssues,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -640,18 +726,58 @@ fun RepoOverviewScreen(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        RepoPullRequestsScreen(
-                            owner = repo.owner,
-                            repoName = repo.name,
-                            state = uiState.pullRequestsSheet,
-                            onSelectFilter = viewModel::setPullRequestsFilter,
-                            onRetry = { viewModel.loadPullRequests() },
-                            onOpenPr = { repoFullName, prNumber ->
-                                viewModel.dismissPullRequestsSheet()
-                                onOpenPr(repoFullName, prNumber)
-                            },
-                            onDismiss = viewModel::dismissPullRequestsSheet,
-                        )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoPullRequestsScreen(
+                                    owner = repo.owner,
+                                    repoName = repo.name,
+                                    defaultBranch = repo.defaultBranch,
+                                    activeBranch = uiState.activeBranch,
+                                    state = uiState.pullRequestsSheet,
+                                    onSelectFilter = viewModel::setPullRequestsFilter,
+                                    onSearchQueryChange = viewModel::setPullRequestsSearchQuery,
+                                    onSearchSubmit = { viewModel.loadPullRequests() },
+                                    onLabelFilterChange = viewModel::setPullRequestsLabelFilter,
+                                    onAuthorFilterChange = viewModel::setPullRequestsAuthorFilter,
+                                    onSortOptionChange = viewModel::setPullRequestsSortOption,
+                                    onClearFilters = viewModel::clearPullRequestsFilters,
+                                    onRetry = { viewModel.loadPullRequests() },
+                                    onOpenPr = { repoFullName, prNumber ->
+                                        viewModel.dismissPullRequestsSheet()
+                                        onOpenPr(repoFullName, prNumber)
+                                    },
+                                    onOpenComposer = viewModel::openPrComposer,
+                                    onDismissComposer = viewModel::dismissPrComposer,
+                                    onRetryBranches = viewModel::loadPrComposerBranches,
+                                    onCreatePullRequest = { title, body, head, base, draft ->
+                                        viewModel.createPullRequest(
+                                            title = title,
+                                            body = body,
+                                            head = head,
+                                            base = base,
+                                            draft = draft,
+                                        ) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess { createdPr ->
+                                                    snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDismiss = viewModel::dismissPullRequestsSheet,
+                                )
+                            }
+                            if (!uiState.pullRequestsSheet.isComposerOpen) {
+                                RepoPaginationFooterBar(
+                                    hasMore = uiState.pullRequestsSheet.hasMore,
+                                    isLoadingMore = uiState.pullRequestsSheet.isLoadingMore,
+                                    label = "Load more pull requests",
+                                    onLoadMore = viewModel::loadMorePullRequests,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -660,27 +786,39 @@ fun RepoOverviewScreen(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        RepoCommitsScreen(
-                            activeBranch = uiState.activeBranch,
-                            state = uiState.commitsSheet,
-                            onRetryCommits = { viewModel.loadCommits() },
-                            onSelectCommit = viewModel::openCommitDetail,
-                            onCloseCommitDetail = viewModel::closeCommitDetail,
-                            onRetryCommitDetail = {
-                                uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
-                            },
-                            onCopySha = { sha ->
-                                clipboardManager.setText(AnnotatedString(sha))
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
-                                }
-                            },
-                            onUserClick = { login ->
-                                viewModel.dismissCommitsSheet()
-                                onUserClick(login)
-                            },
-                            onDismiss = viewModel::dismissCommitsSheet,
-                        )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoCommitsScreen(
+                                    activeBranch = uiState.activeBranch,
+                                    state = uiState.commitsSheet,
+                                    onRetryCommits = { viewModel.loadCommits() },
+                                    onSelectCommit = viewModel::openCommitDetail,
+                                    onCloseCommitDetail = viewModel::closeCommitDetail,
+                                    onRetryCommitDetail = {
+                                        uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
+                                    },
+                                    onCopySha = { sha ->
+                                        clipboardManager.setText(AnnotatedString(sha))
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                                        }
+                                    },
+                                    onUserClick = { login ->
+                                        viewModel.dismissCommitsSheet()
+                                        onUserClick(login)
+                                    },
+                                    onDismiss = viewModel::dismissCommitsSheet,
+                                )
+                            }
+                            if (uiState.commitsSheet.selectedCommitSha == null) {
+                                RepoPaginationFooterBar(
+                                    hasMore = uiState.commitsSheet.hasMore,
+                                    isLoadingMore = uiState.commitsSheet.isLoadingMore,
+                                    label = "Load more commits",
+                                    onLoadMore = viewModel::loadMoreCommits,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -689,23 +827,113 @@ fun RepoOverviewScreen(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        RepoActionsScreen(
-                            repoFullName = "$resolvedOwner/$resolvedName",
-                            state = uiState.actionsSheet,
-                            onRetry = viewModel::loadWorkflowRuns,
-                            onOpenRun = viewModel::openWorkflowRun,
-                            onOpenJobLogs = viewModel::openWorkflowJobLogs,
-                            onRetryJobs = viewModel::retryJobs,
-                            onRetryJobLogs = viewModel::retryJobLogs,
-                            onCopyLogs = { logs ->
-                                clipboardManager.setText(AnnotatedString(logs))
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Copied job logs")
-                                }
-                            },
-                            onOpenUrl = openUrl,
-                            onNavigateUp = viewModel::navigateUpInActions,
-                        )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoActionsScreen(
+                                    repoFullName = "$resolvedOwner/$resolvedName",
+                                    defaultBranch = repo?.defaultBranch?.ifBlank { uiState.activeBranch } ?: uiState.activeBranch,
+                                    activeBranch = uiState.activeBranch,
+                                    canManageActions = uiState.canManageActions,
+                                    state = uiState.actionsSheet,
+                                    onRetry = viewModel::loadWorkflowRuns,
+                                    onOpenRun = viewModel::openWorkflowRun,
+                                    onOpenJobLogs = viewModel::openWorkflowJobLogs,
+                                    onRetryJobs = viewModel::retryJobs,
+                                    onRetryJobLogs = viewModel::retryJobLogs,
+                                    onCopyLogs = { logs ->
+                                        val result = copySensitiveTextToClipboard(context, "logs", logs)
+                                        coroutineScope.launch {
+                                            val message = when {
+                                                !result.copied -> "Failed to copy job logs"
+                                                result.truncated -> "Copied job logs (truncated to 256 KB)"
+                                                else -> "Copied job logs"
+                                            }
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    },
+                                    onOpenUrl = openExternalUrl,
+                                    onCancelRun = { run ->
+                                        viewModel.cancelWorkflowRun(run) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Cancelled workflow run")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onRerunAll = { run ->
+                                        viewModel.rerunWorkflowRun(run) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Re-run requested")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onRerunFailedJobs = { run ->
+                                        viewModel.rerunWorkflowFailedJobs(run) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Re-running failed jobs")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onOpenDispatchSheet = viewModel::openDispatchWorkflowSheet,
+                                    onDismissDispatchSheet = viewModel::dismissDispatchWorkflowSheet,
+                                    onRetryWorkflows = viewModel::loadRepoWorkflows,
+                                    onDispatchWorkflow = { workflowId, ref ->
+                                        viewModel.dispatchWorkflow(workflowId, ref) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Dispatched workflow on $ref")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onViewWorkflowYaml = viewModel::openWorkflowYaml,
+                                    onDownloadArtifact = { artifact ->
+                                        viewModel.resolveArtifactDownloadUrl(artifact) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess { resolvedUrl ->
+                                                    val fileName = if (artifact.name.endsWith(".zip", ignoreCase = true)) {
+                                                        artifact.name
+                                                    } else {
+                                                        "${artifact.name}.zip"
+                                                    }
+                                                    startManagedDownload(
+                                                        resolvedUrl,
+                                                        fileName,
+                                                        artifact.sizeInBytes,
+                                                        null,
+                                                        DownloadConflictStrategy.ASK,
+                                                    )
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onNavigateUp = viewModel::navigateUpInActions,
+                                )
+                            }
+                            if (uiState.actionsSheet.selectedRun == null && !uiState.actionsSheet.isDispatchSheetOpen) {
+                                RepoPaginationFooterBar(
+                                    hasMore = uiState.actionsSheet.hasMore,
+                                    isLoadingMore = uiState.actionsSheet.isLoadingMore,
+                                    label = "Load more runs",
+                                    onLoadMore = viewModel::loadMoreWorkflowRuns,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -714,19 +942,107 @@ fun RepoOverviewScreen(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        RepoReleasesScreen(
-                            owner = resolvedOwner,
-                            repoName = resolvedName,
-                            branch = uiState.activeBranch,
-                            state = uiState.releasesSheet,
-                            onRetry = viewModel::loadReleases,
-                            onOpenUrl = openUrl,
-                            onUserClick = { login ->
-                                viewModel.dismissReleasesSheet()
-                                onUserClick(login)
-                            },
-                            onDismiss = viewModel::dismissReleasesSheet,
-                        )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoReleasesScreen(
+                                    owner = resolvedOwner,
+                                    repoName = resolvedName,
+                                    branch = uiState.activeBranch,
+                                    state = uiState.releasesSheet,
+                                    canManageReleases = uiState.canManageActions,
+                                    downloadsByUrl = downloadsByUrl,
+                                    onRetry = viewModel::loadReleases,
+                                    onDownloadAsset = { asset ->
+                                        startManagedDownload(
+                                            asset.downloadUrl,
+                                            asset.name,
+                                            asset.sizeBytes,
+                                            asset.sha256Digest,
+                                            DownloadConflictStrategy.ASK,
+                                        )
+                                    },
+                                    onPauseDownload = viewModel::pauseDownload,
+                                    onResumeDownload = viewModel::resumeDownload,
+                                    onRetryDownload = viewModel::retryDownload,
+                                    onCancelDownload = viewModel::cancelDownload,
+                                    onOpenUrl = openUrl,
+                                    onUserClick = { login ->
+                                        viewModel.dismissReleasesSheet()
+                                        onUserClick(login)
+                                    },
+                                    onSelectRelease = viewModel::openReleaseDetail,
+                                    onDismissReleaseDetail = viewModel::dismissReleaseDetail,
+                                    onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
+                                    onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
+                                    onDismissReleaseComposer = viewModel::dismissReleaseComposer,
+                                    onGenerateReleaseNotes = { tagName, onGenerated ->
+                                        viewModel.generateReleaseNotes(tagName) { result ->
+                                            result.onSuccess { notes ->
+                                                onGenerated(notes)
+                                            }.onFailure { error ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onSaveRelease = { editing, tagName, releaseName, body, draft, prerelease ->
+                                        if (editing == null) {
+                                            viewModel.createRelease(tagName, releaseName, body, draft, prerelease) { result ->
+                                                coroutineScope.launch {
+                                                    result.onSuccess { created ->
+                                                        snackbarHostState.showSnackbar("Published release ${created.tagName}")
+                                                    }.onFailure { error ->
+                                                        snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            viewModel.updateRelease(editing, tagName, releaseName, body, draft, prerelease) { result ->
+                                                coroutineScope.launch {
+                                                    result.onSuccess { updated ->
+                                                        snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
+                                                    }.onFailure { error ->
+                                                        snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDeleteRelease = { release ->
+                                        viewModel.deleteRelease(release) { result ->
+                                            coroutineScope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDismiss = viewModel::dismissReleasesSheet,
+                                )
+                            }
+                            uiState.releasesSheet.highlightedTag?.let { tag ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Focused release tag: $tag",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            RepoPaginationFooterBar(
+                                hasMore = uiState.releasesSheet.hasMore,
+                                isLoadingMore = uiState.releasesSheet.isLoadingMore,
+                                label = "Load more releases",
+                                onLoadMore = viewModel::loadMoreReleases,
+                            )
+                        }
                     }
                 }
 
@@ -767,12 +1083,125 @@ fun RepoOverviewScreen(
             LitHubSnackbar(snackbarData = data)
         }
 
-        // --- Genuine Quick-Picker ModalBottomSheet ---
+        // --- Genuine Quick-Picker ModalBottomSheets ---
+        if (uiState.starSheet.isOpen && repo != null) {
+            StarListsSheet(
+                repoFullName = repo.fullName,
+                state = uiState.starSheet,
+                onToggleList = viewModel::toggleStarListSelection,
+                onCreateList = { name, description, isPrivate ->
+                    viewModel.createStarList(name, description, isPrivate) { result ->
+                        result.onSuccess { created ->
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Created list \"${created.name}\"")
+                            }
+                        }
+                    }
+                },
+                onDeleteList = { listId ->
+                    viewModel.deleteStarList(listId) { result ->
+                        coroutineScope.launch {
+                            result.onSuccess {
+                                snackbarHostState.showSnackbar("Deleted star list")
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onSave = {
+                    viewModel.saveStarLists { result ->
+                        coroutineScope.launch {
+                            result.onSuccess { count ->
+                                val msg = if (count == 0) {
+                                    "Removed ${repo.fullName} from lists"
+                                } else {
+                                    "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
+                                }
+                                snackbarHostState.showSnackbar(msg)
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onUnstar = {
+                    viewModel.unstarRepo { result ->
+                        coroutineScope.launch {
+                            result.onSuccess {
+                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onRetry = viewModel::loadStarLists,
+                onDismiss = viewModel::dismissStarSheet,
+            )
+        }
+
+        if (showForkDialog && repo != null) {
+            ForkRepoSheet(
+                repoFullName = repo.fullName,
+                repoName = repo.name,
+                hasForked = uiState.hasForked,
+                isForking = uiState.isForking,
+                onConfirmFork = {
+                    showForkDialog = false
+                    viewModel.forkRepo { result ->
+                        coroutineScope.launch {
+                            result.onSuccess { forked ->
+                                val action = snackbarHostState.showSnackbar(
+                                    message = "Forked to ${forked.fullName}",
+                                    actionLabel = "Open",
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (action == SnackbarResult.ActionPerformed) {
+                                    viewModel.loadRepo(forked.owner, forked.name)
+                                }
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(
+                                    GitHubErrorFormatter.format(error),
+                                )
+                            }
+                        }
+                    }
+                },
+                onDismiss = { showForkDialog = false },
+            )
+        }
+
+        if (uiState.isWatchSheetOpen && repo != null) {
+            WatchOptionsSheet(
+                repoFullName = repo.fullName,
+                currentState = uiState.watchState,
+                onSelectState = { selectedState ->
+                    viewModel.setWatchState(selectedState) { result ->
+                        coroutineScope.launch {
+                            result.onSuccess { confirmed ->
+                                val message = when (confirmed) {
+                                    RepoWatchState.WATCHING -> "Watching all activity on ${repo.fullName}"
+                                    RepoWatchState.NOT_WATCHING -> "Participating & @mentions on ${repo.fullName}"
+                                    RepoWatchState.IGNORING -> "Ignoring notifications from ${repo.fullName}"
+                                }
+                                snackbarHostState.showSnackbar(message)
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onDismiss = viewModel::dismissWatchSheet,
+            )
+        }
+
         if (uiState.branchSheet.isOpen && repo != null) {
             BranchTagSwitcherSheet(
                 state = uiState.branchSheet,
                 activeBranch = uiState.activeBranch,
                 defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                canManageBranches = uiState.canManageActions,
                 onSelectTab = viewModel::selectBranchSheetTab,
                 onSelectRef = { ref ->
                     viewModel.selectBranch(ref)
@@ -780,8 +1209,172 @@ fun RepoOverviewScreen(
                         snackbarHostState.showSnackbar("Switched to $ref")
                     }
                 },
+                onCreateBranch = { newBranchName, fromBranch ->
+                    viewModel.createBranch(newBranchName, fromBranch) { result ->
+                        coroutineScope.launch {
+                            result.onSuccess {
+                                snackbarHostState.showSnackbar("Created branch $newBranchName")
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onDeleteBranch = { branchName ->
+                    viewModel.deleteBranch(branchName) { result ->
+                        coroutineScope.launch {
+                            result.onSuccess {
+                                snackbarHostState.showSnackbar("Deleted branch $branchName")
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
                 onRetry = viewModel::loadBranchesAndTags,
                 onDismiss = viewModel::dismissBranchSheet,
+            )
+        }
+
+        if (showEditTopicsDialog && repo != null) {
+            EditTopicsDialog(
+                initialTopics = uiState.topics,
+                isSaving = uiState.isUpdatingTopics,
+                onSave = { updatedTopics ->
+                    viewModel.updateRepoTopics(updatedTopics) { result ->
+                        coroutineScope.launch {
+                            result.onSuccess {
+                                showEditTopicsDialog = false
+                                snackbarHostState.showSnackbar("Updated repository topics")
+                            }.onFailure { error ->
+                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                            }
+                        }
+                    }
+                },
+                onDismiss = { showEditTopicsDialog = false },
+            )
+        }
+
+        val conflictState = pendingDownloadConflict
+        if (conflictState != null) {
+            val conflict = conflictState.conflict
+            val sizeText = Formatter.formatShortFileSize(context, conflict.existingSizeBytes.coerceAtLeast(0L))
+            val title = when {
+                conflict.hashVerifiedMatch -> "File already exists (verified)"
+                conflict.hashMismatch -> "File already exists (hash differs)"
+                else -> "File already exists"
+            }
+            val body = when {
+                conflict.hashVerifiedMatch -> {
+                    val shortHash = conflict.expectedSha256?.take(12).orEmpty()
+                    "${conflict.fileName} ($sizeText) is already in Downloads and matches the release SHA-256 ($shortHash…)."
+                }
+                conflict.hashMismatch -> {
+                    val localShort = conflict.localSha256?.take(12).orEmpty()
+                    val remoteShort = conflict.expectedSha256?.take(12).orEmpty()
+                    "${conflict.fileName} ($sizeText) already exists in Downloads, but its SHA-256 ($localShort…) differs from the release ($remoteShort…). Overwrite the existing file or keep both?"
+                }
+                else -> {
+                    "${conflict.fileName} ($sizeText) already exists in Downloads. Overwrite the existing file or keep both?"
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { pendingDownloadConflict = null },
+                title = { Text(text = title) },
+                text = { Text(text = body) },
+                confirmButton = {
+                    if (conflict.hashVerifiedMatch) {
+                        TextButton(
+                            onClick = {
+                                pendingDownloadConflict = null
+                                val opened = runCatching {
+                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(conflict.existingUri), "*/*")
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(viewIntent)
+                                }.isSuccess
+                                if (!opened) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("No app available to open ${conflict.fileName}")
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("Open")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                pendingDownloadConflict = null
+                                startManagedDownload(
+                                    conflictState.url,
+                                    conflictState.fileName,
+                                    conflictState.expectedSizeBytes,
+                                    conflictState.expectedSha256,
+                                    DownloadConflictStrategy.OVERWRITE,
+                                )
+                            },
+                        ) {
+                            Text("Overwrite")
+                        }
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { pendingDownloadConflict = null }) {
+                            Text("Cancel")
+                        }
+                        if (conflict.hashVerifiedMatch) {
+                            TextButton(
+                                onClick = {
+                                    pendingDownloadConflict = null
+                                    startManagedDownload(
+                                        conflictState.url,
+                                        conflictState.fileName,
+                                        conflictState.expectedSizeBytes,
+                                        conflictState.expectedSha256,
+                                        DownloadConflictStrategy.OVERWRITE,
+                                    )
+                                },
+                            ) {
+                                Text("Re-download")
+                            }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    pendingDownloadConflict = null
+                                    startManagedDownload(
+                                        conflictState.url,
+                                        conflictState.fileName,
+                                        conflictState.expectedSizeBytes,
+                                        conflictState.expectedSha256,
+                                        DownloadConflictStrategy.KEEP_BOTH,
+                                    )
+                                },
+                            ) {
+                                Text("Keep both")
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        if (showDiscussionsSheet) {
+            RepoDiscussionsSheet(
+                owner = resolvedOwner,
+                repo = resolvedName,
+                onDismiss = { showDiscussionsSheet = false },
+            )
+        }
+
+        if (showSecuritySheet) {
+            RepoSecuritySheet(
+                owner = resolvedOwner,
+                repo = resolvedName,
+                onDismiss = { showSecuritySheet = false },
             )
         }
     }
@@ -793,7 +1386,9 @@ private fun RepoHeroCard(
     repo: RepoSummary,
     activeBranch: String,
     licenseName: String?,
-    isWatching: Boolean,
+    topics: List<String>,
+    watchState: RepoWatchState,
+    watchersCount: Int,
     isTogglingWatch: Boolean,
     isForking: Boolean,
     hasForked: Boolean,
@@ -802,7 +1397,7 @@ private fun RepoHeroCard(
     onOpenHomepage: (String) -> Unit,
     onOpenBranchSwitcher: () -> Unit,
     onToggleStar: () -> Unit,
-    onToggleWatch: () -> Unit,
+    onWatchClick: () -> Unit,
     onForkClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -813,7 +1408,7 @@ private fun RepoHeroCard(
     var starPulsing by remember { mutableStateOf(false) }
     val starScale by animateFloatAsState(
         targetValue = if (starPulsing) 1.14f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = LitHubMotion.PressScaleSpec,
         label = "starPulseScale",
     )
     LaunchedEffect(starPulsing) {
@@ -927,6 +1522,31 @@ private fun RepoHeroCard(
                 }
             }
 
+            // Topics chips
+            if (topics.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    topics.forEach { topic ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = topic,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
             // Clean inline typography metadata: ● Kotlin · main ▾ · MIT · 2h ago (zero capsules)
             val hasLanguage = repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)
             FlowRow(
@@ -1017,26 +1637,40 @@ private fun RepoHeroCard(
         // Full-bleed edge-to-edge 48.dp action strip: Star | Watch | Fork
         val starSegmentBg by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.08f) else Color.Transparent,
+            animationSpec = LitHubMotion.ColorSpec,
             label = "starBg",
         )
         val starContent by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
+            animationSpec = LitHubMotion.ColorSpec,
             label = "starFg",
         )
         val watchSegmentBg by animateColorAsState(
-            targetValue = if (isWatching) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+            targetValue = when (watchState) {
+                RepoWatchState.WATCHING -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
+                RepoWatchState.NOT_WATCHING -> Color.Transparent
+            },
+            animationSpec = LitHubMotion.ColorSpec,
             label = "watchBg",
         )
         val watchContent by animateColorAsState(
-            targetValue = if (isWatching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            targetValue = when (watchState) {
+                RepoWatchState.WATCHING -> MaterialTheme.colorScheme.primary
+                RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant
+                RepoWatchState.NOT_WATCHING -> MaterialTheme.colorScheme.onSurface
+            },
+            animationSpec = LitHubMotion.ColorSpec,
             label = "watchFg",
         )
         val forkSegmentBg by animateColorAsState(
             targetValue = if (hasForked) extended.emerald.copy(alpha = 0.08f) else Color.Transparent,
+            animationSpec = LitHubMotion.ColorSpec,
             label = "forkBg",
         )
         val forkContent by animateColorAsState(
             targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
+            animationSpec = LitHubMotion.ColorSpec,
             label = "forkFg",
         )
 
@@ -1070,14 +1704,22 @@ private fun RepoHeroCard(
                     .background(extended.hairline),
             )
             RepoActionSegment(
-                icon = LitHubIcons.Visibility,
-                label = if (isWatching) "Watching" else "Watch",
-                countText = null,
+                icon = if (watchState == RepoWatchState.IGNORING) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
+                label = when (watchState) {
+                    RepoWatchState.WATCHING -> "Watching"
+                    RepoWatchState.IGNORING -> "Ignoring"
+                    RepoWatchState.NOT_WATCHING -> "Watch"
+                },
+                countText = if (watchersCount > 0 || watchState == RepoWatchState.WATCHING) {
+                    formatCompactCount(watchersCount)
+                } else {
+                    null
+                },
                 segmentColor = watchSegmentBg,
                 contentColor = watchContent,
                 enabled = !isTogglingWatch,
-                onClick = onToggleWatch,
-                modifier = Modifier.weight(1f),
+                onClick = onWatchClick,
+                modifier = Modifier.weight(1.1f),
             )
             Box(
                 modifier = Modifier
@@ -1162,6 +1804,8 @@ private fun RepoNavigationCard(
     onCommitsClick: () -> Unit,
     onActionsClick: () -> Unit,
     onReleasesClick: () -> Unit,
+    onDiscussionsClick: () -> Unit,
+    onSecurityClick: () -> Unit,
     onPeopleClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1236,6 +1880,20 @@ private fun RepoNavigationCard(
             icon = LitHubIcons.LocalOffer,
             title = "Releases",
             onClick = onReleasesClick,
+        )
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+
+        RepoNavRow(
+            icon = LitHubIcons.ChatBubbleOutline,
+            title = "Discussions",
+            onClick = onDiscussionsClick,
+        )
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+
+        RepoNavRow(
+            icon = LitHubIcons.ErrorOutline,
+            title = "Security Alerts",
+            onClick = onSecurityClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
@@ -1345,5 +2003,50 @@ private fun RepoReadmeHeader(
             }
         }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+    }
+}
+
+@Composable
+private fun RepoPaginationFooterBar(
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    label: String,
+    onLoadMore: () -> Unit,
+) {
+    if (!hasMore && !isLoadingMore) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+    ) {
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isLoadingMore) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "Loading more…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                OutlinedButton(onClick = onLoadMore) {
+                    Text(label)
+                }
+            }
+        }
     }
 }

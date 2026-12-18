@@ -1,0 +1,823 @@
+package com.lithub.android.feature.repo
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CommitCommentItem
+import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+internal enum class CodeFinderMode {
+    FILES,
+    CODE_SEARCH,
+}
+
+internal enum class FileEditMode {
+    CREATE,
+    EDIT,
+    DELETE,
+}
+
+internal enum class FileCommitTarget {
+    DIRECT,
+    NEW_BRANCH_PR,
+}
+
+internal data class FileEditSheetState(
+    val isOpen: Boolean = false,
+    val mode: FileEditMode = FileEditMode.EDIT,
+    val path: String = "",
+    val content: String = "",
+    val originalSha: String? = null,
+    val commitMessage: String = "",
+    val commitTarget: FileCommitTarget = FileCommitTarget.DIRECT,
+    val newBranchName: String = "",
+    val prTitle: String = "",
+    val prBody: String = "",
+    val isSubmitting: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+internal data class RepoCodePowerUiState(
+    // B2: File Jump & Repo Code Search
+    val isFinderOpen: Boolean = false,
+    val finderMode: CodeFinderMode = CodeFinderMode.FILES,
+    val treeLoadedKey: String? = null,
+    val allFilePaths: ImmutableList<String> = persistentListOf(),
+    val isLoadingTree: Boolean = false,
+    val treeError: String? = null,
+    val fileQuery: String = "",
+    val codeQuery: String = "",
+    val codeMatches: ImmutableList<CodeSearchMatch> = persistentListOf(),
+    val isSearchingCode: Boolean = false,
+    val hasSearchedCode: Boolean = false,
+    val codeSearchError: String? = null,
+
+    // B3: File Edit / Create / Delete
+    val editSheet: FileEditSheetState = FileEditSheetState(),
+    val actionMessage: String? = null,
+
+    // B4: Single-File Commit History
+    val isFileHistoryOpen: Boolean = false,
+    val fileHistoryPath: String = "",
+    val fileHistoryCommits: ImmutableList<CommitSummary> = persistentListOf(),
+    val isLoadingFileHistory: Boolean = false,
+    val fileHistoryError: String? = null,
+    val fileHistoryPage: Int = 1,
+    val fileHistoryHasMore: Boolean = false,
+    val isLoadingMoreFileHistory: Boolean = false,
+
+    // B4: Commit Comments
+    val commitCommentsKey: String? = null,
+    val commitComments: ImmutableList<CommitCommentItem> = persistentListOf(),
+    val isLoadingCommitComments: Boolean = false,
+    val commitCommentsError: String? = null,
+    val commitCommentDraft: String = "",
+    val isPostingCommitComment: Boolean = false,
+    val commitCommentError: String? = null,
+)
+
+@HiltViewModel
+class RepoCodePowerViewModel @Inject constructor(
+    private val repository: LitHubRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RepoCodePowerUiState())
+    internal val uiState: StateFlow<RepoCodePowerUiState> = _uiState.asStateFlow()
+
+    private var treeLoadJob: Job? = null
+    private var codeSearchJob: Job? = null
+    private var fileHistoryJob: Job? = null
+    private var commitCommentsJob: Job? = null
+
+    // --- B2: File Jump & Repo Code Search ---
+
+    internal fun openFinder(
+        owner: String,
+        repo: String,
+        ref: String,
+        initialMode: CodeFinderMode = CodeFinderMode.FILES,
+    ) {
+        _uiState.update {
+            it.copy(
+                isFinderOpen = true,
+                finderMode = initialMode,
+            )
+        }
+        if (initialMode == CodeFinderMode.FILES) {
+            ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
+        }
+    }
+
+    internal fun closeFinder() {
+        _uiState.update { it.copy(isFinderOpen = false) }
+    }
+
+    internal fun setFinderMode(
+        mode: CodeFinderMode,
+        owner: String,
+        repo: String,
+        ref: String,
+    ) {
+        _uiState.update { it.copy(finderMode = mode) }
+        if (mode == CodeFinderMode.FILES) {
+            ensureFileTreeLoaded(owner = owner, repo = repo, ref = ref)
+        }
+    }
+
+    internal fun setFileQuery(query: String) {
+        _uiState.update { it.copy(fileQuery = query) }
+    }
+
+    internal fun setCodeQuery(query: String) {
+        _uiState.update { it.copy(codeQuery = query) }
+    }
+
+    internal fun ensureFileTreeLoaded(
+        owner: String,
+        repo: String,
+        ref: String,
+        force: Boolean = false,
+    ) {
+        val cleanRef = ref.ifBlank { "HEAD" }
+        val key = "$owner/$repo@$cleanRef"
+        val current = _uiState.value
+        if (!force && current.treeLoadedKey == key && current.allFilePaths.isNotEmpty()) {
+            return
+        }
+        treeLoadJob?.cancel()
+        treeLoadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingTree = true,
+                    treeError = null,
+                )
+            }
+            repository.getRepoFileTree(
+                owner = owner,
+                repo = repo,
+                ref = cleanRef,
+            ).onSuccess { paths ->
+                _uiState.update {
+                    it.copy(
+                        treeLoadedKey = key,
+                        allFilePaths = paths.toImmutableList(),
+                        isLoadingTree = false,
+                        treeError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingTree = false,
+                        treeError = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    internal fun searchCodeInRepo(owner: String, repo: String) {
+        val query = _uiState.value.codeQuery.trim()
+        if (query.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    codeMatches = persistentListOf(),
+                    hasSearchedCode = false,
+                    codeSearchError = null,
+                )
+            }
+            return
+        }
+        codeSearchJob?.cancel()
+        codeSearchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSearchingCode = true,
+                    codeSearchError = null,
+                )
+            }
+            repository.searchCodePaged(
+                query = "$query repo:$owner/$repo",
+                page = 1,
+            ).onSuccess { paged ->
+                _uiState.update {
+                    it.copy(
+                        codeMatches = paged.items.toImmutableList(),
+                        isSearchingCode = false,
+                        hasSearchedCode = true,
+                        codeSearchError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isSearchingCode = false,
+                        hasSearchedCode = true,
+                        codeSearchError = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    // --- B3: Quick File Create / Edit / Delete + Commit / PR ---
+
+    internal fun openCreateFileSheet(currentDirectory: String) {
+        val prefix = currentDirectory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
+        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+        _uiState.update {
+            it.copy(
+                editSheet = FileEditSheetState(
+                    isOpen = true,
+                    mode = FileEditMode.CREATE,
+                    path = prefix,
+                    content = "",
+                    originalSha = null,
+                    commitMessage = "",
+                    commitTarget = FileCommitTarget.DIRECT,
+                    newBranchName = "patch-$suffix",
+                    prTitle = "",
+                    prBody = "",
+                    isSubmitting = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    internal fun openEditFileSheet(
+        path: String,
+        content: String,
+        knownSha: String? = null,
+    ) {
+        val fileName = path.substringAfterLast('/')
+        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+        _uiState.update {
+            it.copy(
+                editSheet = FileEditSheetState(
+                    isOpen = true,
+                    mode = FileEditMode.EDIT,
+                    path = path,
+                    content = content,
+                    originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
+                    commitMessage = "Update $fileName",
+                    commitTarget = FileCommitTarget.DIRECT,
+                    newBranchName = "patch-$suffix",
+                    prTitle = "Update $fileName",
+                    prBody = "",
+                    isSubmitting = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    internal fun openDeleteFileSheet(
+        path: String,
+        knownSha: String? = null,
+    ) {
+        val fileName = path.substringAfterLast('/')
+        val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+        _uiState.update {
+            it.copy(
+                editSheet = FileEditSheetState(
+                    isOpen = true,
+                    mode = FileEditMode.DELETE,
+                    path = path,
+                    content = "",
+                    originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
+                    commitMessage = "Delete $fileName",
+                    commitTarget = FileCommitTarget.DIRECT,
+                    newBranchName = "patch-$suffix",
+                    prTitle = "Delete $fileName",
+                    prBody = "",
+                    isSubmitting = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    internal fun dismissEditSheet() {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(isOpen = false, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditPath(path: String) {
+        _uiState.update { state ->
+            val current = state.editSheet
+            val cleanName = path.trim().substringAfterLast('/')
+            val autoMsg = if (current.mode == FileEditMode.CREATE &&
+                (current.commitMessage.isBlank() || current.commitMessage.startsWith("Create "))
+            ) {
+                if (cleanName.isNotBlank()) "Create $cleanName" else ""
+            } else {
+                current.commitMessage
+            }
+            val autoPrTitle = if (current.mode == FileEditMode.CREATE &&
+                (current.prTitle.isBlank() || current.prTitle.startsWith("Create "))
+            ) {
+                autoMsg
+            } else {
+                current.prTitle
+            }
+            state.copy(
+                editSheet = current.copy(
+                    path = path,
+                    commitMessage = autoMsg,
+                    prTitle = autoPrTitle,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    internal fun updateEditContent(content: String) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(content = content, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditCommitMessage(message: String) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(commitMessage = message, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditCommitTarget(target: FileCommitTarget) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(commitTarget = target, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditNewBranchName(branchName: String) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(newBranchName = branchName, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditPrTitle(title: String) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(prTitle = title, errorMessage = null))
+        }
+    }
+
+    internal fun updateEditPrBody(body: String) {
+        _uiState.update {
+            it.copy(editSheet = it.editSheet.copy(prBody = body, errorMessage = null))
+        }
+    }
+
+    internal fun submitFileEdit(
+        owner: String,
+        repo: String,
+        baseBranch: String,
+        onCompleted: (mode: FileEditMode, path: String, committedDirectly: Boolean) -> Unit,
+    ) {
+        val sheet = _uiState.value.editSheet
+        if (sheet.isSubmitting) return
+
+        val cleanPath = sheet.path.trim().trimStart('/')
+        if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(errorMessage = "Please enter a valid file path."))
+            }
+            return
+        }
+        val fileName = cleanPath.substringAfterLast('/')
+        val commitMessage = sheet.commitMessage.trim().ifBlank {
+            when (sheet.mode) {
+                FileEditMode.CREATE -> "Create $fileName"
+                FileEditMode.EDIT -> "Update $fileName"
+                FileEditMode.DELETE -> "Delete $fileName"
+            }
+        }
+        val createPr = sheet.commitTarget == FileCommitTarget.NEW_BRANCH_PR
+        val targetBranch = if (createPr) {
+            sheet.newBranchName.trim().removePrefix("refs/heads/")
+        } else {
+            baseBranch.trim()
+        }
+        if (createPr && targetBranch.isBlank()) {
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(errorMessage = "Please enter a new branch name."))
+            }
+            return
+        }
+        if (createPr && targetBranch == baseBranch.trim()) {
+            _uiState.update {
+                it.copy(
+                    editSheet = it.editSheet.copy(
+                        errorMessage = "New branch name must differ from $baseBranch.",
+                    ),
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(isSubmitting = true, errorMessage = null))
+            }
+
+            // Resolve file SHA if editing or deleting an existing file
+            val resolvedSha: String? = when (sheet.mode) {
+                FileEditMode.CREATE -> null
+                FileEditMode.EDIT, FileEditMode.DELETE -> {
+                    sheet.originalSha?.takeIf { it.isNotBlank() }
+                        ?: resolveFileSha(owner = owner, repo = repo, path = cleanPath, ref = baseBranch)
+                }
+            }
+
+            if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(
+                        editSheet = it.editSheet.copy(
+                            isSubmitting = false,
+                            errorMessage = "Could not resolve current file SHA on $baseBranch.",
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            // Step 1 (optional): Create new branch
+            if (createPr) {
+                val branchResult = repository.createBranch(
+                    owner = owner,
+                    repo = repo,
+                    newBranchName = targetBranch,
+                    fromBranch = baseBranch,
+                )
+                if (branchResult.isFailure) {
+                    _uiState.update {
+                        it.copy(
+                            editSheet = it.editSheet.copy(
+                                isSubmitting = false,
+                                errorMessage = GitHubErrorFormatter.format(
+                                    branchResult.exceptionOrNull()
+                                        ?: IllegalStateException("Failed to create branch"),
+                                ),
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            // Step 2: Upsert or Delete file on targetBranch
+            val fileOpError: Throwable? = when (sheet.mode) {
+                FileEditMode.CREATE, FileEditMode.EDIT -> {
+                    repository.upsertRepoFile(
+                        owner = owner,
+                        repo = repo,
+                        path = cleanPath,
+                        contentUtf8 = sheet.content,
+                        commitMessage = commitMessage,
+                        branch = targetBranch,
+                        sha = resolvedSha,
+                    ).exceptionOrNull()
+                }
+                FileEditMode.DELETE -> {
+                    repository.deleteRepoFile(
+                        owner = owner,
+                        repo = repo,
+                        path = cleanPath,
+                        commitMessage = commitMessage,
+                        branch = targetBranch,
+                        sha = requireNotNull(resolvedSha),
+                    ).exceptionOrNull()
+                }
+            }
+
+            if (fileOpError != null) {
+                _uiState.update {
+                    it.copy(
+                        editSheet = it.editSheet.copy(
+                            isSubmitting = false,
+                            errorMessage = GitHubErrorFormatter.format(fileOpError),
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            // Step 3 (optional): Open Pull Request
+            val feedbackMessage: String = if (createPr) {
+                val prTitle = sheet.prTitle.trim().ifBlank { commitMessage }
+                val prBody = sheet.prBody.trim().ifBlank { null }
+                val prResult = repository.createPullRequest(
+                    owner = owner,
+                    repo = repo,
+                    title = prTitle,
+                    body = prBody,
+                    head = targetBranch,
+                    base = baseBranch,
+                )
+                prResult.fold(
+                    onSuccess = { pr ->
+                        "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
+                    },
+                    onFailure = { error ->
+                        "Committed to $targetBranch, but PR failed: ${GitHubErrorFormatter.format(error)}"
+                    },
+                )
+            } else {
+                when (sheet.mode) {
+                    FileEditMode.CREATE -> "Created $cleanPath on $targetBranch"
+                    FileEditMode.EDIT -> "Committed changes to $fileName on $targetBranch"
+                    FileEditMode.DELETE -> "Deleted $cleanPath from $targetBranch"
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
+                    editSheet = it.editSheet.copy(
+                        isOpen = false,
+                        isSubmitting = false,
+                        errorMessage = null,
+                    ),
+                    actionMessage = feedbackMessage,
+                )
+            }
+            onCompleted(sheet.mode, cleanPath, !createPr)
+        }
+    }
+
+    private suspend fun resolveFileSha(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): String? {
+        val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
+        val entries = repository.getRepoDirectoryContents(
+            owner = owner,
+            repo = repo,
+            path = parentDir,
+            ref = ref.ifBlank { null },
+        ).getOrNull() ?: return null
+        return entries.firstOrNull { it.path == path }?.sha?.takeIf { it.isNotBlank() }
+    }
+
+    internal fun consumeActionMessage() {
+        _uiState.update { it.copy(actionMessage = null) }
+    }
+
+    // --- B4: Single-File Commit History ---
+
+    internal fun openFileHistory(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ) {
+        _uiState.update {
+            it.copy(
+                isFileHistoryOpen = true,
+                fileHistoryPath = path,
+                fileHistoryCommits = persistentListOf(),
+                isLoadingFileHistory = true,
+                fileHistoryError = null,
+                fileHistoryPage = 1,
+                fileHistoryHasMore = false,
+                isLoadingMoreFileHistory = false,
+            )
+        }
+        loadFileHistoryPage(owner = owner, repo = repo, path = path, ref = ref, page = 1, append = false)
+    }
+
+    internal fun loadMoreFileHistory(owner: String, repo: String, ref: String) {
+        val state = _uiState.value
+        if (state.isLoadingFileHistory || state.isLoadingMoreFileHistory || !state.fileHistoryHasMore) return
+        val nextPage = state.fileHistoryPage + 1
+        _uiState.update { it.copy(isLoadingMoreFileHistory = true) }
+        loadFileHistoryPage(
+            owner = owner,
+            repo = repo,
+            path = state.fileHistoryPath,
+            ref = ref,
+            page = nextPage,
+            append = true,
+        )
+    }
+
+    internal fun retryFileHistory(owner: String, repo: String, ref: String) {
+        val path = _uiState.value.fileHistoryPath
+        if (path.isBlank()) return
+        openFileHistory(owner = owner, repo = repo, path = path, ref = ref)
+    }
+
+    internal fun closeFileHistory() {
+        _uiState.update { it.copy(isFileHistoryOpen = false) }
+    }
+
+    private fun loadFileHistoryPage(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+        page: Int,
+        append: Boolean,
+    ) {
+        fileHistoryJob?.cancel()
+        fileHistoryJob = viewModelScope.launch {
+            repository.getRepoFileCommitsPaged(
+                owner = owner,
+                repo = repo,
+                path = path,
+                ref = ref.ifBlank { null },
+                page = page,
+            ).onSuccess { paged ->
+                _uiState.update { state ->
+                    val merged = if (append) {
+                        (state.fileHistoryCommits + paged.items).distinctBy { it.sha }
+                    } else {
+                        paged.items
+                    }
+                    state.copy(
+                        fileHistoryCommits = merged.toImmutableList(),
+                        isLoadingFileHistory = false,
+                        isLoadingMoreFileHistory = false,
+                        fileHistoryError = null,
+                        fileHistoryPage = page,
+                        fileHistoryHasMore = paged.hasNextPage,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoadingFileHistory = false,
+                        isLoadingMoreFileHistory = false,
+                        fileHistoryError = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    // --- B4: Commit Comments ---
+
+    internal fun loadCommitComments(
+        owner: String,
+        repo: String,
+        sha: String,
+        force: Boolean = false,
+    ) {
+        if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
+        val key = "$owner/$repo@$sha"
+        if (!force && _uiState.value.commitCommentsKey == key && !_uiState.value.isLoadingCommitComments) {
+            return
+        }
+        commitCommentsJob?.cancel()
+        commitCommentsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    commitCommentsKey = key,
+                    commitComments = if (it.commitCommentsKey == key) it.commitComments else persistentListOf(),
+                    isLoadingCommitComments = true,
+                    commitCommentsError = null,
+                    commitCommentError = null,
+                )
+            }
+            repository.getCommitComments(
+                owner = owner,
+                repo = repo,
+                sha = sha,
+            ).onSuccess { comments ->
+                _uiState.update {
+                    it.copy(
+                        commitCommentsKey = key,
+                        commitComments = comments.toImmutableList(),
+                        isLoadingCommitComments = false,
+                        commitCommentsError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingCommitComments = false,
+                        commitCommentsError = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    internal fun updateCommitCommentDraft(draft: String) {
+        _uiState.update { it.copy(commitCommentDraft = draft, commitCommentError = null) }
+    }
+
+    internal fun submitCommitComment(
+        owner: String,
+        repo: String,
+        sha: String,
+    ) {
+        val body = _uiState.value.commitCommentDraft.trim()
+        if (body.isBlank() || _uiState.value.isPostingCommitComment) return
+        if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isPostingCommitComment = true,
+                    commitCommentError = null,
+                )
+            }
+            repository.addCommitComment(
+                owner = owner,
+                repo = repo,
+                sha = sha,
+                body = body,
+            ).onSuccess { created ->
+                _uiState.update { state ->
+                    state.copy(
+                        commitComments = (state.commitComments + created).toImmutableList(),
+                        commitCommentDraft = "",
+                        isPostingCommitComment = false,
+                        commitCommentError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isPostingCommitComment = false,
+                        commitCommentError = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ranks repository file paths against a user query using instant fuzzy matching:
+ * 1. Exact file name match
+ * 2. File name prefix match
+ * 3. File name substring match
+ * 4. Full path substring match
+ * 5. Ordered character subsequence match (fuzzy)
+ */
+internal fun filterAndRankFilePaths(
+    paths: List<String>,
+    rawQuery: String,
+    limit: Int = 100,
+): List<String> {
+    val query = rawQuery.trim().lowercase()
+    if (query.isEmpty()) return paths.take(limit)
+
+    val scored = ArrayList<Pair<Int, String>>(minOf(paths.size, limit * 2))
+    for (path in paths) {
+        val score = fuzzyPathScore(path = path, queryLower = query)
+        if (score >= 0) {
+            scored.add(score to path)
+        }
+    }
+    scored.sortWith(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second.length }.thenBy { it.second })
+    return scored.take(limit).map { it.second }
+}
+
+private fun fuzzyPathScore(path: String, queryLower: String): Int {
+    val pathLower = path.lowercase()
+    val fileNameLower = pathLower.substringAfterLast('/')
+    return when {
+        fileNameLower == queryLower -> 0
+        fileNameLower.startsWith(queryLower) -> 10 + (fileNameLower.length - queryLower.length)
+        fileNameLower.contains(queryLower) -> 100 + fileNameLower.indexOf(queryLower)
+        pathLower.contains(queryLower) -> 300 + pathLower.indexOf(queryLower)
+        else -> {
+            // Ordered subsequence match
+            var qi = 0
+            var gaps = 0
+            var lastMatch = -1
+            for (i in pathLower.indices) {
+                if (pathLower[i] == queryLower[qi]) {
+                    if (lastMatch >= 0 && i > lastMatch + 1) {
+                        gaps += (i - lastMatch - 1)
+                    }
+                    lastMatch = i
+                    qi++
+                    if (qi == queryLower.length) {
+                        return 600 + gaps
+                    }
+                }
+            }
+            -1
+        }
+    }
+}

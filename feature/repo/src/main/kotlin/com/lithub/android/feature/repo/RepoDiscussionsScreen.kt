@@ -1,0 +1,1682 @@
+package com.lithub.android.feature.repo
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubStatusPill
+import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.DiscussionCategory
+import com.lithub.android.core.model.DiscussionComment
+import com.lithub.android.core.model.DiscussionDetail
+import com.lithub.android.core.model.DiscussionSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class RepoDiscussionsUiState(
+    val owner: String = "",
+    val repo: String = "",
+    val categories: List<DiscussionCategory> = emptyList(),
+    val selectedCategoryId: String? = null,
+    val discussions: List<DiscussionSummary> = emptyList(),
+    val isLoadingList: Boolean = false,
+    val listError: String? = null,
+    val activeDiscussionNumber: Int? = null,
+    val activeDetail: DiscussionDetail? = null,
+    val isLoadingDetail: Boolean = false,
+    val detailError: String? = null,
+    val replyingToComment: DiscussionComment? = null,
+    val isSubmittingComment: Boolean = false,
+    val markingCommentId: String? = null,
+    val isCreatingDiscussion: Boolean = false,
+    val actionBannerError: String? = null,
+    val actionBannerIsScopeError: Boolean = false,
+)
+
+@HiltViewModel
+class RepoDiscussionsViewModel @Inject constructor(
+    private val repository: LitHubRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RepoDiscussionsUiState())
+    val uiState: StateFlow<RepoDiscussionsUiState> = _uiState.asStateFlow()
+
+    private var listJob: Job? = null
+    private var detailJob: Job? = null
+
+    fun bind(owner: String, repo: String) {
+        val current = _uiState.value
+        if (current.owner == owner && current.repo == repo &&
+            (current.isLoadingList || current.discussions.isNotEmpty() || current.categories.isNotEmpty() || current.listError != null)
+        ) {
+            return
+        }
+        listJob?.cancel()
+        detailJob?.cancel()
+        _uiState.value = RepoDiscussionsUiState(
+            owner = owner,
+            repo = repo,
+            isLoadingList = true,
+        )
+        loadCategoriesAndDiscussions(owner = owner, repo = repo, categoryId = null)
+    }
+
+    fun refreshList() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank()) return
+        loadCategoriesAndDiscussions(
+            owner = state.owner,
+            repo = state.repo,
+            categoryId = state.selectedCategoryId,
+        )
+    }
+
+    fun selectCategory(categoryId: String?) {
+        val state = _uiState.value
+        if (state.selectedCategoryId == categoryId && state.listError == null) return
+        _uiState.update {
+            it.copy(
+                selectedCategoryId = categoryId,
+                isLoadingList = true,
+                listError = null,
+                actionBannerError = null,
+            )
+        }
+        listJob?.cancel()
+        listJob = viewModelScope.launch {
+            repository.getRepoDiscussions(
+                owner = state.owner,
+                repo = state.repo,
+                categoryId = categoryId,
+            ).fold(
+                onSuccess = { items ->
+                    _uiState.update {
+                        it.copy(
+                            discussions = items,
+                            isLoadingList = false,
+                            listError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingList = false,
+                            listError = formatDiscussionError(error, "load discussions").first,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun openDiscussion(number: Int) {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank()) return
+        _uiState.update {
+            it.copy(
+                activeDiscussionNumber = number,
+                activeDetail = if (it.activeDetail?.summary?.number == number) it.activeDetail else null,
+                isLoadingDetail = true,
+                detailError = null,
+                replyingToComment = null,
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+        loadDiscussionDetail(state.owner, state.repo, number)
+    }
+
+    fun refreshDetail() {
+        val state = _uiState.value
+        val number = state.activeDiscussionNumber ?: return
+        _uiState.update {
+            it.copy(
+                isLoadingDetail = true,
+                detailError = null,
+                actionBannerError = null,
+            )
+        }
+        loadDiscussionDetail(state.owner, state.repo, number)
+    }
+
+    fun closeDetail() {
+        detailJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeDiscussionNumber = null,
+                activeDetail = null,
+                isLoadingDetail = false,
+                detailError = null,
+                replyingToComment = null,
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+    }
+
+    fun setReplyingTo(comment: DiscussionComment?) {
+        _uiState.update { it.copy(replyingToComment = comment) }
+    }
+
+    fun dismissActionBanner() {
+        _uiState.update {
+            it.copy(
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+    }
+
+    fun createDiscussion(
+        categoryId: String,
+        title: String,
+        body: String,
+        onSuccess: () -> Unit,
+    ) {
+        val state = _uiState.value
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (state.isCreatingDiscussion || categoryId.isBlank() || cleanTitle.isBlank() || cleanBody.isBlank()) {
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isCreatingDiscussion = true,
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.createDiscussion(
+                owner = state.owner,
+                repo = state.repo,
+                categoryId = categoryId,
+                title = cleanTitle,
+                body = cleanBody,
+            ).fold(
+                onSuccess = { created ->
+                    _uiState.update { current ->
+                        current.copy(
+                            isCreatingDiscussion = false,
+                            discussions = listOf(created) + current.discussions.filterNot { it.id == created.id },
+                        )
+                    }
+                    onSuccess()
+                    openDiscussion(created.number)
+                },
+                onFailure = { error ->
+                    val (message, isScope) = formatDiscussionError(error, "create a discussion")
+                    _uiState.update {
+                        it.copy(
+                            isCreatingDiscussion = false,
+                            actionBannerError = message,
+                            actionBannerIsScopeError = isScope,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun submitComment(
+        body: String,
+        onSuccess: () -> Unit,
+    ) {
+        val state = _uiState.value
+        val detail = state.activeDetail ?: return
+        val cleanBody = body.trim()
+        if (state.isSubmittingComment || cleanBody.isBlank()) return
+
+        val replyTarget = state.replyingToComment
+        _uiState.update {
+            it.copy(
+                isSubmittingComment = true,
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.addDiscussionComment(
+                discussionId = detail.summary.id,
+                body = cleanBody,
+                replyToId = replyTarget?.id,
+            ).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingComment = false,
+                            replyingToComment = null,
+                        )
+                    }
+                    onSuccess()
+                    loadDiscussionDetail(state.owner, state.repo, detail.summary.number)
+                },
+                onFailure = { error ->
+                    val (message, isScope) = formatDiscussionError(error, "post a comment")
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingComment = false,
+                            actionBannerError = message,
+                            actionBannerIsScopeError = isScope,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun toggleMarkAsAnswer(comment: DiscussionComment) {
+        val state = _uiState.value
+        val detail = state.activeDetail ?: return
+        if (state.markingCommentId != null) return
+
+        val targetIsAnswer = !comment.isAnswer
+        _uiState.update {
+            it.copy(
+                markingCommentId = comment.id,
+                actionBannerError = null,
+                actionBannerIsScopeError = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.markDiscussionCommentAsAnswer(
+                commentId = comment.id,
+                isAnswer = targetIsAnswer,
+            ).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(markingCommentId = null) }
+                    loadDiscussionDetail(state.owner, state.repo, detail.summary.number)
+                    loadDiscussionsOnly(state.owner, state.repo, state.selectedCategoryId)
+                },
+                onFailure = { error ->
+                    val (message, isScope) = formatDiscussionError(
+                        error,
+                        if (targetIsAnswer) "mark an answer" else "unmark this answer",
+                    )
+                    _uiState.update {
+                        it.copy(
+                            markingCommentId = null,
+                            actionBannerError = message,
+                            actionBannerIsScopeError = isScope,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    private fun loadCategoriesAndDiscussions(
+        owner: String,
+        repo: String,
+        categoryId: String?,
+    ) {
+        listJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLoadingList = true,
+                listError = null,
+            )
+        }
+        listJob = viewModelScope.launch {
+            coroutineScope {
+                val categoriesDeferred = async { repository.getRepoDiscussionCategories(owner, repo) }
+                val discussionsDeferred = async {
+                    repository.getRepoDiscussions(
+                        owner = owner,
+                        repo = repo,
+                        categoryId = categoryId,
+                    )
+                }
+                val categoriesResult = categoriesDeferred.await()
+                val discussionsResult = discussionsDeferred.await()
+
+                val resolvedCategories = categoriesResult.getOrElse { _uiState.value.categories }
+                discussionsResult.fold(
+                    onSuccess = { items ->
+                        _uiState.update {
+                            it.copy(
+                                categories = resolvedCategories,
+                                discussions = items,
+                                isLoadingList = false,
+                                listError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        _uiState.update {
+                            it.copy(
+                                categories = resolvedCategories,
+                                isLoadingList = false,
+                                listError = formatDiscussionError(error, "load discussions").first,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun loadDiscussionsOnly(
+        owner: String,
+        repo: String,
+        categoryId: String?,
+    ) {
+        viewModelScope.launch {
+            repository.getRepoDiscussions(
+                owner = owner,
+                repo = repo,
+                categoryId = categoryId,
+            ).onSuccess { items ->
+                _uiState.update { it.copy(discussions = items) }
+            }
+        }
+    }
+
+    private fun loadDiscussionDetail(owner: String, repo: String, number: Int) {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            repository.getDiscussionDetail(owner, repo, number).fold(
+                onSuccess = { detail ->
+                    _uiState.update { current ->
+                        current.copy(
+                            activeDetail = detail,
+                            isLoadingDetail = false,
+                            detailError = null,
+                            discussions = current.discussions.map { existing ->
+                                if (existing.number == detail.summary.number) detail.summary else existing
+                            },
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDetail = false,
+                            detailError = formatDiscussionError(error, "load discussion details").first,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<String, Boolean> {
+    val raw = error.message.orEmpty()
+    val lower = raw.lowercase()
+    val isScopeOrForbidden = lower.contains("403") ||
+        lower.contains("forbidden") ||
+        lower.contains("write:discussion") ||
+        lower.contains("resource not accessible") ||
+        lower.contains("insufficient") ||
+        lower.contains("permission") ||
+        lower.contains("scope") ||
+        lower.contains("unauthorized")
+    return if (isScopeOrForbidden) {
+        "Permission required to $actionVerb. Sign out and sign back in to grant the write:discussion scope, or check repository permissions." to true
+    } else {
+        GitHubErrorFormatter.format(error) to false
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RepoDiscussionsSheet(
+    owner: String,
+    repo: String,
+    onDismiss: () -> Unit,
+) {
+    val viewModel: RepoDiscussionsViewModel = hiltViewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val uriHandler = LocalUriHandler.current
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(owner, repo) {
+        viewModel.bind(owner, repo)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+        ) {
+            DiscussionsSheetHeader(
+                owner = owner,
+                repo = repo,
+                uiState = uiState,
+                onBackToList = viewModel::closeDetail,
+                onNewDiscussion = {
+                    viewModel.dismissActionBanner()
+                    showCreateDialog = true
+                },
+                onOpenExternal = { url ->
+                    runCatching { uriHandler.openUri(url) }
+                },
+                onDismiss = onDismiss,
+            )
+
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+            if (!uiState.actionBannerError.isNullOrBlank() && !showCreateDialog) {
+                DiscussionErrorBanner(
+                    message = uiState.actionBannerError.orEmpty(),
+                    isScopeError = uiState.actionBannerIsScopeError,
+                    onDismiss = viewModel::dismissActionBanner,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+
+            if (uiState.activeDiscussionNumber == null) {
+                DiscussionsListBody(
+                    uiState = uiState,
+                    onSelectCategory = viewModel::selectCategory,
+                    onOpenDiscussion = viewModel::openDiscussion,
+                    onRetry = viewModel::refreshList,
+                    onNewDiscussion = {
+                        viewModel.dismissActionBanner()
+                        showCreateDialog = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            } else {
+                DiscussionDetailBody(
+                    owner = owner,
+                    repo = repo,
+                    uiState = uiState,
+                    onRetry = viewModel::refreshDetail,
+                    onReplyTo = viewModel::setReplyingTo,
+                    onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
+                    onSubmitComment = viewModel::submitComment,
+                    onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        CreateDiscussionDialog(
+            categories = uiState.categories,
+            initialCategoryId = uiState.selectedCategoryId,
+            isSubmitting = uiState.isCreatingDiscussion,
+            errorMessage = uiState.actionBannerError,
+            isScopeError = uiState.actionBannerIsScopeError,
+            onDismiss = {
+                if (!uiState.isCreatingDiscussion) {
+                    viewModel.dismissActionBanner()
+                    showCreateDialog = false
+                }
+            },
+            onCreate = { categoryId, title, body ->
+                viewModel.createDiscussion(
+                    categoryId = categoryId,
+                    title = title,
+                    body = body,
+                    onSuccess = { showCreateDialog = false },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun DiscussionsSheetHeader(
+    owner: String,
+    repo: String,
+    uiState: RepoDiscussionsUiState,
+    onBackToList: () -> Unit,
+    onNewDiscussion: () -> Unit,
+    onOpenExternal: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activeNumber = uiState.activeDiscussionNumber
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (activeNumber != null) {
+            IconButton(onClick = onBackToList) {
+                Icon(
+                    imageVector = LitHubIcons.ArrowBack,
+                    contentDescription = "Back to discussions",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = LitHubIcons.Chat,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = if (activeNumber != null) "Discussion #$activeNumber" else "Discussions",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (activeNumber != null) {
+                    uiState.activeDetail?.summary?.categoryName?.takeIf { it.isNotBlank() }
+                        ?: "$owner/$repo"
+                } else {
+                    "$owner/$repo"
+                },
+                style = LitHubMetaTextStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (activeNumber == null) {
+            TextButton(
+                onClick = onNewDiscussion,
+                enabled = !uiState.isCreatingDiscussion,
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "New",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        } else {
+            val externalUrl = uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
+                ?: "https://github.com/$owner/$repo/discussions/$activeNumber"
+            IconButton(onClick = { onOpenExternal(externalUrl) }) {
+                Icon(
+                    imageVector = LitHubIcons.OpenInNew,
+                    contentDescription = "Open in GitHub",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = LitHubIcons.Close,
+                contentDescription = "Close discussions",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscussionsListBody(
+    uiState: RepoDiscussionsUiState,
+    onSelectCategory: (String?) -> Unit,
+    onOpenDiscussion: (Int) -> Unit,
+    onRetry: () -> Unit,
+    onNewDiscussion: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        if (uiState.categories.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DiscussionCategoryChip(
+                    label = "All",
+                    selected = uiState.selectedCategoryId == null,
+                    onClick = { onSelectCategory(null) },
+                )
+                uiState.categories.forEach { category ->
+                    val label = buildString {
+                        if (category.emoji.isNotBlank()) {
+                            append(category.emoji.trim())
+                            append(' ')
+                        }
+                        append(category.name)
+                    }
+                    DiscussionCategoryChip(
+                        label = label,
+                        selected = uiState.selectedCategoryId == category.id,
+                        onClick = { onSelectCategory(category.id) },
+                    )
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+
+        when {
+            uiState.isLoadingList && uiState.discussions.isEmpty() -> {
+                LitHubListSkeleton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
+
+            uiState.listError != null && uiState.discussions.isEmpty() -> {
+                LitHubErrorState(
+                    title = "Couldn't load discussions",
+                    message = uiState.listError,
+                    onRetry = onRetry,
+                )
+            }
+
+            uiState.discussions.isEmpty() -> {
+                LitHubEmptyState(
+                    title = "No discussions yet",
+                    subtitle = if (uiState.selectedCategoryId != null) {
+                        "No discussions found in this category."
+                    } else {
+                        "Start a conversation with the repository community."
+                    },
+                    icon = LitHubIcons.ChatBubbleOutline,
+                    actionLabel = if (uiState.categories.isNotEmpty()) "New discussion" else null,
+                    onAction = if (uiState.categories.isNotEmpty()) onNewDiscussion else null,
+                )
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(
+                        items = uiState.discussions,
+                        key = { it.id },
+                    ) { discussion ->
+                        DiscussionListRow(
+                            discussion = discussion,
+                            onClick = { onOpenDiscussion(discussion.number) },
+                        )
+                        LitHubHairlineDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionCategoryChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        shape = RoundedCornerShape(8.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.primary,
+            containerColor = extended.surfaceInset,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = extended.hairline,
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        ),
+    )
+}
+
+@Composable
+private fun DiscussionListRow(
+    discussion: DiscussionSummary,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(discussion.updatedAt, discussion.createdAt) {
+        val raw = discussion.updatedAt.ifBlank { discussion.createdAt }
+        if (raw.isNotBlank()) formatRelativeTime(raw) else ""
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (discussion.categoryName.isNotBlank()) {
+                val categoryText = buildString {
+                    if (discussion.categoryEmoji.isNotBlank()) {
+                        append(discussion.categoryEmoji.trim())
+                        append(' ')
+                    }
+                    append(discussion.categoryName)
+                }
+                LitHubStatusPill(
+                    label = categoryText,
+                    tone = LitHubStatusTone.NEUTRAL,
+                )
+            }
+            if (discussion.isAnswered) {
+                LitHubStatusPill(
+                    label = "Answered",
+                    tone = LitHubStatusTone.OPEN,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LitHubIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = extended.emerald,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        Text(
+            text = discussion.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (discussion.authorLogin.isNotBlank()) {
+                    LitHubAvatar(
+                        avatarUrl = discussion.authorAvatarUrl,
+                        fallbackName = discussion.authorLogin,
+                        size = 18.dp,
+                    )
+                }
+                val metaText = buildString {
+                    append('#')
+                    append(discussion.number)
+                    if (discussion.authorLogin.isNotBlank()) {
+                        append(" · ")
+                        append(discussion.authorLogin)
+                    }
+                    if (relativeTime.isNotBlank()) {
+                        append(" · ")
+                        append(relativeTime)
+                    }
+                }
+                Text(
+                    text = metaText,
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (discussion.upvoteCount > 0) {
+                    Text(
+                        text = "▲ ${formatCompactCount(discussion.upvoteCount)}",
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.ChatBubbleOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = formatCompactCount(discussion.commentsCount),
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionDetailBody(
+    owner: String,
+    repo: String,
+    uiState: RepoDiscussionsUiState,
+    onRetry: () -> Unit,
+    onReplyTo: (DiscussionComment?) -> Unit,
+    onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
+    onSubmitComment: (String, () -> Unit) -> Unit,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val detail = uiState.activeDetail
+    val extended = LitHubTheme.extendedColors
+    var commentDraft by remember(uiState.activeDiscussionNumber) { mutableStateOf("") }
+
+    val isCategoryAnswerable = remember(detail?.summary?.categoryName, uiState.categories) {
+        val catName = detail?.summary?.categoryName
+        if (catName.isNullOrBlank()) {
+            true
+        } else {
+            uiState.categories.firstOrNull { it.name.equals(catName, ignoreCase = true) }?.isAnswerable
+                ?: true
+        }
+    }
+
+    when {
+        uiState.isLoadingDetail && detail == null -> {
+            Box(modifier = modifier) {
+                LitHubListSkeleton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
+        }
+
+        uiState.detailError != null && detail == null -> {
+            Box(modifier = modifier) {
+                LitHubErrorState(
+                    title = "Couldn't load discussion",
+                    message = uiState.detailError,
+                    onRetry = onRetry,
+                )
+            }
+        }
+
+        detail != null -> {
+            Column(modifier = modifier) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    item(key = "discussion-header") {
+                        DiscussionDetailHeader(
+                            owner = owner,
+                            repo = repo,
+                            detail = detail,
+                            onLinkClick = onLinkClick,
+                        )
+                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${detail.comments.size} ${if (detail.comments.size == 1) "COMMENT" else "COMMENTS"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extended.textTertiary,
+                            )
+                            if (uiState.isLoadingDetail) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                )
+                            }
+                        }
+                    }
+
+                    if (detail.comments.isEmpty()) {
+                        item(key = "discussion-no-comments") {
+                            LitHubEmptyState(
+                                title = "No comments yet",
+                                subtitle = "Be the first to reply to this discussion.",
+                                icon = LitHubIcons.ChatBubbleOutline,
+                            )
+                        }
+                    } else {
+                        items(
+                            items = detail.comments,
+                            key = { it.id },
+                        ) { comment ->
+                            DiscussionCommentItem(
+                                owner = owner,
+                                repo = repo,
+                                comment = comment,
+                                canToggleAnswer = isCategoryAnswerable || comment.isAnswer,
+                                isMarkingAnswer = uiState.markingCommentId == comment.id,
+                                onReply = { onReplyTo(comment) },
+                                onToggleAnswer = { onToggleMarkAsAnswer(comment) },
+                                onLinkClick = onLinkClick,
+                            )
+                            LitHubHairlineDivider()
+                        }
+                    }
+                }
+
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+                DiscussionCommentComposer(
+                    draft = commentDraft,
+                    onDraftChange = { commentDraft = it },
+                    replyingTo = uiState.replyingToComment,
+                    onCancelReply = { onReplyTo(null) },
+                    isSubmitting = uiState.isSubmittingComment,
+                    onSubmit = {
+                        onSubmitComment(commentDraft) {
+                            commentDraft = ""
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionDetailHeader(
+    owner: String,
+    repo: String,
+    detail: DiscussionDetail,
+    onLinkClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val summary = detail.summary
+    val createdLabel = remember(summary.createdAt) {
+        if (summary.createdAt.isNotBlank()) formatRelativeTime(summary.createdAt) else ""
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (summary.categoryName.isNotBlank()) {
+                val categoryText = buildString {
+                    if (summary.categoryEmoji.isNotBlank()) {
+                        append(summary.categoryEmoji.trim())
+                        append(' ')
+                    }
+                    append(summary.categoryName)
+                }
+                LitHubStatusPill(
+                    label = categoryText,
+                    tone = LitHubStatusTone.INFO,
+                )
+            }
+            if (summary.isAnswered) {
+                LitHubStatusPill(
+                    label = "Answered",
+                    tone = LitHubStatusTone.OPEN,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LitHubIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = extended.emerald,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        Text(
+            text = summary.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = summary.authorAvatarUrl,
+                fallbackName = summary.authorLogin.ifBlank { "?" },
+                size = 22.dp,
+            )
+            Text(
+                text = buildString {
+                    append(summary.authorLogin.ifBlank { "ghost" })
+                    if (createdLabel.isNotBlank()) {
+                        append(" · ")
+                        append(createdLabel)
+                    }
+                },
+                style = LitHubMetaTextStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (detail.body.isNotBlank()) {
+            LitHubMarkdown(
+                markdown = detail.body,
+                baseWebUrl = "https://github.com/$owner/$repo",
+                onLinkClick = onLinkClick,
+            )
+        } else {
+            Text(
+                text = "No description provided.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscussionCommentItem(
+    owner: String,
+    repo: String,
+    comment: DiscussionComment,
+    canToggleAnswer: Boolean,
+    isMarkingAnswer: Boolean,
+    onReply: () -> Unit,
+    onToggleAnswer: () -> Unit,
+    onLinkClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val createdLabel = remember(comment.createdAt) {
+        if (comment.createdAt.isNotBlank()) formatRelativeTime(comment.createdAt) else ""
+    }
+    val containerModifier = if (comment.isAnswer) {
+        Modifier
+            .fillMaxWidth()
+            .background(extended.emeraldContainer.copy(alpha = 0.22f))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    }
+
+    Column(
+        modifier = containerModifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                LitHubAvatar(
+                    avatarUrl = comment.authorAvatarUrl,
+                    fallbackName = comment.authorLogin.ifBlank { "?" },
+                    size = 24.dp,
+                )
+                Column {
+                    Text(
+                        text = comment.authorLogin.ifBlank { "ghost" },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (createdLabel.isNotBlank()) {
+                        Text(
+                            text = createdLabel,
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (comment.isAnswer) {
+                LitHubStatusPill(
+                    label = "Answer",
+                    tone = LitHubStatusTone.OPEN,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LitHubIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = extended.emerald,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        if (comment.body.isNotBlank()) {
+            LitHubMarkdown(
+                markdown = comment.body,
+                baseWebUrl = "https://github.com/$owner/$repo",
+                onLinkClick = onLinkClick,
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                onClick = onReply,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.AddComment,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+
+            if (canToggleAnswer) {
+                TextButton(
+                    onClick = onToggleAnswer,
+                    enabled = !isMarkingAnswer,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (comment.isAnswer) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    if (isMarkingAnswer) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (comment.isAnswer) LitHubIcons.CheckCircle else LitHubIcons.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (comment.isAnswer) "Unmark answer" else "Mark as answer",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        if (comment.replies.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp)
+                    .border(
+                        width = 0.5.dp,
+                        color = extended.hairline,
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .background(extended.surfaceInset.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                comment.replies.forEachIndexed { index, reply ->
+                    DiscussionReplyItem(
+                        owner = owner,
+                        repo = repo,
+                        reply = reply,
+                        onLinkClick = onLinkClick,
+                    )
+                    if (index < comment.replies.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionReplyItem(
+    owner: String,
+    repo: String,
+    reply: DiscussionComment,
+    onLinkClick: (String) -> Unit,
+) {
+    val createdLabel = remember(reply.createdAt) {
+        if (reply.createdAt.isNotBlank()) formatRelativeTime(reply.createdAt) else ""
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = reply.authorAvatarUrl,
+                fallbackName = reply.authorLogin.ifBlank { "?" },
+                size = 18.dp,
+            )
+            Text(
+                text = reply.authorLogin.ifBlank { "ghost" },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (createdLabel.isNotBlank()) {
+                Text(
+                    text = "· $createdLabel",
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (reply.body.isNotBlank()) {
+            LitHubMarkdown(
+                markdown = reply.body,
+                baseWebUrl = "https://github.com/$owner/$repo",
+                onLinkClick = onLinkClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscussionCommentComposer(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    replyingTo: DiscussionComment?,
+    onCancelReply: () -> Unit,
+    isSubmitting: Boolean,
+    onSubmit: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (replyingTo != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(extended.surfaceInset)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Replying to @${replyingTo.authorLogin.ifBlank { "comment" }}",
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = "Cancel reply",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable(onClick = onCancelReply),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier.weight(1f),
+                placeholder = {
+                    Text(
+                        text = if (replyingTo != null) "Write a reply…" else "Add a comment…",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                minLines = 1,
+                maxLines = 4,
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(10.dp),
+            )
+            FilledTonalButton(
+                onClick = onSubmit,
+                enabled = !isSubmitting && draft.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(
+                        text = if (replyingTo != null) "Reply" else "Post",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreateDiscussionDialog(
+    categories: List<DiscussionCategory>,
+    initialCategoryId: String?,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    isScopeError: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (categoryId: String, title: String, body: String) -> Unit,
+) {
+    var selectedCategoryId by remember(categories, initialCategoryId) {
+        mutableStateOf(
+            initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: categories.firstOrNull()?.id.orEmpty(),
+        )
+    }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "New discussion",
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    DiscussionErrorBanner(
+                        message = errorMessage,
+                        isScopeError = isScopeError,
+                        onDismiss = null,
+                    )
+                }
+
+                if (categories.isEmpty()) {
+                    Text(
+                        text = "No discussion categories are available for this repository. Make sure GitHub Discussions is enabled.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Category",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            categories.forEach { category ->
+                                val label = buildString {
+                                    if (category.emoji.isNotBlank()) {
+                                        append(category.emoji.trim())
+                                        append(' ')
+                                    }
+                                    append(category.name)
+                                }
+                                DiscussionCategoryChip(
+                                    label = label,
+                                    selected = selectedCategoryId == category.id,
+                                    onClick = { selectedCategoryId = category.id },
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title") },
+                        singleLine = true,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+
+                    OutlinedTextField(
+                        value = body,
+                        onValueChange = { body = it },
+                        label = { Text("Body (Markdown)") },
+                        minLines = 4,
+                        maxLines = 8,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(selectedCategoryId, title, body) },
+                enabled = !isSubmitting &&
+                    categories.isNotEmpty() &&
+                    selectedCategoryId.isNotBlank() &&
+                    title.isNotBlank() &&
+                    body.isNotBlank(),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Create")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DiscussionErrorBanner(
+    message: String,
+    isScopeError: Boolean,
+    onDismiss: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val accent = if (isScopeError) extended.amber else extended.coral
+    val container = if (isScopeError) extended.amberContainer else extended.coralContainer
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = container.copy(alpha = 0.55f),
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.ErrorOutline,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(16.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (onDismiss != null) {
+                Icon(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = "Dismiss",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable(onClick = onDismiss),
+                )
+            }
+        }
+    }
+}

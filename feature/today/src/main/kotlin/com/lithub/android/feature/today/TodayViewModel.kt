@@ -16,10 +16,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,24 +33,14 @@ import javax.inject.Inject
 @Immutable
 data class TodayUiState(
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
+    val visiblePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val showAllPrs: Boolean = false,
     val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
+    val displayRepos: ImmutableList<RepoSummary> = persistentListOf(),
+    val isUsingPinnedRepos: Boolean = false,
     val allRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val recentActivity: ImmutableList<ActivityEvent> = persistentListOf(),
     val followingEvents: ImmutableList<GitHubEventItem> = persistentListOf(),
-    val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val isQuickActionSheetOpen: Boolean = false,
-    val isNewIssueSheetOpen: Boolean = false,
-    val selectedIssueRepoFullName: String = "",
-    val issueTitleDraft: String = "",
-    val issueBodyDraft: String = "",
-    val isSubmittingIssue: Boolean = false,
-    val isCreateRepoSheetOpen: Boolean = false,
-    val repoNameDraft: String = "",
-    val repoDescriptionDraft: String = "",
-    val repoIsPrivate: Boolean = false,
-    val repoAutoInit: Boolean = true,
-    val isCreatingRepo: Boolean = false,
     val quickFeedbackMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -54,9 +49,8 @@ data class TodayUiState(
     val openPrCount: Int get() = activePullRequests.size
 }
 
-private data class TodayLocalState(
-    val showAllPrs: Boolean = false,
-    val followingEvents: List<GitHubEventItem> = emptyList(),
+@Immutable
+data class TodaySheetState(
     val isQuickActionSheetOpen: Boolean = false,
     val isNewIssueSheetOpen: Boolean = false,
     val selectedIssueRepoFullName: String? = null,
@@ -69,6 +63,11 @@ private data class TodayLocalState(
     val repoIsPrivate: Boolean = false,
     val repoAutoInit: Boolean = true,
     val isCreatingRepo: Boolean = false,
+)
+
+private data class TodayFeedLocalState(
+    val showAllPrs: Boolean = false,
+    val followingEvents: List<GitHubEventItem> = emptyList(),
     val quickFeedbackMessage: String? = null,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -79,85 +78,93 @@ class TodayViewModel @Inject constructor(
     private val repository: LitHubRepository,
 ) : ViewModel() {
 
-    private val localState = MutableStateFlow(TodayLocalState())
+    private val feedLocalState = MutableStateFlow(TodayFeedLocalState())
+    private val _sheetState = MutableStateFlow(TodaySheetState())
+    val sheetState: StateFlow<TodaySheetState> = _sheetState.asStateFlow()
 
     private val repoPairFlow = combine(
         repository.observePinnedRepos(),
         repository.observeAllRepos(),
     ) { pinned, all -> pinned to all }
 
+    private val activityPairFlow = combine(
+        repository.observeActivityEvents(),
+        repository.observeFollowingEvents(),
+    ) { activity, following -> activity to following }
+
     val uiState: StateFlow<TodayUiState> = combine(
         repository.observeActivePullRequests(),
         repoPairFlow,
-        repository.observeActivityEvents(),
-        repository.observeThemeMode(),
-        localState,
-    ) { prs, (pinnedRepos, allRepos), activity, themeMode, local ->
+        activityPairFlow,
+        feedLocalState,
+    ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing), local ->
         val openPrs = prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
+        val visiblePrs = if (local.showAllPrs || openPrs.size <= 4) openPrs else openPrs.take(4)
         val availableRepos = allRepos.ifEmpty { pinnedRepos }
-        val resolvedRepo = local.selectedIssueRepoFullName
-            ?.takeIf { sel -> availableRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
-            ?: availableRepos.firstOrNull()?.fullName.orEmpty()
+        val isUsingPinned = pinnedRepos.isNotEmpty()
+        val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
+        val resolvedFollowing = local.followingEvents.ifEmpty { persistedFollowing.take(15) }
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
+            visiblePullRequests = visiblePrs.toImmutableList(),
             showAllPrs = local.showAllPrs,
             pinnedRepos = pinnedRepos.toImmutableList(),
+            displayRepos = displayRepos.toImmutableList(),
+            isUsingPinnedRepos = isUsingPinned,
             allRepos = availableRepos.toImmutableList(),
             recentActivity = activity.toImmutableList(),
-            followingEvents = local.followingEvents.toImmutableList(),
-            themeMode = themeMode,
-            isQuickActionSheetOpen = local.isQuickActionSheetOpen,
-            isNewIssueSheetOpen = local.isNewIssueSheetOpen,
-            selectedIssueRepoFullName = resolvedRepo,
-            issueTitleDraft = local.issueTitleDraft,
-            issueBodyDraft = local.issueBodyDraft,
-            isSubmittingIssue = local.isSubmittingIssue,
-            isCreateRepoSheetOpen = local.isCreateRepoSheetOpen,
-            repoNameDraft = local.repoNameDraft,
-            repoDescriptionDraft = local.repoDescriptionDraft,
-            repoIsPrivate = local.repoIsPrivate,
-            repoAutoInit = local.repoAutoInit,
-            isCreatingRepo = local.isCreatingRepo,
+            followingEvents = resolvedFollowing.toImmutableList(),
             quickFeedbackMessage = local.quickFeedbackMessage,
             isLoading = false,
             isRefreshing = local.isRefreshing,
             errorMessage = local.errorMessage,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = TodayUiState(),
-    )
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TodayUiState(),
+        )
 
     init {
-        loadFollowingEvents()
+        // Defer network fetch past cold-start first frame so OkHttp/Auth init
+        // never competes with first-frame composition or local DB cache emission.
+        loadFollowingEventsDeferred()
     }
 
-    private fun loadFollowingEvents() {
-        viewModelScope.launch {
+    private fun loadFollowingEventsDeferred() {
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(450)
             repository.getReceivedEvents()
                 .onSuccess { events ->
-                    localState.update { it.copy(followingEvents = events.take(15)) }
+                    val topEvents = events.take(15)
+                    feedLocalState.update { current ->
+                        if (current.followingEvents == topEvents) current
+                        else current.copy(followingEvents = topEvents)
+                    }
                 }
         }
     }
 
     fun refresh() {
-        if (localState.value.isRefreshing) return
+        if (feedLocalState.value.isRefreshing) return
         viewModelScope.launch {
-            localState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            val refreshResult = repository.refreshAll()
-            repository.getReceivedEvents()
-                .onSuccess { events ->
-                    localState.update { it.copy(followingEvents = events.take(15)) }
-                }
+            feedLocalState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val refreshResult = repository.refreshAll(force = true)
+            repository.withForceRefresh {
+                repository.getReceivedEvents()
+            }.onSuccess { events ->
+                feedLocalState.update { it.copy(followingEvents = events.take(15)) }
+            }
             refreshResult
                 .onSuccess {
-                    localState.update { it.copy(isRefreshing = false, errorMessage = null) }
+                    feedLocalState.update { it.copy(isRefreshing = false, errorMessage = null) }
                 }
                 .onFailure { error ->
                     val message = GitHubErrorFormatter.format(error)
-                    localState.update {
+                    feedLocalState.update {
                         it.copy(
                             isRefreshing = false,
                             errorMessage = message,
@@ -169,7 +176,7 @@ class TodayViewModel @Inject constructor(
     }
 
     fun toggleShowAllPrs() {
-        localState.update { it.copy(showAllPrs = !it.showAllPrs) }
+        feedLocalState.update { it.copy(showAllPrs = !it.showAllPrs) }
     }
 
     fun toggleTheme(currentlyDark: Boolean) {
@@ -180,80 +187,90 @@ class TodayViewModel @Inject constructor(
     }
 
     fun openQuickActions() {
-        localState.update { it.copy(isQuickActionSheetOpen = true) }
+        _sheetState.update { it.copy(isQuickActionSheetOpen = true) }
     }
 
     fun dismissQuickActions() {
-        localState.update { it.copy(isQuickActionSheetOpen = false) }
+        _sheetState.update { it.copy(isQuickActionSheetOpen = false) }
     }
 
     fun onNewIssueSelected() {
         val available = uiState.value.allRepos
         if (available.isEmpty()) {
-            localState.update {
+            _sheetState.update { it.copy(isQuickActionSheetOpen = false) }
+            feedLocalState.update {
                 it.copy(
-                    isQuickActionSheetOpen = false,
                     quickFeedbackMessage = "No repositories available. Pull to refresh first.",
                 )
             }
             return
         }
-        localState.update {
+        _sheetState.update {
+            val resolved = it.selectedIssueRepoFullName
+                ?.takeIf { sel -> available.any { repo -> repo.fullName.equals(sel, ignoreCase = true) } }
+                ?: available.first().fullName
             it.copy(
                 isQuickActionSheetOpen = false,
                 isNewIssueSheetOpen = true,
-                selectedIssueRepoFullName = it.selectedIssueRepoFullName ?: available.first().fullName,
+                selectedIssueRepoFullName = resolved,
             )
         }
     }
 
     fun dismissNewIssueSheet() {
-        localState.update { it.copy(isNewIssueSheetOpen = false) }
+        _sheetState.update { it.copy(isNewIssueSheetOpen = false) }
     }
 
     fun selectIssueRepo(fullName: String) {
-        localState.update { it.copy(selectedIssueRepoFullName = fullName) }
+        _sheetState.update { it.copy(selectedIssueRepoFullName = fullName) }
     }
 
     fun updateIssueTitle(title: String) {
-        localState.update { it.copy(issueTitleDraft = title) }
+        _sheetState.update { it.copy(issueTitleDraft = title) }
     }
 
     fun updateIssueBody(body: String) {
-        localState.update { it.copy(issueBodyDraft = body) }
+        _sheetState.update { it.copy(issueBodyDraft = body) }
     }
 
     fun submitNewIssue() {
-        val current = uiState.value
-        val repoFullName = current.selectedIssueRepoFullName
-        val title = current.issueTitleDraft.trim()
-        val body = current.issueBodyDraft.trim()
-        if (repoFullName.isBlank() || title.isEmpty() || current.isSubmittingIssue) return
+        val sheet = _sheetState.value
+        val availableRepos = uiState.value.allRepos
+        val repoFullName = sheet.selectedIssueRepoFullName
+            ?.takeIf { sel -> availableRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
+            ?: availableRepos.firstOrNull()?.fullName.orEmpty()
+        val title = sheet.issueTitleDraft.trim()
+        val body = sheet.issueBodyDraft.trim()
+        if (repoFullName.isBlank() || title.isEmpty() || sheet.isSubmittingIssue) return
 
         val parts = repoFullName.split("/")
         if (parts.size != 2) return
 
         viewModelScope.launch {
-            localState.update { it.copy(isSubmittingIssue = true) }
+            _sheetState.update { it.copy(isSubmittingIssue = true) }
             repository.createIssue(
                 owner = parts[0],
                 repo = parts[1],
                 title = title,
                 body = body,
             ).onSuccess { created ->
-                localState.update {
+                _sheetState.update {
                     it.copy(
                         isSubmittingIssue = false,
                         isNewIssueSheetOpen = false,
                         issueTitleDraft = "",
                         issueBodyDraft = "",
+                    )
+                }
+                feedLocalState.update {
+                    it.copy(
                         quickFeedbackMessage = "Created issue #${created.number} in $repoFullName",
                     )
                 }
             }.onFailure { error ->
-                localState.update {
+                _sheetState.update { it.copy(isSubmittingIssue = false) }
+                feedLocalState.update {
                     it.copy(
-                        isSubmittingIssue = false,
                         quickFeedbackMessage = GitHubErrorFormatter.format(error),
                     )
                 }
@@ -262,7 +279,7 @@ class TodayViewModel @Inject constructor(
     }
 
     fun onCreateRepoSelected() {
-        localState.update {
+        _sheetState.update {
             it.copy(
                 isQuickActionSheetOpen = false,
                 isCreateRepoSheetOpen = true,
@@ -271,32 +288,32 @@ class TodayViewModel @Inject constructor(
     }
 
     fun dismissCreateRepoSheet() {
-        localState.update { it.copy(isCreateRepoSheetOpen = false) }
+        _sheetState.update { it.copy(isCreateRepoSheetOpen = false) }
     }
 
     fun updateRepoNameDraft(name: String) {
-        localState.update { it.copy(repoNameDraft = name) }
+        _sheetState.update { it.copy(repoNameDraft = name) }
     }
 
     fun updateRepoDescriptionDraft(description: String) {
-        localState.update { it.copy(repoDescriptionDraft = description) }
+        _sheetState.update { it.copy(repoDescriptionDraft = description) }
     }
 
     fun updateRepoIsPrivate(isPrivate: Boolean) {
-        localState.update { it.copy(repoIsPrivate = isPrivate) }
+        _sheetState.update { it.copy(repoIsPrivate = isPrivate) }
     }
 
     fun updateRepoAutoInit(autoInit: Boolean) {
-        localState.update { it.copy(repoAutoInit = autoInit) }
+        _sheetState.update { it.copy(repoAutoInit = autoInit) }
     }
 
     fun submitCreateRepo(onCreated: (owner: String, name: String) -> Unit = { _, _ -> }) {
-        val state = localState.value
+        val state = _sheetState.value
         val name = state.repoNameDraft.trim()
         if (name.isEmpty() || state.isCreatingRepo) return
 
         viewModelScope.launch {
-            localState.update { it.copy(isCreatingRepo = true) }
+            _sheetState.update { it.copy(isCreatingRepo = true) }
             repository.createRepository(
                 CreateRepoRequest(
                     name = name,
@@ -305,7 +322,7 @@ class TodayViewModel @Inject constructor(
                     autoInit = state.repoAutoInit,
                 ),
             ).onSuccess { created ->
-                localState.update {
+                _sheetState.update {
                     it.copy(
                         isCreatingRepo = false,
                         isCreateRepoSheetOpen = false,
@@ -313,6 +330,10 @@ class TodayViewModel @Inject constructor(
                         repoDescriptionDraft = "",
                         repoIsPrivate = false,
                         repoAutoInit = true,
+                    )
+                }
+                feedLocalState.update {
+                    it.copy(
                         quickFeedbackMessage = "Created repository ${created.fullName}",
                     )
                 }
@@ -320,9 +341,9 @@ class TodayViewModel @Inject constructor(
                     onCreated(created.owner, created.name)
                 }
             }.onFailure { error ->
-                localState.update {
+                _sheetState.update { it.copy(isCreatingRepo = false) }
+                feedLocalState.update {
                     it.copy(
-                        isCreatingRepo = false,
                         quickFeedbackMessage = GitHubErrorFormatter.format(error),
                     )
                 }
@@ -331,6 +352,6 @@ class TodayViewModel @Inject constructor(
     }
 
     fun clearQuickFeedback() {
-        localState.update { it.copy(quickFeedbackMessage = null) }
+        feedLocalState.update { it.copy(quickFeedbackMessage = null) }
     }
 }

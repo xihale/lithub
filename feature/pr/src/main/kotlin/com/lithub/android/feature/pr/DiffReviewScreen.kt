@@ -1,14 +1,18 @@
 package com.lithub.android.feature.pr
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,9 +29,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -49,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
@@ -66,6 +74,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -75,14 +86,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -90,7 +102,8 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
-import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.PrReviewThreadComment
+import com.lithub.android.core.model.PullRequestReviewThread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -150,14 +163,17 @@ fun DiffReviewScreen(
                 viewedCount = uiState.viewedCount,
                 diffMode = uiState.diffMode,
                 wrapLines = uiState.wrapLines,
+                isSelectingRange = uiState.isSelectingRange,
+                rangeAnchorLine = uiState.rangeAnchorLine,
                 onBack = onBack,
                 onToggleViewed = viewModel::toggleCurrentFileViewed,
                 onSelectDiffMode = viewModel::setDiffMode,
                 onToggleWrap = viewModel::toggleWrapLines,
+                onToggleRangeSelect = viewModel::toggleRangeSelectionMode,
+                onCancelRangeSelect = viewModel::cancelRangeSelection,
             )
 
             val currentFile = uiState.currentFile
-            val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             val contentTargetKey = when {
                 currentFile != null -> "file:${currentFile.path}"
                 uiState.isLoading -> "loading"
@@ -168,7 +184,11 @@ fun DiffReviewScreen(
                 targetState = contentTargetKey,
                 modifier = Modifier.weight(1f),
                 transitionSpec = {
-                    fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                    if (initialState == "loading" || targetState == "loading") {
+                        LitHubMotion.skeletonToContentTransform()
+                    } else {
+                        LitHubMotion.tabSwitchTransform(0)
+                    }
                 },
                 label = "diffFileSwitch",
             ) { targetKey ->
@@ -225,6 +245,12 @@ fun DiffReviewScreen(
                         val targetFile = remember(targetKey, uiState.files) {
                             uiState.files.firstOrNull { "file:${it.path}" == targetKey }
                         } ?: currentFile
+                        val fileThreads = remember(targetFile.path, uiState.threadsByFile) {
+                            uiState.threadsByFile[targetFile.path].orEmpty()
+                        }
+                        val (hunkThreadsMap, unmatchedThreads) = remember(targetFile.hunks, fileThreads) {
+                            partitionThreadsForFile(targetFile.hunks, fileThreads)
+                        }
                         val listState = rememberLazyListState()
                         LaunchedEffect(targetKey) {
                             listState.scrollToItem(0)
@@ -242,27 +268,114 @@ fun DiffReviewScreen(
                                 items = targetFile.hunks,
                                 key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
                                 contentType = { _, _ -> "diff-hunk" },
-                            ) { _, hunk ->
+                            ) { idx, hunk ->
                                 DiffHunkCard(
                                     fileName = targetFile.path,
                                     hunk = hunk,
+                                    hunkThreads = hunkThreadsMap[idx].orEmpty(),
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
                                     activeComposerLine = uiState.activeComposerLine,
+                                    composerStartLine = uiState.composerStartLine,
+                                    composerSide = uiState.composerSide,
                                     composerDraft = uiState.composerDraft,
+                                    isSubmittingInlineComment = uiState.isSubmittingInlineComment,
+                                    rangeAnchorLine = uiState.rangeAnchorLine,
+                                    rangeAnchorSide = uiState.rangeAnchorSide,
+                                    activeReplyThreadId = uiState.activeReplyThreadId,
+                                    replyDraft = uiState.replyDraft,
+                                    isSubmittingReply = uiState.isSubmittingReply,
+                                    resolvingThreadIds = uiState.resolvingThreadIds,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
-                                    onLineClick = { lineNum -> viewModel.openLineComposer(lineNum) },
-                                    onReplyToComment = { comment ->
-                                        viewModel.openLineComposer(comment.lineNumber, replyTo = comment.authorLogin)
-                                    },
-                                    onToggleResolve = viewModel::toggleResolveComment,
+                                    onLineClick = viewModel::onDiffLineClicked,
+                                    onOpenThreadReply = viewModel::openThreadReply,
+                                    onDismissThreadReply = viewModel::dismissThreadReply,
+                                    onReplyDraftChange = viewModel::updateReplyDraft,
+                                    onSubmitThreadReply = viewModel::submitThreadReply,
+                                    onToggleResolveThread = viewModel::toggleResolveThread,
                                     onComposerDraftChange = viewModel::updateComposerDraft,
+                                    onInsertSuggestion = viewModel::insertSuggestion,
+                                    onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
                                     onDismissComposer = viewModel::dismissLineComposer,
                                     onSubmitInlineComment = viewModel::submitInlineComment,
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                 )
+                            }
+
+                            if (unmatchedThreads.isNotEmpty()) {
+                                item(key = "${targetFile.path}-unmatched-threads-header") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(LitHubTheme.extendedColors.surfaceInset)
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = "Outdated & other file conversations (${unmatchedThreads.size})",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                itemsIndexed(
+                                    items = unmatchedThreads,
+                                    key = { _, thread -> "${targetFile.path}-unmatched-${thread.threadId}" },
+                                    contentType = { _, _ -> "review-thread" },
+                                ) { _, thread ->
+                                    ReviewThreadCard(
+                                        thread = thread,
+                                        isReplyOpen = uiState.activeReplyThreadId == thread.threadId,
+                                        replyDraft = uiState.replyDraft,
+                                        isSubmittingReply = uiState.isSubmittingReply,
+                                        isResolving = thread.threadId in uiState.resolvingThreadIds,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        onOpenReply = { viewModel.openThreadReply(thread.threadId) },
+                                        onDismissReply = viewModel::dismissThreadReply,
+                                        onReplyDraftChange = viewModel::updateReplyDraft,
+                                        onSubmitReply = { viewModel.submitThreadReply(thread.threadId) },
+                                        onToggleResolve = { viewModel.toggleResolveThread(thread.threadId) },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                    )
+                                }
+                            }
+
+                            if (
+                                uiState.selectedFileIndex == uiState.files.lastIndex &&
+                                (uiState.hasMoreFiles || uiState.isLoadingMoreFiles)
+                            ) {
+                                item(key = "diff-load-more-files-footer") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (uiState.isLoadingMoreFiles) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                )
+                                                Text(
+                                                    text = "Loading more files…",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        } else {
+                                            OutlinedButton(onClick = { viewModel.loadMoreFiles() }) {
+                                                Text("Load more files (${uiState.totalFiles} loaded)")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -274,8 +387,7 @@ fun DiffReviewScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
         ) { data ->
             LitHubSnackbar(snackbarData = data)
@@ -297,8 +409,11 @@ fun DiffReviewScreen(
             files = uiState.files,
             selectedIndex = uiState.selectedFileIndex,
             viewedCount = uiState.viewedCount,
+            hasMoreFiles = uiState.hasMoreFiles,
+            isLoadingMoreFiles = uiState.isLoadingMoreFiles,
             onSelectFile = viewModel::selectFile,
             onToggleFileViewed = viewModel::toggleFileViewed,
+            onLoadMoreFiles = { viewModel.loadMoreFiles() },
             onDismiss = viewModel::dismissFileTreeSheet,
         )
     }
@@ -326,14 +441,18 @@ private fun DiffStickyHeader(
     viewedCount: Int,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
+    isSelectingRange: Boolean,
+    rangeAnchorLine: Int?,
     onBack: () -> Unit,
     onToggleViewed: () -> Unit,
     onSelectDiffMode: (DiffViewMode) -> Unit,
     onToggleWrap: () -> Unit,
+    onToggleRangeSelect: () -> Unit,
+    onCancelRangeSelect: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val colorSpec = LitHubMotion.ColorSpec
     val viewedContainerColor by animateColorAsState(
         targetValue = if (isViewed) {
             MaterialTheme.colorScheme.primaryContainer
@@ -388,7 +507,7 @@ private fun DiffStickyHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+                .animateContentSize(animationSpec = LitHubMotion.DefaultSizeSpatialSpec),
         ) {
             Row(
                 modifier = Modifier
@@ -558,32 +677,112 @@ private fun DiffStickyHeader(
                     }
                 }
 
-                // Wrap toggle button
-                Surface(
-                    onClick = onToggleWrap,
-                    shape = RoundedCornerShape(6.dp),
-                    color = wrapContainerColor,
-                    modifier = Modifier.heightIn(min = 34.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    val rangeContainerColor by animateColorAsState(
+                        targetValue = if (isSelectingRange) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            extended.subtlePill
+                        },
+                        animationSpec = colorSpec,
+                        label = "rangePillBg",
+                    )
+                    val rangeContentColor by animateColorAsState(
+                        targetValue = if (isSelectingRange) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = colorSpec,
+                        label = "rangePillContent",
+                    )
+                    Surface(
+                        onClick = onToggleRangeSelect,
+                        shape = RoundedCornerShape(6.dp),
+                        color = rangeContainerColor,
+                        modifier = Modifier.heightIn(min = 34.dp),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.WrapText,
-                            contentDescription = "Toggle line wrap",
-                            tint = wrapContentColor,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = "Wrap",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = wrapContentColor,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.AddComment,
+                                contentDescription = "Select line range",
+                                tint = rangeContentColor,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "Range",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = rangeContentColor,
+                            )
+                        }
                     }
+
+                    // Wrap toggle button
+                    Surface(
+                        onClick = onToggleWrap,
+                        shape = RoundedCornerShape(6.dp),
+                        color = wrapContainerColor,
+                        modifier = Modifier.heightIn(min = 34.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.WrapText,
+                                contentDescription = "Toggle line wrap",
+                                tint = wrapContentColor,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "Wrap",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = wrapContentColor,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isSelectingRange) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (rangeAnchorLine == null) {
+                            "Tap start line, then end line to comment on a range"
+                        } else {
+                            "Start: L$rangeAnchorLine — tap end line to complete range"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable(role = Role.Button, onClick = onCancelRangeSelect)
+                            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                    )
                 }
             }
 
@@ -595,10 +794,62 @@ private fun DiffStickyHeader(
     }
 }
 
+private fun diffLineSideAndNumber(line: DiffLine): Pair<String, Int?> = when (line.type) {
+    DiffLineType.DELETE -> "LEFT" to line.oldLineNumber
+    DiffLineType.ADD, DiffLineType.CONTEXT -> "RIGHT" to (line.newLineNumber ?: line.oldLineNumber)
+}
+
+private fun threadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLine): Boolean {
+    val targetLine = thread.line ?: return false
+    return if (thread.diffSide.equals("LEFT", ignoreCase = true)) {
+        line.oldLineNumber == targetLine
+    } else {
+        line.newLineNumber == targetLine || (line.newLineNumber == null && line.oldLineNumber == targetLine)
+    }
+}
+
+private fun partitionThreadsForFile(
+    hunks: List<DiffHunk>,
+    threads: List<PullRequestReviewThread>,
+): Pair<Map<Int, List<PullRequestReviewThread>>, List<PullRequestReviewThread>> {
+    if (threads.isEmpty()) return emptyMap<Int, List<PullRequestReviewThread>>() to emptyList()
+    val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
+    val unmatched = mutableListOf<PullRequestReviewThread>()
+    threads.forEach { thread ->
+        val matchedIdx = hunks.indexOfFirst { hunk ->
+            hunk.lines.any { line -> threadMatchesDiffLine(thread, line) }
+        }
+        if (matchedIdx >= 0) {
+            byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
+        } else {
+            unmatched.add(thread)
+        }
+    }
+    return byHunk to unmatched
+}
+
+private fun isDiffLineHighlighted(
+    line: DiffLine,
+    composerRange: IntRange?,
+    composerSide: String,
+    rangeAnchorLine: Int?,
+    rangeAnchorSide: String,
+): Boolean {
+    val (side, number) = diffLineSideAndNumber(line)
+    if (number == null) return false
+    if (rangeAnchorLine != null && number == rangeAnchorLine && side.equals(rangeAnchorSide, ignoreCase = true)) {
+        return true
+    }
+    if (composerRange != null && number in composerRange && side.equals(composerSide, ignoreCase = true)) {
+        return true
+    }
+    return false
+}
+
 private sealed interface HunkSegment {
     data class CodeRun(val lines: List<DiffLine>, val startIndex: Int) : HunkSegment
-    data class CommentThread(val comments: List<InlineReviewComment>) : HunkSegment
-    data class Composer(val lineNumber: Int) : HunkSegment
+    data class ReviewThreads(val threads: List<PullRequestReviewThread>) : HunkSegment
+    data class Composer(val startLine: Int?, val endLine: Int, val side: String) : HunkSegment
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -606,16 +857,31 @@ private sealed interface HunkSegment {
 private fun DiffHunkCard(
     fileName: String,
     hunk: DiffHunk,
+    hunkThreads: List<PullRequestReviewThread>,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
     activeComposerLine: Int?,
+    composerStartLine: Int?,
+    composerSide: String,
     composerDraft: String,
+    isSubmittingInlineComment: Boolean,
+    rangeAnchorLine: Int?,
+    rangeAnchorSide: String,
+    activeReplyThreadId: String?,
+    replyDraft: String,
+    isSubmittingReply: Boolean,
+    resolvingThreadIds: Set<String>,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
-    onLineClick: (Int) -> Unit,
-    onReplyToComment: (InlineReviewComment) -> Unit,
-    onToggleResolve: (String) -> Unit,
+    onLineClick: (Int, String) -> Unit,
+    onOpenThreadReply: (String) -> Unit,
+    onDismissThreadReply: () -> Unit,
+    onReplyDraftChange: (String) -> Unit,
+    onSubmitThreadReply: (String) -> Unit,
+    onToggleResolveThread: (String) -> Unit,
     onComposerDraftChange: (String) -> Unit,
+    onInsertSuggestion: (List<String>) -> Unit,
+    onStartRangeSelection: () -> Unit,
     onDismissComposer: () -> Unit,
     onSubmitInlineComment: () -> Unit,
     onUserClick: (String) -> Unit,
@@ -635,34 +901,71 @@ private fun DiffHunkCard(
                 .replace('\n', ' ')
         }
     }
+    val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
+    val inferredLanguage = remember(fileName) { LitHubSyntaxHighlighter.inferLanguage(fileName) }
+    val cachedHighlightedLines = remember(joinedCode, inferredLanguage, isDark, codeTheme) {
+        if (normalizedLines.isEmpty()) {
+            emptyList()
+        } else {
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joinedCode,
+                language = inferredLanguage,
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
+    }
     val plainLines = remember(normalizedLines) { normalizedLines.map(::AnnotatedString) }
     val highlightedHunkLines by produceState(
-        initialValue = plainLines,
-        normalizedLines,
-        fileName,
+        initialValue = cachedHighlightedLines ?: plainLines,
+        joinedCode,
+        inferredLanguage,
         isDark,
         codeTheme,
     ) {
+        if (cachedHighlightedLines != null) {
+            value = cachedHighlightedLines
+            return@produceState
+        }
         value = plainLines
         if (normalizedLines.isEmpty()) return@produceState
         value = withContext(Dispatchers.Default) {
             LitHubSyntaxHighlighter.highlightLines(
-                code = normalizedLines.joinToString("\n"),
-                language = LitHubSyntaxHighlighter.inferLanguage(fileName),
+                code = joinedCode,
+                language = inferredLanguage,
                 isDark = isDark,
                 codeTheme = codeTheme,
             )
         }
     }
 
-    val commentsByLine = remember(hunk.inlineComments) {
-        hunk.inlineComments.groupBy { it.lineNumber }
+    val composerRange = remember(activeComposerLine, composerStartLine) {
+        activeComposerLine?.let { end ->
+            val start = composerStartLine ?: end
+            minOf(start, end)..maxOf(start, end)
+        }
     }
 
-    val segments = remember(hunk.lines, commentsByLine, activeComposerLine) {
+    val selectedDiffLines = remember(hunk.lines, composerRange, composerSide) {
+        if (composerRange == null) {
+            emptyList()
+        } else {
+            hunk.lines
+                .filter { line ->
+                    val (side, number) = diffLineSideAndNumber(line)
+                    number != null && number in composerRange && side.equals(composerSide, ignoreCase = true)
+                }
+                .map { it.content }
+        }
+    }
+
+    val segments = remember(hunk.lines, hunkThreads, activeComposerLine, composerStartLine, composerSide) {
         buildList {
             val currentRun = mutableListOf<DiffLine>()
             var currentRunStart = 0
+            val placedThreadIds = mutableSetOf<String>()
+            var composerPlaced = false
+
             fun flushRun() {
                 if (currentRun.isNotEmpty()) {
                     add(HunkSegment.CodeRun(currentRun.toList(), currentRunStart))
@@ -674,17 +977,31 @@ private fun DiffHunkCard(
                     currentRunStart = index
                 }
                 currentRun.add(line)
-                val effectiveLineNum = line.newLineNumber ?: line.oldLineNumber
-                val commentsHere = if (effectiveLineNum != null) commentsByLine[effectiveLineNum] else null
-                val hasComposerHere = effectiveLineNum != null && effectiveLineNum == activeComposerLine
 
-                if (!commentsHere.isNullOrEmpty() || hasComposerHere) {
+                val threadsHere = hunkThreads.filter { thread ->
+                    thread.threadId !in placedThreadIds && threadMatchesDiffLine(thread, line)
+                }
+                val (lineSide, lineNumber) = diffLineSideAndNumber(line)
+                val hasComposerHere = !composerPlaced &&
+                    activeComposerLine != null &&
+                    lineNumber == activeComposerLine &&
+                    lineSide.equals(composerSide, ignoreCase = true)
+
+                if (threadsHere.isNotEmpty() || hasComposerHere) {
                     flushRun()
-                    if (!commentsHere.isNullOrEmpty()) {
-                        add(HunkSegment.CommentThread(commentsHere))
+                    if (threadsHere.isNotEmpty()) {
+                        threadsHere.forEach { placedThreadIds.add(it.threadId) }
+                        add(HunkSegment.ReviewThreads(threadsHere))
                     }
                     if (hasComposerHere) {
-                        add(HunkSegment.Composer(effectiveLineNum!!))
+                        composerPlaced = true
+                        add(
+                            HunkSegment.Composer(
+                                startLine = composerStartLine,
+                                endLine = activeComposerLine!!,
+                                side = composerSide,
+                            ),
+                        )
                     }
                 }
             }
@@ -696,7 +1013,7 @@ private fun DiffHunkCard(
         modifier = Modifier
             .fillMaxWidth()
             .background(extended.codeWell)
-            .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+            .animateContentSize(animationSpec = LitHubMotion.DefaultSizeSpatialSpec),
     ) {
         // Hunk header in subtle primaryContainer strip
         Box(
@@ -735,7 +1052,10 @@ private fun DiffHunkCard(
                             highlightedLines = runHighlighted,
                             wrapLines = wrapLines,
                             horizontalScrollState = sharedHorizontalScroll,
-                            activeComposerLine = activeComposerLine,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
                         )
                     } else {
@@ -744,22 +1064,33 @@ private fun DiffHunkCard(
                             highlightedLines = runHighlighted,
                             wrapLines = wrapLines,
                             horizontalScrollState = sharedHorizontalScroll,
+                            composerRange = composerRange,
+                            composerSide = composerSide,
+                            rangeAnchorLine = rangeAnchorLine,
+                            rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
                         )
                     }
                 }
 
-                is HunkSegment.CommentThread -> {
+                is HunkSegment.ReviewThreads -> {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        segment.comments.forEach { comment ->
-                            InlineReviewCommentCard(
-                                comment = comment,
+                        segment.threads.forEach { thread ->
+                            ReviewThreadCard(
+                                thread = thread,
+                                isReplyOpen = activeReplyThreadId == thread.threadId,
+                                replyDraft = replyDraft,
+                                isSubmittingReply = isSubmittingReply,
+                                isResolving = thread.threadId in resolvingThreadIds,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
-                                onReply = { onReplyToComment(comment) },
-                                onToggleResolve = { onToggleResolve(comment.id) },
+                                onOpenReply = { onOpenThreadReply(thread.threadId) },
+                                onDismissReply = onDismissThreadReply,
+                                onReplyDraftChange = onReplyDraftChange,
+                                onSubmitReply = { onSubmitThreadReply(thread.threadId) },
+                                onToggleResolve = { onToggleResolveThread(thread.threadId) },
                                 onUserClick = onUserClick,
                                 onOpenUrl = onOpenUrl,
                             )
@@ -769,9 +1100,14 @@ private fun DiffHunkCard(
 
                 is HunkSegment.Composer -> {
                     InlineCommentComposerCard(
-                        lineNumber = segment.lineNumber,
+                        startLine = segment.startLine,
+                        endLine = segment.endLine,
                         draft = composerDraft,
+                        selectedDiffLines = selectedDiffLines,
+                        isSubmitting = isSubmittingInlineComment,
                         onDraftChange = onComposerDraftChange,
+                        onInsertSuggestion = { onInsertSuggestion(selectedDiffLines) },
+                        onStartRangeSelection = onStartRangeSelection,
                         onCancel = onDismissComposer,
                         onSubmit = onSubmitInlineComment,
                     )
@@ -786,16 +1122,22 @@ private fun DiffHunkCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UnifiedCodeRun(
     lines: List<DiffLine>,
     highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
-    activeComposerLine: Int?,
-    onLineClick: (Int) -> Unit,
+    composerRange: IntRange?,
+    composerSide: String,
+    rangeAnchorLine: Int?,
+    rangeAnchorSide: String,
+    onLineClick: (Int, String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -805,8 +1147,14 @@ private fun UnifiedCodeRun(
             .then(scrollMod),
     ) {
         lines.forEachIndexed { index, line ->
-            val effectiveLineNum = line.newLineNumber ?: line.oldLineNumber
-            val isSelected = effectiveLineNum != null && effectiveLineNum == activeComposerLine
+            val (lineSide, effectiveLineNum) = diffLineSideAndNumber(line)
+            val isSelected = isDiffLineHighlighted(
+                line = line,
+                composerRange = composerRange,
+                composerSide = composerSide,
+                rangeAnchorLine = rangeAnchorLine,
+                rangeAnchorSide = rangeAnchorSide,
+            )
             val rowBackground = when {
                 isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                 line.type == DiffLineType.ADD -> extended.diffAddBackground
@@ -832,11 +1180,24 @@ private fun UnifiedCodeRun(
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
                     .background(rowBackground)
-                    .clickable(enabled = effectiveLineNum != null) {
-                        if (effectiveLineNum != null) {
-                            onLineClick(effectiveLineNum)
-                        }
-                    }
+                    .combinedClickable(
+                        onClick = {
+                            if (effectiveLineNum != null) {
+                                onLineClick(effectiveLineNum, lineSide)
+                            }
+                        },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
+                            val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
+                            val label = when {
+                                !copyResult.copied -> "Failed to copy line"
+                                copyResult.truncated -> "$baseLabel (truncated)"
+                                else -> baseLabel
+                            }
+                            Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                        },
+                    )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -895,7 +1256,11 @@ private fun SplitCodeRun(
     highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
-    onLineClick: (Int) -> Unit,
+    composerRange: IntRange?,
+    composerSide: String,
+    rangeAnchorLine: Int?,
+    rangeAnchorSide: String,
+    onLineClick: (Int, String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val splitRows = remember(lines, highlightedLines) {
@@ -911,9 +1276,17 @@ private fun SplitCodeRun(
             ) {
                 SplitHalfCell(
                     line = row.left,
+                    sideOverride = "LEFT",
                     highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
+                    isSelected = row.left != null && isDiffLineHighlighted(
+                        line = row.left,
+                        composerRange = composerRange,
+                        composerSide = composerSide,
+                        rangeAnchorLine = rangeAnchorLine,
+                        rangeAnchorSide = rangeAnchorSide,
+                    ),
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -925,9 +1298,17 @@ private fun SplitCodeRun(
                 )
                 SplitHalfCell(
                     line = row.right,
+                    sideOverride = "RIGHT",
                     highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
+                    isSelected = row.right != null && isDiffLineHighlighted(
+                        line = row.right,
+                        composerRange = composerRange,
+                        composerSide = composerSide,
+                        rangeAnchorLine = rangeAnchorLine,
+                        rangeAnchorSide = rangeAnchorSide,
+                    ),
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -936,30 +1317,56 @@ private fun SplitCodeRun(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SplitHalfCell(
     line: DiffLine?,
+    sideOverride: String,
     highlightedCode: AnnotatedString,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
-    onLineClick: (Int) -> Unit,
+    isSelected: Boolean,
+    onLineClick: (Int, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val bg = when (line?.type) {
-        DiffLineType.ADD -> extended.diffAddBackground
-        DiffLineType.DELETE -> extended.diffDeleteBackground
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val bg = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        line?.type == DiffLineType.ADD -> extended.diffAddBackground
+        line?.type == DiffLineType.DELETE -> extended.diffDeleteBackground
         else -> Color.Transparent
     }
-    val lineNumber = line?.newLineNumber ?: line?.oldLineNumber
+    val lineNumber = if (sideOverride == "LEFT") {
+        line?.oldLineNumber
+    } else {
+        line?.newLineNumber ?: line?.oldLineNumber
+    }
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
 
     Row(
         modifier = modifier
             .background(bg)
-            .clickable(enabled = lineNumber != null) {
-                if (lineNumber != null) onLineClick(lineNumber)
-            }
+            .combinedClickable(
+                enabled = line != null,
+                onClick = {
+                    if (lineNumber != null) onLineClick(lineNumber, sideOverride)
+                },
+                onLongClick = {
+                    if (line != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
+                        val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
+                        val label = when {
+                            !copyResult.copied -> "Failed to copy line"
+                            copyResult.truncated -> "$baseLabel (truncated)"
+                            else -> baseLabel
+                        }
+                        Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1039,19 +1446,25 @@ private fun pairLinesForSplitView(
 }
 
 @Composable
-private fun InlineReviewCommentCard(
-    comment: InlineReviewComment,
+private fun ReviewThreadCard(
+    thread: PullRequestReviewThread,
+    isReplyOpen: Boolean,
+    replyDraft: String,
+    isSubmittingReply: Boolean,
+    isResolving: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
-    onReply: () -> Unit,
+    onOpenReply: () -> Unit,
+    onDismissReply: () -> Unit,
+    onReplyDraftChange: (String) -> Unit,
+    onSubmitReply: () -> Unit,
     onToggleResolve: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(comment.createdAtRelative) {
-        formatRelativeTime(comment.createdAtRelative)
-    }
+    val canMutateThread = thread.threadId.isNotBlank() && !thread.threadId.startsWith("legacy-")
+    val hasLineRange = thread.startLine != null && thread.line != null && thread.startLine != thread.line
 
     Column(
         modifier = Modifier
@@ -1062,101 +1475,189 @@ private fun InlineReviewCommentCard(
             thickness = 0.5.dp,
             color = extended.hairline,
         )
-        Column(
+
+        // Thread status bar (line range / Outdated / Resolved)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LitHubAvatar(
-                        avatarUrl = githubAvatarUrl(comment.authorLogin),
-                        fallbackName = comment.authorLogin,
-                        size = 24.dp,
-                        onClick = { onUserClick(comment.authorLogin) },
+                if (hasLineRange) {
+                    FlatInlineTag(
+                        text = "L${thread.startLine}–L${thread.line}",
+                        textStyle = LitHubMonoMetaTextStyle,
                     )
-                    Text(
-                        text = comment.authorLogin,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable { onUserClick(comment.authorLogin) },
+                } else if (thread.line != null) {
+                    FlatInlineTag(
+                        text = "L${thread.line}",
+                        textStyle = LitHubMonoMetaTextStyle,
                     )
-                    if (relativeTime.isNotBlank()) {
-                        Text(
-                            text = "· $relativeTime",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                        )
-                    }
                 }
-
-                if (comment.isResolved) {
+                if (thread.isOutdated) {
                     FlatStatusTag(
-                        label = "Resolved",
-                        tone = LitHubStatusTone.OPEN,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(extended.amber),
+                        label = "Outdated",
+                        tone = LitHubStatusTone.WARNING,
                     )
                 }
             }
 
-            LitHubMarkdown(
-                markdown = comment.body,
+            if (thread.isResolved) {
+                FlatStatusTag(
+                    label = "Resolved",
+                    tone = LitHubStatusTone.OPEN,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(extended.amber),
+                )
+            }
+        }
+
+        // All comments in thread
+        thread.comments.forEachIndexed { idx, comment ->
+            ReviewThreadCommentRow(
+                comment = comment,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
-                onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
+                onOpenUrl = onOpenUrl,
             )
+            if (idx < thread.comments.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = extended.hairline,
+                )
+            }
+        }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Inline reply composer inside thread
+        if (isReplyOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(role = Role.Button, onClick = onReply),
-                    contentAlignment = Alignment.CenterStart,
+                OutlinedTextField(
+                    value = replyDraft,
+                    onValueChange = onReplyDraftChange,
+                    placeholder = {
+                        Text(
+                            text = "Write a reply…",
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    },
+                    minLines = 2,
+                    maxLines = 5,
+                    enabled = !isSubmittingReply,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = extended.hairline,
+                        focusedContainerColor = extended.codeWell,
+                        unfocusedContainerColor = extended.codeWell,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Reply",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(role = Role.Button, onClick = onToggleResolve),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = if (comment.isResolved) "Unresolve" else "Resolve",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    TextButton(
+                        onClick = onDismissReply,
+                        enabled = !isSubmittingReply,
+                    ) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Button(
+                        onClick = onSubmitReply,
+                        enabled = replyDraft.isNotBlank() && !isSubmittingReply,
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        if (isSubmittingReply) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text("Reply")
+                    }
                 }
             }
         }
+
+        // Thread action footer (Reply / Resolve)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                    .clickable(
+                        enabled = !isReplyOpen,
+                        role = Role.Button,
+                        onClick = onOpenReply,
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (canMutateThread && !isReplyOpen) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        extended.textTertiary
+                    },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                    .clickable(
+                        enabled = !isResolving,
+                        role = Role.Button,
+                        onClick = onToggleResolve,
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = when {
+                        isResolving -> "Updating…"
+                        thread.isResolved -> "Unresolve"
+                        else -> "Resolve"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (canMutateThread && !isResolving) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        extended.textTertiary
+                    },
+                )
+            }
+        }
+
         HorizontalDivider(
             thickness = 0.5.dp,
             color = extended.hairline,
@@ -1165,14 +1666,92 @@ private fun InlineReviewCommentCard(
 }
 
 @Composable
+private fun ReviewThreadCommentRow(
+    comment: PrReviewThreadComment,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val authorLogin = comment.authorLogin.ifBlank { "ghost" }
+    val avatarUrl = remember(comment.authorAvatarUrl, authorLogin) {
+        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+    }
+    val relativeTime = remember(comment.createdAt) {
+        formatRelativeTime(comment.createdAt)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = avatarUrl,
+                fallbackName = authorLogin,
+                size = 24.dp,
+                onClick = { onUserClick(authorLogin) },
+            )
+            Text(
+                text = authorLogin,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clickable { onUserClick(authorLogin) },
+            )
+            if (relativeTime.isNotBlank()) {
+                Text(
+                    text = "· $relativeTime",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        PrMarkdownWithSuggestions(
+            markdown = comment.body,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+            onLinkClick = onOpenUrl,
+            onUserClick = onUserClick,
+        )
+    }
+}
+
+@Composable
 private fun InlineCommentComposerCard(
-    lineNumber: Int,
+    startLine: Int?,
+    endLine: Int,
     draft: String,
+    selectedDiffLines: List<String>,
+    isSubmitting: Boolean,
     onDraftChange: (String) -> Unit,
+    onInsertSuggestion: () -> Unit,
+    onStartRangeSelection: () -> Unit,
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val isMultiLine = startLine != null && startLine != endLine
+    val headerTitle = if (isMultiLine) {
+        "Comment on lines L${minOf(startLine!!, endLine)}–L${maxOf(startLine, endLine)}"
+    } else {
+        "Comment on line $endLine"
+    }
+    val previewSuggestions = remember(draft) {
+        parsePrMarkdownSegments(draft).filterIsInstance<PrMarkdownSegment.Suggestion>()
+    }
 
     Column(
         modifier = Modifier
@@ -1190,20 +1769,84 @@ private fun InlineCommentComposerCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = LitHubIcons.AddComment,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = "Comment on line $lineNumber",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.AddComment,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            // Quick composer chips: Insert suggestion & Select range
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = onInsertSuggestion,
+                    enabled = !isSubmitting,
+                    shape = RoundedCornerShape(6.dp),
+                    color = extended.emeraldContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(0.5.dp, extended.emerald.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Code,
+                            contentDescription = null,
+                            tint = extended.emerald,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (selectedDiffLines.size > 1) {
+                                "Insert suggestion (${selectedDiffLines.size} lines)"
+                            } else {
+                                "Insert suggestion"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = extended.emerald,
+                        )
+                    }
+                }
+
+                if (!isMultiLine) {
+                    Surface(
+                        onClick = onStartRangeSelection,
+                        enabled = !isSubmitting,
+                        shape = RoundedCornerShape(6.dp),
+                        color = extended.subtlePill,
+                        border = BorderStroke(0.5.dp, extended.hairline),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Select range",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             OutlinedTextField(
@@ -1216,7 +1859,8 @@ private fun InlineCommentComposerCard(
                     )
                 },
                 minLines = 2,
-                maxLines = 4,
+                maxLines = 8,
+                enabled = !isSubmitting,
                 shape = RoundedCornerShape(6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -1227,24 +1871,43 @@ private fun InlineCommentComposerCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (previewSuggestions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    previewSuggestions.forEach { suggestion ->
+                        SuggestedChangeCard(lines = suggestion.lines)
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onCancel) {
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isSubmitting,
+                ) {
                     Text("Cancel")
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Button(
                     onClick = onSubmit,
-                    enabled = draft.isNotBlank(),
+                    enabled = draft.isNotBlank() && !isSubmitting,
                     shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text("Add comment")
                 }
             }
@@ -1384,8 +2047,11 @@ private fun FileTreeBottomSheet(
     files: List<DiffFile>,
     selectedIndex: Int,
     viewedCount: Int,
+    hasMoreFiles: Boolean,
+    isLoadingMoreFiles: Boolean,
     onSelectFile: (Int) -> Unit,
     onToggleFileViewed: (String) -> Unit,
+    onLoadMoreFiles: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1415,8 +2081,12 @@ private fun FileTreeBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 FlatStatusTag(
-                    label = "$viewedCount/${files.size} viewed",
-                    tone = if (viewedCount == files.size && files.isNotEmpty()) {
+                    label = if (hasMoreFiles) {
+                        "$viewedCount/${files.size}+ viewed"
+                    } else {
+                        "$viewedCount/${files.size} viewed"
+                    },
+                    tone = if (viewedCount == files.size && files.isNotEmpty() && !hasMoreFiles) {
                         LitHubStatusTone.OPEN
                     } else {
                         LitHubStatusTone.INFO
@@ -1504,6 +2174,38 @@ private fun FileTreeBottomSheet(
                         )
                     }
                 }
+
+                if (hasMoreFiles || isLoadingMoreFiles) {
+                    item(key = "file-tree-load-more") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isLoadingMoreFiles) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Text(
+                                        text = "Loading more files…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(onClick = onLoadMoreFiles) {
+                                    Text("Load more files")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1552,8 +2254,7 @@ private fun SubmitReviewBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),

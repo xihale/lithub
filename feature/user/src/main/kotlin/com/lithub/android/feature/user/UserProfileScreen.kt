@@ -2,7 +2,6 @@ package com.lithub.android.feature.user
 
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,8 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMotion
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -74,10 +76,6 @@ fun UserProfileScreen(
     val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
 
-    BackHandler(enabled = canReturnFromSocial) {
-        viewModel.closeSocialSubview()
-    }
-
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -102,8 +100,16 @@ fun UserProfileScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
+    LitHubPredictiveBackContainer(
+        enabled = canReturnFromSocial && uiState.selectedGist == null,
+        onBack = { viewModel.closeSocialSubview() },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
@@ -153,8 +159,8 @@ fun UserProfileScreen(
                     } else {
                         AnimatedVisibility(
                             visible = showTopBarTitle && profile != null,
-                            enter = fadeIn(fastEffects),
-                            exit = fadeOut(fastEffects),
+                            enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
+                            exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
                         ) {
                             Text(
                                 text = displayTitle,
@@ -180,8 +186,12 @@ fun UserProfileScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
+                        val externalUrlOpener = LocalExternalUrlOpener.current
                         IconButton(
-                            onClick = { onOpenUrl("https://github.com/$activeLogin") },
+                            onClick = {
+                                val profileUrl = "https://github.com/$activeLogin"
+                                externalUrlOpener?.invoke(profileUrl) ?: onOpenUrl(profileUrl)
+                            },
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,
@@ -218,6 +228,11 @@ fun UserProfileScreen(
                         onSelectSegment = viewModel::selectSocialSegment,
                         onRetry = viewModel::retrySocial,
                         onUserClick = onUserClick,
+                        hasMoreFollowers = uiState.hasMoreFollowers,
+                        isLoadingMoreFollowers = uiState.isLoadingMoreFollowers,
+                        hasMoreFollowing = uiState.hasMoreFollowing,
+                        isLoadingMoreFollowing = uiState.isLoadingMoreFollowing,
+                        onLoadMore = viewModel::loadMoreSocial,
                     )
                 }
 
@@ -274,13 +289,21 @@ fun UserProfileScreen(
                                 onToggleFollow = viewModel::toggleFollow,
                                 onOpenUrl = onOpenUrl,
                                 onOpenSocial = viewModel::openSocial,
+                                userStatus = uiState.userStatus,
+                                onEditStatus = if (profile.isCurrentUser && !profile.type.equals("Organization", ignoreCase = true)) {
+                                    viewModel::openStatusDialog
+                                } else {
+                                    null
+                                },
                             )
                         }
 
+                        val isOrganization = profile.type.equals("Organization", ignoreCase = true)
                         stickyHeader(key = "tabs", contentType = "tabs") {
                             UserProfileTabStrip(
                                 selectedTab = uiState.selectedTab,
                                 publicRepos = profile.publicRepos,
+                                isOrganization = isOrganization,
                                 onSelectTab = viewModel::selectTab,
                             )
                         }
@@ -290,6 +313,7 @@ fun UserProfileScreen(
                                 ownerLogin = profile.login,
                                 popularRepos = uiState.popularRepos,
                                 isLoadingRepos = uiState.isLoadingRepos,
+                                contributionCalendar = uiState.contributionCalendar,
                                 events = uiState.events,
                                 isLoadingEvents = uiState.isLoadingEvents,
                                 eventsError = uiState.eventsError,
@@ -307,6 +331,9 @@ fun UserProfileScreen(
                                 onSelectSort = viewModel::selectRepoSort,
                                 onRetry = viewModel::retryRepos,
                                 onRepoClick = onRepoClick,
+                                hasMore = uiState.hasMoreRepos,
+                                isLoadingMore = uiState.isLoadingMoreRepos,
+                                onLoadMore = viewModel::loadMoreRepos,
                             )
 
                             UserProfileTab.STARRED -> starredTabItems(
@@ -315,6 +342,9 @@ fun UserProfileScreen(
                                 errorMessage = uiState.starredError,
                                 onRetry = viewModel::retryStarred,
                                 onRepoClick = onRepoClick,
+                                hasMore = uiState.hasMoreStarred,
+                                isLoadingMore = uiState.isLoadingMoreStarred,
+                                onLoadMore = viewModel::loadMoreStarred,
                             )
 
                             UserProfileTab.GISTS -> gistsTabItems(
@@ -323,6 +353,27 @@ fun UserProfileScreen(
                                 errorMessage = uiState.gistsError,
                                 onRetry = viewModel::retryGists,
                                 onGistClick = viewModel::openGist,
+                                isOwnProfile = profile.isCurrentUser,
+                                onCreateGist = viewModel::openCreateGistDialog,
+                            )
+
+                            UserProfileTab.MEMBERS -> orgMembersTabItems(
+                                members = uiState.orgMembers,
+                                isLoading = uiState.isLoadingOrgMembers,
+                                errorMessage = uiState.orgMembersError,
+                                hasMore = uiState.hasMoreOrgMembers,
+                                isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                                onRetry = viewModel::retryOrgMembers,
+                                onLoadMore = viewModel::loadMoreOrgMembers,
+                                onUserClick = onUserClick,
+                            )
+
+                            UserProfileTab.TEAMS -> orgTeamsTabItems(
+                                teams = uiState.orgTeams,
+                                isLoading = uiState.isLoadingOrgTeams,
+                                errorMessage = uiState.orgTeamsError,
+                                isScopeMissing = uiState.orgTeamsScopeMissing,
+                                onRetry = viewModel::retryOrgTeams,
                             )
 
                             UserProfileTab.SOCIAL -> Unit
@@ -331,8 +382,10 @@ fun UserProfileScreen(
                 }
             }
         }
+        }
     }
 
+    val isOwnProfile = profile?.isCurrentUser == true
     val selectedGist = uiState.selectedGist
     if (selectedGist != null) {
         GistDetailBottomSheet(
@@ -342,6 +395,72 @@ fun UserProfileScreen(
             onRetry = viewModel::retryGistDetail,
             onOpenUrl = onOpenUrl,
             onDismiss = viewModel::dismissGist,
+            isOwnProfile = isOwnProfile,
+            comments = uiState.gistComments,
+            isLoadingComments = uiState.isLoadingGistComments,
+            commentsError = uiState.gistCommentsError,
+            isPostingComment = uiState.isPostingGistComment,
+            onRetryComments = viewModel::retryGistComments,
+            onPostComment = viewModel::postGistComment,
+            onEditGist = { viewModel.openEditGistDialog(selectedGist) },
+            onDeleteGist = { viewModel.requestDeleteGist(selectedGist) },
+        )
+    }
+
+    if (uiState.isStatusDialogVisible) {
+        EditUserStatusDialog(
+            currentStatus = uiState.userStatus,
+            isSubmitting = uiState.isUpdatingStatus,
+            errorMessage = uiState.statusUpdateError,
+            onSave = viewModel::updateUserStatus,
+            onClear = viewModel::clearUserStatus,
+            onDismiss = viewModel::dismissStatusDialog,
+        )
+    }
+
+    if (uiState.isCreateGistDialogVisible) {
+        GistEditorDialog(
+            existingGist = null,
+            isSubmitting = uiState.isCreatingGist,
+            errorMessage = uiState.createGistError,
+            onSave = { description, _, filename, content, isPublic ->
+                viewModel.createGist(
+                    description = description,
+                    filename = filename,
+                    content = content,
+                    isPublic = isPublic,
+                )
+            },
+            onDismiss = viewModel::dismissCreateGistDialog,
+        )
+    }
+
+    val editingGist = uiState.editingGist
+    if (editingGist != null) {
+        GistEditorDialog(
+            existingGist = editingGist,
+            isSubmitting = uiState.isUpdatingGist,
+            errorMessage = uiState.updateGistError,
+            onSave = { description, originalFilename, filename, content, _ ->
+                viewModel.updateGist(
+                    gistId = editingGist.id,
+                    description = description,
+                    originalFilename = originalFilename,
+                    filename = filename,
+                    content = content,
+                )
+            },
+            onDismiss = viewModel::dismissEditGistDialog,
+        )
+    }
+
+    val deletingGist = uiState.deletingGist
+    if (deletingGist != null) {
+        DeleteGistConfirmDialog(
+            gist = deletingGist,
+            isDeleting = uiState.isDeletingGist,
+            onConfirm = viewModel::confirmDeleteGist,
+            onDismiss = viewModel::dismissDeleteGistDialog,
         )
     }
 }

@@ -34,12 +34,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
@@ -88,13 +91,17 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -111,6 +118,8 @@ internal fun UserProfileHeroCard(
     onOpenUrl: (String) -> Unit,
     onOpenSocial: (UserSocialSegment) -> Unit,
     modifier: Modifier = Modifier,
+    userStatus: UserStatus? = null,
+    onEditStatus: (() -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var bioExpanded by remember(profile.login) { mutableStateOf(false) }
@@ -142,11 +151,16 @@ internal fun UserProfileHeroCard(
         }
     }
 
-    val metaEntries = remember(company, location, displayBlog, normalizedBlogUrl) {
+    val joinedYear = remember(profile.createdAt) {
+        profile.createdAt.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+    }
+
+    val metaEntries = remember(company, location, displayBlog, normalizedBlogUrl, joinedYear) {
         buildList {
             if (company.isNotBlank()) add(HeroMetaEntry(text = company))
             if (location.isNotBlank()) add(HeroMetaEntry(text = location))
             if (displayBlog.isNotBlank()) add(HeroMetaEntry(text = displayBlog, url = normalizedBlogUrl))
+            if (joinedYear != null) add(HeroMetaEntry(text = "Joined $joinedYear"))
         }
     }
 
@@ -214,12 +228,31 @@ internal fun UserProfileHeroCard(
                 }
             }
 
-            if (!profile.isCurrentUser) {
+            if (!profile.isCurrentUser && !isOrganization) {
                 FollowActionButton(
                     isFollowing = profile.isFollowing,
                     isPending = isFollowPending,
                     onClick = onToggleFollow,
                 )
+            }
+        }
+
+        // B6: User Status Pill / Set Status Chip
+        if (!isOrganization) {
+            val hasVisibleStatus = userStatus != null &&
+                (!userStatus.emoji.isNullOrBlank() ||
+                    !userStatus.message.isNullOrBlank() ||
+                    userStatus.indicatesLimitedAvailability)
+            if (userStatus != null && hasVisibleStatus) {
+                Spacer(modifier = Modifier.height(10.dp))
+                UserStatusPill(
+                    status = userStatus,
+                    canEdit = profile.isCurrentUser && onEditStatus != null,
+                    onEdit = { onEditStatus?.invoke() },
+                )
+            } else if (profile.isCurrentUser && onEditStatus != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SetUserStatusChip(onClick = onEditStatus)
             }
         }
 
@@ -286,27 +319,30 @@ internal fun UserProfileHeroCard(
         }
 
         // Single crisp inline editorial stat line: 61 followers · 92 following
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            InlineEditorialStat(
-                count = formatCompactCount(profile.followers),
-                label = "followers",
-                onClick = { onOpenSocial(UserSocialSegment.FOLLOWERS) },
-            )
-            Text(
-                text = "·",
-                style = MaterialTheme.typography.bodySmall,
-                color = extended.textTertiary,
-            )
-            InlineEditorialStat(
-                count = formatCompactCount(profile.following),
-                label = "following",
-                onClick = { onOpenSocial(UserSocialSegment.FOLLOWING) },
-            )
+        // Hide meaningless 0 followers · 0 following row for Organizations
+        if (!isOrganization || profile.followers > 0 || profile.following > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                InlineEditorialStat(
+                    count = formatCompactCount(profile.followers),
+                    label = "followers",
+                    onClick = { onOpenSocial(UserSocialSegment.FOLLOWERS) },
+                )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+                InlineEditorialStat(
+                    count = formatCompactCount(profile.following),
+                    label = "following",
+                    onClick = { onOpenSocial(UserSocialSegment.FOLLOWING) },
+                )
+            }
         }
     }
 }
@@ -541,6 +577,13 @@ private val PrimaryProfileTabs = listOf(
     UserProfileTab.GISTS,
 )
 
+private val OrganizationProfileTabs = listOf(
+    UserProfileTab.OVERVIEW,
+    UserProfileTab.REPOSITORIES,
+    UserProfileTab.MEMBERS,
+    UserProfileTab.TEAMS,
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun UserProfileTabStrip(
@@ -548,11 +591,13 @@ internal fun UserProfileTabStrip(
     publicRepos: Int,
     onSelectTab: (UserProfileTab) -> Unit,
     modifier: Modifier = Modifier,
+    isOrganization: Boolean = false,
 ) {
     val extended = LitHubTheme.extendedColors
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val visibleTabs = if (isOrganization) OrganizationProfileTabs else PrimaryProfileTabs
 
     Column(
         modifier = modifier
@@ -563,7 +608,7 @@ internal fun UserProfileTabStrip(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PrimaryProfileTabs.forEach { tab ->
+            visibleTabs.forEach { tab ->
                 val isSelected = tab == selectedTab
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) onSurface else onSurfaceVariant,
@@ -646,6 +691,7 @@ internal fun LazyListScope.overviewTabItems(
     ownerLogin: String,
     popularRepos: ImmutableList<RepoSummary>,
     isLoadingRepos: Boolean,
+    contributionCalendar: ContributionCalendar = ContributionCalendar(),
     events: ImmutableList<GitHubEventItem>,
     isLoadingEvents: Boolean,
     eventsError: String?,
@@ -710,13 +756,26 @@ internal fun LazyListScope.overviewTabItems(
         }
     }
 
+    // Contributions Calendar (real GitHub GraphQL calendar)
+    if (!contributionCalendar.isEmpty) {
+        item(key = "contributions_section", contentType = "contributions") {
+            LitHubSectionHeader(
+                title = "Contributions",
+                modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+            )
+            LitHubContributionHeatmap(
+                calendar = contributionCalendar,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+
     // Recent Public Activity section
     item(key = "activity_header", contentType = "header") {
         LitHubSectionHeader(
             title = "Recent Public Activity",
             modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
         )
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 
     when {
@@ -855,6 +914,9 @@ internal fun LazyListScope.repositoriesTabItems(
     onSelectSort: (UserRepoSort) -> Unit,
     onRetry: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
 ) {
     item(key = "repo_sort_bar", contentType = "sort_bar") {
         val extended = LitHubTheme.extendedColors
@@ -969,6 +1031,12 @@ internal fun LazyListScope.repositoriesTabItems(
                     }
                 }
             }
+            userListLoadMoreFooter(
+                key = "repos_load_more",
+                hasMore = hasMore,
+                isLoadingMore = isLoadingMore,
+                onLoadMore = onLoadMore,
+            )
         }
     }
 }
@@ -983,6 +1051,9 @@ internal fun LazyListScope.starredTabItems(
     errorMessage: String?,
     onRetry: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
 ) {
     when {
         isLoading && starredRepos.isEmpty() -> {
@@ -1039,6 +1110,12 @@ internal fun LazyListScope.starredTabItems(
                     }
                 }
             }
+            userListLoadMoreFooter(
+                key = "starred_load_more",
+                hasMore = hasMore,
+                isLoadingMore = isLoadingMore,
+                onLoadMore = onLoadMore,
+            )
         }
     }
 }
@@ -1063,12 +1140,19 @@ internal fun SocialTabContent(
     onRetry: () -> Unit,
     onUserClick: (username: String) -> Unit,
     modifier: Modifier = Modifier,
+    hasMoreFollowers: Boolean = false,
+    isLoadingMoreFollowers: Boolean = false,
+    hasMoreFollowing: Boolean = false,
+    isLoadingMoreFollowing: Boolean = false,
+    onLoadMore: () -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
     val primaryColor = MaterialTheme.colorScheme.primary
     val users = if (segment == UserSocialSegment.FOLLOWERS) followers else following
     val isLoading = if (segment == UserSocialSegment.FOLLOWERS) isLoadingFollowers else isLoadingFollowing
     val error = if (segment == UserSocialSegment.FOLLOWERS) followersError else followingError
+    val hasMore = if (segment == UserSocialSegment.FOLLOWERS) hasMoreFollowers else hasMoreFollowing
+    val isLoadingMore = if (segment == UserSocialSegment.FOLLOWERS) isLoadingMoreFollowers else isLoadingMoreFollowing
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -1218,6 +1302,50 @@ internal fun SocialTabContent(
                             }
                         }
                     }
+                    userListLoadMoreFooter(
+                        key = "social_${segment.name}_load_more",
+                        hasMore = hasMore,
+                        isLoadingMore = isLoadingMore,
+                        onLoadMore = onLoadMore,
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.userListLoadMoreFooter(
+    key: String,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    if (!hasMore && !isLoadingMore) return
+    item(key = key, contentType = "load_more") {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isLoadingMore) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "Loading more…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                OutlinedButton(onClick = onLoadMore) {
+                    Text("Load more")
                 }
             }
         }
@@ -1225,7 +1353,7 @@ internal fun SocialTabContent(
 }
 
 @Composable
-private fun UserSummaryRow(
+internal fun UserSummaryRow(
     user: UserSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1304,7 +1432,43 @@ internal fun LazyListScope.gistsTabItems(
     errorMessage: String?,
     onRetry: () -> Unit,
     onGistClick: (GistSummary) -> Unit,
+    isOwnProfile: Boolean = false,
+    onCreateGist: () -> Unit = {},
 ) {
+    if (isOwnProfile) {
+        item(key = "gists_new_action", contentType = "gists_action_bar") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = if (gists.isEmpty()) "Your gists" else "${gists.size} ${if (gists.size == 1) "gist" else "gists"}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onCreateGist,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "New Gist",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+    }
+
     when {
         isLoading && gists.isEmpty() -> {
             item(key = "gists_skeleton", contentType = "skeleton") {
@@ -1393,6 +1557,21 @@ private fun GistListRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (!gist.isPublic) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "Secret",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
                 contentDescription = null,
@@ -1472,6 +1651,15 @@ internal fun GistDetailBottomSheet(
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
+    isOwnProfile: Boolean = false,
+    comments: ImmutableList<GistCommentItem> = persistentListOf(),
+    isLoadingComments: Boolean = false,
+    commentsError: String? = null,
+    isPostingComment: Boolean = false,
+    onRetryComments: () -> Unit = {},
+    onPostComment: (String) -> Unit = {},
+    onEditGist: () -> Unit = {},
+    onDeleteGist: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val primaryTitle = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "Gist"
@@ -1481,6 +1669,7 @@ internal fun GistDetailBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
             modifier = Modifier
@@ -1514,6 +1703,22 @@ internal fun GistDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (isOwnProfile && !isLoading && errorMessage == null) {
+                    IconButton(onClick = onEditGist) {
+                        Icon(
+                            imageVector = LitHubIcons.Edit,
+                            contentDescription = "Edit gist",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onDeleteGist) {
+                        Icon(
+                            imageVector = LitHubIcons.DeleteOutline,
+                            contentDescription = "Delete gist",
+                            tint = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
@@ -1571,6 +1776,16 @@ internal fun GistDetailBottomSheet(
                                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                             }
                         }
+                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        GistCommentsSection(
+                            gistId = gist.id,
+                            comments = comments,
+                            isLoading = isLoadingComments,
+                            errorMessage = commentsError,
+                            isPosting = isPostingComment,
+                            onRetry = onRetryComments,
+                            onPostComment = onPostComment,
+                        )
                     }
                 }
             }

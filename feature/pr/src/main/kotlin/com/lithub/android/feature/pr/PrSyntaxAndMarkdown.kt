@@ -1,6 +1,8 @@
 package com.lithub.android.feature.pr
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,23 +11,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeTheme
+
+private val FlatTagShape = RoundedCornerShape(4.dp)
 
 internal fun highlightCodeSnippet(
     code: String,
@@ -59,8 +74,7 @@ internal fun FlatStatusTag(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(container)
+            .background(container, FlatTagShape)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -88,8 +102,7 @@ internal fun FlatInlineTag(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(containerColor)
+            .background(containerColor, FlatTagShape)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -149,5 +162,217 @@ internal fun FlatDetailSkeleton(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+internal sealed interface PrMarkdownSegment {
+    data class Markdown(val text: String) : PrMarkdownSegment
+    data class Suggestion(val lines: List<String>) : PrMarkdownSegment
+}
+
+private val SuggestionFenceOpenRegex = Regex("^(`{3,})\\s*suggestion\\s*$", RegexOption.IGNORE_CASE)
+private val GenericFenceRegex = Regex("^(`{3,}).*$")
+
+internal fun parsePrMarkdownSegments(markdown: String): List<PrMarkdownSegment> {
+    if (!markdown.contains("```")) {
+        return listOf(PrMarkdownSegment.Markdown(markdown))
+    }
+    val normalized = markdown.replace("\r\n", "\n").replace('\r', '\n')
+    val lines = normalized.split('\n')
+    val segments = mutableListOf<PrMarkdownSegment>()
+    val markdownBuffer = mutableListOf<String>()
+
+    fun flushMarkdown() {
+        val text = markdownBuffer.joinToString("\n").trim('\n')
+        if (text.isNotBlank()) {
+            segments.add(PrMarkdownSegment.Markdown(text))
+        }
+        markdownBuffer.clear()
+    }
+
+    var inOtherFenceLen = 0
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        val trimmed = line.trim()
+
+        if (inOtherFenceLen > 0) {
+            markdownBuffer.add(line)
+            if (trimmed.all { it == '`' } && trimmed.length >= inOtherFenceLen) {
+                inOtherFenceLen = 0
+            }
+            i++
+            continue
+        }
+
+        val suggestionMatch = SuggestionFenceOpenRegex.matchEntire(trimmed)
+        if (suggestionMatch != null) {
+            val fenceLen = suggestionMatch.groupValues[1].length
+            val suggestionLines = mutableListOf<String>()
+            var closed = false
+            var j = i + 1
+            while (j < lines.size) {
+                val innerTrimmed = lines[j].trim()
+                if (innerTrimmed.all { it == '`' } && innerTrimmed.length >= fenceLen) {
+                    closed = true
+                    break
+                }
+                suggestionLines.add(lines[j])
+                j++
+            }
+            if (closed) {
+                flushMarkdown()
+                segments.add(PrMarkdownSegment.Suggestion(suggestionLines))
+                i = j + 1
+                continue
+            } else {
+                // Unclosed fence: keep as plain markdown
+                markdownBuffer.add(line)
+                i++
+                continue
+            }
+        }
+
+        val genericMatch = GenericFenceRegex.matchEntire(trimmed)
+        if (genericMatch != null) {
+            inOtherFenceLen = genericMatch.groupValues[1].length
+        }
+        markdownBuffer.add(line)
+        i++
+    }
+
+    flushMarkdown()
+    return if (segments.isEmpty()) listOf(PrMarkdownSegment.Markdown(markdown)) else segments
+}
+
+internal fun buildSuggestionMarkdownBlock(lines: List<String>): String {
+    val body = lines.joinToString("\n")
+    return "```suggestion\n$body\n```"
+}
+
+@Composable
+internal fun PrMarkdownWithSuggestions(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    baseRawImageUrl: String? = null,
+    baseWebUrl: String? = null,
+    onLinkClick: (String) -> Unit = {},
+    onUserClick: (String) -> Unit = {},
+) {
+    val segments = remember(markdown) { parsePrMarkdownSegments(markdown) }
+    if (segments.size == 1 && segments[0] is PrMarkdownSegment.Markdown) {
+        LitHubMarkdown(
+            markdown = markdown,
+            modifier = modifier,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        segments.forEach { segment ->
+            when (segment) {
+                is PrMarkdownSegment.Markdown -> {
+                    LitHubMarkdown(
+                        markdown = segment.text,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                        onLinkClick = onLinkClick,
+                        onUserClick = onUserClick,
+                    )
+                }
+
+                is PrMarkdownSegment.Suggestion -> {
+                    SuggestedChangeCard(lines = segment.lines)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SuggestedChangeCard(
+    lines: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = extended.codeWell,
+        border = BorderStroke(0.5.dp, extended.hairline),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(extended.emeraldContainer.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Code,
+                    contentDescription = null,
+                    tint = extended.emerald,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "Suggested change",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = extended.emerald,
+                )
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extended.hairline,
+            )
+            if (lines.isEmpty()) {
+                Text(
+                    text = "Delete selected line(s)",
+                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
+                ) {
+                    lines.forEach { line ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(extended.diffAddBackground)
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = "+",
+                                style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
+                                color = extended.emerald,
+                                modifier = Modifier.width(14.dp),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = line.replace("\t", "    "),
+                                style = LitHubCodeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                softWrap = false,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

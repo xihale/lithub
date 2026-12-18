@@ -7,6 +7,8 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.PrReviewThreadComment
+import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,16 +42,38 @@ data class DiffReviewUiState(
     val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
     val wrapLines: Boolean = false,
     val activeComposerLine: Int? = null,
+    val composerStartLine: Int? = null,
+    val composerSide: String = "RIGHT",
     val composerDraft: String = "",
+    val isSubmittingInlineComment: Boolean = false,
+    val isSelectingRange: Boolean = false,
+    val rangeAnchorLine: Int? = null,
+    val rangeAnchorSide: String = "RIGHT",
+    val threadsByFile: Map<String, List<PullRequestReviewThread>> = emptyMap(),
+    val resolvingThreadIds: Set<String> = emptySet(),
+    val activeReplyThreadId: String? = null,
+    val replyDraft: String = "",
+    val isSubmittingReply: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
+    val hasMoreFiles: Boolean = false,
+    val isLoadingMoreFiles: Boolean = false,
 ) {
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
+
+    val currentFileThreads: List<PullRequestReviewThread>
+        get() = currentFile?.let { threadsByFile[it.path].orEmpty() }.orEmpty()
+
+    val activeComposerLineRange: IntRange?
+        get() = activeComposerLine?.let { end ->
+            val start = composerStartLine ?: end
+            minOf(start, end)..maxOf(start, end)
+        }
 
     val viewedCount: Int
         get() = files.count { it.isViewed }
@@ -61,7 +85,7 @@ data class DiffReviewUiState(
         get() = selectedFileIndex > 0
 
     val canGoNext: Boolean
-        get() = selectedFileIndex < files.lastIndex
+        get() = selectedFileIndex < files.lastIndex || (hasMoreFiles && !isLoadingMoreFiles)
 }
 
 private data class DiffKey(val repoFullName: String, val prNumber: Int)
@@ -71,17 +95,32 @@ private data class DiffLocalState(
     val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
     val wrapLines: Boolean = false,
     val activeComposerLine: Int? = null,
+    val composerStartLine: Int? = null,
+    val composerSide: String = "RIGHT",
     val composerDraft: String = "",
+    val isSelectingRange: Boolean = false,
+    val rangeAnchorLine: Int? = null,
+    val rangeAnchorSide: String = "RIGHT",
+    val activeReplyThreadId: String? = null,
+    val replyDraft: String = "",
+    val isSubmittingReply: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
-    val resolvedCommentIds: Set<String> = emptySet(),
+    val reviewThreads: List<PullRequestReviewThread> = emptyList(),
+    val threadResolvedOverrides: Map<String, Boolean> = emptyMap(),
+    val resolvingThreadIds: Set<String> = emptySet(),
+    val viewedOverrides: Map<String, Boolean> = emptyMap(),
+    val syncingViewedPaths: Set<String> = emptySet(),
     val headCommitSha: String? = null,
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
+    val filesPage: Int = 1,
+    val hasMoreFiles: Boolean = false,
+    val isLoadingMoreFiles: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,35 +143,75 @@ class DiffReviewViewModel @Inject constructor(
         observedFiles,
         localState,
     ) { key, files, local ->
-        val mergedFiles = files.map { file ->
-            val extraComments = local.addedInlineComments[file.path].orEmpty()
-            val hunkLineNumbers = if (extraComments.isNotEmpty()) {
-                file.hunks.map { hunk ->
-                    hunk.lines.mapNotNullTo(mutableSetOf()) { it.newLineNumber ?: it.oldLineNumber }
-                }
-            } else {
-                emptyList()
-            }
-            val updatedHunks = file.hunks.mapIndexed { idx, hunk ->
-                val matchingExtra = if (extraComments.isEmpty()) {
-                    emptyList()
+        val threadsByPathFromGraphQl = local.reviewThreads
+            .map { thread ->
+                val resolvedOverride = local.threadResolvedOverrides[thread.threadId]
+                if (resolvedOverride != null && resolvedOverride != thread.isResolved) {
+                    thread.copy(isResolved = resolvedOverride)
                 } else {
-                    extraComments.filter { comment ->
-                        val targetIdx = hunkLineNumbers.indexOfFirst { comment.lineNumber in it }
-                        if (targetIdx >= 0) targetIdx == idx else idx == 0
-                    }
+                    thread
                 }
-                val combined = (hunk.inlineComments + matchingExtra)
-                    .map { comment ->
-                        if (comment.id in local.resolvedCommentIds) {
-                            comment.copy(isResolved = !comment.isResolved)
-                        } else {
-                            comment
-                        }
-                    }
-                hunk.copy(inlineComments = combined)
             }
-            file.copy(hunks = updatedHunks)
+            .groupBy { it.path }
+
+        val threadsByFile = LinkedHashMap<String, List<PullRequestReviewThread>>()
+        val mergedFiles = files.map { file ->
+            val effectiveViewed = local.viewedOverrides[file.path] ?: file.isViewed
+            val graphqlThreads = threadsByPathFromGraphQl[file.path].orEmpty()
+
+            val coveredDbIds = buildSet {
+                graphqlThreads.forEach { thread ->
+                    thread.commentDatabaseIds.forEach { if (it > 0L) add(it) }
+                    thread.comments.forEach { if (it.databaseId > 0L) add(it.databaseId) }
+                }
+            }
+            val coveredThreadIds = graphqlThreads.mapTo(mutableSetOf()) { it.threadId }
+
+            val legacyComments = (file.hunks.flatMap { it.inlineComments } + local.addedInlineComments[file.path].orEmpty())
+                .filter { comment ->
+                    val coveredByDb = comment.databaseId > 0L && comment.databaseId in coveredDbIds
+                    val coveredByThread = !comment.threadId.isNullOrBlank() && comment.threadId in coveredThreadIds
+                    !coveredByDb && !coveredByThread
+                }
+
+            val fallbackThreads = legacyComments
+                .groupBy { it.threadId?.takeIf { id -> id.isNotBlank() } ?: "legacy-${it.id}" }
+                .map { (groupKey, groupComments) ->
+                    val first = groupComments.first()
+                    val resolvedThreadId = first.threadId?.takeIf { it.isNotBlank() } ?: ""
+                    val effectiveResolved = if (resolvedThreadId.isNotBlank() && resolvedThreadId in local.threadResolvedOverrides) {
+                        local.threadResolvedOverrides.getValue(resolvedThreadId)
+                    } else {
+                        first.isResolved
+                    }
+                    PullRequestReviewThread(
+                        threadId = resolvedThreadId.ifBlank { groupKey },
+                        isResolved = effectiveResolved,
+                        commentDatabaseIds = groupComments.mapNotNull { it.databaseId.takeIf { id -> id > 0L } },
+                        path = file.path,
+                        line = first.lineNumber,
+                        startLine = null,
+                        diffSide = "RIGHT",
+                        isOutdated = false,
+                        comments = groupComments.map { c ->
+                            PrReviewThreadComment(
+                                id = c.id,
+                                databaseId = c.databaseId,
+                                authorLogin = c.authorLogin,
+                                authorAvatarUrl = "",
+                                body = c.body,
+                                createdAt = c.createdAtRelative,
+                            )
+                        },
+                    )
+                }
+
+            threadsByFile[file.path] = graphqlThreads + fallbackThreads
+            if (effectiveViewed != file.isViewed) {
+                file.copy(isViewed = effectiveViewed)
+            } else {
+                file
+            }
         }
         val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
         DiffReviewUiState(
@@ -143,13 +222,26 @@ class DiffReviewViewModel @Inject constructor(
             diffMode = local.diffMode,
             wrapLines = local.wrapLines,
             activeComposerLine = local.activeComposerLine,
+            composerStartLine = local.composerStartLine,
+            composerSide = local.composerSide,
             composerDraft = local.composerDraft,
+            isSubmittingInlineComment = local.isSubmittingInlineComment,
+            isSelectingRange = local.isSelectingRange,
+            rangeAnchorLine = local.rangeAnchorLine,
+            rangeAnchorSide = local.rangeAnchorSide,
+            threadsByFile = threadsByFile,
+            resolvingThreadIds = local.resolvingThreadIds,
+            activeReplyThreadId = local.activeReplyThreadId,
+            replyDraft = local.replyDraft,
+            isSubmittingReply = local.isSubmittingReply,
             isFileTreeSheetOpen = local.isFileTreeSheetOpen,
             isReviewSheetOpen = local.isReviewSheetOpen,
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = local.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
             isLoading = local.isLoading && mergedFiles.isEmpty(),
+            hasMoreFiles = local.hasMoreFiles,
+            isLoadingMoreFiles = local.isLoadingMoreFiles,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -161,38 +253,89 @@ class DiffReviewViewModel @Inject constructor(
         val next = DiffKey(repoFullName, prNumber)
         if (diffKey.value != next) {
             diffKey.value = next
-            localState.update { it.copy(isLoading = true, headCommitSha = null) }
-            viewModelScope.launch {
-                repository.getDiffFiles(repoFullName, prNumber)
-                localState.update { it.copy(isLoading = false) }
+            localState.update {
+                it.copy(
+                    isLoading = true,
+                    filesPage = 1,
+                    hasMoreFiles = false,
+                    isLoadingMoreFiles = false,
+                    headCommitSha = null,
+                    reviewThreads = emptyList(),
+                    threadResolvedOverrides = emptyMap(),
+                    resolvingThreadIds = emptySet(),
+                    viewedOverrides = emptyMap(),
+                    syncingViewedPaths = emptySet(),
+                    activeComposerLine = null,
+                    composerStartLine = null,
+                    composerDraft = "",
+                    isSelectingRange = false,
+                    rangeAnchorLine = null,
+                    activeReplyThreadId = null,
+                    replyDraft = "",
+                    isSubmittingReply = false,
+                )
             }
-            viewModelScope.launch {
-                repository.getPullRequestCommits(repoFullName, prNumber)
-                    .onSuccess { commits ->
-                        val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
-                        if (headSha != null) {
-                            localState.update { it.copy(headCommitSha = headSha) }
-                        }
-                    }
-            }
+            loadDiffMetadata(repoFullName, prNumber)
         }
     }
 
     fun retry() {
         val key = diffKey.value ?: return
-        localState.update { it.copy(isLoading = true) }
+        localState.update {
+            it.copy(
+                isLoading = true,
+                filesPage = 1,
+                hasMoreFiles = false,
+                isLoadingMoreFiles = false,
+            )
+        }
+        loadDiffMetadata(key.repoFullName, key.prNumber)
+    }
+
+    private fun loadDiffMetadata(repoFullName: String, prNumber: Int) {
         viewModelScope.launch {
-            repository.getDiffFiles(key.repoFullName, key.prNumber)
-            localState.update { it.copy(isLoading = false) }
+            repository.getPullRequestFilesPaged(repoFullName, prNumber, page = 1)
+                .onSuccess { paged ->
+                    localState.update {
+                        it.copy(
+                            isLoading = false,
+                            filesPage = paged.page,
+                            hasMoreFiles = paged.hasNextPage,
+                            isLoadingMoreFiles = false,
+                        )
+                    }
+                }
+                .onFailure {
+                    repository.getDiffFiles(repoFullName, prNumber)
+                    localState.update {
+                        it.copy(
+                            isLoading = false,
+                            filesPage = 1,
+                            hasMoreFiles = false,
+                            isLoadingMoreFiles = false,
+                        )
+                    }
+                }
         }
         viewModelScope.launch {
-            repository.getPullRequestCommits(key.repoFullName, key.prNumber)
+            repository.getPullRequestCommits(repoFullName, prNumber)
                 .onSuccess { commits ->
                     val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
                     if (headSha != null) {
                         localState.update { it.copy(headCommitSha = headSha) }
                     }
                 }
+        }
+        val parts = repoFullName.split("/")
+        if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+            viewModelScope.launch {
+                repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
+                    .onSuccess { threads ->
+                        localState.update { state ->
+                            state.copy(reviewThreads = threads)
+                        }
+                    }
+            }
         }
     }
 
@@ -201,7 +344,12 @@ class DiffReviewViewModel @Inject constructor(
             it.copy(
                 selectedFileIndex = index,
                 activeComposerLine = null,
+                composerStartLine = null,
                 composerDraft = "",
+                isSelectingRange = false,
+                rangeAnchorLine = null,
+                activeReplyThreadId = null,
+                replyDraft = "",
                 isFileTreeSheetOpen = false,
             )
         }
@@ -216,8 +364,57 @@ class DiffReviewViewModel @Inject constructor(
 
     fun nextFile() {
         val current = uiState.value
-        if (current.canGoNext) {
+        if (current.selectedFileIndex < current.files.lastIndex) {
             selectFile(current.selectedFileIndex + 1)
+        } else if (current.hasMoreFiles && !current.isLoadingMoreFiles) {
+            loadMoreFiles(advanceToNextAfterLoad = true)
+        }
+    }
+
+    fun loadMoreFiles(advanceToNextAfterLoad: Boolean = false) {
+        val key = diffKey.value ?: return
+        val state = localState.value
+        if (!state.hasMoreFiles || state.isLoadingMoreFiles) return
+        val nextPage = state.filesPage + 1
+        val previousLastIndex = uiState.value.files.lastIndex
+        localState.update { it.copy(isLoadingMoreFiles = true) }
+        viewModelScope.launch {
+            repository.getPullRequestFilesPaged(
+                repoFullName = key.repoFullName,
+                prNumber = key.prNumber,
+                page = nextPage,
+            ).onSuccess { paged ->
+                localState.update { current ->
+                    val nextSelectedIndex = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                        previousLastIndex + 1
+                    } else {
+                        current.selectedFileIndex
+                    }
+                    current.copy(
+                        selectedFileIndex = nextSelectedIndex,
+                        filesPage = paged.page,
+                        hasMoreFiles = paged.hasNextPage,
+                        isLoadingMoreFiles = false,
+                        activeComposerLine = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                            null
+                        } else {
+                            current.activeComposerLine
+                        },
+                        composerDraft = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                            ""
+                        } else {
+                            current.composerDraft
+                        },
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isLoadingMoreFiles = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
         }
     }
 
@@ -228,8 +425,52 @@ class DiffReviewViewModel @Inject constructor(
 
     fun toggleFileViewed(filePath: String) {
         val key = diffKey.value ?: return
+        val targetFile = uiState.value.files.firstOrNull { it.path == filePath } ?: return
+        if (filePath in localState.value.syncingViewedPaths) return
+        val nextViewed = !targetFile.isViewed
+
+        localState.update { state ->
+            state.copy(
+                viewedOverrides = state.viewedOverrides + (filePath to nextViewed),
+                syncingViewedPaths = state.syncingViewedPaths + filePath,
+            )
+        }
+
         viewModelScope.launch {
             repository.toggleDiffFileViewed(key.repoFullName, key.prNumber, filePath)
+            val parts = key.repoFullName.split("/")
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                repository.setPullRequestFileViewed(
+                    owner = parts[0],
+                    repo = parts[1],
+                    number = key.prNumber,
+                    path = filePath,
+                    viewed = nextViewed,
+                ).onSuccess {
+                    localState.update { state ->
+                        state.copy(
+                            viewedOverrides = state.viewedOverrides - filePath,
+                            syncingViewedPaths = state.syncingViewedPaths - filePath,
+                        )
+                    }
+                }.onFailure { error ->
+                    repository.toggleDiffFileViewed(key.repoFullName, key.prNumber, filePath)
+                    localState.update { state ->
+                        state.copy(
+                            viewedOverrides = state.viewedOverrides - filePath,
+                            syncingViewedPaths = state.syncingViewedPaths - filePath,
+                            snackbarMessage = "Couldn't sync viewed state: ${GitHubErrorFormatter.format(error)}",
+                        )
+                    }
+                }
+            } else {
+                localState.update { state ->
+                    state.copy(
+                        viewedOverrides = state.viewedOverrides - filePath,
+                        syncingViewedPaths = state.syncingViewedPaths - filePath,
+                    )
+                }
+            }
         }
     }
 
@@ -241,72 +482,252 @@ class DiffReviewViewModel @Inject constructor(
         localState.update { it.copy(wrapLines = !it.wrapLines) }
     }
 
+    fun toggleRangeSelectionMode() {
+        localState.update { state ->
+            val entering = !state.isSelectingRange
+            state.copy(
+                isSelectingRange = entering,
+                rangeAnchorLine = null,
+                activeComposerLine = if (entering) null else state.activeComposerLine,
+                composerStartLine = if (entering) null else state.composerStartLine,
+            )
+        }
+    }
+
+    fun startRangeSelectionFromComposer() {
+        localState.update { state ->
+            val anchor = state.activeComposerLine ?: return@update state
+            state.copy(
+                isSelectingRange = true,
+                rangeAnchorLine = anchor,
+                rangeAnchorSide = state.composerSide,
+                activeComposerLine = null,
+                composerStartLine = null,
+            )
+        }
+    }
+
+    fun cancelRangeSelection() {
+        localState.update {
+            it.copy(
+                isSelectingRange = false,
+                rangeAnchorLine = null,
+            )
+        }
+    }
+
+    fun onDiffLineClicked(lineNumber: Int, side: String = "RIGHT") {
+        localState.update { state ->
+            if (state.isSelectingRange) {
+                val anchor = state.rangeAnchorLine
+                if (anchor == null) {
+                    state.copy(
+                        rangeAnchorLine = lineNumber,
+                        rangeAnchorSide = side,
+                    )
+                } else {
+                    val start = minOf(anchor, lineNumber)
+                    val end = maxOf(anchor, lineNumber)
+                    state.copy(
+                        isSelectingRange = false,
+                        rangeAnchorLine = null,
+                        activeComposerLine = end,
+                        composerStartLine = if (start != end) start else null,
+                        composerSide = side,
+                        activeReplyThreadId = null,
+                    )
+                }
+            } else {
+                state.copy(
+                    activeComposerLine = lineNumber,
+                    composerStartLine = null,
+                    composerSide = side,
+                    composerDraft = "",
+                    activeReplyThreadId = null,
+                )
+            }
+        }
+    }
+
     fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
         localState.update { state ->
             val draft = if (replyTo != null) "@$replyTo " else ""
             state.copy(
                 activeComposerLine = lineNumber,
+                composerStartLine = null,
+                composerSide = "RIGHT",
                 composerDraft = draft,
+                isSelectingRange = false,
+                rangeAnchorLine = null,
+                activeReplyThreadId = null,
             )
         }
     }
 
     fun dismissLineComposer() {
-        localState.update { it.copy(activeComposerLine = null, composerDraft = "") }
+        localState.update {
+            it.copy(
+                activeComposerLine = null,
+                composerStartLine = null,
+                composerDraft = "",
+            )
+        }
     }
 
     fun updateComposerDraft(text: String) {
         localState.update { it.copy(composerDraft = text) }
     }
 
+    fun insertSuggestion(selectedLines: List<String>) {
+        val block = buildSuggestionMarkdownBlock(selectedLines)
+        localState.update { state ->
+            val current = state.composerDraft
+            val next = when {
+                current.isBlank() -> block
+                current.endsWith("\n") -> "$current$block"
+                else -> "$current\n$block"
+            }
+            state.copy(composerDraft = next)
+        }
+    }
+
+    fun openThreadReply(threadId: String) {
+        if (threadId.isBlank() || threadId.startsWith("legacy-")) {
+            localState.update {
+                it.copy(snackbarMessage = "Thread cannot be replied to yet — refresh to sync review threads")
+            }
+            return
+        }
+        localState.update {
+            it.copy(
+                activeReplyThreadId = threadId,
+                replyDraft = "",
+                activeComposerLine = null,
+                composerStartLine = null,
+            )
+        }
+    }
+
+    fun dismissThreadReply() {
+        localState.update {
+            it.copy(
+                activeReplyThreadId = null,
+                replyDraft = "",
+            )
+        }
+    }
+
+    fun updateReplyDraft(text: String) {
+        localState.update { it.copy(replyDraft = text) }
+    }
+
+    fun submitThreadReply(threadId: String) {
+        val body = localState.value.replyDraft.trim()
+        if (body.isEmpty() || localState.value.isSubmittingReply) return
+
+        viewModelScope.launch {
+            localState.update { it.copy(isSubmittingReply = true) }
+            repository.replyToReviewThread(
+                threadId = threadId,
+                body = body,
+            ).onSuccess { createdComment ->
+                localState.update { state ->
+                    val updatedThreads = state.reviewThreads.map { thread ->
+                        if (thread.threadId == threadId) {
+                            val alreadyPresent = thread.comments.any { it.id == createdComment.id }
+                            val nextComments = if (alreadyPresent) thread.comments else thread.comments + createdComment
+                            val nextDbIds = if (createdComment.databaseId > 0L && createdComment.databaseId !in thread.commentDatabaseIds) {
+                                thread.commentDatabaseIds + createdComment.databaseId
+                            } else {
+                                thread.commentDatabaseIds
+                            }
+                            thread.copy(
+                                comments = nextComments,
+                                commentDatabaseIds = nextDbIds,
+                            )
+                        } else {
+                            thread
+                        }
+                    }
+                    state.copy(
+                        reviewThreads = updatedThreads,
+                        activeReplyThreadId = null,
+                        replyDraft = "",
+                        isSubmittingReply = false,
+                        snackbarMessage = "Reply posted",
+                    )
+                }
+            }.onFailure { error ->
+                localState.update {
+                    it.copy(
+                        isSubmittingReply = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
     fun submitInlineComment() {
         val key = diffKey.value ?: return
         val currentFile = uiState.value.currentFile ?: return
-        val lineNumber = localState.value.activeComposerLine ?: return
+        val endLineRaw = localState.value.activeComposerLine ?: return
+        val startLineRaw = localState.value.composerStartLine
+        val side = localState.value.composerSide
         val body = localState.value.composerDraft.trim()
         if (body.isEmpty() || localState.value.isSubmittingInlineComment) return
 
-        val commitId = localState.value.headCommitSha
-        if (commitId.isNullOrBlank()) {
-            val localComment = InlineReviewComment(
-                id = "inline-${System.currentTimeMillis()}",
-                lineNumber = lineNumber,
-                authorLogin = "you",
-                body = body,
-                createdAtRelative = "just now",
-                isResolved = false,
-            )
-            localState.update { state ->
-                val existing = state.addedInlineComments[currentFile.path].orEmpty()
-                state.copy(
-                    addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + localComment)),
-                    activeComposerLine = null,
-                    composerDraft = "",
-                    snackbarMessage = "Saved locally on line $lineNumber (PR commit SHA unavailable)",
-                )
+        val effectiveStartLine = if (startLineRaw != null && startLineRaw != endLineRaw) {
+            minOf(startLineRaw, endLineRaw)
+        } else {
+            null
+        }
+        val effectiveEndLine = if (startLineRaw != null) {
+            maxOf(startLineRaw, endLineRaw)
+        } else {
+            endLineRaw
+        }
+        val lineLabel = if (effectiveStartLine != null) {
+            "lines $effectiveStartLine–$effectiveEndLine"
+        } else {
+            "line $effectiveEndLine"
+        }
+
+        val parts = key.repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            localState.update {
+                it.copy(snackbarMessage = "Invalid repository name: ${key.repoFullName}")
             }
             return
         }
 
         viewModelScope.launch {
             localState.update { it.copy(isSubmittingInlineComment = true) }
-            repository.createPullRequestInlineComment(
-                repoFullName = key.repoFullName,
-                prNumber = key.prNumber,
-                body = body,
-                commitId = commitId,
+            repository.createPullRequestReviewThread(
+                owner = parts[0],
+                repo = parts[1],
+                number = key.prNumber,
                 path = currentFile.path,
-                line = lineNumber,
-                side = "RIGHT",
-            ).onSuccess { posted ->
+                startLine = effectiveStartLine,
+                line = effectiveEndLine,
+                side = side,
+                body = body,
+            ).onSuccess { createdThread ->
                 localState.update { state ->
-                    val existing = state.addedInlineComments[currentFile.path].orEmpty()
+                    val normalizedThread = createdThread.copy(
+                        path = createdThread.path.ifBlank { currentFile.path },
+                        line = createdThread.line ?: effectiveEndLine,
+                        startLine = createdThread.startLine ?: effectiveStartLine,
+                        diffSide = createdThread.diffSide.ifBlank { side },
+                    )
+                    val filtered = state.reviewThreads.filterNot { it.threadId == normalizedThread.threadId }
                     state.copy(
                         isSubmittingInlineComment = false,
-                        addedInlineComments = state.addedInlineComments + (currentFile.path to (existing + posted)),
+                        reviewThreads = filtered + normalizedThread,
                         activeComposerLine = null,
+                        composerStartLine = null,
                         composerDraft = "",
-                        snackbarMessage = "Inline comment posted on line $lineNumber",
+                        snackbarMessage = "Comment posted on $lineLabel",
                     )
                 }
             }.onFailure { error ->
@@ -320,15 +741,71 @@ class DiffReviewViewModel @Inject constructor(
         }
     }
 
-    fun toggleResolveComment(commentId: String) {
-        localState.update { state ->
-            val next = if (commentId in state.resolvedCommentIds) {
-                state.resolvedCommentIds - commentId
-            } else {
-                state.resolvedCommentIds + commentId
+    fun toggleResolveThread(threadId: String) {
+        if (threadId.isBlank() || threadId.startsWith("legacy-")) {
+            localState.update {
+                it.copy(snackbarMessage = "Thread cannot be resolved yet — refresh to sync review threads")
             }
-            state.copy(resolvedCommentIds = next)
+            return
         }
+        val targetThread = uiState.value.threadsByFile.values
+            .asSequence()
+            .flatten()
+            .firstOrNull { it.threadId == threadId }
+            ?: return
+
+        if (threadId in localState.value.resolvingThreadIds) return
+
+        val previousResolved = targetThread.isResolved
+        val nextResolved = !previousResolved
+
+        localState.update { state ->
+            state.copy(
+                threadResolvedOverrides = state.threadResolvedOverrides + (threadId to nextResolved),
+                resolvingThreadIds = state.resolvingThreadIds + threadId,
+            )
+        }
+
+        viewModelScope.launch {
+            val result = if (nextResolved) {
+                repository.resolveReviewThread(threadId)
+            } else {
+                repository.unresolveReviewThread(threadId)
+            }
+            result.onSuccess {
+                localState.update { state ->
+                    val updatedThreads = state.reviewThreads.map { thread ->
+                        if (thread.threadId == threadId) thread.copy(isResolved = nextResolved) else thread
+                    }
+                    state.copy(
+                        reviewThreads = updatedThreads,
+                        resolvingThreadIds = state.resolvingThreadIds - threadId,
+                        snackbarMessage = if (nextResolved) {
+                            "Conversation resolved"
+                        } else {
+                            "Conversation unresolved"
+                        },
+                    )
+                }
+            }.onFailure { error ->
+                localState.update { state ->
+                    state.copy(
+                        threadResolvedOverrides = state.threadResolvedOverrides + (threadId to previousResolved),
+                        resolvingThreadIds = state.resolvingThreadIds - threadId,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleResolveComment(commentId: String) {
+        val targetThread = uiState.value.threadsByFile.values
+            .asSequence()
+            .flatten()
+            .firstOrNull { thread -> thread.comments.any { it.id == commentId } }
+            ?: return
+        toggleResolveThread(targetThread.threadId)
     }
 
     fun openFileTreeSheet() {

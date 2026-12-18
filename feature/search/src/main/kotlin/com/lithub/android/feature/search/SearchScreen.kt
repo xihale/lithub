@@ -28,13 +28,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -46,11 +50,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,11 +97,15 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private val EXPLORE_TOPICS = listOf(
@@ -118,6 +128,7 @@ fun SearchScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -126,6 +137,7 @@ fun SearchScreen(
         onOpenPr = onOpenPr,
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
+        onOpenCommit = onOpenCommit,
         modifier = modifier,
         viewModel = viewModel,
     )
@@ -138,6 +150,7 @@ fun SearchCodeScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -202,14 +215,47 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.REPOSITORIES,
-                enter = fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(motionScheme.fastSpatialSpec()),
-                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.fastSpatialSpec()),
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
                     RepoSortRow(
                         activeSort = uiState.repoSort,
                         onSelectSort = viewModel::selectRepoSort,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.USERS,
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    UserFilterRow(
+                        organizationsOnly = uiState.organizationsOnly,
+                        onToggleOrganizationsOnly = viewModel::toggleOrganizationsOnly,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = uiState.query.isNotBlank() &&
+                    (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    IssuePrFilterAndSortSection(
+                        activeStateFilter = uiState.issuePrStateFilter,
+                        activeSort = uiState.issuePrSort,
+                        onSelectStateFilter = viewModel::selectIssuePrStateFilter,
+                        onSelectSort = viewModel::selectIssuePrSort,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -239,16 +285,16 @@ fun SearchCodeScreen(
             ) {
                 if (uiState.query.isBlank()) {
                     ExploreDiscoveryFeed(
-                        recentSearches = uiState.recentSearches,
+                        searchHistory = uiState.searchHistory,
                         trendingRepos = uiState.trendingRepos,
                         isTrendingLoading = uiState.isTrendingLoading,
                         trendingError = uiState.trendingError,
-                        onSelectRecent = { term ->
+                        onSelectHistory = { entry ->
                             dismissKeyboard()
-                            viewModel.submitQuery(term)
+                            viewModel.selectHistoryEntry(entry)
                         },
-                        onRemoveRecent = viewModel::removeRecentSearch,
-                        onClearRecent = viewModel::clearRecentSearches,
+                        onRemoveHistory = viewModel::deleteSearchHistory,
+                        onClearHistory = viewModel::clearSearchHistory,
                         onSelectTopic = { topic ->
                             dismissKeyboard()
                             viewModel.submitQuery(topic, forceReposScope = true)
@@ -269,6 +315,7 @@ fun SearchCodeScreen(
                         uiState = uiState,
                         onRetry = viewModel::retrySearch,
                         onClearQuery = viewModel::clearQuery,
+                        onLoadMore = viewModel::loadNextPage,
                         onOpenRepo = { owner, name ->
                             dismissKeyboard()
                             onOpenRepo(owner, name)
@@ -290,6 +337,21 @@ fun SearchCodeScreen(
                         onOpenPr = { repoFullName, number ->
                             dismissKeyboard()
                             onOpenPr(repoFullName, number)
+                        },
+                        onOpenCommit = { commit ->
+                            dismissKeyboard()
+                            val parts = commit.repoFullName.split("/")
+                            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                if (onOpenCommit != null) {
+                                    onOpenCommit(parts[0], parts[1], commit.sha)
+                                } else {
+                                    onOpenRepo(parts[0], parts[1])
+                                }
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Unable to open commit ${commit.shortSha}")
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -411,7 +473,7 @@ private fun ScopeFilterRow(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(SearchScope.entries, key = { it.name }) { scope ->
+            items(SearchScope.entries, key = { it.name }, contentType = { "search_scope" }) { scope ->
                 val selected = scope == activeScope
                 val contentColor by animateColorAsState(
                     targetValue = if (selected) {
@@ -492,7 +554,7 @@ private fun RepoSortRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(RepoSortOption.entries, key = { it.name }) { option ->
+            items(RepoSortOption.entries, key = { it.name }, contentType = { "repo_sort" }) { option ->
                 val selected = option == activeSort
                 val bg by animateColorAsState(
                     targetValue = if (selected) {
@@ -538,15 +600,239 @@ private fun RepoSortRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UserFilterRow(
+    organizationsOnly: Boolean,
+    onToggleOrganizationsOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val motionScheme = MaterialTheme.motionScheme
+    val bg by animateColorAsState(
+        targetValue = if (organizationsOnly) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            extended.surfaceInset
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "orgFilterBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (organizationsOnly) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "orgFilterFg",
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Filter",
+            style = MaterialTheme.typography.labelMedium,
+            color = extended.textTertiary,
+        )
+        Surface(
+            onClick = onToggleOrganizationsOnly,
+            shape = RoundedCornerShape(4.dp),
+            color = bg,
+            border = null,
+            modifier = Modifier.height(28.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Business,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = fg,
+                )
+                Text(
+                    text = "Organizations only",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IssuePrFilterAndSortSection(
+    activeStateFilter: IssuePrStateFilter,
+    activeSort: IssuePrSortOption,
+    onSelectStateFilter: (IssuePrStateFilter) -> Unit,
+    onSelectSort: (IssuePrSortOption) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val motionScheme = MaterialTheme.motionScheme
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "State",
+                style = MaterialTheme.typography.labelMedium,
+                color = extended.textTertiary,
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(
+                    IssuePrStateFilter.entries,
+                    key = { it.name },
+                    contentType = { "issue_state_filter" },
+                ) { filter ->
+                    val selected = filter == activeStateFilter
+                    val bg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            extended.surfaceInset
+                        },
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "issueStateBg",
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "issueStateFg",
+                    )
+                    Surface(
+                        onClick = { onSelectStateFilter(filter) },
+                        shape = RoundedCornerShape(4.dp),
+                        color = bg,
+                        border = null,
+                        modifier = Modifier.height(28.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = fg,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Sort,
+                    contentDescription = "Sort",
+                    modifier = Modifier.size(15.dp),
+                    tint = extended.textTertiary,
+                )
+                Text(
+                    text = "Sort",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
+                )
+            }
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(
+                    IssuePrSortOption.entries,
+                    key = { it.name },
+                    contentType = { "issue_sort" },
+                ) { option ->
+                    val selected = option == activeSort
+                    val bg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            extended.surfaceInset
+                        },
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "issueSortBg",
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = motionScheme.fastEffectsSpec(),
+                        label = "issueSortFg",
+                    )
+                    Surface(
+                        onClick = { onSelectSort(option) },
+                        shape = RoundedCornerShape(4.dp),
+                        color = bg,
+                        border = null,
+                        modifier = Modifier.height(28.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = fg,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExploreDiscoveryFeed(
-    recentSearches: ImmutableList<String>,
+    searchHistory: ImmutableList<SearchHistoryEntry>,
     trendingRepos: ImmutableList<RepoSummary>,
     isTrendingLoading: Boolean,
     trendingError: String?,
-    onSelectRecent: (String) -> Unit,
-    onRemoveRecent: (String) -> Unit,
-    onClearRecent: () -> Unit,
+    onSelectHistory: (SearchHistoryEntry) -> Unit,
+    onRemoveHistory: (Long) -> Unit,
+    onClearHistory: () -> Unit,
     onSelectTopic: (String) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
@@ -559,7 +845,7 @@ private fun ExploreDiscoveryFeed(
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (recentSearches.isNotEmpty()) {
+        if (searchHistory.isNotEmpty()) {
             item(key = "section-recent", contentType = "section-header") {
                 LitHubSectionHeader(
                     title = "Recent Searches",
@@ -571,7 +857,7 @@ private fun ExploreDiscoveryFeed(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onClearRecent)
+                                .clickable(onClick = onClearHistory)
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     },
@@ -586,9 +872,18 @@ private fun ExploreDiscoveryFeed(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(recentSearches, key = { "recent:$it" }) { term ->
+                    items(
+                        searchHistory,
+                        key = { entry -> "recent:${entry.id}:${entry.scope}:${entry.query}" },
+                        contentType = { "recent_search" },
+                    ) { entry ->
+                        val scopeLabel = remember(entry.scope) {
+                            SearchScope.entries
+                                .firstOrNull { it.name.equals(entry.scope, ignoreCase = true) }
+                                ?.label
+                        }
                         Surface(
-                            onClick = { onSelectRecent(term) },
+                            onClick = { onSelectHistory(entry) },
                             shape = RoundedCornerShape(4.dp),
                             color = extended.surfaceInset,
                             border = null,
@@ -606,22 +901,30 @@ private fun ExploreDiscoveryFeed(
                                     tint = extended.textTertiary,
                                 )
                                 Text(
-                                    text = term,
+                                    text = entry.query,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (scopeLabel != null) {
+                                    Text(
+                                        text = scopeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = extended.textTertiary,
+                                        maxLines = 1,
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .clickable { onRemoveRecent(term) },
+                                        .clickable { onRemoveHistory(entry.id) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.Close,
-                                        contentDescription = "Remove $term",
+                                        contentDescription = "Remove ${entry.query}",
                                         modifier = Modifier.size(13.dp),
                                         tint = extended.textTertiary,
                                     )
@@ -649,7 +952,7 @@ private fun ExploreDiscoveryFeed(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(EXPLORE_TOPICS, key = { "topic:${it.label}" }) { topic ->
+                items(EXPLORE_TOPICS, key = { "topic:${it.label}" }, contentType = { "explore_topic" }) { topic ->
                     Surface(
                         onClick = { onSelectTopic(topic.label) },
                         shape = RoundedCornerShape(4.dp),
@@ -758,10 +1061,12 @@ private fun ActiveSearchResultsPane(
     uiState: SearchUiState,
     onRetry: () -> Unit,
     onClearQuery: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
     onIssueClick: (IssueSearchItem) -> Unit,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenCommit: (CommitSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -786,10 +1091,12 @@ private fun ActiveSearchResultsPane(
                 targetState = uiState.activeScope,
                 modifier = modifier,
                 transitionSpec = {
-                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    LitHubMotion.tabSwitchTransform(direction = dir)
                 },
                 label = "searchScopeResults",
             ) { scope ->
+                val pagination = uiState.paginationByScope[scope] ?: ScopePaginationState()
                 when (scope) {
                     SearchScope.REPOSITORIES -> {
                         if (uiState.repos.isEmpty() && uiState.hasSearched) {
@@ -799,7 +1106,15 @@ private fun ActiveSearchResultsPane(
                                 onClearQuery = onClearQuery,
                             )
                         } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.repos.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                             ) {
@@ -822,18 +1137,30 @@ private fun ActiveSearchResultsPane(
                                         )
                                     }
                                 }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
                             }
                         }
                     }
                     SearchScope.USERS -> {
                         if (uiState.users.isEmpty() && uiState.hasSearched) {
                             ScopeEmptyResult(
-                                scopeName = "users",
+                                scopeName = if (uiState.organizationsOnly) "organizations" else "users",
                                 query = uiState.query,
                                 onClearQuery = onClearQuery,
                             )
                         } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.users.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                             ) {
@@ -855,6 +1182,10 @@ private fun ActiveSearchResultsPane(
                                         )
                                     }
                                 }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
                             }
                         }
                     }
@@ -866,7 +1197,15 @@ private fun ActiveSearchResultsPane(
                                 onClearQuery = onClearQuery,
                             )
                         } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.issues.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                             ) {
@@ -888,6 +1227,10 @@ private fun ActiveSearchResultsPane(
                                         )
                                     }
                                 }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
                             }
                         }
                     }
@@ -899,7 +1242,15 @@ private fun ActiveSearchResultsPane(
                                 onClearQuery = onClearQuery,
                             )
                         } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.pullRequests.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                             ) {
@@ -921,6 +1272,10 @@ private fun ActiveSearchResultsPane(
                                         )
                                     }
                                 }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
                             }
                         }
                     }
@@ -932,7 +1287,15 @@ private fun ActiveSearchResultsPane(
                                 onClearQuery = onClearQuery,
                             )
                         } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.codeMatches.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                             ) {
@@ -959,6 +1322,55 @@ private fun ActiveSearchResultsPane(
                                         )
                                     }
                                 }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
+                            }
+                        }
+                    }
+                    SearchScope.COMMITS -> {
+                        if (uiState.commits.isEmpty() && uiState.hasSearched) {
+                            ScopeEmptyResult(
+                                scopeName = "commits",
+                                query = uiState.query,
+                                onClearQuery = onClearQuery,
+                            )
+                        } else {
+                            val listState = rememberLazyListState()
+                            AutoPaginateEffect(
+                                listState = listState,
+                                itemCount = uiState.commits.size,
+                                pagination = pagination,
+                                onLoadMore = onLoadMore,
+                            )
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = uiState.commits,
+                                    key = { _, commit -> "commit:${commit.repoFullName}@${commit.sha}" },
+                                    contentType = { _, _ -> "commit-row" },
+                                ) { index, commit ->
+                                    Column(modifier = Modifier.animateItem()) {
+                                        if (index == 0) {
+                                            LitHubHairlineDivider()
+                                        }
+                                        CommitResultCard(
+                                            commit = commit,
+                                            onClick = { onOpenCommit(commit) },
+                                        )
+                                        LitHubHairlineDivider(
+                                            startIndent = if (index < uiState.commits.lastIndex) 44.dp else 0.dp,
+                                        )
+                                    }
+                                }
+                                paginationFooterItem(
+                                    pagination = pagination,
+                                    onLoadMore = onLoadMore,
+                                )
                             }
                         }
                     }
@@ -978,7 +1390,7 @@ private fun RepoResultCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(LitHubTheme.extendedColors.cardSurface),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         LitHubRepoRow(
             owner = repo.owner,
@@ -1009,7 +1421,7 @@ private fun UserResultCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.cardSurface)
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1085,7 +1497,7 @@ private fun IssueResultCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.cardSurface)
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
@@ -1173,7 +1585,7 @@ private fun PrResultCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.cardSurface)
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
@@ -1247,7 +1659,7 @@ private fun CodeMatchResultCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.cardSurface)
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
@@ -1308,6 +1720,233 @@ private fun CodeMatchResultCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommitResultCard(
+    commit: CommitSearchResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(commit.committedAt) { formatRelativeTime(commit.committedAt) }
+    val headline = remember(commit.message, commit.sha) {
+        commit.messageHeadline.ifBlank {
+            commit.message.trim().ifBlank { "Commit ${commit.shortSha}" }
+        }
+    }
+    val authorDisplay = remember(commit.authorLogin, commit.authorName) {
+        commit.authorLogin.ifBlank { commit.authorName }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = LitHubIcons.Commit,
+            contentDescription = "Commit",
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = commit.repoFullName,
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (relativeTime.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = relativeTime,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = commit.shortSha,
+                        style = LitHubMonoMetaTextStyle,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                }
+                if (authorDisplay.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        LitHubAvatar(
+                            avatarUrl = commit.authorAvatarUrl,
+                            fallbackName = authorDisplay,
+                            size = 16.dp,
+                        )
+                        Text(
+                            text = authorDisplay,
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoPaginateEffect(
+    listState: LazyListState,
+    itemCount: Int,
+    pagination: ScopePaginationState,
+    onLoadMore: () -> Unit,
+) {
+    LaunchedEffect(
+        listState,
+        itemCount,
+        pagination.hasNextPage,
+        pagination.isLoadingMore,
+        pagination.loadMoreError,
+    ) {
+        if (!pagination.hasNextPage || pagination.isLoadingMore || pagination.loadMoreError != null || itemCount == 0) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= (itemCount - 3).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    onLoadMore()
+                }
+            }
+    }
+}
+
+private fun LazyListScope.paginationFooterItem(
+    pagination: ScopePaginationState,
+    onLoadMore: () -> Unit,
+) {
+    if (!pagination.isLoadingMore && !pagination.hasNextPage && pagination.loadMoreError == null) {
+        return
+    }
+    item(key = "pagination-footer", contentType = "pagination-footer") {
+        val extended = LitHubTheme.extendedColors
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                pagination.isLoadingMore -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Loading more…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extended.textTertiary,
+                        )
+                    }
+                }
+                pagination.loadMoreError != null -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = pagination.loadMoreError,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Surface(
+                            onClick = onLoadMore,
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Retry",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+                pagination.hasNextPage -> {
+                    Surface(
+                        onClick = onLoadMore,
+                        shape = RoundedCornerShape(4.dp),
+                        color = extended.surfaceInset,
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Load more",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,538 @@
+package com.lithub.android.feature.search
+
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.CommentReaction
+import com.lithub.android.core.model.CommitDetail
+import com.lithub.android.core.model.CommitSearchResult
+import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.CreateRepoRequest
+import com.lithub.android.core.model.CreatedIssue
+import com.lithub.android.core.model.CreatedRepo
+import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.NotificationItem
+import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.ReleaseItem
+import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.RepoContentItem
+import com.lithub.android.core.model.RepoLabel
+import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowJobItem
+import com.lithub.android.core.model.WorkflowRunItem
+import com.lithub.android.core.model.WorkflowSummary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SearchViewModelTest {
+
+    @Test
+    fun buildQualifiedIssuePrQuery_appendsQualifierWithoutDuplicating() {
+        assertEquals("compose", buildQualifiedIssuePrQuery("compose", IssuePrStateFilter.ALL))
+        assertEquals("compose is:open", buildQualifiedIssuePrQuery("compose", IssuePrStateFilter.OPEN))
+        assertEquals("compose is:closed", buildQualifiedIssuePrQuery("compose", IssuePrStateFilter.CLOSED))
+        assertEquals("compose is:open", buildQualifiedIssuePrQuery("compose is:open", IssuePrStateFilter.OPEN))
+        assertEquals("compose is:closed", buildQualifiedIssuePrQuery("compose is:closed", IssuePrStateFilter.OPEN))
+        assertEquals("compose state:open", buildQualifiedIssuePrQuery("compose state:open", IssuePrStateFilter.CLOSED))
+        assertEquals("compose -is:closed", buildQualifiedIssuePrQuery("compose -is:closed", IssuePrStateFilter.OPEN))
+        assertEquals("", buildQualifiedIssuePrQuery("   ", IssuePrStateFilter.OPEN))
+    }
+
+    @Test
+    fun buildQualifiedUserQuery_appendsTypeOrgWithoutDuplicating() {
+        assertEquals("google", buildQualifiedUserQuery("google", organizationsOnly = false))
+        assertEquals("google type:org", buildQualifiedUserQuery("google", organizationsOnly = true))
+        assertEquals("google type:org", buildQualifiedUserQuery("google type:org", organizationsOnly = true))
+        assertEquals("google type:user", buildQualifiedUserQuery("google type:user", organizationsOnly = true))
+        assertEquals("", buildQualifiedUserQuery("  ", organizationsOnly = true))
+    }
+
+    @Test
+    fun commitSearchAndPagination_loadsPagesAndDeduplicates() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.COMMITS)
+            vm.submitQuery("fix crash")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+
+            val page1State = vm.uiState.value
+            assertEquals(SearchScope.COMMITS, page1State.activeScope)
+            assertEquals(1, page1State.commits.size)
+            assertEquals("abcdef1", page1State.commits[0].shortSha)
+            assertEquals(1, page1State.currentPage)
+            assertTrue(page1State.hasNextPage)
+
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.currentPage == 2 }
+
+            val page2State = vm.uiState.value
+            assertEquals(2, page2State.commits.size)
+            assertEquals(2, page2State.currentPage)
+            assertFalse(page2State.hasNextPage)
+            assertNull(page2State.loadMoreError)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun issueFiltersAndSort_passQualifiedQueryAndSortToRepository() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.ISSUES)
+            vm.submitQuery("navigation")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+            assertEquals("navigation", repo.lastIssueQuery)
+            assertNull(repo.lastIssueSort)
+
+            vm.selectIssuePrStateFilter(IssuePrStateFilter.OPEN)
+            awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "navigation is:open" }
+            assertEquals("navigation is:open", repo.lastIssueQuery)
+
+            vm.selectIssuePrSort(IssuePrSortOption.MOST_COMMENTED)
+            awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueSort == "comments" }
+            assertEquals("comments", repo.lastIssueSort)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun usersOrganizationsOnlyFilter_appendsTypeOrgQualifier() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.USERS)
+            vm.submitQuery("android")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+            assertEquals("android", repo.lastUserQuery)
+
+            vm.toggleOrganizationsOnly()
+            awaitIdle { !vm.uiState.value.isLoading && repo.lastUserQuery == "android type:org" }
+            assertTrue(vm.uiState.value.organizationsOnly)
+            assertEquals("android type:org", repo.lastUserQuery)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun searchHistory_observesRecordsDeletesClearsAndRestoresScope() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.selectScope(SearchScope.PULL_REQUESTS)
+            vm.submitQuery("compose")
+            awaitIdle { vm.uiState.value.searchHistory.isNotEmpty() }
+
+            val entry = vm.uiState.value.searchHistory.first()
+            assertEquals("compose", entry.query)
+            assertEquals(SearchScope.PULL_REQUESTS.name, entry.scope)
+
+            vm.clearQuery()
+            vm.selectScope(SearchScope.REPOSITORIES)
+            vm.selectHistoryEntry(entry)
+            awaitIdle { vm.uiState.value.query == "compose" && vm.uiState.value.activeScope == SearchScope.PULL_REQUESTS }
+            assertEquals(SearchScope.PULL_REQUESTS, vm.uiState.value.activeScope)
+
+            val refreshedId = vm.uiState.value.searchHistory.first().id
+            vm.deleteSearchHistory(refreshedId)
+            awaitIdle { vm.uiState.value.searchHistory.isEmpty() }
+            assertTrue(vm.uiState.value.searchHistory.isEmpty())
+
+            vm.submitQuery("kotlin")
+            awaitIdle { vm.uiState.value.searchHistory.size == 1 }
+            vm.clearSearchHistory()
+            awaitIdle { vm.uiState.value.searchHistory.isEmpty() }
+            assertTrue(vm.uiState.value.searchHistory.isEmpty())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun allScopesPaginationAndLoadMoreErrorRecovery() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+
+            // Repositories page 1 -> page 2
+            vm.submitQuery("lithub")
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.repos.size == 1 }
+            assertEquals(1, vm.uiState.value.currentPage)
+            assertTrue(vm.uiState.value.hasNextPage)
+
+            repo.failNextRepoPage = true
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.loadMoreError != null }
+            assertEquals(1, vm.uiState.value.repos.size)
+            assertTrue(vm.uiState.value.loadMoreError != null)
+
+            // Retry loadNextPage succeeds and appends page 2
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.repos.size == 2 }
+            assertEquals(2, vm.uiState.value.currentPage)
+            assertFalse(vm.uiState.value.hasNextPage)
+            assertNull(vm.uiState.value.loadMoreError)
+
+            // Code scope pagination
+            vm.selectScope(SearchScope.CODE)
+            awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.codeMatches.size == 1 }
+            vm.loadNextPage()
+            awaitIdle { !vm.uiState.value.isLoadingMore && vm.uiState.value.codeMatches.size == 2 }
+            assertEquals(2, vm.uiState.value.currentPage)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    private suspend fun awaitIdle(predicate: () -> Boolean) {
+        repeat(50) {
+            if (predicate()) return
+            delay(10)
+        }
+    }
+}
+
+private class FakeSearchRepository : LitHubRepository {
+    private val historyFlow = MutableStateFlow<List<SearchHistoryEntry>>(emptyList())
+    private var nextHistoryId = 1L
+
+    var lastUserQuery: String? = null
+    var lastIssueQuery: String? = null
+    var lastIssueSort: String? = null
+    var failNextRepoPage: Boolean = false
+
+    override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override fun searchUsers(query: String, sort: String?): Flow<List<UserSummary>> = flowOf(emptyList())
+    override fun searchCode(query: String): Flow<List<CodeSearchMatch>> = flowOf(emptyList())
+
+    override suspend fun searchReposPaged(
+        query: String,
+        sort: String?,
+        order: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<RepoSummary>> {
+        if (failNextRepoPage && page > 1) {
+            failNextRepoPage = false
+            return Result.failure(IllegalStateException("Network timeout"))
+        }
+        return Result.success(
+            PagedResult(
+                items = listOf(
+                    RepoSummary(
+                        id = "repo-$page",
+                        owner = "octocat",
+                        name = "repo-$page",
+                        description = "desc",
+                        primaryLanguage = "Kotlin",
+                        languageColorHex = 0xFFA97BFFL,
+                        starsCount = 100,
+                        forksCount = 10,
+                        openIssuesCount = 2,
+                        openPrsCount = 1,
+                        updatedAtRelative = "1h ago",
+                    ),
+                ),
+                page = page,
+                hasNextPage = page < 2,
+            ),
+        )
+    }
+
+    override suspend fun searchUsersPaged(
+        query: String,
+        sort: String?,
+        order: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<UserSummary>> {
+        lastUserQuery = query
+        return Result.success(
+            PagedResult(
+                items = listOf(
+                    UserSummary(
+                        login = "org-$page",
+                        avatarUrl = "",
+                        type = if (query.contains("type:org")) "Organization" else "User",
+                    ),
+                ),
+                page = page,
+                hasNextPage = page < 2,
+            ),
+        )
+    }
+
+    override suspend fun searchIssuesPaged(
+        query: String,
+        sort: String?,
+        order: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<IssueSummary>> {
+        lastIssueQuery = query
+        lastIssueSort = sort
+        return Result.success(
+            PagedResult(
+                items = listOf(
+                    IssueSummary(
+                        id = "issue-$page",
+                        owner = "lithub",
+                        repo = "android",
+                        number = page,
+                        title = "Issue $page",
+                        state = "OPEN",
+                        author = "alice",
+                    ),
+                ),
+                page = page,
+                hasNextPage = page < 2,
+            ),
+        )
+    }
+
+    override suspend fun searchPullRequestsPaged(
+        query: String,
+        sort: String?,
+        order: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<IssueSummary>> = Result.success(
+        PagedResult(
+            items = listOf(
+                IssueSummary(
+                    id = "pr-$page",
+                    owner = "lithub",
+                    repo = "android",
+                    number = 100 + page,
+                    title = "PR $page",
+                    state = "OPEN",
+                    author = "bob",
+                    isPullRequest = true,
+                ),
+            ),
+            page = page,
+            hasNextPage = page < 2,
+        ),
+    )
+
+    override suspend fun searchCodePaged(
+        query: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<CodeSearchMatch>> = Result.success(
+        PagedResult(
+            items = listOf(
+                CodeSearchMatch(
+                    id = "code-$page",
+                    repoFullName = "lithub/android",
+                    filePath = "src/File$page.kt",
+                    lineNumber = page,
+                    matchedLine = "fun search()",
+                    matchToken = "search",
+                    language = "Kotlin",
+                ),
+            ),
+            page = page,
+            hasNextPage = page < 2,
+        ),
+    )
+
+    override suspend fun searchCommitsPaged(
+        query: String,
+        sort: String?,
+        order: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<CommitSearchResult>> = Result.success(
+        PagedResult(
+            items = if (page == 1) {
+                listOf(
+                    CommitSearchResult(
+                        sha = "abcdef1234567890",
+                        message = "Fix crash on pagination\n\nDetails",
+                        repoFullName = "lithub/android",
+                        authorName = "Alice",
+                        authorLogin = "alice",
+                        committedAt = "2026-12-18T00:00:00Z",
+                    ),
+                )
+            } else {
+                listOf(
+                    // Overlap first commit to verify deduplication
+                    CommitSearchResult(
+                        sha = "abcdef1234567890",
+                        message = "Fix crash on pagination",
+                        repoFullName = "lithub/android",
+                        authorName = "Alice",
+                        authorLogin = "alice",
+                    ),
+                    CommitSearchResult(
+                        sha = "1234567abcdef890",
+                        message = "Add commit search",
+                        repoFullName = "lithub/android",
+                        authorName = "Bob",
+                        authorLogin = "bob",
+                    ),
+                )
+            },
+            page = page,
+            hasNextPage = page < 2,
+        ),
+    )
+
+    override fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryEntry>> = historyFlow
+
+    override suspend fun recordSearchHistory(query: String, scope: String) {
+        val current = historyFlow.value.filterNot {
+            it.query.equals(query, ignoreCase = true) && it.scope.equals(scope, ignoreCase = true)
+        }
+        val entry = SearchHistoryEntry(
+            id = nextHistoryId++,
+            query = query,
+            scope = scope,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        historyFlow.value = listOf(entry) + current
+    }
+
+    override suspend fun deleteSearchHistory(id: Long) {
+        historyFlow.value = historyFlow.value.filterNot { it.id == id }
+    }
+
+    override suspend fun clearSearchHistory() {
+        historyFlow.value = emptyList()
+    }
+
+    // --- Unused LitHubRepository members ---
+    override fun observePinnedRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override fun observeAllRepos(): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> = flowOf(null)
+    override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = flowOf(emptyList())
+    override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(null)
+    override fun observeNotifications(): Flow<List<NotificationItem>> = flowOf(emptyList())
+    override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(emptyList())
+    override fun observeActivityEvents(): Flow<List<ActivityEvent>> = flowOf(emptyList())
+    override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? = null
+    override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = null
+    override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = emptyList()
+    override fun observeThemeMode(): Flow<ThemeMode> = flowOf(ThemeMode.SYSTEM)
+    override suspend fun setThemeMode(mode: ThemeMode) {}
+    override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
+    override suspend fun setCodeTheme(theme: CodeTheme) {}
+    override suspend fun toggleStar(owner: String, name: String) {}
+    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = Result.success(Unit)
+    override suspend fun toggleNotificationSaved(notificationId: String) {}
+    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = Result.success(Unit)
+    override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
+    override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
+    override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> = TODO()
+    override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> = TODO()
+    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String): Result<Unit> = TODO()
+    override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
+    override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
+    override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
+    override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
+    override suspend fun syncWithGitHub(): Result<Unit> = Result.success(Unit)
+    override suspend fun clearLocalData() {}
+    override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
+    override suspend fun getUserRepos(username: String, sort: String): Result<List<RepoSummary>> = TODO()
+    override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> = TODO()
+    override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
+    override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
+    override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
+    override suspend fun getUserPublicEvents(username: String, isOrganization: Boolean): Result<List<GitHubEventItem>> = TODO()
+    override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> = TODO()
+    override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = TODO()
+    override suspend fun getUserGists(username: String): Result<List<GistSummary>> = TODO()
+    override suspend fun getGistDetail(gistId: String): Result<GistSummary> = TODO()
+    override suspend fun followUser(username: String): Result<Unit> = TODO()
+    override suspend fun unfollowUser(username: String): Result<Unit> = TODO()
+    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = TODO()
+    override suspend fun getRepoBranches(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
+    override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> = TODO()
+    override suspend fun getRepoCommits(owner: String, repo: String, branch: String?): Result<List<CommitSummary>> = TODO()
+    override suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail> = TODO()
+    override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> = TODO()
+    override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> = TODO()
+    override suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>> = TODO()
+    override suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String> = TODO()
+    override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = TODO()
+    override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> = TODO()
+    override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
+    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
+    override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
+    override suspend fun getRepoPullRequests(owner: String, repo: String, state: String): Result<List<PullRequestDetail>> = TODO()
+    override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
+    override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
+    override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
+    override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
+    override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
+    override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
+    override suspend fun createPullRequestInlineComment(repoFullName: String, prNumber: Int, body: String, commitId: String, path: String, line: Int, side: String): Result<InlineReviewComment> = TODO()
+    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
+    override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = TODO()
+    override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = TODO()
+    override suspend fun getRepoMilestones(owner: String, repo: String, state: String): Result<List<RepoMilestone>> = TODO()
+    override suspend fun setIssueLabels(owner: String, repo: String, number: Int, labels: List<String>): Result<List<RepoLabel>> = TODO()
+    override suspend fun setIssueAssignees(owner: String, repo: String, number: Int, assignees: List<String>): Result<IssueDetail> = TODO()
+    override suspend fun setIssueMilestone(owner: String, repo: String, number: Int, milestoneNumber: Int?): Result<IssueDetail> = TODO()
+    override suspend fun requestPullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
+    override suspend fun removePullRequestReviewers(owner: String, repo: String, pullNumber: Int, reviewers: List<String>): Result<Unit> = TODO()
+    override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
+    override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
+    override suspend fun getPullRequestReviewThreads(owner: String, repo: String, number: Int): Result<List<PullRequestReviewThread>> = TODO()
+    override suspend fun resolveReviewThread(threadId: String): Result<Unit> = TODO()
+    override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = TODO()
+    override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
+    override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
+    override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
+    override suspend fun addIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<CommentReaction> = TODO()
+    override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
+    override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
+    override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()
+    override suspend fun rerunWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
+    override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
+    override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
+    override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> = TODO()
+    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> = TODO()
+}

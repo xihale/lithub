@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +31,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,6 +45,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -84,9 +90,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -100,6 +111,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import kotlinx.coroutines.Dispatchers
@@ -109,10 +121,9 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
+import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.TimelineComment
-
-private val QuickReactionOptions = listOf("👍", "🚀", "🎉", "👀", "❤️")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -167,26 +178,38 @@ fun PrDetailScreen(
                     hasChecks = (pr?.checks?.total ?: 0) > 0,
                     viewerCanMerge = canMerge,
                     viewerCanClose = canClose,
+                    canToggleDraft = uiState.canToggleDraft,
+                    isDraft = uiState.effectiveIsDraft,
+                    canLock = uiState.canTriage,
+                    isLocked = pr?.locked == true,
                     isUpdatingState = uiState.isUpdatingState,
+                    isUpdatingDraft = uiState.isUpdatingDraft,
+                    isUpdatingLock = uiState.isUpdatingLock,
                     onBack = onBack,
                     onOpenDiff = { onOpenDiff(effectiveRepo, effectiveNumber) },
                     onOpenCommits = viewModel::openCommitsSheet,
                     onOpenMerge = viewModel::openMergeSheet,
+                    onToggleDraft = viewModel::toggleDraftState,
                     onTogglePrState = viewModel::togglePullRequestState,
+                    onLockClick = viewModel::openLockDialog,
+                    onUnlockClick = viewModel::unlockPullRequest,
                     onToggleChecks = viewModel::toggleChecksExpanded,
                 )
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (pr == null) Modifier.navigationBarsPadding() else Modifier,
+            ) { data ->
                 LitHubSnackbar(snackbarData = data)
             }
         },
         bottomBar = {
             AnimatedVisibility(
                 visible = pr != null,
-                enter = slideInVertically(defaultSpatialOffsetSpec) { it } + fadeIn(fastEffectsFloatSpec),
-                exit = slideOutVertically(defaultSpatialOffsetSpec) { it } + fadeOut(fastEffectsFloatSpec),
+                enter = LitHubMotion.bottomBarEnter(),
+                exit = LitHubMotion.bottomBarExit(),
             ) {
                 val dockPr = pr ?: lastNonNullPr
                 if (dockPr != null) {
@@ -220,7 +243,7 @@ fun PrDetailScreen(
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
             transitionSpec = {
-                fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                LitHubMotion.skeletonToContentTransform()
             },
             label = "prDetailContent",
         ) { target ->
@@ -310,9 +333,26 @@ fun PrDetailScreen(
                                     pr = loadedPr,
                                     effectiveState = uiState.effectivePrState,
                                     reviewDecision = uiState.reviewDecision,
+                                    canTriage = uiState.canTriage,
                                     onUserClick = onUserClick,
                                     onOpenCommits = viewModel::openCommitsSheet,
+                                    onEditTriage = viewModel::openTriagePicker,
                                 )
+                            }
+
+                            if (loadedPr.locked) {
+                                item(key = "pr-locked-banner", contentType = "locked-banner") {
+                                    LockedConversationBanner(lockReason = loadedPr.activeLockReason)
+                                }
+                            }
+
+                            if (uiState.reviewerSummaries.isNotEmpty()) {
+                                item(key = "pr-reviewers-summary", contentType = "reviewers-summary") {
+                                    PrReviewersSummaryStrip(
+                                        reviews = uiState.reviewerSummaries,
+                                        onUserClick = onUserClick,
+                                    )
+                                }
                             }
 
                             if (loadedPr.checks.total > 0) {
@@ -322,6 +362,7 @@ fun PrDetailScreen(
                                         checkRuns = uiState.checkRuns,
                                         expanded = uiState.checksExpanded,
                                         onToggleExpand = viewModel::toggleChecksExpanded,
+                                        onCheckClick = viewModel::openCheckRunDetail,
                                     )
                                 }
                             }
@@ -332,50 +373,140 @@ fun PrDetailScreen(
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     reactions = uiState.descriptionReactions,
-                                    isReactedByUser = { emoji ->
-                                        uiState.isReactedByUser(
-                                            PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                            emoji,
-                                        )
-                                    },
-                                    onToggleReaction = { emoji ->
-                                        viewModel.toggleReaction(
-                                            targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                            emoji = emoji,
-                                            baseReactions = uiState.descriptionReactions,
-                                        )
-                                    },
+                                    viewerReactions = uiState.descriptionViewerReactions,
+                                    onToggleReaction = viewModel::toggleDescriptionReaction,
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                 )
                             }
 
-                            items(
-                                items = loadedPr.comments,
-                                key = { it.id },
-                                contentType = { "timeline-comment" },
-                            ) { comment ->
-                                val reactions = uiState.reactionsFor(comment.id, comment.reactions)
-                                TimelineCommentCard(
-                                    comment = comment,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    reactions = reactions,
-                                    isReactedByUser = { emoji ->
-                                        uiState.isReactedByUser(comment.id, emoji)
+                            if (uiState.timelineEvents.isNotEmpty()) {
+                                val commentsById = loadedPr.comments.associateBy { it.id }
+                                val commentsByDbId = loadedPr.comments
+                                    .filter { it.databaseId > 0L }
+                                    .associateBy { it.databaseId.toString() }
+                                val renderedCommentIds = mutableSetOf<String>()
+
+                                val displayEvents = uiState.timelineEvents.filter { event ->
+                                    isSupportedPrTimelineEvent(event)
+                                }
+
+                                itemsIndexed(
+                                    items = displayEvents,
+                                    key = { index, event -> "timeline-${event.id}-$index" },
+                                    contentType = { _, event ->
+                                        if (event.eventType.equals("commented", ignoreCase = true)) {
+                                            "timeline-comment"
+                                        } else {
+                                            "timeline-event"
+                                        }
                                     },
-                                    onToggleReaction = { emoji ->
-                                        viewModel.toggleReaction(
-                                            targetId = comment.id,
-                                            emoji = emoji,
-                                            baseReactions = comment.reactions,
+                                ) { _, event ->
+                                    if (event.eventType.equals("commented", ignoreCase = true)) {
+                                        val matchedComment = commentsById[event.id]
+                                            ?: commentsByDbId[event.id]
+                                        val effectiveComment = matchedComment ?: TimelineComment(
+                                            id = event.id,
+                                            authorLogin = event.actorLogin,
+                                            body = event.body,
+                                            createdAtRelative = event.createdAt,
+                                            authorAvatarUrl = event.actorAvatarUrl,
+                                            databaseId = event.id.toLongOrNull() ?: 0L,
                                         )
-                                    },
-                                    onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
-                                    modifier = Modifier.animateItem(),
-                                )
+                                        if (matchedComment != null) {
+                                            renderedCommentIds.add(matchedComment.id)
+                                        }
+                                        val canEditOrDelete = effectiveComment.databaseId > 0L &&
+                                            effectiveComment.authorLogin.equals(
+                                                uiState.currentUserLogin,
+                                                ignoreCase = true,
+                                            )
+                                        TimelineCommentCard(
+                                            comment = effectiveComment,
+                                            canEditOrDelete = canEditOrDelete,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            onToggleReaction = { apiContent ->
+                                                viewModel.toggleCommentReaction(effectiveComment, apiContent)
+                                            },
+                                            onReply = { viewModel.openCommentSheet(replyTo = effectiveComment.authorLogin) },
+                                            onQuoteReply = { viewModel.quoteReply(effectiveComment.body) },
+                                            onEdit = { viewModel.openEditComment(effectiveComment) },
+                                            onDelete = { viewModel.requestDeleteComment(effectiveComment) },
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    } else {
+                                        PrTimelineEventRow(
+                                            event = event,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    }
+                                }
+
+                                val unmatchedComments = loadedPr.comments.filter { comment ->
+                                    val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
+                                    displayEvents.none { ev ->
+                                        ev.eventType.equals("commented", ignoreCase = true) &&
+                                            (ev.id == comment.id || (dbIdKey != null && ev.id == dbIdKey))
+                                    }
+                                }
+                                if (unmatchedComments.isNotEmpty()) {
+                                    items(
+                                        items = unmatchedComments,
+                                        key = { "extra-comment-${it.id}" },
+                                        contentType = { "timeline-comment" },
+                                    ) { comment ->
+                                        val canEditOrDelete = comment.databaseId > 0L &&
+                                            comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                        TimelineCommentCard(
+                                            comment = comment,
+                                            canEditOrDelete = canEditOrDelete,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            onToggleReaction = { apiContent ->
+                                                viewModel.toggleCommentReaction(comment, apiContent)
+                                            },
+                                            onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                                            onQuoteReply = { viewModel.quoteReply(comment.body) },
+                                            onEdit = { viewModel.openEditComment(comment) },
+                                            onDelete = { viewModel.requestDeleteComment(comment) },
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    items = loadedPr.comments,
+                                    key = { it.id },
+                                    contentType = { "timeline-comment" },
+                                ) { comment ->
+                                    val canEditOrDelete = comment.databaseId > 0L &&
+                                        comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                    TimelineCommentCard(
+                                        comment = comment,
+                                        canEditOrDelete = canEditOrDelete,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        onToggleReaction = { apiContent ->
+                                            viewModel.toggleCommentReaction(comment, apiContent)
+                                        },
+                                        onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                                        onQuoteReply = { viewModel.quoteReply(comment.body) },
+                                        onEdit = { viewModel.openEditComment(comment) },
+                                        onDelete = { viewModel.requestDeleteComment(comment) },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
                         }
                     }
@@ -415,6 +546,99 @@ fun PrDetailScreen(
             onDismiss = viewModel::dismissCommitsSheet,
         )
     }
+
+    uiState.activeTriagePicker?.let { pickerKind ->
+        TriagePickerSheet(
+            kind = pickerKind,
+            isLoading = uiState.isLoadingTriageOptions,
+            isSaving = uiState.isSavingTriage,
+            errorMessage = uiState.triageLoadError,
+            availableLabels = uiState.repoLabels,
+            selectedLabels = uiState.triageSelectedLabels,
+            availableUsers = uiState.repoAssignees,
+            selectedUsers = uiState.triageSelectedUsers,
+            availableMilestones = uiState.repoMilestones,
+            selectedMilestoneNumber = uiState.triageSelectedMilestoneNumber,
+            onToggleLabel = viewModel::toggleTriageLabel,
+            onToggleUser = viewModel::toggleTriageUser,
+            onSelectMilestone = viewModel::selectTriageMilestone,
+            onRetry = viewModel::retryLoadTriageOptions,
+            onSave = viewModel::saveTriageSelection,
+            onDismiss = viewModel::dismissTriagePicker,
+        )
+    }
+
+    if (uiState.editingCommentId != null) {
+        EditCommentBottomSheet(
+            bodyDraft = uiState.editCommentDraft,
+            isSaving = uiState.isSavingCommentEdit,
+            onBodyChange = viewModel::updateEditCommentDraft,
+            onDismiss = viewModel::dismissEditComment,
+            onSave = viewModel::saveCommentEdit,
+        )
+    }
+
+    if (uiState.deletingCommentId != null) {
+        DeleteCommentConfirmDialog(
+            isDeleting = uiState.isDeletingComment,
+            onDismiss = viewModel::dismissDeleteComment,
+            onConfirm = viewModel::confirmDeleteComment,
+        )
+    }
+
+    uiState.selectedCheckRun?.let { selectedCheck ->
+        val checkUrl = if (selectedCheck.checkRunId > 0L) {
+            "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
+        } else {
+            "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
+        }
+        CheckRunDetailSheet(
+            check = selectedCheck,
+            externalUrl = checkUrl,
+            annotations = uiState.checkAnnotations,
+            isLoadingAnnotations = uiState.isLoadingCheckAnnotations,
+            annotationsError = uiState.checkAnnotationsError,
+            jobLogs = uiState.checkJobLogs,
+            jobLogsTruncated = uiState.checkJobLogsTruncated,
+            isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
+            jobLogsError = uiState.checkJobLogsError,
+            onRetry = viewModel::retryCheckRunDetail,
+            onOpenUrl = onOpenUrl,
+            onLogsCopied = viewModel::onCheckLogsCopied,
+            onDismiss = viewModel::dismissCheckRunDetail,
+        )
+    }
+
+    if (uiState.isLockDialogOpen) {
+        LockConversationDialog(
+            isSubmitting = uiState.isUpdatingLock,
+            onDismiss = viewModel::dismissLockDialog,
+            onConfirm = viewModel::lockPullRequest,
+        )
+    }
+}
+
+private fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when (event.eventType.lowercase()) {
+    "commented",
+    "committed",
+    "reviewed",
+    "labeled",
+    "unlabeled",
+    "assigned",
+    "unassigned",
+    "review_requested",
+    "review_request_removed",
+    "renamed",
+    "head_ref_force_pushed",
+    "merged",
+    "closed",
+    "reopened",
+    "locked",
+    "unlocked",
+    "convert_to_draft",
+    "ready_for_review",
+    -> true
+    else -> false
 }
 
 @Composable
@@ -425,12 +649,21 @@ private fun PrDetailTopBar(
     hasChecks: Boolean,
     viewerCanMerge: Boolean,
     viewerCanClose: Boolean,
+    canToggleDraft: Boolean,
+    isDraft: Boolean,
+    canLock: Boolean,
+    isLocked: Boolean,
     isUpdatingState: Boolean,
+    isUpdatingDraft: Boolean,
+    isUpdatingLock: Boolean,
     onBack: () -> Unit,
     onOpenDiff: () -> Unit,
     onOpenCommits: () -> Unit,
     onOpenMerge: () -> Unit,
+    onToggleDraft: () -> Unit,
     onTogglePrState: () -> Unit,
+    onLockClick: () -> Unit,
+    onUnlockClick: () -> Unit,
     onToggleChecks: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -544,11 +777,30 @@ private fun PrDetailTopBar(
                         },
                     )
                 }
-                if (viewerCanMerge || viewerCanClose) {
+                if (viewerCanMerge || viewerCanClose || canToggleDraft || canLock) {
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = extended.hairline,
                         modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+                if (canToggleDraft) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (isDraft) "Mark ready for review" else "Convert to draft")
+                        },
+                        enabled = !isUpdatingDraft,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isDraft) LitHubIcons.CheckCircleOutline else LitHubIcons.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleDraft()
+                        },
                     )
                 }
                 if (viewerCanMerge) {
@@ -593,6 +845,26 @@ private fun PrDetailTopBar(
                         },
                     )
                 }
+                if (canLock) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (isLocked) "Unlock conversation" else "Lock conversation…")
+                        },
+                        enabled = !isUpdatingLock,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LitHubIcons.Key,
+                                contentDescription = null,
+                                tint = if (isLocked) extended.emerald else extended.amber,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            if (isLocked) onUnlockClick() else onLockClick()
+                        },
+                    )
+                }
             }
         }
         }
@@ -609,8 +881,10 @@ private fun PrHeaderBlock(
     pr: PullRequestDetail,
     effectiveState: PrState,
     reviewDecision: PrReviewAction?,
+    canTriage: Boolean,
     onUserClick: (String) -> Unit,
     onOpenCommits: () -> Unit,
+    onEditTriage: (TriagePickerKind) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val (statusLabel, statusTone, dotColor) = when (effectiveState) {
@@ -758,6 +1032,17 @@ private fun PrHeaderBlock(
                     modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
                 )
             }
+
+            TriageMetadataSection(
+                labels = pr.labels,
+                assignees = pr.assignees,
+                milestone = pr.milestone,
+                reviewers = pr.requestedReviewers,
+                showReviewers = true,
+                canTriage = canTriage,
+                onUserClick = onUserClick,
+                onEditTriage = onEditTriage,
+            )
         }
         HorizontalDivider(
             thickness = 0.5.dp,
@@ -773,6 +1058,7 @@ private fun PrChecksCard(
     checkRuns: List<PrCheckRunItem>,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
+    onCheckClick: (PrCheckRunItem) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     if (summary.total == 0) return
@@ -858,8 +1144,8 @@ private fun PrChecksCard(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(expandSizeSpec) + fadeIn(expandFadeSpec),
-            exit = shrinkVertically(expandSizeSpec) + fadeOut(expandFadeSpec),
+            enter = LitHubMotion.expandEnter(),
+            exit = LitHubMotion.collapseExit(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 HorizontalDivider(
@@ -867,7 +1153,10 @@ private fun PrChecksCard(
                     color = extended.hairline,
                 )
                 checkRuns.forEachIndexed { index, check ->
-                    CheckRunRow(item = check)
+                    CheckRunRow(
+                        item = check,
+                        onClick = { onCheckClick(check) },
+                    )
                     if (index < checkRuns.lastIndex) {
                         Spacer(modifier = Modifier.height(2.dp))
                     }
@@ -883,7 +1172,10 @@ private fun PrChecksCard(
 }
 
 @Composable
-private fun CheckRunRow(item: PrCheckRunItem) {
+private fun CheckRunRow(
+    item: PrCheckRunItem,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val (icon, tint) = when (item.status) {
         CheckStatus.PASSING -> LitHubIcons.CheckCircle to extended.emerald
@@ -895,6 +1187,7 @@ private fun CheckRunRow(item: PrCheckRunItem) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -919,15 +1212,26 @@ private fun CheckRunRow(item: PrCheckRunItem) {
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = item.duration,
-            style = LitHubMetaTextStyle,
-            color = if (item.status == CheckStatus.RUNNING) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outline
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = item.duration,
+                style = LitHubMetaTextStyle,
+                color = if (item.status == CheckStatus.RUNNING) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline
+                },
+            )
+            Icon(
+                imageVector = LitHubIcons.ChevronRight,
+                contentDescription = "View check details",
+                tint = extended.textTertiary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 
@@ -938,7 +1242,7 @@ private fun PrDescriptionCard(
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     reactions: Map<String, Int>,
-    isReactedByUser: (String) -> Boolean,
+    viewerReactions: Set<String>,
     onToggleReaction: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -949,44 +1253,36 @@ private fun PrDescriptionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
         ) {
             if (pr.body.isBlank()) {
                 Text(
                     text = "No description provided.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             } else {
                 LitHubMarkdown(
                     markdown = pr.body,
                     baseRawImageUrl = baseRawImageUrl,
                     baseWebUrl = baseWebUrl,
+                    contentHorizontalPadding = 16.dp,
                     onLinkClick = onOpenUrl,
                     onUserClick = onUserClick,
                 )
             }
 
-            if (pr.labels.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    pr.labels.forEach { label ->
-                        FlatInlineTag(text = label)
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(8.dp))
 
-            ReactionBar(
-                reactions = reactions,
-                isReactedByUser = isReactedByUser,
-                onToggleReaction = onToggleReaction,
-                onReply = null,
-            )
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                CommentReactionBar(
+                    reactions = reactions,
+                    viewerReactions = viewerReactions,
+                    onToggleReaction = onToggleReaction,
+                    onReply = null,
+                )
+            }
         }
         HorizontalDivider(
             thickness = 0.5.dp,
@@ -998,12 +1294,14 @@ private fun PrDescriptionCard(
 @Composable
 private fun TimelineCommentCard(
     comment: TimelineComment,
+    canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
-    reactions: Map<String, Int>,
-    isReactedByUser: (String) -> Boolean,
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
+    onQuoteReply: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -1020,10 +1318,12 @@ private fun TimelineCommentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1067,6 +1367,12 @@ private fun TimelineCommentCard(
                         maxLines = 1,
                     )
                 }
+                CommentOverflowMenu(
+                    canEditOrDelete = canEditOrDelete,
+                    onQuoteReply = onQuoteReply,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1075,6 +1381,7 @@ private fun TimelineCommentCard(
                 markdown = comment.body,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                contentHorizontalPadding = 16.dp,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
             )
@@ -1086,12 +1393,14 @@ private fun TimelineCommentCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            ReactionBar(
-                reactions = reactions,
-                isReactedByUser = isReactedByUser,
-                onToggleReaction = onToggleReaction,
-                onReply = onReply,
-            )
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                CommentReactionBar(
+                    reactions = comment.reactions,
+                    viewerReactions = comment.viewerReactions,
+                    onToggleReaction = onToggleReaction,
+                    onReply = onReply,
+                )
+            }
         }
         HorizontalDivider(
             thickness = 0.5.dp,
@@ -1105,7 +1414,6 @@ private fun HighlightedCodeSnippetBlock(code: String) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
-    val shape = RoundedCornerShape(6.dp)
     val defaultColor = MaterialTheme.colorScheme.onSurface
     val plainText = remember(code) { AnnotatedString(code) }
     val highlighted by produceState(initialValue = plainText, code, isDark, codeTheme) {
@@ -1119,161 +1427,28 @@ private fun HighlightedCodeSnippetBlock(code: String) {
         }
     }
 
-    // Uses LitHubCodeBlock styling & horizontalScroll with syntax-highlighted AnnotatedString
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(extended.codeWell)
-            .border(0.5.dp, extended.hairline, shape)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(extended.codeWell),
     ) {
-        Text(
-            text = highlighted,
-            style = LitHubCodeTextStyle,
-            color = defaultColor,
-            softWrap = false,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ReactionBar(
-    reactions: Map<String, Int>,
-    isReactedByUser: (String) -> Boolean,
-    onToggleReaction: (String) -> Unit,
-    onReply: (() -> Unit)?,
-) {
-    val extended = LitHubTheme.extendedColors
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    var pickerExpanded by remember { mutableStateOf(false) }
-
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        reactions.forEach { (emoji, count) ->
-            val selected = isReactedByUser(emoji)
-            val chipBg by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    extended.subtlePill
-                },
-                animationSpec = colorSpec,
-                label = "reactionBg_$emoji",
-            )
-            val chipTextColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                animationSpec = colorSpec,
-                label = "reactionText_$emoji",
-            )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "Toggle $emoji reaction",
-                    ) { onToggleReaction(emoji) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = chipBg,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = emoji,
-                            fontSize = 13.sp,
-                        )
-                        Text(
-                            text = count.toString(),
-                            style = LitHubMetaTextStyle,
-                            color = chipTextColor,
-                        )
-                    }
-                }
-            }
-        }
-
+        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
         Box(
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "Add reaction",
-                ) { pickerExpanded = true },
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = extended.subtlePill,
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.AddReaction,
-                    contentDescription = "Add reaction",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(horizontal = 7.dp, vertical = 5.dp)
-                        .size(16.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = pickerExpanded,
-                onDismissRequest = { pickerExpanded = false },
-                shape = RoundedCornerShape(6.dp),
-                containerColor = extended.cardSurface,
-                border = BorderStroke(0.5.dp, extended.hairline),
-                shadowElevation = 4.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    QuickReactionOptions.forEach { emoji ->
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable {
-                                    pickerExpanded = false
-                                    onToggleReaction(emoji)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = emoji, fontSize = 18.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        if (onReply != null) {
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = onReply)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            SelectionContainer {
                 Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = highlighted,
+                    style = LitHubCodeTextStyle,
+                    color = defaultColor,
+                    softWrap = false,
                 )
             }
         }
+        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
     }
 }
 
@@ -1404,6 +1579,15 @@ private fun PrActionFloatingDock(
                         label = "prDockActionTint",
                     )
 
+                    val density = LocalDensity.current
+                    val popupPositionProvider = remember(density) {
+                        BottomAnchoredMenuPositionProvider(
+                            gapAboveAnchorPx = with(density) { 14.dp.roundToPx() },
+                            horizontalMarginPx = with(density) { 8.dp.roundToPx() },
+                            topMarginPx = with(density) { 16.dp.roundToPx() },
+                        )
+                    }
+
                     Box {
                         Row(
                             modifier = Modifier
@@ -1429,75 +1613,112 @@ private fun PrActionFloatingDock(
                             )
                         }
 
-                        DropdownMenu(
-                            expanded = actionMenuExpanded,
-                            onDismissRequest = { actionMenuExpanded = false },
-                            shape = RoundedCornerShape(6.dp),
-                            containerColor = extended.cardSurface,
-                            border = BorderStroke(0.5.dp, extended.hairline),
-                            shadowElevation = 4.dp,
-                        ) {
-                            if (viewerCanReview) {
-                                DropdownMenuItem(
-                                    text = { Text("Approve") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.CheckCircle,
-                                            contentDescription = null,
-                                            tint = extended.emerald,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        actionMenuExpanded = false
-                                        onReviewAction(PrReviewAction.APPROVE)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Request Changes") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.EditNote,
-                                            contentDescription = null,
-                                            tint = extended.amber,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        actionMenuExpanded = false
-                                        onReviewAction(PrReviewAction.REQUEST_CHANGES)
-                                    },
-                                )
-                            }
-                            if (viewerCanReview && viewerCanMerge) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extended.hairline,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                            }
-                            if (viewerCanMerge) {
-                                DropdownMenuItem(
-                                    text = { Text("Merge / Squash / Rebase…") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LitHubIcons.GitMerge,
-                                            contentDescription = null,
-                                            tint = extended.purple,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        actionMenuExpanded = false
-                                        onOpenMergeSheet()
-                                    },
-                                )
+                        if (actionMenuExpanded) {
+                            Popup(
+                                popupPositionProvider = popupPositionProvider,
+                                onDismissRequest = { actionMenuExpanded = false },
+                                properties = PopupProperties(focusable = true),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = extended.cardSurface,
+                                    border = BorderStroke(0.5.dp, extended.hairline),
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .width(IntrinsicSize.Max)
+                                            .padding(vertical = 8.dp),
+                                    ) {
+                                        if (viewerCanReview) {
+                                            DropdownMenuItem(
+                                                text = { Text("Approve") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LitHubIcons.CheckCircle,
+                                                        contentDescription = null,
+                                                        tint = extended.emerald,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                onClick = {
+                                                    actionMenuExpanded = false
+                                                    onReviewAction(PrReviewAction.APPROVE)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Request Changes") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LitHubIcons.EditNote,
+                                                        contentDescription = null,
+                                                        tint = extended.amber,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                onClick = {
+                                                    actionMenuExpanded = false
+                                                    onReviewAction(PrReviewAction.REQUEST_CHANGES)
+                                                },
+                                            )
+                                        }
+                                        if (viewerCanReview && viewerCanMerge) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = extended.hairline,
+                                                modifier = Modifier.padding(vertical = 4.dp),
+                                            )
+                                        }
+                                        if (viewerCanMerge) {
+                                            DropdownMenuItem(
+                                                text = { Text("Merge / Squash / Rebase…") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LitHubIcons.GitMerge,
+                                                        contentDescription = null,
+                                                        tint = extended.purple,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                onClick = {
+                                                    actionMenuExpanded = false
+                                                    onOpenMergeSheet()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private class BottomAnchoredMenuPositionProvider(
+    private val gapAboveAnchorPx: Int,
+    private val horizontalMarginPx: Int,
+    private val topMarginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val preferredX = if (layoutDirection == LayoutDirection.Ltr) {
+            anchorBounds.right - popupContentSize.width
+        } else {
+            anchorBounds.left
+        }
+        val maxX = (windowSize.width - horizontalMarginPx - popupContentSize.width)
+            .coerceAtLeast(horizontalMarginPx)
+        val x = preferredX.coerceIn(horizontalMarginPx, maxX)
+        val y = (anchorBounds.top - popupContentSize.height - gapAboveAnchorPx)
+            .coerceAtLeast(topMarginPx)
+        return IntOffset(x, y)
     }
 }
 
@@ -1521,8 +1742,7 @@ private fun QuickCommentBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
@@ -1639,8 +1859,7 @@ private fun PrMergeBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -1704,15 +1923,15 @@ private fun PrMergeBottomSheet(
                     enabled = !isMerging,
                     shape = RoundedCornerShape(6.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = extended.purple,
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
                     ),
                 ) {
                     if (isMerging) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onTertiary,
                         )
                     } else {
                         Text(selectedMethod.label)

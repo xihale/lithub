@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +115,13 @@ fun IssueDetailScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val commentFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(uiState.commentFocusRequestId) {
+        if (uiState.commentFocusRequestId > 0) {
+            runCatching { commentFocusRequester.requestFocus() }
+        }
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -130,16 +142,23 @@ fun IssueDetailScreen(
                     isOpen = uiState.isOpen,
                     hasIssue = uiState.issue != null,
                     viewerCanEdit = uiState.issue?.viewerCanEdit == true,
+                    isLocked = uiState.issue?.locked == true,
                     isUpdatingState = uiState.isUpdatingState,
+                    isUpdatingLock = uiState.isUpdatingLock,
                     onBack = onBack,
                     onRepoClick = { onRepoClick(owner, repo) },
                     onEditClick = viewModel::openEditSheet,
                     onToggleStateClick = viewModel::toggleIssueState,
+                    onLockClick = viewModel::openLockDialog,
+                    onUnlockClick = viewModel::unlockIssue,
                 )
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (uiState.issue == null) Modifier.navigationBarsPadding() else Modifier,
+            ) { data ->
                 LitHubSnackbar(snackbarData = data)
             }
         },
@@ -148,9 +167,9 @@ fun IssueDetailScreen(
                 IssueFloatingCommentBar(
                     draft = uiState.commentDraft,
                     isPosting = uiState.isPostingComment,
+                    focusRequester = commentFocusRequester,
                     onDraftChange = viewModel::updateCommentDraft,
                     onSend = viewModel::postComment,
-                    modifier = Modifier.imePadding(),
                 )
             }
         },
@@ -211,7 +230,14 @@ fun IssueDetailScreen(
                             IssueHeaderCard(
                                 issue = issue,
                                 onUserClick = onUserClick,
+                                onEditTriage = viewModel::openTriagePicker,
                             )
+                        }
+
+                        if (issue.locked) {
+                            item(key = "issue-locked-banner") {
+                                LockedConversationBanner(lockReason = issue.activeLockReason)
+                            }
                         }
 
                         item(key = "issue-body") {
@@ -262,14 +288,24 @@ fun IssueDetailScreen(
                             items(
                                 items = issue.comments,
                                 key = { it.id },
+                                contentType = { "issue_comment" },
                             ) { comment ->
+                                val canEditOrDelete = comment.databaseId > 0L &&
+                                    comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
                                 IssueCommentCard(
                                     comment = comment,
+                                    canEditOrDelete = canEditOrDelete,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                     onReplyClick = { viewModel.startReply(comment.authorLogin) },
+                                    onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
+                                    onEditClick = { viewModel.openEditComment(comment) },
+                                    onDeleteClick = { viewModel.requestDeleteComment(comment) },
+                                    onToggleReaction = { apiContent ->
+                                        viewModel.toggleCommentReaction(comment, apiContent)
+                                    },
                                 )
                             }
                         }
@@ -290,6 +326,53 @@ fun IssueDetailScreen(
             onSave = viewModel::saveIssueEdit,
         )
     }
+
+    uiState.activeTriagePicker?.let { pickerKind ->
+        TriagePickerSheet(
+            kind = pickerKind,
+            isLoading = uiState.isLoadingTriageOptions,
+            isSaving = uiState.isSavingTriage,
+            errorMessage = uiState.triageLoadError,
+            availableLabels = uiState.repoLabels,
+            selectedLabels = uiState.triageSelectedLabels,
+            availableUsers = uiState.repoAssignees,
+            selectedUsers = uiState.triageSelectedAssignees,
+            availableMilestones = uiState.repoMilestones,
+            selectedMilestoneNumber = uiState.triageSelectedMilestoneNumber,
+            onToggleLabel = viewModel::toggleTriageLabel,
+            onToggleUser = viewModel::toggleTriageAssignee,
+            onSelectMilestone = viewModel::selectTriageMilestone,
+            onRetry = viewModel::retryLoadTriageOptions,
+            onSave = viewModel::saveTriageSelection,
+            onDismiss = viewModel::dismissTriagePicker,
+        )
+    }
+
+    if (uiState.editingCommentId != null) {
+        EditCommentBottomSheet(
+            bodyDraft = uiState.editCommentDraft,
+            isSaving = uiState.isSavingCommentEdit,
+            onBodyChange = viewModel::updateEditCommentDraft,
+            onDismiss = viewModel::dismissEditComment,
+            onSave = viewModel::saveCommentEdit,
+        )
+    }
+
+    if (uiState.deletingCommentId != null) {
+        DeleteCommentConfirmDialog(
+            isDeleting = uiState.isDeletingComment,
+            onDismiss = viewModel::dismissDeleteComment,
+            onConfirm = viewModel::confirmDeleteComment,
+        )
+    }
+
+    if (uiState.isLockDialogOpen) {
+        LockConversationDialog(
+            isSubmitting = uiState.isUpdatingLock,
+            onDismiss = viewModel::dismissLockDialog,
+            onConfirm = viewModel::lockIssue,
+        )
+    }
 }
 
 @Composable
@@ -300,11 +383,15 @@ private fun IssueDetailTopBar(
     isOpen: Boolean,
     hasIssue: Boolean,
     viewerCanEdit: Boolean,
+    isLocked: Boolean,
     isUpdatingState: Boolean,
+    isUpdatingLock: Boolean,
     onBack: () -> Unit,
     onRepoClick: () -> Unit,
     onEditClick: () -> Unit,
     onToggleStateClick: () -> Unit,
+    onLockClick: () -> Unit,
+    onUnlockClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     var menuExpanded by remember { mutableStateOf(false) }
@@ -426,6 +513,24 @@ private fun IssueDetailTopBar(
                                     onToggleStateClick()
                                 },
                             )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (isLocked) "Unlock conversation" else "Lock conversation…")
+                                },
+                                enabled = !isUpdatingLock,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.Key,
+                                        contentDescription = null,
+                                        tint = if (isLocked) extended.emerald else extended.amber,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    if (isLocked) onUnlockClick() else onLockClick()
+                                },
+                            )
                         }
                     }
                 }
@@ -446,6 +551,7 @@ private fun IssueDetailTopBar(
 private fun IssueHeaderCard(
     issue: IssueDetail,
     onUserClick: (String) -> Unit,
+    onEditTriage: (TriagePickerKind) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
@@ -498,73 +604,16 @@ private fun IssueHeaderCard(
                 }
             }
 
-            if (issue.labels.isNotEmpty()) {
+            if (issue.labels.isNotEmpty() || issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank() || issue.viewerCanEdit) {
                 Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    issue.labels.forEach { label ->
-                        FlatInlineTag(text = label)
-                    }
-                }
-            }
-
-            if (issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    issue.assignees.forEach { assignee ->
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(extended.surfaceInset)
-                                .clickable { onUserClick(assignee) }
-                                .padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            LitHubAvatar(
-                                avatarUrl = githubAvatarUrl(assignee),
-                                fallbackName = assignee,
-                                size = 18.dp,
-                            )
-                            Text(
-                                text = assignee,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    issue.milestone?.takeIf { it.isNotBlank() }?.let { milestone ->
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(extended.surfaceInset)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.LocalOffer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = milestone,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                TriageMetadataSection(
+                    labels = issue.labels,
+                    assignees = issue.assignees,
+                    milestone = issue.milestone,
+                    canTriage = issue.viewerCanEdit,
+                    onUserClick = onUserClick,
+                    onEditTriage = onEditTriage,
+                )
             }
         }
         HorizontalDivider(
@@ -592,19 +641,21 @@ private fun IssueBodyCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
         ) {
             if (issue.body.isBlank()) {
                 Text(
                     text = "No description provided.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             } else {
                 LitHubMarkdown(
                     markdown = issue.body,
                     baseRawImageUrl = baseRawImageUrl,
                     baseWebUrl = baseWebUrl,
+                    contentHorizontalPadding = 16.dp,
                     onLinkClick = onOpenUrl,
                     onUserClick = onUserClick,
                 )
@@ -613,6 +664,7 @@ private fun IssueBodyCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             FlowRow(
+                modifier = Modifier.padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -667,11 +719,16 @@ private fun IssueBodyCard(
 @Composable
 private fun IssueCommentCard(
     comment: TimelineComment,
+    canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onReplyClick: () -> Unit,
+    onQuoteReplyClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onToggleReaction: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(comment.createdAtRelative) { formatRelativeTime(comment.createdAtRelative) }
@@ -683,10 +740,12 @@ private fun IssueCommentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -736,15 +795,12 @@ private fun IssueCommentCard(
                     }
                 }
 
-                TextButton(
-                    onClick = onReplyClick,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = "Reply",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+                CommentOverflowMenu(
+                    canEditOrDelete = canEditOrDelete,
+                    onQuoteReply = onQuoteReplyClick,
+                    onEdit = onEditClick,
+                    onDelete = onDeleteClick,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -753,9 +809,21 @@ private fun IssueCommentCard(
                 markdown = comment.body,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                contentHorizontalPadding = 16.dp,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
             )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                CommentReactionBar(
+                    reactions = comment.reactions,
+                    viewerReactions = comment.viewerReactions,
+                    onToggleReaction = onToggleReaction,
+                    onReply = onReplyClick,
+                )
+            }
         }
         HorizontalDivider(
             thickness = 0.5.dp,
@@ -768,6 +836,7 @@ private fun IssueCommentCard(
 private fun IssueFloatingCommentBar(
     draft: String,
     isPosting: Boolean,
+    focusRequester: FocusRequester,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
@@ -782,7 +851,7 @@ private fun IssueFloatingCommentBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             HorizontalDivider(
                 thickness = 0.5.dp,
@@ -798,7 +867,9 @@ private fun IssueFloatingCommentBar(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
                     placeholder = {
                         Text(
                             text = "Write a comment…",
@@ -868,8 +939,7 @@ private fun EditIssueBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

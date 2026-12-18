@@ -1,6 +1,5 @@
 package com.lithub.android.feature.repo
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,7 +15,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,15 +27,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -47,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -63,11 +71,13 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -86,14 +96,30 @@ internal fun RepoCommitsScreen(
     onCopySha: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
+    owner: String = "",
+    repoName: String = "",
+    repoViewModel: RepoViewModel = hiltViewModel(),
+    powerViewModel: RepoCodePowerViewModel = hiltViewModel(),
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val selectedSha = state.selectedCommitSha
+    val repoUiState by repoViewModel.uiState.collectAsStateWithLifecycle()
+    val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
+    val resolvedOwner = owner.ifBlank { repoUiState.repo?.owner.orEmpty() }
+    val resolvedRepo = repoName.ifBlank { repoUiState.repo?.name.orEmpty() }
     val handleBack: () -> Unit = {
         if (selectedSha != null) onCloseCommitDetail() else onDismiss()
     }
 
-    BackHandler(onBack = handleBack)
+    LaunchedEffect(resolvedOwner, resolvedRepo, selectedSha) {
+        if (selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+            powerViewModel.loadCommitComments(
+                owner = resolvedOwner,
+                repo = resolvedRepo,
+                sha = selectedSha,
+            )
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -185,18 +211,51 @@ internal fun RepoCommitsScreen(
         ) {
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             if (selectedSha != null) {
-                CommitDetailDiffView(
-                    sha = selectedSha,
-                    detail = state.commitDetail,
-                    isLoading = state.isLoadingDetail,
-                    errorMessage = state.detailErrorMessage,
-                    onRetry = onRetryCommitDetail,
-                    onUserClick = onUserClick,
-                    bottomPadding = navBarBottom + 20.dp,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                )
+                        .weight(1f)
+                        .imePadding(),
+                ) {
+                    CommitDetailDiffView(
+                        sha = selectedSha,
+                        detail = state.commitDetail,
+                        isLoading = state.isLoadingDetail,
+                        errorMessage = state.detailErrorMessage,
+                        onRetry = onRetryCommitDetail,
+                        onUserClick = onUserClick,
+                        comments = powerState.commitComments,
+                        isLoadingComments = powerState.isLoadingCommitComments,
+                        commentsError = powerState.commitCommentsError,
+                        onRetryComments = {
+                            powerViewModel.loadCommitComments(
+                                owner = resolvedOwner,
+                                repo = resolvedRepo,
+                                sha = selectedSha,
+                                force = true,
+                            )
+                        },
+                        bottomPadding = 16.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                    if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                        CommitCommentComposerBar(
+                            draft = powerState.commitCommentDraft,
+                            isPosting = powerState.isPostingCommitComment,
+                            errorMessage = powerState.commitCommentError,
+                            onDraftChange = powerViewModel::updateCommitCommentDraft,
+                            onSubmit = {
+                                powerViewModel.submitCommitComment(
+                                    owner = resolvedOwner,
+                                    repo = resolvedRepo,
+                                    sha = selectedSha,
+                                )
+                            },
+                        )
+                    }
+                }
             } else {
                 when {
                     state.isLoading -> LitHubListSkeleton(itemCount = 7)
@@ -231,6 +290,7 @@ internal fun RepoCommitsScreen(
                             itemsIndexed(
                                 items = state.commits,
                                 key = { _, commit -> commit.sha },
+                                contentType = { _, _ -> "commit_row" },
                             ) { index, commit ->
                                 CommitHistoryRow(
                                     commit = commit,
@@ -351,6 +411,10 @@ private fun CommitDetailDiffView(
     errorMessage: String?,
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
+    comments: ImmutableList<CommitCommentItem>,
+    isLoadingComments: Boolean,
+    commentsError: String?,
+    onRetryComments: () -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -457,8 +521,103 @@ private fun CommitDetailDiffView(
                     items(
                         items = detail.files,
                         key = { it.path },
+                        contentType = { "diff_file" },
                     ) { diffFile ->
                         CommitDiffFileCard(diffFile = diffFile)
+                    }
+                }
+
+                // B4: Commit comments section
+                item(key = "commit_comments_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (comments.isEmpty()) "Comments" else "Comments (${comments.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+
+                when {
+                    isLoadingComments && comments.isEmpty() -> {
+                        item(key = "commit_comments_loading") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = "Loading commit comments...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    commentsError != null && comments.isEmpty() -> {
+                        item(key = "commit_comments_error") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = commentsError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = onRetryComments) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+                    comments.isEmpty() -> {
+                        item(key = "commit_comments_empty") {
+                            Text(
+                                text = "No comments on this commit yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            )
+                        }
+                    }
+                    else -> {
+                        itemsIndexed(
+                            items = comments,
+                            key = { _, comment -> "commit_comment_${comment.id}" },
+                            contentType = { _, _ -> "commit_comment" },
+                        ) { index, comment ->
+                            CommitCommentRow(
+                                comment = comment,
+                                onUserClick = onUserClick,
+                            )
+                            if (index < comments.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 52.dp, endIndent = 0.dp)
+                            }
+                        }
                     }
                 }
             }
@@ -564,19 +723,36 @@ private fun CommitDiffHunkBlock(
                 .replace('\n', ' ')
         }
     }
+    val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
+    val cachedHighlightedLines = remember(joinedCode, inferredLanguage, isDark, codeTheme) {
+        if (normalizedLines.isEmpty()) {
+            emptyList()
+        } else {
+            LitHubSyntaxHighlighter.getCachedHighlightedLines(
+                code = joinedCode,
+                language = inferredLanguage,
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
+    }
     val plainLines = remember(normalizedLines) { normalizedLines.map(::AnnotatedString) }
     val highlightedLines by produceState(
-        initialValue = plainLines,
-        normalizedLines,
+        initialValue = cachedHighlightedLines ?: plainLines,
+        joinedCode,
         inferredLanguage,
         isDark,
         codeTheme,
     ) {
+        if (cachedHighlightedLines != null) {
+            value = cachedHighlightedLines
+            return@produceState
+        }
         value = plainLines
         if (normalizedLines.isEmpty()) return@produceState
         value = withContext(Dispatchers.Default) {
             LitHubSyntaxHighlighter.highlightLines(
-                code = normalizedLines.joinToString("\n"),
+                code = joinedCode,
                 language = inferredLanguage,
                 isDark = isDark,
                 codeTheme = codeTheme,
@@ -667,3 +843,154 @@ private fun CommitDiffHunkBlock(
     }
 }
 
+
+@Composable
+private fun CommitCommentRow(
+    comment: CommitCommentItem,
+    onUserClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
+    val author = comment.authorLogin.ifBlank { "ghost" }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LitHubAvatar(
+            avatarUrl = comment.authorAvatarUrl,
+            fallbackName = author,
+            size = 26.dp,
+            onClick = if (comment.authorLogin.isNotBlank()) {
+                { onUserClick(comment.authorLogin) }
+            } else {
+                null
+            },
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = author,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            if (comment.authorLogin.isNotBlank()) {
+                                Modifier.clickable { onUserClick(comment.authorLogin) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+                if (relativeTime.isNotBlank()) {
+                    Text(
+                        text = relativeTime,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (!comment.path.isNullOrBlank()) {
+                val commentLine = comment.line
+                val locationLabel = buildString {
+                    append(comment.path)
+                    if (commentLine != null && commentLine > 0) {
+                        append(":L$commentLine")
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = locationLabel,
+                        style = LitHubMonoMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Text(
+                text = comment.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommitCommentComposerBar(
+    draft: String,
+    isPosting: Boolean,
+    errorMessage: String?,
+    onDraftChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding(),
+    ) {
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                enabled = !isPosting,
+                placeholder = { Text("Add a commit comment...") },
+                minLines = 1,
+                maxLines = 4,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onSubmit,
+                enabled = draft.isNotBlank() && !isPosting,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (isPosting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Comment")
+                }
+            }
+        }
+    }
+}
