@@ -18,6 +18,8 @@ import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,14 +41,21 @@ enum class InboxFilter(val label: String) {
 
 enum class PendingInboxActionType {
     DONE,
+    MUTE,
     UNSUBSCRIBE,
 }
 
 @Immutable
-data class PendingInboxAction(
-    val item: NotificationItem,
+data class PendingInboxBatch(
+    val items: ImmutableList<NotificationItem>,
     val type: PendingInboxActionType,
-)
+    val batchId: Long,
+    val deadlineMs: Long = 0L,
+    val totalDurationMs: Long = InboxViewModel.DEFAULT_UNDO_TIMEOUT_MS,
+) {
+    val count: Int
+        get() = items.size
+}
 
 @Immutable
 data class InboxUiState(
@@ -60,7 +69,7 @@ data class InboxUiState(
     val savedCount: Int = 0,
     val doneCount: Int = 0,
     val totalActiveCount: Int = 0,
-    val pendingAction: PendingInboxAction? = null,
+    val pendingBatch: PendingInboxBatch? = null,
     val selectedIds: ImmutableSet<String> = persistentSetOf(),
     val isSelectionMode: Boolean = false,
     val isBatchActionInProgress: Boolean = false,
@@ -90,7 +99,7 @@ private data class InboxFilterState(
 
 private data class InboxPendingState(
     val hiddenIds: Set<String> = emptySet(),
-    val pendingAction: PendingInboxAction? = null,
+    val pendingBatch: PendingInboxBatch? = null,
 )
 
 private data class InboxSelectionState(
@@ -110,6 +119,9 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val customScope: CoroutineScope?,
     computeDispatcher: CoroutineDispatcher,
+    private val undoTimeoutMs: Long = DEFAULT_UNDO_TIMEOUT_MS,
+    private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : ViewModel() {
 
     @Inject
@@ -126,6 +138,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private val pendingState = MutableStateFlow(InboxPendingState())
     private val selectionState = MutableStateFlow(InboxSelectionState())
     private val statusState = MutableStateFlow(InboxStatusState())
+
+    private var nextBatchId: Long = 1L
+    private var pendingCommitJob: Job? = null
+    private var pendingDeadlineMs: Long = 0L
+    private var isScreenActive: Boolean = true
 
     @Volatile
     private var latestItemsById: Map<String, NotificationItem> = emptyMap()
@@ -193,7 +210,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             savedCount = savedItems.size,
             doneCount = doneItems.size,
             totalActiveCount = activeItems.size,
-            pendingAction = pending.pendingAction,
+            pendingBatch = pending.pendingBatch,
             selectedIds = validSelectedIds.toImmutableSet(),
             isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
             isBatchActionInProgress = selection.isBatchActionInProgress,
@@ -210,6 +227,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun refresh() {
         if (statusState.value.isRefreshing) return
+        commitPendingBatch()
         scope.launch {
             statusState.update { it.copy(isRefreshing = true, errorMessage = null) }
             repository.refreshAll()
@@ -230,6 +248,9 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     fun selectFilter(filter: InboxFilter) {
+        if (filterState.value.filter != filter) {
+            commitPendingBatch()
+        }
         filterState.update { it.copy(filter = filter) }
     }
 
@@ -262,15 +283,14 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun markAllRead() {
         if (uiState.value.unreadCount == 0) return
+        commitPendingBatch()
         scope.launch {
             repository.markAllNotificationsRead()
                 .onSuccess {
-                    statusState.update { it.copy(snackbarMessage = "All notifications marked read") }
+                    emitTransientSnackbar("All notifications marked read")
                 }
                 .onFailure { error ->
-                    statusState.update {
-                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
-                    }
+                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
                 }
         }
     }
@@ -279,93 +299,194 @@ class InboxViewModel @VisibleForTesting internal constructor(
         val wasSaved = latestItemsById[notificationId]?.isSaved == true
         scope.launch {
             repository.toggleNotificationSaved(notificationId)
-            statusState.update {
-                it.copy(
-                    snackbarMessage = if (wasSaved) {
-                        "Removed from saved (this device)"
-                    } else {
-                        "Saved on this device"
-                    },
-                )
-            }
+            emitTransientSnackbar(
+                if (wasSaved) {
+                    "Removed from saved (this device)"
+                } else {
+                    "Saved on this device"
+                },
+            )
         }
     }
 
     fun requestMarkDone(item: NotificationItem) {
-        stagePendingAction(PendingInboxAction(item = item, type = PendingInboxActionType.DONE))
+        stagePendingAction(item = item, type = PendingInboxActionType.DONE)
+    }
+
+    fun requestMute(item: NotificationItem) {
+        stagePendingAction(item = item, type = PendingInboxActionType.MUTE)
     }
 
     fun requestUnsubscribe(item: NotificationItem) {
-        stagePendingAction(PendingInboxAction(item = item, type = PendingInboxActionType.UNSUBSCRIBE))
+        stagePendingAction(item = item, type = PendingInboxActionType.UNSUBSCRIBE)
     }
 
-    private fun stagePendingAction(next: PendingInboxAction) {
-        val previous = pendingState.value.pendingAction
-        if (previous != null && previous.item.id != next.item.id) {
-            commitPendingAction(previous)
-        }
-        pendingState.update { state ->
-            state.copy(
-                hiddenIds = state.hiddenIds + next.item.id,
-                pendingAction = next,
-            )
-        }
-    }
+    private fun stagePendingAction(item: NotificationItem, type: PendingInboxActionType) {
+        val currentState = pendingState.value
+        if (item.id in currentState.hiddenIds) return
 
-    fun undoPendingAction(notificationId: String) {
-        pendingState.update { state ->
-            state.copy(
-                hiddenIds = state.hiddenIds - notificationId,
-                pendingAction = state.pendingAction?.takeUnless { it.item.id == notificationId },
-            )
+        val previousBatch = currentState.pendingBatch
+        val coalescing = previousBatch != null && previousBatch.type == type
+        if (previousBatch != null && !coalescing) {
+            commitBatchInternal(previousBatch)
         }
-    }
 
-    fun commitPendingAction(action: PendingInboxAction) {
-        val notificationId = action.item.id
-        pendingState.update { state ->
-            state.copy(
-                pendingAction = state.pendingAction?.takeUnless { it.item.id == notificationId },
-            )
-        }
-        scope.launch {
-            val result = when (action.type) {
-                PendingInboxActionType.DONE -> repository.markNotificationDoneRemote(notificationId)
-                PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThread(notificationId)
+        val nowMs = clockMs()
+        val effectiveDelayMs: Long?
+        val nextDeadlineMs: Long
+        val nextTotalDurationMs: Long
+
+        if (!coalescing) {
+            effectiveDelayMs = undoTimeoutMs
+            nextDeadlineMs = if (undoTimeoutMs > 0L) nowMs + undoTimeoutMs else nowMs
+            nextTotalDurationMs = undoTimeoutMs
+        } else {
+            val remainingMs = pendingDeadlineMs - nowMs
+            if (undoTimeoutMs > 0L && remainingMs < minExtensionWindowMs) {
+                effectiveDelayMs = minExtensionWindowMs
+                nextDeadlineMs = nowMs + minExtensionWindowMs
+                nextTotalDurationMs = previousBatch.totalDurationMs.coerceAtLeast(minExtensionWindowMs)
+            } else {
+                effectiveDelayMs = null
+                nextDeadlineMs = pendingDeadlineMs
+                nextTotalDurationMs = previousBatch.totalDurationMs
             }
-            result
-                .onSuccess {
-                    pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
+        }
+
+        val updatedBatch = if (coalescing) {
+            previousBatch.copy(
+                items = (previousBatch.items + item).toImmutableList(),
+                deadlineMs = nextDeadlineMs,
+                totalDurationMs = nextTotalDurationMs,
+            )
+        } else {
+            PendingInboxBatch(
+                items = persistentListOf(item),
+                type = type,
+                batchId = nextBatchId++,
+                deadlineMs = nextDeadlineMs,
+                totalDurationMs = nextTotalDurationMs,
+            )
+        }
+
+        pendingState.update { state ->
+            state.copy(
+                hiddenIds = state.hiddenIds + item.id,
+                pendingBatch = updatedBatch,
+            )
+        }
+
+        if (effectiveDelayMs != null) {
+            schedulePendingCommit(
+                batchId = updatedBatch.batchId,
+                delayMs = effectiveDelayMs,
+                nowMs = nowMs,
+            )
+        }
+    }
+
+    private fun schedulePendingCommit(batchId: Long, delayMs: Long, nowMs: Long) {
+        pendingCommitJob?.cancel()
+        if (delayMs <= 0L) {
+            pendingDeadlineMs = nowMs
+            return
+        }
+        pendingDeadlineMs = nowMs + delayMs
+        pendingCommitJob = scope.launch {
+            delay(delayMs)
+            val active = pendingState.value.pendingBatch
+            if (active != null && active.batchId == batchId) {
+                commitBatchInternal(active)
+            }
+        }
+    }
+
+    fun undoPendingBatch() {
+        pendingCommitJob?.cancel()
+        pendingCommitJob = null
+        pendingDeadlineMs = 0L
+        pendingState.update { state ->
+            val batch = state.pendingBatch ?: return@update state
+            val restoredIds = batch.items.mapTo(HashSet()) { it.id }
+            state.copy(
+                hiddenIds = state.hiddenIds - restoredIds,
+                pendingBatch = null,
+            )
+        }
+    }
+
+    fun commitPendingBatch() {
+        val active = pendingState.value.pendingBatch ?: return
+        commitBatchInternal(active)
+    }
+
+    fun onScreenResumed() {
+        isScreenActive = true
+    }
+
+    fun onScreenDisposed() {
+        isScreenActive = false
+        commitPendingBatch()
+        clearSnackbar()
+    }
+
+    fun currentClockMs(): Long = clockMs()
+
+    private fun commitBatchInternal(batch: PendingInboxBatch) {
+        if (pendingState.value.pendingBatch?.batchId == batch.batchId) {
+            pendingCommitJob?.cancel()
+            pendingCommitJob = null
+            pendingDeadlineMs = 0L
+            pendingState.update { state ->
+                if (state.pendingBatch?.batchId == batch.batchId) {
+                    state.copy(pendingBatch = null)
+                } else {
+                    state
                 }
-                .onFailure { error ->
-                    pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
-                    statusState.update {
-                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
+            }
+        }
+
+        val ids = batch.items.map { it.id }
+        if (ids.isEmpty()) return
+
+        scope.launch {
+            var failedCount = 0
+            var lastError: Throwable? = null
+            ids.forEach { notificationId ->
+                val result = when (batch.type) {
+                    PendingInboxActionType.DONE -> repository.markNotificationDoneRemote(notificationId)
+                    PendingInboxActionType.MUTE -> repository.muteNotificationThread(notificationId)
+                    PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThread(notificationId)
+                }
+                result
+                    .onSuccess {
+                        pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
                     }
+                    .onFailure { error ->
+                        failedCount++
+                        lastError = error
+                        pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
+                    }
+            }
+            if (failedCount > 0) {
+                val message = if (failedCount == 1) {
+                    lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
+                } else {
+                    "$failedCount ${plural(failedCount)} failed to update"
                 }
+                emitTransientSnackbar(message)
+            }
         }
     }
 
     fun muteThread(item: NotificationItem) {
-        pendingState.update { it.copy(hiddenIds = it.hiddenIds + item.id) }
-        scope.launch {
-            repository.muteNotificationThread(item.id)
-                .onSuccess {
-                    pendingState.update { it.copy(hiddenIds = it.hiddenIds - item.id) }
-                    statusState.update { it.copy(snackbarMessage = "Muted notifications for this thread") }
-                }
-                .onFailure { error ->
-                    pendingState.update { it.copy(hiddenIds = it.hiddenIds - item.id) }
-                    statusState.update {
-                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
-                    }
-                }
-        }
+        requestMute(item)
     }
 
     // --- Multi-select Batch Mode ---
 
     fun enterSelectionMode(initialNotificationId: String? = null) {
+        commitPendingBatch()
         selectionState.update { state ->
             val updatedIds = if (initialNotificationId != null) {
                 state.selectedIds + initialNotificationId
@@ -493,12 +614,19 @@ class InboxViewModel @VisibleForTesting internal constructor(
         }
     }
 
+    private fun emitTransientSnackbar(message: String) {
+        if (!isScreenActive) return
+        statusState.update { it.copy(snackbarMessage = message) }
+    }
+
     fun clearSnackbar() {
         statusState.update { it.copy(snackbarMessage = null) }
     }
 
     override fun onCleared() {
-        if (pendingState.value.hiddenIds.isNotEmpty()) {
+        pendingCommitJob?.cancel()
+        pendingCommitJob = null
+        if (pendingState.value.hiddenIds.isNotEmpty() || pendingState.value.pendingBatch != null) {
             pendingState.value = InboxPendingState()
         }
         super.onCleared()
@@ -506,4 +634,9 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     private fun plural(count: Int, singular: String = "notification", plural: String = "notifications"): String =
         if (count == 1) singular else plural
+
+    companion object {
+        internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
+        internal const val MIN_EXTENSION_WINDOW_MS = 1_500L
+    }
 }

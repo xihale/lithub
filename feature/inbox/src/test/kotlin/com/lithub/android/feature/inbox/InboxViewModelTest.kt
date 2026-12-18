@@ -77,6 +77,8 @@ class InboxViewModelTest {
 
     private fun createHarness(
         initialItems: List<NotificationItem> = sampleNotifications(),
+        undoTimeoutMs: Long = 0L,
+        clockMs: () -> Long = { 0L },
     ): TestHarness {
         val repo = FakeInboxRepository(initialItems)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -84,6 +86,8 @@ class InboxViewModelTest {
             repository = repo,
             customScope = scope,
             computeDispatcher = Dispatchers.Unconfined,
+            undoTimeoutMs = undoTimeoutMs,
+            clockMs = clockMs,
         )
         val collector = scope.launch { vm.uiState.collect {} }
         return TestHarness(repo = repo, viewModel = vm, scope = scope, collector = collector)
@@ -148,21 +152,128 @@ class InboxViewModelTest {
 
             // Stage Done -> hidden optimistically
             vm.requestMarkDone(item1)
-            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingAction?.type)
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(1, vm.uiState.value.pendingBatch?.count)
             assertFalse("1" in vm.uiState.value.allVisibleIds())
 
             // Undo -> restored, no remote call
-            vm.undoPendingAction("1")
-            assertNull(vm.uiState.value.pendingAction)
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
             assertTrue("1" in vm.uiState.value.allVisibleIds())
             assertTrue(harness.repo.doneRemoteCalls.isEmpty())
 
             // Stage & commit -> calls markNotificationDoneRemote
             vm.requestMarkDone(item1)
-            val action = vm.uiState.value.pendingAction!!
-            vm.commitPendingAction(action)
+            vm.commitPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
             assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
             assertFalse("1" in vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun rapidMarkDone_coalescesIntoSingleBatch_andOnScreenDisposedCommitsImmediately() {
+        var nowMs = 0L
+        val harness = createHarness(clockMs = { nowMs })
+        try {
+            val vm = harness.viewModel
+            val items = sampleNotifications()
+
+            // Rapidly mark 3 items done
+            vm.requestMarkDone(items[0])
+            val firstBatchId = vm.uiState.value.pendingBatch?.batchId
+            nowMs = 400L
+            vm.requestMarkDone(items[1])
+            nowMs = 800L
+            vm.requestMarkDone(items[2])
+
+            // Coalesced into one batch with same batchId, nothing committed yet
+            val batch = vm.uiState.value.pendingBatch!!
+            assertEquals(firstBatchId, batch.batchId)
+            assertEquals(3, batch.count)
+            assertEquals(listOf("1", "2", "3"), batch.items.map { it.id })
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+
+            // Undo restores all 3 items at once
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+
+            // Stage 2 items and simulate leaving InboxScreen -> commits immediately & clears prompt
+            vm.requestMarkDone(items[0])
+            vm.requestMarkDone(items[1])
+            vm.onScreenDisposed()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun muteSupportsUndo_crossTypeCommitsPrevious_andFilterOrSelectionCommitsPending() {
+        var nowMs = 1_000L
+        val harness = createHarness(undoTimeoutMs = 4_000L, clockMs = { nowMs })
+        try {
+            val vm = harness.viewModel
+            val items = sampleNotifications()
+
+            // Stage Mute -> hidden optimistically with deadline
+            vm.muteThread(items[0])
+            val muteBatch = vm.uiState.value.pendingBatch!!
+            assertEquals(PendingInboxActionType.MUTE, muteBatch.type)
+            assertEquals(5_000L, muteBatch.deadlineMs)
+            assertFalse("1" in vm.uiState.value.allVisibleIds())
+
+            // Coalesce second Mute while plenty of time remains -> deadline does NOT reset
+            nowMs = 2_000L
+            vm.muteThread(items[1])
+            val coalescedMute = vm.uiState.value.pendingBatch!!
+            assertEquals(muteBatch.batchId, coalescedMute.batchId)
+            assertEquals(2, coalescedMute.count)
+            assertEquals(5_000L, coalescedMute.deadlineMs)
+
+            // Cross-type action (DONE) commits previous MUTE batch immediately
+            nowMs = 2_500L
+            vm.requestMarkDone(items[2])
+            assertEquals(listOf("1", "2"), harness.repo.muteCalls)
+            val doneBatch = vm.uiState.value.pendingBatch!!
+            assertEquals(PendingInboxActionType.DONE, doneBatch.type)
+            assertEquals(6_500L, doneBatch.deadlineMs)
+
+            // Switching filter commits pending DONE batch immediately
+            vm.selectFilter(InboxFilter.DONE)
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("3"), harness.repo.doneRemoteCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun enterSelectionMode_commitsPendingBatch_andNearExpiryExtendsGraceWindow() {
+        var nowMs = 1_000L
+        val harness = createHarness(undoTimeoutMs = 4_000L, clockMs = { nowMs })
+        try {
+            val vm = harness.viewModel
+            val items = sampleNotifications()
+
+            vm.requestMarkDone(items[0])
+            assertEquals(5_000L, vm.uiState.value.pendingBatch?.deadlineMs)
+
+            // Action near expiry (< 1500ms remaining) extends deadline by grace window
+            nowMs = 4_200L
+            vm.requestMarkDone(items[1])
+            assertEquals(5_700L, vm.uiState.value.pendingBatch?.deadlineMs)
+
+            // Entering selection mode commits pending batch cleanly
+            vm.enterSelectionMode("3")
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
+            assertTrue(vm.uiState.value.isSelectionMode)
         } finally {
             harness.close()
         }
@@ -176,11 +287,10 @@ class InboxViewModelTest {
             val item3 = sampleNotifications()[2]
 
             vm.requestUnsubscribe(item3)
-            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingAction?.type)
+            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
             assertFalse("3" in vm.uiState.value.allVisibleIds())
 
-            val action = vm.uiState.value.pendingAction!!
-            vm.commitPendingAction(action)
+            vm.commitPendingBatch()
             assertEquals(listOf("3"), harness.repo.unsubscribeCalls)
             assertFalse("3" in vm.uiState.value.allVisibleIds())
         } finally {
