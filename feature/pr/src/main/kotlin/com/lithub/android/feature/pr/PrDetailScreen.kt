@@ -97,6 +97,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -1083,12 +1084,14 @@ private fun TimelineCommentCard(
 private fun HighlightedCodeSnippetBlock(code: String) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
+    val codeTheme = LocalCodeTheme.current
     val shape = RoundedCornerShape(6.dp)
     val defaultColor = MaterialTheme.colorScheme.onSurface
-    val highlighted = remember(code, isDark) {
+    val highlighted = remember(code, isDark, codeTheme) {
         highlightCodeSnippet(
             code = code,
             isDark = isDark,
+            codeTheme = codeTheme,
         )
     }
 

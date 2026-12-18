@@ -82,6 +82,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
@@ -1577,15 +1578,17 @@ private fun GistFileCodeSection(
 ) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
+    val codeTheme = LocalCodeTheme.current
     var wrapLines by remember(file.filename) { mutableStateOf(false) }
     val content = file.content
     val languageHint = file.filename.ifBlank { file.language }
-    val highlightedLines = remember(content, languageHint, isDark) {
+    val highlightedLines = remember(content, languageHint, isDark, codeTheme) {
         if (content != null) {
             LitHubSyntaxHighlighter.highlightLines(
                 code = content,
                 language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
                 isDark = isDark,
+                codeTheme = codeTheme,
             )
         } else {
             emptyList()

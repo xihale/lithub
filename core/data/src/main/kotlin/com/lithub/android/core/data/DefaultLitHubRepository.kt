@@ -36,6 +36,7 @@ import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
@@ -391,6 +392,12 @@ class DefaultLitHubRepository @Inject constructor(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         preferences.setThemeMode(mode)
+    }
+
+    override fun observeCodeTheme(): Flow<CodeTheme> = preferences.observeCodeTheme()
+
+    override suspend fun setCodeTheme(theme: CodeTheme) {
+        preferences.setCodeTheme(theme)
     }
 
     override suspend fun toggleRepoStar(repoId: String) {

@@ -72,6 +72,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -642,6 +643,7 @@ private fun MarkdownCodeBlockView(
     code: String,
 ) {
     val extended = LitHubTheme.extendedColors
+    val codeTheme = LocalCodeTheme.current
     val context = LocalContext.current
     val shape = RoundedCornerShape(6.dp)
     var copied by remember { mutableStateOf(false) }
@@ -653,11 +655,12 @@ private fun MarkdownCodeBlockView(
         }
     }
 
-    val highlightedLines = remember(code, language, extended.isDark) {
+    val highlightedLines = remember(code, language, extended.isDark, codeTheme) {
         LitHubSyntaxHighlighter.highlightLines(
             code = code,
             language = language,
             isDark = extended.isDark,
+            codeTheme = codeTheme,
         )
     }
 

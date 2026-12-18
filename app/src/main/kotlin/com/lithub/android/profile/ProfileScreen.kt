@@ -75,6 +75,7 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.feature.user.UserProfileTab
@@ -240,12 +241,14 @@ fun ProfileScreen(
         ) {
             ProfileSettingsScreen(
                 themeMode = uiState.themeMode,
+                codeTheme = uiState.codeTheme,
                 isSyncing = uiState.isSyncing,
                 cachedRepoCount = uiState.cachedRepoCount,
                 cachedPrCount = uiState.cachedPrCount,
                 unreadNotificationCount = uiState.unreadNotificationCount,
                 onBack = { showSettings = false },
                 onSelectTheme = viewModel::setThemeMode,
+                onSelectCodeTheme = viewModel::selectCodeTheme,
                 onSyncNow = viewModel::syncNow,
                 onClearCache = viewModel::clearLocalCache,
                 onSignOut = {
@@ -702,12 +705,14 @@ private fun RecentRepositoriesSection(
 @Composable
 private fun ProfileSettingsScreen(
     themeMode: ThemeMode,
+    codeTheme: CodeTheme,
     isSyncing: Boolean,
     cachedRepoCount: Int,
     cachedPrCount: Int,
     unreadNotificationCount: Int,
     onBack: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
+    onSelectCodeTheme: (CodeTheme) -> Unit,
     onSyncNow: () -> Unit,
     onClearCache: () -> Unit,
     onSignOut: () -> Unit,
@@ -774,6 +779,23 @@ private fun ProfileSettingsScreen(
                             label = label,
                             selected = themeMode == mode,
                             onClick = { onSelectTheme(mode) },
+                        )
+                    }
+                }
+            }
+
+            item(key = "settings-code-theme") {
+                Spacer(modifier = Modifier.height(16.dp))
+                LitHubSectionHeader(title = "Code theme")
+                FlatSectionBand {
+                    CodeTheme.entries.forEachIndexed { index, theme ->
+                        if (index > 0) {
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                        }
+                        SettingsRadioRow(
+                            label = theme.label,
+                            selected = codeTheme == theme,
+                            onClick = { onSelectCodeTheme(theme) },
                         )
                     }
                 }

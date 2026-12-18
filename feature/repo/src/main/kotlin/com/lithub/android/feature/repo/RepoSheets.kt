@@ -87,6 +87,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
@@ -736,12 +737,14 @@ private fun CodeFileViewer(
     val displayedText = remember(visibleLines) {
         visibleLines.joinToString("\n")
     }
+    val codeTheme = LocalCodeTheme.current
     val fileName = codeFile.path.ifBlank { codeFile.language }
-    val highlightedLines = remember(displayedText, fileName, isDark) {
+    val highlightedLines = remember(displayedText, fileName, isDark, codeTheme) {
         LitHubSyntaxHighlighter.highlightLines(
             code = displayedText,
             language = LitHubSyntaxHighlighter.inferLanguage(fileName),
             isDark = isDark,
+            codeTheme = codeTheme,
         )
     }
 
@@ -1893,11 +1896,13 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
                                     color = prefixColor,
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                val highlightedLine = remember(line.content, inferredLanguage, isDark) {
+                                val codeTheme = LocalCodeTheme.current
+                                val highlightedLine = remember(line.content, inferredLanguage, isDark, codeTheme) {
                                     LitHubSyntaxHighlighter.highlightLine(
                                         line = line.content.replace("\t", "    "),
                                         language = inferredLanguage,
                                         isDark = isDark,
+                                        codeTheme = codeTheme,
                                     )
                                 }
                                 Text(

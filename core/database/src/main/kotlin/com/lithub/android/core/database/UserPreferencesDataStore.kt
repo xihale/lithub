@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.network.TokenProvider
@@ -39,6 +40,7 @@ class UserPreferencesDataStore @Inject constructor(
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val CODE_THEME = stringPreferencesKey("code_theme")
         val ENCRYPTED_ACCESS_TOKEN = stringPreferencesKey("encrypted_access_token")
         val LEGACY_ACCESS_TOKEN = stringPreferencesKey("github_access_token")
         val OAUTH_CLIENT_ID = stringPreferencesKey("oauth_client_id")
@@ -54,6 +56,13 @@ class UserPreferencesDataStore @Inject constructor(
         val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
         runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
     }
+
+    val codeTheme: Flow<CodeTheme> = context.litHubDataStore.data.map { prefs ->
+        val raw = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
+        runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
+    }
+
+    fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
 
     val accessTokenFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
         val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
@@ -83,6 +92,12 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setThemeMode(mode: ThemeMode) {
         context.litHubDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setCodeTheme(theme: CodeTheme) {
+        context.litHubDataStore.edit { prefs ->
+            prefs[Keys.CODE_THEME] = theme.name
         }
     }
 

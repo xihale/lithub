@@ -33,6 +33,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.CodeTheme
 
 internal fun parseInlineMarkdown(
     text: String,
@@ -86,20 +87,24 @@ internal fun highlightCodeSnippet(
     code: String,
     languageOrFileName: String? = null,
     isDark: Boolean,
+    codeTheme: CodeTheme = CodeTheme.VITESSE,
 ): AnnotatedString = LitHubSyntaxHighlighter.highlightCode(
     code = code,
     language = LitHubSyntaxHighlighter.inferLanguage(languageOrFileName),
     isDark = isDark,
+    codeTheme = codeTheme,
 )
 
 internal fun highlightDiffLine(
     line: String,
     fileName: String?,
     isDark: Boolean,
+    codeTheme: CodeTheme = CodeTheme.VITESSE,
 ): AnnotatedString = LitHubSyntaxHighlighter.highlightLine(
     line = line,
     language = LitHubSyntaxHighlighter.inferLanguage(fileName),
     isDark = isDark,
+    codeTheme = codeTheme,
 )
 
 @Composable

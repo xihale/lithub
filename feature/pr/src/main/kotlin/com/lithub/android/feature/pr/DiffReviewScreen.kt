@@ -76,6 +76,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -757,11 +758,13 @@ private fun UnifiedCodeRun(
                 DiffLineType.DELETE -> extended.coral
                 DiffLineType.CONTEXT -> Color.Transparent
             }
-            val highlightedCode = remember(line.content, fileName, isDark) {
+            val codeTheme = LocalCodeTheme.current
+            val highlightedCode = remember(line.content, fileName, isDark, codeTheme) {
                 highlightDiffLine(
                     line = line.content.replace("\t", "    "),
                     fileName = fileName,
                     isDark = isDark,
+                    codeTheme = codeTheme,
                 )
             }
 
@@ -884,12 +887,14 @@ private fun SplitHalfCell(
     }
     val lineNumber = line?.newLineNumber ?: line?.oldLineNumber
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState())
+    val codeTheme = LocalCodeTheme.current
     val lineContent = line?.content.orEmpty()
-    val highlightedCode = remember(lineContent, fileName, isDark) {
+    val highlightedCode = remember(lineContent, fileName, isDark, codeTheme) {
         highlightDiffLine(
             line = lineContent.replace("\t", "    "),
             fileName = fileName,
             isDark = isDark,
+            codeTheme = codeTheme,
         )
     }
 

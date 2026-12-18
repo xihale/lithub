@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
@@ -21,6 +22,7 @@ import javax.inject.Inject
 
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val authState: AuthState = AuthState.Restoring,
     val profileDetail: UserProfileDetail? = null,
     val recentRepos: List<RepoSummary> = emptyList(),
@@ -89,15 +91,21 @@ class ProfileViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<ProfileUiState> = combine(
+    private val themePrefsFlow = combine(
         repository.observeThemeMode(),
+        repository.observeCodeTheme(),
+    ) { themeMode, codeTheme -> themeMode to codeTheme }
+
+    val uiState: StateFlow<ProfileUiState> = combine(
+        themePrefsFlow,
         authRepository.authState,
         metaBundleFlow,
         isSyncing,
         statusMessage,
-    ) { themeMode, authState, meta, syncing, message ->
+    ) { (themeMode, codeTheme), authState, meta, syncing, message ->
         ProfileUiState(
             themeMode = themeMode,
+            codeTheme = codeTheme,
             authState = authState,
             profileDetail = meta.profileDetail,
             recentRepos = meta.recentRepos,
@@ -116,6 +124,12 @@ class ProfileViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
+        }
+    }
+
+    fun selectCodeTheme(theme: CodeTheme) {
+        viewModelScope.launch {
+            repository.setCodeTheme(theme)
         }
     }
 

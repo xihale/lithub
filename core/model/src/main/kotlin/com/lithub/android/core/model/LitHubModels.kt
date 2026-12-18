@@ -12,6 +12,14 @@ enum class ThemeMode {
 }
 
 @Serializable
+enum class CodeTheme(val label: String) {
+    VITESSE("Vitesse"),
+    TOKYO_NIGHT("Tokyo Night"),
+    FLEXOKI("Flexoki"),
+    ATOM_ONE("Atom One"),
+}
+
+@Serializable
 enum class PrState {
     OPEN,
     DRAFT,

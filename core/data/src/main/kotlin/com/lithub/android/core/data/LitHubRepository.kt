@@ -20,6 +20,7 @@ import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
@@ -49,6 +50,8 @@ interface LitHubRepository {
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
     fun observeThemeMode(): Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
+    fun observeCodeTheme(): Flow<CodeTheme>
+    suspend fun setCodeTheme(theme: CodeTheme)
     suspend fun toggleRepoStar(repoId: String)
     suspend fun toggleStar(owner: String, name: String)
     suspend fun markNotificationDone(notificationId: String)

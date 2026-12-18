@@ -3,6 +3,7 @@ package com.lithub.android.core.designsystem.component
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import com.lithub.android.core.model.CodeTheme
 import dev.snipme.highlights.model.SyntaxLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -67,7 +68,7 @@ class LitHubSyntaxHighlighterTest {
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "kotlin", isDark = true)
         assertEquals(4, lines.size)
 
-        val darkCommentColor = Color(0xFF8B949E)
+        val darkCommentColor = Color(0xFF758575)
         // Middle line of block comment must be styled as italic comment
         val middleLineSpans = lines[1].spanStyles
         assertTrue(
@@ -76,7 +77,7 @@ class LitHubSyntaxHighlighterTest {
         )
 
         // Line after closing */ must highlight `val` as keyword, not comment
-        val darkKeywordColor = Color(0xFFFF7B72)
+        val darkKeywordColor = Color(0xFF4D9375)
         val afterSpans = lines[3].spanStyles
         assertTrue(
             "Expected 'val' after block comment to be highlighted as keyword, got $afterSpans",
@@ -85,7 +86,7 @@ class LitHubSyntaxHighlighterTest {
     }
 
     @Test
-    fun `kotlin code highlights annotations keywords strings and numbers`() {
+    fun `kotlin code highlights annotations keywords strings and numbers with default Vitesse palette`() {
         val code = """
             @Composable
             fun Greeting(name: String) {
@@ -97,10 +98,10 @@ class LitHubSyntaxHighlighterTest {
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "kotlin", isDark = true)
         assertEquals(5, lines.size)
 
-        val darkKeyword = Color(0xFFFF7B72)
-        val darkString = Color(0xFFA5D6FF)
-        val darkLiteral = Color(0xFF79C0FF)
-        val darkAnnotation = Color(0xFF7EE787)
+        val darkKeyword = Color(0xFF4D9375)
+        val darkString = Color(0xFFC98A7D)
+        val darkLiteral = Color(0xFF4C9A91)
+        val darkAnnotation = Color(0xFF5DA994)
 
         // @Composable annotation
         assertTrue(
@@ -136,14 +137,14 @@ class LitHubSyntaxHighlighterTest {
 
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "rust", isDark = true)
         assertEquals(5, lines.size)
-        assertTrue(lines[0].spanStyles.any { it.item.color == Color(0xFF8B949E) })
-        assertTrue(lines[1].spanStyles.any { it.item.color == Color(0xFFFF7B72) })
-        assertTrue(lines[2].spanStyles.any { it.item.color == Color(0xFFFF7B72) })
-        assertTrue(lines[3].spanStyles.any { it.item.color == Color(0xFFA5D6FF) })
+        assertTrue(lines[0].spanStyles.any { it.item.color == Color(0xFF758575) })
+        assertTrue(lines[1].spanStyles.any { it.item.color == Color(0xFF4D9375) })
+        assertTrue(lines[2].spanStyles.any { it.item.color == Color(0xFF4D9375) })
+        assertTrue(lines[3].spanStyles.any { it.item.color == Color(0xFFC98A7D) })
     }
 
     @Test
-    fun `dark and light themes produce distinct Primer colors`() {
+    fun `dark and light themes produce distinct Vitesse colors`() {
         val sample = """val title = "LitHub" // comment"""
         val dark = LitHubSyntaxHighlighter.highlightLine(sample, "kotlin", isDark = true)
         val light = LitHubSyntaxHighlighter.highlightLine(sample, "kotlin", isDark = false)
@@ -151,13 +152,55 @@ class LitHubSyntaxHighlighterTest {
         val darkKeyword = dark.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
         val lightKeyword = light.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
 
-        assertEquals(Color(0xFFFF7B72), darkKeyword)
-        assertEquals(Color(0xFFCF222E), lightKeyword)
+        assertEquals(Color(0xFF4D9375), darkKeyword)
+        assertEquals(Color(0xFF1E754F), lightKeyword)
         assertNotEquals(darkKeyword, lightKeyword)
 
-        val darkString = dark.spanStyles.first { it.item.color == Color(0xFFA5D6FF) }.item.color
-        val lightString = light.spanStyles.first { it.item.color == Color(0xFF0A3069) }.item.color
+        val darkString = dark.spanStyles.first { it.item.color == Color(0xFFC98A7D) }.item.color
+        val lightString = light.spanStyles.first { it.item.color == Color(0xFFB56959) }.item.color
         assertNotEquals(darkString, lightString)
+    }
+
+    @Test
+    fun `all four CodeTheme palettes produce distinct keyword and string colors`() {
+        val sample = """val title = "LitHub" // comment"""
+        val darkKeywordColors = CodeTheme.entries.map { theme ->
+            val highlighted = LitHubSyntaxHighlighter.highlightLine(
+                line = sample,
+                language = "kotlin",
+                isDark = true,
+                codeTheme = theme,
+            )
+            highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
+        }
+        assertEquals(
+            "Expected all 4 dark CodeTheme palettes to have distinct keyword colors, got $darkKeywordColors",
+            CodeTheme.entries.size,
+            darkKeywordColors.toSet().size,
+        )
+
+        val lightKeywordColors = CodeTheme.entries.map { theme ->
+            val highlighted = LitHubSyntaxHighlighter.highlightLine(
+                line = sample,
+                language = "kotlin",
+                isDark = false,
+                codeTheme = theme,
+            )
+            highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
+        }
+        assertEquals(
+            "Expected all 4 light CodeTheme palettes to have distinct keyword colors, got $lightKeywordColors",
+            CodeTheme.entries.size,
+            lightKeywordColors.toSet().size,
+        )
+
+        // Spot-check exact official keyword colors for Tokyo Night and Flexoki
+        assertEquals(Color(0xFF4D9375), darkKeywordColors[CodeTheme.VITESSE.ordinal])
+        assertEquals(Color(0xFFBB9AF7), darkKeywordColors[CodeTheme.TOKYO_NIGHT.ordinal])
+        assertEquals(Color(0xFFDA702C), darkKeywordColors[CodeTheme.FLEXOKI.ordinal])
+        assertEquals(Color(0xFF1E754F), lightKeywordColors[CodeTheme.VITESSE.ordinal])
+        assertEquals(Color(0xFF9854F1), lightKeywordColors[CodeTheme.TOKYO_NIGHT.ordinal])
+        assertEquals(Color(0xFFBC5215), lightKeywordColors[CodeTheme.FLEXOKI.ordinal])
     }
 
     @Test

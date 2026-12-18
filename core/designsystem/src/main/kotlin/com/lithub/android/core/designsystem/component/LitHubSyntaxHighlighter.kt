@@ -6,16 +6,18 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.lithub.android.core.model.CodeTheme
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.CodeHighlight
 import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxTheme
+import dev.snipme.highlights.model.SyntaxThemes
 
 /**
  * Syntax highlighter facade backed by [dev.snipme.highlights.Highlights] with
- * GitHub Primer Dark & Light [SyntaxTheme] palettes.
+ * Vitesse (default), Tokyo Night, Flexoki, and Atom One Dark & Light [SyntaxTheme] palettes.
  *
  * Highlights full multi-line code documents in a single pass (preserving multi-line
  * comments and strings across line boundaries) and slices spans cleanly per line
@@ -25,34 +27,93 @@ object LitHubSyntaxHighlighter {
 
     private const val ALPHA_MASK: Int = 0xFF000000.toInt()
 
-    internal val PrimerDarkTheme = SyntaxTheme(
-        key = "github_primer_dark",
-        code = 0xE6EDF3,
-        keyword = 0xFF7B72,
-        string = 0xA5D6FF,
-        literal = 0x79C0FF,
-        comment = 0x8B949E,
-        metadata = 0x7EE787,
-        multilineComment = 0x8B949E,
-        punctuation = 0xE6EDF3,
-        mark = 0xD2A8FF,
+    internal val VitesseDarkTheme = SyntaxTheme(
+        key = "vitesse_dark",
+        code = 0xDBD7CA,
+        keyword = 0x4D9375,
+        string = 0xC98A7D,
+        literal = 0x4C9A91,
+        comment = 0x758575,
+        metadata = 0x5DA994,
+        multilineComment = 0x758575,
+        punctuation = 0xDBD7CA,
+        mark = 0x80A665,
     )
 
-    internal val PrimerLightTheme = SyntaxTheme(
-        key = "github_primer_light",
-        code = 0x1F2328,
-        keyword = 0xCF222E,
-        string = 0x0A3069,
-        literal = 0x0550AE,
-        comment = 0x6E7781,
-        metadata = 0x116329,
-        multilineComment = 0x6E7781,
-        punctuation = 0x1F2328,
-        mark = 0x8250DF,
+    internal val VitesseLightTheme = SyntaxTheme(
+        key = "vitesse_light",
+        code = 0x393A34,
+        keyword = 0x1E754F,
+        string = 0xB56959,
+        literal = 0x2F798A,
+        comment = 0xA0ADA0,
+        metadata = 0x2E8F82,
+        multilineComment = 0xA0ADA0,
+        punctuation = 0x393A34,
+        mark = 0x59873A,
     )
 
-    internal fun plainColor(isDark: Boolean): Color {
-        val rgb = if (isDark) PrimerDarkTheme.code else PrimerLightTheme.code
+    internal val TokyoNightDarkTheme = SyntaxTheme(
+        key = "tokyo_night_dark",
+        code = 0xC0CAF5,
+        keyword = 0xBB9AF7,
+        string = 0x9ECE6A,
+        literal = 0xFF9E64,
+        comment = 0x565F89,
+        metadata = 0x2AC3DE,
+        multilineComment = 0x565F89,
+        punctuation = 0xC0CAF5,
+        mark = 0x7AA2F7,
+    )
+
+    internal val TokyoNightDayTheme = SyntaxTheme(
+        key = "tokyo_night_day",
+        code = 0x3760BF,
+        keyword = 0x9854F1,
+        string = 0x587539,
+        literal = 0xB15C00,
+        comment = 0x848CB5,
+        metadata = 0x007197,
+        multilineComment = 0x848CB5,
+        punctuation = 0x3760BF,
+        mark = 0x2E7DE9,
+    )
+
+    internal val FlexokiDarkTheme = SyntaxTheme(
+        key = "flexoki_dark",
+        code = 0xCECDC3,
+        keyword = 0xDA702C,
+        string = 0x3AA99F,
+        literal = 0x8B7EC8,
+        comment = 0x6F6E69,
+        metadata = 0x879A39,
+        multilineComment = 0x6F6E69,
+        punctuation = 0xCECDC3,
+        mark = 0xD0A215,
+    )
+
+    internal val FlexokiLightTheme = SyntaxTheme(
+        key = "flexoki_light",
+        code = 0x100F0F,
+        keyword = 0xBC5215,
+        string = 0x24837B,
+        literal = 0x5E409D,
+        comment = 0x878580,
+        metadata = 0x66800B,
+        multilineComment = 0x878580,
+        punctuation = 0x100F0F,
+        mark = 0xAD8301,
+    )
+
+    internal fun resolveTheme(codeTheme: CodeTheme, isDark: Boolean): SyntaxTheme = when (codeTheme) {
+        CodeTheme.VITESSE -> if (isDark) VitesseDarkTheme else VitesseLightTheme
+        CodeTheme.TOKYO_NIGHT -> if (isDark) TokyoNightDarkTheme else TokyoNightDayTheme
+        CodeTheme.FLEXOKI -> if (isDark) FlexokiDarkTheme else FlexokiLightTheme
+        CodeTheme.ATOM_ONE -> SyntaxThemes.atom(darkMode = isDark)
+    }
+
+    internal fun plainColor(isDark: Boolean, codeTheme: CodeTheme = CodeTheme.VITESSE): Color {
+        val rgb = resolveTheme(codeTheme, isDark).code
         return Color(rgb or ALPHA_MASK)
     }
 
@@ -147,6 +208,7 @@ object LitHubSyntaxHighlighter {
         code: String,
         language: String?,
         isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): List<AnnotatedString> {
         val normalized = code.replace("\r\n", "\n").replace('\r', '\n')
         val rawLines = normalized.split('\n')
@@ -154,7 +216,7 @@ object LitHubSyntaxHighlighter {
             return listOf(AnnotatedString(""))
         }
 
-        val theme = if (isDark) PrimerDarkTheme else PrimerLightTheme
+        val theme = resolveTheme(codeTheme, isDark)
         val syntaxLanguage = toSyntaxLanguage(language)
 
         val highlights = runCatching {
@@ -181,8 +243,9 @@ object LitHubSyntaxHighlighter {
         code: String,
         language: String?,
         isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): AnnotatedString {
-        val lines = highlightLines(code = code, language = language, isDark = isDark)
+        val lines = highlightLines(code = code, language = language, isDark = isDark, codeTheme = codeTheme)
         return buildAnnotatedString {
             lines.forEachIndexed { index, annotatedLine ->
                 if (index > 0) append('\n')
@@ -198,9 +261,10 @@ object LitHubSyntaxHighlighter {
         line: String,
         language: String?,
         isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): AnnotatedString {
         if (line.isEmpty()) return AnnotatedString("")
-        return highlightLines(code = line, language = language, isDark = isDark)
+        return highlightLines(code = line, language = language, isDark = isDark, codeTheme = codeTheme)
             .firstOrNull()
             ?: AnnotatedString(line)
     }

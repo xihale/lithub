@@ -82,6 +82,7 @@ import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
@@ -119,6 +120,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by repository.observeThemeMode()
                 .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val codeTheme by repository.observeCodeTheme()
+                .collectAsStateWithLifecycle(initialValue = CodeTheme.VITESSE)
             val isDark = when (themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
@@ -146,7 +149,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            LitHubTheme(darkTheme = isDark) {
+            LitHubTheme(darkTheme = isDark, codeTheme = codeTheme) {
                 LitHubApp(authRepository = authRepository)
             }
         }

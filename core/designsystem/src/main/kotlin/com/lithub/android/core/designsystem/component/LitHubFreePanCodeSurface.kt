@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -102,7 +103,8 @@ private fun WrappedCodeSurface(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark)
+    val codeTheme = LocalCodeTheme.current
+    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, codeTheme)
     val gutterDigits = remember(lines.size) { max(2, lines.size.toString().length) }
     val gutterWidthDp = remember(gutterDigits) { (gutterDigits * 8 + 18).dp }
 
@@ -164,7 +166,8 @@ private fun FreePan2DCodeSurface(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark)
+    val codeTheme = LocalCodeTheme.current
+    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, codeTheme)
     val gutterBgColor = extended.codeWell
     val gutterBorderColor = extended.hairline
     val scrollbarColor = extended.textTertiary.copy(alpha = 0.35f)
