@@ -42,9 +42,11 @@ import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoStarListsState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
@@ -763,6 +765,19 @@ interface LitHubRepository {
         topics: List<String>,
     ): Result<List<String>> =
         Result.failure(UnsupportedOperationException("Update repo topics not supported"))
+
+    suspend fun getRepoSettings(
+        owner: String,
+        repo: String,
+    ): Result<RepoSettings> =
+        Result.failure(UnsupportedOperationException("Repo settings not supported"))
+
+    suspend fun updateRepoSettings(
+        owner: String,
+        repo: String,
+        request: UpdateRepoSettingsRequest,
+    ): Result<RepoSettings> =
+        Result.failure(UnsupportedOperationException("Update repo settings not supported"))
 
     suspend fun createRelease(
         owner: String,

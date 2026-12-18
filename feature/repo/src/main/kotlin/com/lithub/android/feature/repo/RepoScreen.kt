@@ -324,6 +324,7 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.ACTIONS -> viewModel.navigateUpInActions()
             RepoActiveSubpage.RELEASES -> viewModel.dismissReleasesSheet()
             RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
+            RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
         }
     }
 
@@ -398,6 +399,16 @@ fun RepoOverviewScreen(
                                     onClick = {
                                         showOverflowMenu = false
                                         showEditTopicsDialog = true
+                                    },
+                                )
+                            }
+                            if (uiState.canManageSettings && repo != null) {
+                                LitHubDropdownMenuItem(
+                                    text = "Settings",
+                                    leadingIcon = LitHubIcons.Settings,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        viewModel.openSettingsPage()
                                     },
                                 )
                             }
@@ -512,6 +523,8 @@ fun RepoOverviewScreen(
                                 onDiscussionsClick = { showDiscussionsSheet = true },
                                 onSecurityClick = { showSecuritySheet = true },
                                 onPeopleClick = { viewModel.openPeopleSheet(0) },
+                                showSettings = uiState.canManageSettings,
+                                onSettingsClick = viewModel::openSettingsPage,
                             )
                         }
 
@@ -1033,6 +1046,31 @@ fun RepoOverviewScreen(
                                 onUserClick(login)
                             },
                             onDismiss = viewModel::dismissPeopleSheet,
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.SETTINGS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoSettingsScreen(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onDismiss = viewModel::dismissSettingsPage,
+                            onOpenExternalUrl = openExternalUrl,
+                            onShowMessage = { message ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            },
+                            onRepoSettingsUpdated = { newDefaultBranch, newTopics ->
+                                viewModel.onRepoSettingsUpdated(
+                                    newDefaultBranch = newDefaultBranch,
+                                    newTopics = newTopics,
+                                )
+                            },
                         )
                     }
                 }
@@ -1774,6 +1812,8 @@ private fun RepoNavigationCard(
     onDiscussionsClick: () -> Unit,
     onSecurityClick: () -> Unit,
     onPeopleClick: () -> Unit,
+    showSettings: Boolean = false,
+    onSettingsClick: () -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
     val latestWorkflow = workflowRuns.firstOrNull()
@@ -1869,6 +1909,14 @@ private fun RepoNavigationCard(
             title = "Contributors & Stargazers",
             onClick = onPeopleClick,
         )
+        if (showSettings) {
+            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+            RepoNavRow(
+                icon = LitHubIcons.Settings,
+                title = "Settings",
+                onClick = onSettingsClick,
+            )
+        }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }

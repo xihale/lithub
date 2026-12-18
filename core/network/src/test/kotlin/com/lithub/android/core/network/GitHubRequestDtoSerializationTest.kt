@@ -216,4 +216,23 @@ class GitHubRequestDtoSerializationTest {
         )
         assertFalse(withoutReason.containsKey("lock_reason"))
     }
+
+    @Test
+    fun `update repo request encodes only non-null fields including empty strings`() {
+        val raw = json.encodeToString(
+            GitHubUpdateRepoRequestDto(
+                description = "",
+                hasWiki = false,
+                deleteBranchOnMerge = true,
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals("", obj.getValue("description").jsonPrimitive.content)
+        assertEquals(false, obj.getValue("has_wiki").jsonPrimitive.boolean)
+        assertEquals(true, obj.getValue("delete_branch_on_merge").jsonPrimitive.boolean)
+        assertFalse(obj.containsKey("homepage"))
+        assertFalse(obj.containsKey("private"))
+        assertFalse(obj.containsKey("default_branch"))
+        assertFalse(obj.containsKey("archived"))
+    }
 }

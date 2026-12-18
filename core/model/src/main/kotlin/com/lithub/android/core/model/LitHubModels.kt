@@ -93,6 +93,8 @@ data class RepoSummary(
     val homepage: String? = null,
     val readmeError: String? = null,
     val viewerCanPush: Boolean? = null,
+    val viewerIsAdmin: Boolean? = null,
+    val isArchived: Boolean = false,
 ) {
     val fullName: String get() = "$owner/$name"
     val isWatching: Boolean get() = watchState == RepoWatchState.WATCHING
@@ -796,3 +798,43 @@ data class OfflinePendingAction(
         const val STATUS_FAILED = "FAILED"
     }
 }
+
+@Serializable
+data class RepoSettings(
+    val owner: String,
+    val name: String,
+    val description: String = "",
+    val homepage: String = "",
+    val defaultBranch: String = "main",
+    val isPrivate: Boolean = false,
+    val isArchived: Boolean = false,
+    val isTemplate: Boolean = false,
+    val hasIssues: Boolean = true,
+    val hasProjects: Boolean = true,
+    val hasWiki: Boolean = true,
+    val hasDiscussions: Boolean = false,
+    val allowMergeCommit: Boolean = true,
+    val allowSquashMerge: Boolean = true,
+    val allowRebaseMerge: Boolean = true,
+    val deleteBranchOnMerge: Boolean = false,
+    val topics: List<String> = emptyList(),
+    val viewerIsAdmin: Boolean = false,
+)
+
+@Serializable
+data class UpdateRepoSettingsRequest(
+    val description: String? = null,
+    val homepage: String? = null,
+    val defaultBranch: String? = null,
+    val isPrivate: Boolean? = null,
+    val isArchived: Boolean? = null,
+    val isTemplate: Boolean? = null,
+    val hasIssues: Boolean? = null,
+    val hasProjects: Boolean? = null,
+    val hasWiki: Boolean? = null,
+    val hasDiscussions: Boolean? = null,
+    val allowMergeCommit: Boolean? = null,
+    val allowSquashMerge: Boolean? = null,
+    val allowRebaseMerge: Boolean? = null,
+    val deleteBranchOnMerge: Boolean? = null,
+)

@@ -81,6 +81,35 @@ data class GitHubRepoDto(
     val license: GitHubLicenseDto? = null,
     @SerialName("html_url") val htmlUrl: String = "",
     val permissions: RepoPermissionsDto? = null,
+    @SerialName("has_issues") val hasIssues: Boolean = true,
+    @SerialName("has_projects") val hasProjects: Boolean = true,
+    @SerialName("has_wiki") val hasWiki: Boolean = true,
+    @SerialName("has_discussions") val hasDiscussions: Boolean = false,
+    @SerialName("is_template") val isTemplate: Boolean = false,
+    @SerialName("allow_squash_merge") val allowSquashMerge: Boolean = true,
+    @SerialName("allow_merge_commit") val allowMergeCommit: Boolean = true,
+    @SerialName("allow_rebase_merge") val allowRebaseMerge: Boolean = true,
+    @SerialName("delete_branch_on_merge") val deleteBranchOnMerge: Boolean = false,
+    val archived: Boolean = false,
+    val topics: List<String> = emptyList(),
+)
+
+@Serializable
+data class GitHubUpdateRepoRequestDto(
+    val description: String? = null,
+    val homepage: String? = null,
+    val private: Boolean? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    @SerialName("has_issues") val hasIssues: Boolean? = null,
+    @SerialName("has_projects") val hasProjects: Boolean? = null,
+    @SerialName("has_wiki") val hasWiki: Boolean? = null,
+    @SerialName("has_discussions") val hasDiscussions: Boolean? = null,
+    @SerialName("is_template") val isTemplate: Boolean? = null,
+    @SerialName("allow_squash_merge") val allowSquashMerge: Boolean? = null,
+    @SerialName("allow_merge_commit") val allowMergeCommit: Boolean? = null,
+    @SerialName("allow_rebase_merge") val allowRebaseMerge: Boolean? = null,
+    @SerialName("delete_branch_on_merge") val deleteBranchOnMerge: Boolean? = null,
+    val archived: Boolean? = null,
 )
 
 @Serializable
@@ -953,6 +982,13 @@ interface GitHubApiService {
     suspend fun getRepo(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
+    ): GitHubRepoDto
+
+    @PATCH("repos/{owner}/{repo}")
+    suspend fun updateRepo(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubUpdateRepoRequestDto,
     ): GitHubRepoDto
 
     @GET("repos/{owner}/{repo}/readme")

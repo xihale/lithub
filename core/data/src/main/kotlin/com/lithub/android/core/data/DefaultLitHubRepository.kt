@@ -73,8 +73,10 @@ import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserStatus
@@ -114,6 +116,7 @@ import com.lithub.android.core.network.GitHubUpdateIssueMilestoneRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueRequestDto
 import com.lithub.android.core.network.GitHubUpdatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubUpdateReleaseRequestDto
+import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.GitHubUpsertFileRequestDto
 import com.lithub.android.core.network.GitHubWorkflowDispatchRequestDto
 import com.lithub.android.core.network.GraphQlRequestDto
@@ -4127,6 +4130,62 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to update topics for %s/%s", owner, repo)
+    }
+
+    override suspend fun getRepoSettings(
+        owner: String,
+        repo: String,
+    ): Result<RepoSettings> = runCatching {
+        apiService.getRepo(owner.trim(), repo.trim()).toRepoSettings()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch settings for %s/%s", owner, repo)
+    }
+
+    override suspend fun updateRepoSettings(
+        owner: String,
+        repo: String,
+        request: UpdateRepoSettingsRequest,
+    ): Result<RepoSettings> = runCatching {
+        requireSignedIn("update repository settings")
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val updatedDto = apiService.updateRepo(
+            owner = cleanOwner,
+            repo = cleanRepo,
+            request = GitHubUpdateRepoRequestDto(
+                description = request.description,
+                homepage = request.homepage,
+                private = request.isPrivate,
+                defaultBranch = request.defaultBranch,
+                hasIssues = request.hasIssues,
+                hasProjects = request.hasProjects,
+                hasWiki = request.hasWiki,
+                hasDiscussions = request.hasDiscussions,
+                isTemplate = request.isTemplate,
+                allowSquashMerge = request.allowSquashMerge,
+                allowMergeCommit = request.allowMergeCommit,
+                allowRebaseMerge = request.allowRebaseMerge,
+                deleteBranchOnMerge = request.deleteBranchOnMerge,
+                archived = request.isArchived,
+            ),
+        )
+        invalidateRepoCaches(cleanOwner, cleanRepo)
+        val existing = withContext(Dispatchers.IO) {
+            repoDao.getByFullName(cleanOwner, cleanRepo)
+        }
+        val refreshedSummary = updatedDto.toSummary(
+            isPinned = existing?.isPinned ?: false,
+            isStarred = existing?.isStarred ?: false,
+            readmePreview = existing?.readmePreview.orEmpty(),
+        )
+        withContext(Dispatchers.IO) {
+            repoDao.upsertAll(listOf(refreshedSummary.toEntity()))
+        }
+        updatedDto.toRepoSettings()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to update settings for %s/%s", owner, repo)
     }
 
     override suspend fun createRelease(

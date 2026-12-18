@@ -18,6 +18,7 @@ import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseAssetDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.GitHubWorkflowJobsResponseDto
@@ -543,5 +544,56 @@ class GitHubMappersTest {
         assertTrue(capped.startsWith("... (showing last 512 KB of logs) ...\n"))
         assertTrue(capped.endsWith("TAIL_FAILURE"))
         assertFalse(capped.contains("\u001B["))
+    }
+
+    @Test
+    fun `maps GitHubRepoDto to RepoSettings and RepoSummary admin flag`() {
+        val dto = GitHubRepoDto(
+            id = 42L,
+            name = "lithub",
+            fullName = "octocat/lithub",
+            owner = GitHubOwnerDto(login = "octocat"),
+            description = "Android GitHub client",
+            homepage = "https://lithub.dev",
+            defaultBranch = "develop",
+            private = true,
+            permissions = RepoPermissionsDto(admin = true, push = true, pull = true),
+            hasIssues = true,
+            hasProjects = false,
+            hasWiki = false,
+            hasDiscussions = true,
+            isTemplate = true,
+            allowMergeCommit = false,
+            allowSquashMerge = true,
+            allowRebaseMerge = true,
+            deleteBranchOnMerge = true,
+            archived = true,
+            topics = listOf("android", "compose"),
+        )
+
+        val summary = dto.toSummary(isPinned = false, isStarred = false)
+        assertEquals(true, summary.viewerIsAdmin)
+        assertEquals(true, summary.viewerCanPush)
+        assertTrue(summary.isArchived)
+
+        val settings = dto.toRepoSettings()
+        assertEquals("octocat", settings.owner)
+        assertEquals("lithub", settings.name)
+        assertEquals("Android GitHub client", settings.description)
+        assertEquals("https://lithub.dev", settings.homepage)
+        assertEquals("develop", settings.defaultBranch)
+        assertTrue(settings.isPrivate)
+        assertTrue(settings.isArchived)
+        assertTrue(settings.isTemplate)
+        assertTrue(settings.hasIssues)
+        assertFalse(settings.hasProjects)
+        assertFalse(settings.hasWiki)
+        assertTrue(settings.hasDiscussions)
+        assertFalse(settings.allowMergeCommit)
+        assertTrue(settings.allowSquashMerge)
+        assertTrue(settings.allowRebaseMerge)
+        assertTrue(settings.deleteBranchOnMerge)
+        assertEquals(listOf("android", "compose"), settings.topics)
+        assertTrue(settings.viewerIsAdmin)
     }
 }

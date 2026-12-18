@@ -43,6 +43,7 @@ import com.lithub.android.core.model.ReleaseAsset
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
@@ -257,8 +258,31 @@ internal fun GitHubRepoDto.toSummary(
         homepage = homepage?.takeIf { it.isNotBlank() },
         readmeError = readmeError,
         viewerCanPush = permissions?.let { it.admin || it.maintain || it.push },
+        viewerIsAdmin = permissions?.admin,
+        isArchived = archived,
     )
 }
+
+internal fun GitHubRepoDto.toRepoSettings(): RepoSettings = RepoSettings(
+    owner = owner.login,
+    name = name,
+    description = description.orEmpty(),
+    homepage = homepage.orEmpty(),
+    defaultBranch = defaultBranch.ifBlank { "main" },
+    isPrivate = private,
+    isArchived = archived,
+    isTemplate = isTemplate,
+    hasIssues = hasIssues,
+    hasProjects = hasProjects,
+    hasWiki = hasWiki,
+    hasDiscussions = hasDiscussions,
+    allowMergeCommit = allowMergeCommit,
+    allowSquashMerge = allowSquashMerge,
+    allowRebaseMerge = allowRebaseMerge,
+    deleteBranchOnMerge = deleteBranchOnMerge,
+    topics = topics,
+    viewerIsAdmin = permissions?.admin == true,
+)
 
 internal fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail {
     val repoFullName = repositoryUrl.substringAfter("/repos/", missingDelimiterValue = "")

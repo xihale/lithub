@@ -73,6 +73,7 @@ enum class RepoActiveSubpage {
     ACTIONS,
     RELEASES,
     PEOPLE,
+    SETTINGS,
 }
 
 @Immutable
@@ -272,6 +273,7 @@ data class RepoUiState(
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val workflowRuns: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val canManageActions: Boolean = false,
+    val canManageSettings: Boolean = false,
     val activeSubpage: RepoActiveSubpage = RepoActiveSubpage.NONE,
     val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
     val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
@@ -329,6 +331,8 @@ class RepoViewModel @Inject constructor(
         val homepage: String? = null,
         val readmeError: String? = null,
         val viewerCanPush: Boolean? = null,
+        val viewerIsAdmin: Boolean? = null,
+        val isArchived: Boolean = false,
     )
 
     private data class LocalOverrides(
@@ -428,6 +432,8 @@ class RepoViewModel @Inject constructor(
                     homepage = meta.homepage ?: r.homepage,
                     readmeError = meta.readmeError,
                     viewerCanPush = meta.viewerCanPush ?: r.viewerCanPush,
+                    viewerIsAdmin = meta.viewerIsAdmin ?: r.viewerIsAdmin,
+                    isArchived = meta.isArchived,
                     watchState = resolvedWatchState,
                     watchersCount = resolvedWatchersCount,
                 )
@@ -475,7 +481,13 @@ class RepoViewModel @Inject constructor(
         val canManageActions = signedInLogin != null && repo != null && (
             repo.viewerCanPush ?: repo.owner.equals(signedInLogin, ignoreCase = true)
         )
-        state.copy(canManageActions = canManageActions)
+        val canManageSettings = signedInLogin != null && repo != null && (
+            repo.viewerIsAdmin ?: repo.owner.equals(signedInLogin, ignoreCase = true)
+        )
+        state.copy(
+            canManageActions = canManageActions,
+            canManageSettings = canManageSettings,
+        )
     }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -518,6 +530,8 @@ class RepoViewModel @Inject constructor(
                         homepage = loaded.homepage,
                         readmeError = loaded.readmeError,
                         viewerCanPush = loaded.viewerCanPush,
+                        viewerIsAdmin = loaded.viewerIsAdmin,
+                        isArchived = loaded.isArchived,
                     )
                     localOverrides.update { current ->
                         if (current.isTogglingWatch) {
@@ -611,6 +625,8 @@ class RepoViewModel @Inject constructor(
                             homepage = loaded.homepage,
                             readmeError = loaded.readmeError,
                             viewerCanPush = loaded.viewerCanPush,
+                            viewerIsAdmin = loaded.viewerIsAdmin,
+                            isArchived = loaded.isArchived,
                         )
                     } else {
                         current.fetchedMetadata
@@ -630,6 +646,30 @@ class RepoViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun openSettingsPage() {
+        sheetStates.update { it.copy(activeSubpage = RepoActiveSubpage.SETTINGS) }
+    }
+
+    fun dismissSettingsPage() {
+        sheetStates.update { current ->
+            if (current.activeSubpage == RepoActiveSubpage.SETTINGS) {
+                current.copy(activeSubpage = RepoActiveSubpage.NONE)
+            } else {
+                current
+            }
+        }
+    }
+
+    fun onRepoSettingsUpdated(newDefaultBranch: String? = null, newTopics: List<String>? = null) {
+        if (!newDefaultBranch.isNullOrBlank()) {
+            localOverrides.update { it.copy(activeBranch = newDefaultBranch) }
+        }
+        if (newTopics != null) {
+            localOverrides.update { it.copy(topics = newTopics.toImmutableList()) }
+        }
+        refresh()
     }
 
     // --- Hero Actions ---
