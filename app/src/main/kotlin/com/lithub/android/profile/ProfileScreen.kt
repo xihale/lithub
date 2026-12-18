@@ -2,16 +2,13 @@ package com.lithub.android.profile
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -48,15 +44,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -70,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -89,17 +79,13 @@ import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.CacheStorageStats
-import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
@@ -107,10 +93,12 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
+import com.lithub.android.profile.settings.SettingsCallbacks
+import com.lithub.android.profile.settings.SettingsDisplayState
+import com.lithub.android.profile.settings.SettingsNavigationHost
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -323,53 +311,77 @@ fun ProfileScreen(
                 enabled = showSettings && !showAccountSwitcher && !showSavedRepliesSheet,
                 onBack = { showSettings = false },
             ) {
-                ProfileSettingsScreen(
-                    themeMode = uiState.themeMode,
-                    codeTheme = uiState.codeTheme,
-                    dynamicColor = uiState.dynamicColor,
-                    cacheStorageStats = uiState.cacheStorageStats,
-                    isSyncing = uiState.isSyncing,
-                    isReplayingPending = uiState.isReplayingPending,
-                    cachedRepoCount = uiState.cachedRepoCount,
-                    cachedPrCount = uiState.cachedPrCount,
-                    unreadNotificationCount = uiState.unreadNotificationCount,
-                    activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
-                    accountCount = uiState.accounts.size.coerceAtLeast(if (signedInUser != null) 1 else 0),
-                    biometricLockEnabled = uiState.biometricLockEnabled,
-                    biometricLockTimeoutSeconds = uiState.biometricLockTimeoutSeconds,
-                    privacyScreenEnabled = uiState.privacyScreenEnabled,
-                    backgroundSyncEnabled = uiState.backgroundSyncEnabled,
-                    backgroundSyncIntervalMinutes = uiState.backgroundSyncIntervalMinutes,
-                    pendingActionsCount = uiState.pendingActionsCount,
-                    appLanguageTag = uiState.appLanguageTag,
-                    codeFontSizeSp = uiState.codeFontSizeSp,
-                    codeWordWrapDefault = uiState.codeWordWrapDefault,
-                    savedRepliesCount = uiState.savedReplies.size,
-                    dohEnabled = uiState.dohEnabled,
-                    sniDisguiseEnabled = uiState.sniDisguiseEnabled,
-                    onBack = { showSettings = false },
-                    onSelectTheme = viewModel::setThemeMode,
-                    onSelectCodeTheme = viewModel::selectCodeTheme,
-                    onToggleDynamicColor = viewModel::setDynamicColor,
-                    onToggleBiometricLock = viewModel::setBiometricLockEnabled,
-                    onSelectBiometricTimeout = viewModel::setBiometricLockTimeoutSeconds,
-                    onTogglePrivacyScreen = viewModel::setPrivacyScreenEnabled,
-                    onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-                    onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
-                    onReplayPendingActions = viewModel::replayPendingActions,
-                    onSelectAppLanguage = viewModel::setAppLanguageTag,
-                    onChangeCodeFontSizeSp = viewModel::setCodeFontSizeSp,
-                    onToggleCodeWordWrapDefault = viewModel::setCodeWordWrapDefault,
-                    onToggleDoh = viewModel::setDohEnabled,
-                    onToggleSniDisguise = viewModel::setSniDisguiseEnabled,
-                    onOpenSavedReplies = { showSavedRepliesSheet = true },
-                    onSyncNow = viewModel::syncNow,
-                    onClearCache = viewModel::clearLocalCache,
-                    onOpenAccountSwitcher = { showAccountSwitcher = true },
-                    onSignOut = {
-                        showSettings = false
-                        viewModel.signOut()
-                    },
+                SettingsNavigationHost(
+                    state = SettingsDisplayState(
+                        themeMode = uiState.themeMode,
+                        pureBlackDarkMode = uiState.pureBlackDarkMode,
+                        dynamicColor = uiState.dynamicColor,
+                        themeContrast = uiState.themeContrast,
+                        reducedMotionEnabled = uiState.reducedMotionEnabled,
+                        hapticFeedbackEnabled = uiState.hapticFeedbackEnabled,
+                        defaultStartTab = uiState.defaultStartTab,
+                        appLanguageTag = uiState.appLanguageTag,
+                        svgDarkModeAdaptation = uiState.svgDarkModeAdaptation,
+                        codeTheme = uiState.codeTheme,
+                        codeFontSizeSp = uiState.codeFontSizeSp,
+                        codeWordWrapDefault = uiState.codeWordWrapDefault,
+                        openLinksInCustomTabs = uiState.openLinksInCustomTabs,
+                        backgroundSyncEnabled = uiState.backgroundSyncEnabled,
+                        backgroundSyncIntervalMinutes = uiState.backgroundSyncIntervalMinutes,
+                        isSyncing = uiState.isSyncing,
+                        isReplayingPending = uiState.isReplayingPending,
+                        pendingActionsCount = uiState.pendingActionsCount,
+                        cachedRepoCount = uiState.cachedRepoCount,
+                        cachedPrCount = uiState.cachedPrCount,
+                        unreadNotificationCount = uiState.unreadNotificationCount,
+                        dohEnabled = uiState.dohEnabled,
+                        sniDisguiseEnabled = uiState.sniDisguiseEnabled,
+                        activeHost = uiState.activeHost,
+                        activeApiBaseUrl = uiState.activeApiBaseUrl,
+                        biometricLockEnabled = uiState.biometricLockEnabled,
+                        biometricLockTimeoutSeconds = uiState.biometricLockTimeoutSeconds,
+                        privacyScreenEnabled = uiState.privacyScreenEnabled,
+                        cacheStorageStats = uiState.cacheStorageStats,
+                        activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
+                        activeAccountDisplayName = uiState.profileDetail?.name ?: signedInUser?.name,
+                        activeAccountAvatarUrl = uiState.profileDetail?.avatarUrl ?: signedInUser?.avatarUrl,
+                        accountCount = uiState.accounts.size.coerceAtLeast(if (signedInUser != null) 1 else 0),
+                        savedRepliesCount = uiState.savedReplies.size,
+                    ),
+                    callbacks = SettingsCallbacks(
+                        onBack = { showSettings = false },
+                        onSelectTheme = viewModel::setThemeMode,
+                        onTogglePureBlackDarkMode = viewModel::setPureBlackDarkMode,
+                        onToggleDynamicColor = viewModel::setDynamicColor,
+                        onSelectThemeContrast = viewModel::setThemeContrast,
+                        onToggleReducedMotion = viewModel::setReducedMotionEnabled,
+                        onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
+                        onSelectDefaultStartTab = viewModel::setDefaultStartTab,
+                        onSelectAppLanguage = viewModel::setAppLanguageTag,
+                        onSelectSvgDarkModeAdaptation = viewModel::setSvgDarkModeAdaptation,
+                        onSelectCodeTheme = viewModel::selectCodeTheme,
+                        onChangeCodeFontSizeSp = viewModel::setCodeFontSizeSp,
+                        onToggleCodeWordWrapDefault = viewModel::setCodeWordWrapDefault,
+                        onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
+                        onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
+                        onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
+                        onReplayPendingActions = viewModel::replayPendingActions,
+                        onSyncNow = viewModel::syncNow,
+                        onToggleDoh = viewModel::setDohEnabled,
+                        onToggleSniDisguise = viewModel::setSniDisguiseEnabled,
+                        onToggleBiometricLock = viewModel::setBiometricLockEnabled,
+                        onSelectBiometricTimeout = viewModel::setBiometricLockTimeoutSeconds,
+                        onTogglePrivacyScreen = viewModel::setPrivacyScreenEnabled,
+                        onRefreshCacheStats = viewModel::refreshCacheStats,
+                        onClearCache = viewModel::clearLocalCache,
+                        onOpenSavedReplies = { showSavedRepliesSheet = true },
+                        onOpenAccountSwitcher = { showAccountSwitcher = true },
+                        onSignOut = {
+                            showSettings = false
+                            viewModel.signOut()
+                        },
+                        onOpenUrl = onOpenUrl,
+                    ),
                 )
             }
         }
@@ -961,893 +973,6 @@ private fun RecentRepositoriesBand(
                 onClick = { onOpenRepo(repo.owner, repo.name) },
                 onOwnerClick = { onOpenOwner(repo.owner) },
             )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 5. Flat Settings Screen (Edge-to-Edge Bands)
-// ---------------------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ProfileSettingsScreen(
-    themeMode: ThemeMode,
-    codeTheme: CodeTheme,
-    dynamicColor: Boolean,
-    cacheStorageStats: CacheStorageStats,
-    isSyncing: Boolean,
-    isReplayingPending: Boolean,
-    cachedRepoCount: Int,
-    cachedPrCount: Int,
-    unreadNotificationCount: Int,
-    activeAccountLogin: String?,
-    accountCount: Int,
-    biometricLockEnabled: Boolean,
-    biometricLockTimeoutSeconds: Int,
-    privacyScreenEnabled: Boolean,
-    backgroundSyncEnabled: Boolean,
-    backgroundSyncIntervalMinutes: Int,
-    pendingActionsCount: Int,
-    appLanguageTag: String,
-    codeFontSizeSp: Int,
-    codeWordWrapDefault: Boolean,
-    savedRepliesCount: Int,
-    dohEnabled: Boolean,
-    sniDisguiseEnabled: Boolean,
-    onBack: () -> Unit,
-    onSelectTheme: (ThemeMode) -> Unit,
-    onSelectCodeTheme: (CodeTheme) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
-    onToggleBiometricLock: (Boolean) -> Unit,
-    onSelectBiometricTimeout: (Int) -> Unit,
-    onTogglePrivacyScreen: (Boolean) -> Unit,
-    onToggleBackgroundSync: (Boolean) -> Unit,
-    onSelectBackgroundSyncInterval: (Int) -> Unit,
-    onReplayPendingActions: () -> Unit,
-    onSelectAppLanguage: (String) -> Unit,
-    onChangeCodeFontSizeSp: (Int) -> Unit,
-    onToggleCodeWordWrapDefault: (Boolean) -> Unit,
-    onToggleDoh: (Boolean) -> Unit,
-    onToggleSniDisguise: (Boolean) -> Unit,
-    onOpenSavedReplies: () -> Unit,
-    onSyncNow: () -> Unit,
-    onClearCache: () -> Unit,
-    onOpenAccountSwitcher: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val haptics = rememberLitHubHaptics()
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
-        ) {
-            item(key = "settings-appearance") {
-                LitHubSectionHeader(title = "Appearance")
-                CleanSurfaceBand {
-                    ThemeSegmentedRow(
-                        selected = themeMode,
-                        onSelect = { mode ->
-                            haptics.segmentTick()
-                            onSelectTheme(mode)
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val next = !dynamicColor
-                                    if (next) haptics.toggleOn() else haptics.toggleOff()
-                                    onToggleDynamicColor(next)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "Dynamic Color",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Match wallpaper palette (Material You)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = dynamicColor,
-                                onCheckedChange = { checked ->
-                                    if (checked) haptics.toggleOn() else haptics.toggleOff()
-                                    onToggleDynamicColor(checked)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "settings-code-theme") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Code Theme")
-                CleanSurfaceBand {
-                    CodeTheme.entries.forEach { theme ->
-                        CodeThemeRow(
-                            theme = theme,
-                            selected = codeTheme == theme,
-                            isDark = extended.isDark,
-                            onClick = {
-                                haptics.segmentTick()
-                                onSelectCodeTheme(theme)
-                            },
-                        )
-                    }
-                }
-            }
-
-            item(key = "settings-security") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Security")
-                CleanSurfaceBand {
-                    SettingsToggleRow(
-                        icon = LitHubIcons.Key,
-                        title = "Biometric App Lock",
-                        subtitle = "Require fingerprint, face, or device PIN after leaving the app",
-                        checked = biometricLockEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onToggleBiometricLock(checked)
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = biometricLockEnabled,
-                        enter = LitHubMotion.expandEnter(),
-                        exit = LitHubMotion.collapseExit(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "Lock timeout",
-                                style = LitHubMetaTextStyle,
-                                color = extended.textTertiary,
-                            )
-                            SettingsSegmentedRow(
-                                options = listOf(
-                                    0 to "Immediate",
-                                    60 to "1 min",
-                                    300 to "5 min",
-                                ),
-                                selected = when (biometricLockTimeoutSeconds) {
-                                    0 -> 0
-                                    300 -> 300
-                                    else -> 60
-                                },
-                                onSelect = { seconds ->
-                                    haptics.segmentTick()
-                                    onSelectBiometricTimeout(seconds)
-                                },
-                            )
-                        }
-                    }
-                    SettingsToggleRow(
-                        icon = LitHubIcons.VisibilityOff,
-                        title = "Privacy screen",
-                        subtitle = "Hide app content in recents and block screenshots",
-                        checked = privacyScreenEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onTogglePrivacyScreen(checked)
-                        },
-                    )
-                }
-            }
-
-            item(key = "settings-reading-language") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Reading & Language")
-                CleanSurfaceBand {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "App language",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        SettingsSegmentedRow(
-                            options = listOf(
-                                "" to "System",
-                                "en" to "English",
-                                "zh" to "中文",
-                            ),
-                            selected = when {
-                                appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
-                                appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
-                                else -> ""
-                            },
-                            onSelect = { tag ->
-                                haptics.segmentTick()
-                                onSelectAppLanguage(tag)
-                            },
-                        )
-                    }
-
-                    LitHubHairlineDivider(startIndent = 16.dp)
-
-                    val clampedFontSize = codeFontSizeSp.coerceIn(11, 18)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.Code,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = "Code font size",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Text(
-                                text = "${clampedFontSize}sp",
-                                style = LitHubMetaTextStyle.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Slider(
-                            value = clampedFontSize.toFloat(),
-                            onValueChange = { value ->
-                                val rounded = value.toInt().coerceIn(11, 18)
-                                if (rounded != clampedFontSize) {
-                                    haptics.segmentTick()
-                                    onChangeCodeFontSizeSp(rounded)
-                                }
-                            },
-                            valueRange = 11f..18f,
-                            steps = 6,
-                        )
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(6.dp),
-                            color = extended.segmentedTrack,
-                        ) {
-                            Text(
-                                text = "val review = pullRequest.approve()",
-                                fontFamily = LitHubMonoFamily,
-                                fontSize = clampedFontSize.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-
-                    LitHubHairlineDivider(startIndent = 16.dp)
-
-                    SettingsToggleRow(
-                        icon = LitHubIcons.WrapText,
-                        title = "Default code word wrap",
-                        subtitle = "Wrap long lines by default in code viewer and diffs",
-                        checked = codeWordWrapDefault,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onToggleCodeWordWrapDefault(checked)
-                        },
-                    )
-                }
-            }
-
-            item(key = "settings-saved-replies") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Saved Replies")
-                CleanSurfaceBand {
-                    val replySubtitle = if (savedRepliesCount == 0) {
-                        "Saved on this device · None yet"
-                    } else if (savedRepliesCount == 1) {
-                        "Saved on this device · 1 reply"
-                    } else {
-                        "Saved on this device · $savedRepliesCount replies"
-                    }
-                    SettingsActionRow(
-                        icon = LitHubIcons.ChatBubbleOutline,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Local saved replies",
-                        subtitle = replySubtitle,
-                        onClick = onOpenSavedReplies,
-                        trailing = {
-                            Icon(
-                                imageVector = LitHubIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = extended.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
-                }
-            }
-
-            item(key = "settings-network-acceleration") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Network Acceleration")
-                CleanSurfaceBand {
-                    SettingsToggleRow(
-                        icon = LitHubIcons.Language,
-                        title = "DNS over HTTPS (DoH)",
-                        subtitle = "Resolve GitHub domains via AliDNS & DNSPod DoH to bypass DNS timeouts",
-                        checked = dohEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onToggleDoh(checked)
-                        },
-                    )
-                    LitHubHairlineDivider(startIndent = 16.dp)
-                    SettingsToggleRow(
-                        icon = LitHubIcons.Key,
-                        title = "SNI Optimization",
-                        subtitle = "Omit TLS SNI for GitHub & Fastly domains while keeping strict certificate checks",
-                        checked = sniDisguiseEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onToggleSniDisguise(checked)
-                        },
-                    )
-                }
-            }
-
-            item(key = "settings-sync-storage") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Background Sync & Offline Queue")
-                CleanSurfaceBand {
-                    SettingsToggleRow(
-                        icon = LitHubIcons.Schedule,
-                        title = "Background sync",
-                        subtitle = "Periodically refresh notifications and PRs in the background",
-                        checked = backgroundSyncEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) haptics.toggleOn() else haptics.toggleOff()
-                            onToggleBackgroundSync(checked)
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = backgroundSyncEnabled,
-                        enter = LitHubMotion.expandEnter(),
-                        exit = LitHubMotion.collapseExit(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "Sync interval",
-                                style = LitHubMetaTextStyle,
-                                color = extended.textTertiary,
-                            )
-                            SettingsSegmentedRow(
-                                options = listOf(
-                                    15 to "15m",
-                                    30 to "30m",
-                                    60 to "60m",
-                                ),
-                                selected = when {
-                                    backgroundSyncIntervalMinutes <= 15 -> 15
-                                    backgroundSyncIntervalMinutes >= 60 -> 60
-                                    else -> 30
-                                },
-                                onSelect = { minutes ->
-                                    haptics.segmentTick()
-                                    onSelectBackgroundSyncInterval(minutes)
-                                },
-                            )
-                        }
-                    }
-
-                    LitHubHairlineDivider(startIndent = 16.dp)
-
-                    val pendingSubtitle = when {
-                        isReplayingPending -> "Replaying queued offline actions…"
-                        pendingActionsCount == 0 -> "No pending offline actions"
-                        pendingActionsCount == 1 -> "1 action waiting to sync"
-                        else -> "$pendingActionsCount actions waiting to sync"
-                    }
-                    SettingsActionRow(
-                        icon = LitHubIcons.History,
-                        iconTint = if (pendingActionsCount > 0) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        title = "Sync pending now",
-                        subtitle = pendingSubtitle,
-                        enabled = pendingActionsCount > 0 && !isReplayingPending,
-                        onClick = onReplayPendingActions,
-                        trailing = when {
-                            isReplayingPending -> {
-                                {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 1.8.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            pendingActionsCount > 0 -> {
-                                {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    ) {
-                                        Text(
-                                            text = "$pendingActionsCount",
-                                            style = LitHubMetaTextStyle.tabularNumbers().copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            else -> null
-                        },
-                    )
-
-                    LitHubHairlineDivider(startIndent = 16.dp)
-
-                    val syncSubtitle = "$cachedRepoCount repos · $cachedPrCount PRs · $unreadNotificationCount unread"
-                    SettingsActionRow(
-                        icon = LitHubIcons.Sync,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = if (isSyncing) "Syncing…" else "Sync now",
-                        subtitle = syncSubtitle,
-                        enabled = !isSyncing,
-                        onClick = onSyncNow,
-                        trailing = if (isSyncing) {
-                            {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-
-                    SettingsActionRow(
-                        icon = LitHubIcons.DeleteOutline,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Clear cache",
-                        subtitle = buildString {
-                            append(formatCacheBytes(cacheStorageStats.totalDiskBytes))
-                            if (cacheStorageStats.memoryEntryCount > 0) {
-                                append(" · ${cacheStorageStats.memoryEntryCount} in memory")
-                            }
-                            append(" · Images, HTTP & offline data")
-                        },
-                        onClick = onClearCache,
-                    )
-                }
-            }
-
-            item(key = "settings-account") {
-                Spacer(modifier = Modifier.height(16.dp))
-                LitHubSectionHeader(title = "Accounts")
-                CleanSurfaceBand {
-                    val accountSubtitle = buildString {
-                        if (!activeAccountLogin.isNullOrBlank()) {
-                            append("@$activeAccountLogin")
-                        }
-                        if (accountCount > 1) {
-                            if (isNotEmpty()) append(" · ")
-                            append("$accountCount accounts")
-                        }
-                    }.ifBlank { "Manage signed-in accounts" }
-
-                    SettingsActionRow(
-                        icon = LitHubIcons.Person,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Switch account",
-                        subtitle = accountSubtitle,
-                        onClick = onOpenAccountSwitcher,
-                        trailing = {
-                            Icon(
-                                imageVector = LitHubIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = extended.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
-
-                    SettingsActionRow(
-                        icon = LitHubIcons.Logout,
-                        iconTint = extended.coral,
-                        title = "Sign out",
-                        titleColor = extended.coral,
-                        onClick = onSignOut,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ThemeSegmentedRow(
-    selected: ThemeMode,
-    onSelect: (ThemeMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val options = remember {
-        listOf(
-            ThemeMode.SYSTEM to "System",
-            ThemeMode.LIGHT to "Light",
-            ThemeMode.DARK to "Dark",
-        )
-    }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(extended.segmentedTrack)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEach { (mode, label) ->
-            val isSelected = selected == mode
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "themeSegmentBg_${mode.name}",
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "themeSegmentText_${mode.name}",
-            )
-            Surface(
-                onClick = { onSelect(mode) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp),
-                shape = RoundedCornerShape(6.dp),
-                color = bgColor,
-                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                shadowElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun formatCacheBytes(bytes: Long): String = when {
-    bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
-    bytes < 1024L * 1024L -> String.format("%.1f KB", bytes / 1024.0)
-    else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-}
-
-@Composable
-private fun CodeThemeRow(
-    theme: CodeTheme,
-    selected: Boolean,
-    isDark: Boolean,
-    onClick: () -> Unit,
-) {
-    val swatches = remember(theme, isDark) { codeThemeSwatches(theme, isDark) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            swatches.forEach { color ->
-                Canvas(modifier = Modifier.size(8.dp)) {
-                    drawCircle(color = color)
-                }
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = theme.label,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Icon(
-                imageVector = LitHubIcons.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-private fun codeThemeSwatches(theme: CodeTheme, isDark: Boolean): List<Color> = when (theme) {
-    CodeTheme.VITESSE -> if (isDark) {
-        listOf(Color(0xFF4D9375), Color(0xFF80A665), Color(0xFFC98A7D))
-    } else {
-        listOf(Color(0xFF1E754F), Color(0xFF59873A), Color(0xFFB56959))
-    }
-    CodeTheme.TOKYO_NIGHT -> if (isDark) {
-        listOf(Color(0xFFBB9AF7), Color(0xFF7AA2F7), Color(0xFF9ECE6A))
-    } else {
-        listOf(Color(0xFF7847BD), Color(0xFF2E7DE9), Color(0xFF587539))
-    }
-    CodeTheme.FLEXOKI -> if (isDark) {
-        listOf(Color(0xFF879A39), Color(0xFF4385BE), Color(0xFFDA702C))
-    } else {
-        listOf(Color(0xFF66800B), Color(0xFF205EA6), Color(0xFFBC5215))
-    }
-    CodeTheme.ATOM_ONE -> if (isDark) {
-        listOf(Color(0xFFC678DD), Color(0xFF61AFEF), Color(0xFF98C379))
-    } else {
-        listOf(Color(0xFFA626A4), Color(0xFF4078F2), Color(0xFF50A14F))
-    }
-}
-
-@Composable
-private fun SettingsActionRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String? = null,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 56.dp)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = titleColor,
-                maxLines = 1,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (trailing != null) {
-            Spacer(modifier = Modifier.width(8.dp))
-            trailing()
-        }
-    }
-}
-
-@Composable
-private fun SettingsToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = LitHubMetaTextStyle,
-                color = extended.textTertiary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun <T> SettingsSegmentedRow(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(extended.segmentedTrack)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = selected == value
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "settingsSegmentBg_$label",
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "settingsSegmentText_$label",
-            )
-            Surface(
-                onClick = { onSelect(value) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp),
-                shape = RoundedCornerShape(6.dp),
-                color = bgColor,
-                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                shadowElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
     }
 }

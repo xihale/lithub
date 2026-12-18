@@ -11,8 +11,8 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
-import coil3.svg.SvgDecoder
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.DarkModeSvgDecoder
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -96,7 +96,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                     .build()
             }
             .components {
-                add(SvgDecoder.Factory(scaleToDensity = true))
+                add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
                 add(
                     OkHttpNetworkFetcherFactory(
                         callFactory = { imageOkHttpClient },

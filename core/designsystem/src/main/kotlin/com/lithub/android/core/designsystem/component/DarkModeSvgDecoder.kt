@@ -1,0 +1,126 @@
+package com.lithub.android.core.designsystem.component
+
+import coil3.ImageLoader
+import coil3.decode.DecodeResult
+import coil3.decode.Decoder
+import coil3.decode.ImageSource
+import coil3.fetch.SourceFetchResult
+import coil3.request.Options
+import coil3.svg.SvgDecoder
+import okio.Buffer
+import okio.BufferedSource
+
+/**
+ * Coil 3 [Decoder] wrapping [SvgDecoder] that rewrites forced-light SVG XML for dark theme
+ * according to [SvgDarkThemeExtraKey] and [SvgAdaptationModeExtraKey] before rasterization.
+ */
+class DarkModeSvgDecoder(
+    private val source: ImageSource,
+    private val options: Options,
+    private val mode: SvgAdaptationMode,
+    private val useViewBoundsAsIntrinsicSize: Boolean = true,
+    private val renderToBitmap: Boolean = true,
+    private val scaleToDensity: Boolean = false,
+) : Decoder {
+
+    override suspend fun decode(): DecodeResult? {
+        val rawBytes = source.use { imageSource ->
+            imageSource.source().readByteArray()
+        }
+        val finalBytes = if (rawBytes.size <= MAX_REWRITE_BYTES) {
+            val rawXml = rawBytes.decodeToString()
+            val adaptedXml = SvgDarkModeRewriter.adapt(
+                svgXml = rawXml,
+                isDarkTheme = true,
+                mode = mode,
+            )
+            if (adaptedXml === rawXml) rawBytes else adaptedXml.encodeToByteArray()
+        } else {
+            rawBytes
+        }
+
+        val buffer = Buffer().write(finalBytes)
+        val adaptedSource = ImageSource(
+            source = buffer,
+            fileSystem = options.fileSystem,
+        )
+        return SvgDecoder(
+            source = adaptedSource,
+            options = options,
+            useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
+            renderToBitmap = renderToBitmap,
+            scaleToDensity = scaleToDensity,
+        ).decode()
+    }
+
+    class Factory(
+        val useViewBoundsAsIntrinsicSize: Boolean = true,
+        val renderToBitmap: Boolean = true,
+        val scaleToDensity: Boolean = false,
+    ) : Decoder.Factory {
+
+        private val delegate = SvgDecoder.Factory(
+            useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
+            renderToBitmap = renderToBitmap,
+            scaleToDensity = scaleToDensity,
+        )
+
+        override fun create(
+            result: SourceFetchResult,
+            options: Options,
+            imageLoader: ImageLoader,
+        ): Decoder? {
+            if (!isSvgPayload(result.mimeType, result.source.source())) {
+                return null
+            }
+
+            val isDarkTheme = options.extras[SvgDarkThemeExtraKey] ?: false
+            val mode = options.extras[SvgAdaptationModeExtraKey] ?: SvgAdaptationMode.AUTO
+            if (!isDarkTheme || mode == SvgAdaptationMode.OFF) {
+                return delegate.create(result, options, imageLoader)
+            }
+
+            return DarkModeSvgDecoder(
+                source = result.source,
+                options = options,
+                mode = mode,
+                useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
+                renderToBitmap = renderToBitmap,
+                scaleToDensity = scaleToDensity,
+            )
+        }
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            return other is Factory &&
+                useViewBoundsAsIntrinsicSize == other.useViewBoundsAsIntrinsicSize &&
+                renderToBitmap == other.renderToBitmap &&
+                scaleToDensity == other.scaleToDensity
+        }
+
+        override fun hashCode(): Int {
+            var result = useViewBoundsAsIntrinsicSize.hashCode()
+            result = 31 * result + renderToBitmap.hashCode()
+            result = 31 * result + scaleToDensity.hashCode()
+            return result
+        }
+    }
+
+    internal companion object {
+        private const val MIME_TYPE_SVG = "image/svg+xml"
+        private const val PEEK_HEADER_BYTES = 1024L
+        private const val MAX_REWRITE_BYTES = 2 * 1024 * 1024
+
+        internal fun isSvgPayload(mimeType: String?, source: BufferedSource): Boolean {
+            if (mimeType != null && mimeType.substringBefore(';').trim().equals(MIME_TYPE_SVG, ignoreCase = true)) {
+                return true
+            }
+            val peek = source.peek()
+            peek.request(PEEK_HEADER_BYTES)
+            val available = minOf(peek.buffer.size, PEEK_HEADER_BYTES)
+            if (available <= 0L) return false
+            val header = peek.buffer.clone().readUtf8(available)
+            return header.contains("<svg", ignoreCase = true)
+        }
+    }
+}

@@ -1,10 +1,12 @@
 package com.lithub.android.core.designsystem.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 // Light Mode (Primary — Pure Crisp Paper Canvas)
 val ThingsLightCanvas = Color(0xFFFFFFFF)
@@ -59,6 +61,19 @@ val LitHubAmberDark = Color(0xFFD29922)
 val LitHubAmberContainerDark = Color(0xFF302410)
 val LitHubPurpleDark = Color(0xFFA371F7)
 val LitHubPurpleContainerDark = Color(0xFF241B38)
+
+// Pure Black (AMOLED / OLED) Dark Mode Tokens
+val AmoledBlack = Color(0xFF000000)
+val AmoledSurfaceLow = Color(0xFF0A0A0A)
+val AmoledSurface = Color(0xFF121212)
+val AmoledSurfaceHigh = Color(0xFF1A1A1A)
+val AmoledSurfaceHighest = Color(0xFF242424)
+val AmoledOutlineVariant = Color(0x24FFFFFF)
+val AmoledCardBorder = Color(0x1FFFFFFF)
+val AmoledHairline = Color(0x18FFFFFF)
+val AmoledCodeWell = Color(0xFF080808)
+val AmoledSegmentedTrack = Color(0xFF0C0C0C)
+val AmoledSegmentedActive = Color(0xFF1E1E1E)
 
 val LitHubLightColorScheme = lightColorScheme(
     primary = ThingsBlue,
@@ -202,5 +217,93 @@ val DarkLitHubExtendedColors = LitHubExtendedColors(
     shimmerHighlight = Color(0xFF2B3442),
     isDark = true,
 )
+
+val PureBlackLitHubExtendedColors = DarkLitHubExtendedColors.copy(
+    hairline = AmoledHairline,
+    codeWell = AmoledCodeWell,
+    subtlePill = AmoledSurface,
+    cardSurface = AmoledSurfaceLow,
+    surfaceInset = AmoledSurface,
+    cardBorder = AmoledCardBorder,
+    segmentedTrack = AmoledSegmentedTrack,
+    segmentedActive = AmoledSegmentedActive,
+    shimmerBase = AmoledSurface,
+    shimmerHighlight = AmoledSurfaceHigh,
+    isDark = true,
+)
+
+/**
+ * Converts any dark [ColorScheme] (static [LitHubDarkColorScheme] or Material You
+ * `dynamicDarkColorScheme`) into a true AMOLED Pure Black scheme (`#000000` canvas)
+ * with stepped dark-neutral elevated containers while preserving accent colors.
+ */
+fun ColorScheme.toPureBlackDarkScheme(): ColorScheme = copy(
+    background = AmoledBlack,
+    surface = AmoledBlack,
+    surfaceDim = AmoledBlack,
+    surfaceBright = AmoledSurfaceHigh,
+    surfaceContainerLowest = AmoledBlack,
+    surfaceContainerLow = AmoledSurfaceLow,
+    surfaceContainer = AmoledSurface,
+    surfaceContainerHigh = AmoledSurfaceHigh,
+    surfaceContainerHighest = AmoledSurfaceHighest,
+    surfaceVariant = AmoledSurface,
+    outlineVariant = AmoledOutlineVariant,
+    surfaceTint = Color.Transparent,
+)
+
+/**
+ * Adjusts ink and border contrast for [ThemeContrast.MEDIUM] and [ThemeContrast.HIGH].
+ */
+fun ColorScheme.withContrast(
+    contrast: ThemeContrast,
+    darkTheme: Boolean,
+): ColorScheme = when (contrast) {
+    ThemeContrast.STANDARD -> this
+    ThemeContrast.MEDIUM -> {
+        val targetInk = if (darkTheme) Color.White else Color.Black
+        val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
+        copy(
+            onBackground = lerp(onBackground, targetInk, 0.35f),
+            onSurface = lerp(onSurface, targetInk, 0.35f),
+            onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.30f),
+            outline = lerp(outline, targetInk, 0.25f),
+            outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.22f else 0.18f),
+        )
+    }
+    ThemeContrast.HIGH -> {
+        val targetInk = if (darkTheme) Color.White else Color.Black
+        val borderBase = if (darkTheme) Color.White else ThingsLightPrimaryInk
+        copy(
+            onBackground = targetInk,
+            onSurface = targetInk,
+            onSurfaceVariant = lerp(onSurfaceVariant, targetInk, 0.65f),
+            outline = lerp(outline, targetInk, 0.55f),
+            outlineVariant = borderBase.copy(alpha = if (darkTheme) 0.36f else 0.32f),
+        )
+    }
+}
+
+fun LitHubExtendedColors.withContrast(contrast: ThemeContrast): LitHubExtendedColors = when (contrast) {
+    ThemeContrast.STANDARD -> this
+    ThemeContrast.MEDIUM -> {
+        val targetInk = if (isDark) Color.White else Color.Black
+        val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
+        copy(
+            hairline = borderBase.copy(alpha = if (isDark) 0.18f else 0.14f),
+            cardBorder = borderBase.copy(alpha = if (isDark) 0.24f else 0.20f),
+            textTertiary = lerp(textTertiary, targetInk, 0.25f),
+        )
+    }
+    ThemeContrast.HIGH -> {
+        val targetInk = if (isDark) Color.White else Color.Black
+        val borderBase = if (isDark) Color.White else ThingsLightPrimaryInk
+        copy(
+            hairline = borderBase.copy(alpha = if (isDark) 0.32f else 0.28f),
+            cardBorder = borderBase.copy(alpha = if (isDark) 0.42f else 0.38f),
+            textTertiary = lerp(textTertiary, targetInk, 0.55f),
+        )
+    }
+}
 
 val LocalLitHubExtendedColors = staticCompositionLocalOf { LightLitHubExtendedColors }

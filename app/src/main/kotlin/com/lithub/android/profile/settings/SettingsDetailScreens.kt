@@ -1,0 +1,975 @@
+package com.lithub.android.profile.settings
+
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lithub.android.BuildConfig
+import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
+import com.lithub.android.core.designsystem.theme.LitHubMotion
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.ThemeMode
+
+@Composable
+fun AppearanceSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.APPEARANCE.title,
+        onBack = onBack,
+    ) {
+        item(key = "appearance-theme") {
+            SettingsGroupLabel(title = "Theme")
+            SettingsGroupCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Color mode",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
+                    SettingsSegmentedRow(
+                        options = listOf(
+                            ThemeMode.SYSTEM to "System",
+                            ThemeMode.LIGHT to "Light",
+                            ThemeMode.DARK to "Dark",
+                        ),
+                        selected = state.themeMode,
+                        onSelect = { mode ->
+                            haptics.segmentTick()
+                            callbacks.onSelectTheme(mode)
+                        },
+                    )
+                }
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                val pureBlackSubtitle = if (state.themeMode == ThemeMode.LIGHT) {
+                    "Uses true #000000 OLED surfaces when dark mode is active"
+                } else {
+                    "True #000000 black background with stepped dark OLED surfaces"
+                }
+                SettingsToggleRow(
+                    icon = LitHubIcons.WbSunny,
+                    title = "Pure Black (AMOLED)",
+                    subtitle = pureBlackSubtitle,
+                    checked = state.pureBlackDarkMode,
+                    enabled = state.themeMode != ThemeMode.LIGHT,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onTogglePureBlackDarkMode(checked)
+                    },
+                )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                    SettingsToggleRow(
+                        icon = LitHubIcons.Star,
+                        title = "Dynamic Color",
+                        subtitle = "Match wallpaper palette using Material You",
+                        checked = state.dynamicColor,
+                        onCheckedChange = { checked ->
+                            if (checked) haptics.toggleOn() else haptics.toggleOff()
+                            callbacks.onToggleDynamicColor(checked)
+                        },
+                    )
+                }
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Contrast level",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                    )
+                    SettingsSegmentedRow(
+                        options = listOf(
+                            UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
+                            UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
+                            UserPreferencesDataStore.CONTRAST_HIGH to "High",
+                        ),
+                        selected = state.themeContrast.uppercase().let {
+                            when (it) {
+                                UserPreferencesDataStore.CONTRAST_MEDIUM,
+                                UserPreferencesDataStore.CONTRAST_HIGH,
+                                -> it
+                                else -> UserPreferencesDataStore.CONTRAST_STANDARD
+                            }
+                        },
+                        onSelect = { contrast ->
+                            haptics.segmentTick()
+                            callbacks.onSelectThemeContrast(contrast)
+                        },
+                    )
+                }
+            }
+        }
+
+        item(key = "appearance-interaction") {
+            SettingsGroupLabel(title = "Interaction & Motion")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Pause,
+                    title = "Reduced motion",
+                    subtitle = "Minimize transitions and spring animations across the app",
+                    checked = state.reducedMotionEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleReducedMotion(checked)
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsToggleRow(
+                    icon = LitHubIcons.CheckCircleOutline,
+                    title = "Haptic feedback",
+                    subtitle = "Subtle tactile confirmation for switches, tabs, and actions",
+                    checked = state.hapticFeedbackEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn()
+                        callbacks.onToggleHapticFeedback(checked)
+                    },
+                )
+            }
+        }
+
+        item(key = "appearance-navigation-language") {
+            SettingsGroupLabel(title = "Navigation & Language")
+            SettingsGroupCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Explore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Default start tab",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    SettingsSegmentedRow(
+                        options = listOf(
+                            UserPreferencesDataStore.START_TAB_TODAY to "Today",
+                            UserPreferencesDataStore.START_TAB_INBOX to "Inbox",
+                            UserPreferencesDataStore.START_TAB_EXPLORE to "Explore",
+                            UserPreferencesDataStore.START_TAB_PROFILE to "Profile",
+                        ),
+                        selected = state.defaultStartTab.uppercase().let {
+                            when (it) {
+                                UserPreferencesDataStore.START_TAB_INBOX,
+                                UserPreferencesDataStore.START_TAB_EXPLORE,
+                                UserPreferencesDataStore.START_TAB_PROFILE,
+                                -> it
+                                else -> UserPreferencesDataStore.START_TAB_TODAY
+                            }
+                        },
+                        onSelect = { tab ->
+                            haptics.segmentTick()
+                            callbacks.onSelectDefaultStartTab(tab)
+                        },
+                    )
+                }
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "App language",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    SettingsSegmentedRow(
+                        options = listOf(
+                            "" to "System",
+                            "en" to "English",
+                            "zh" to "中文",
+                        ),
+                        selected = when {
+                            state.appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
+                            state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
+                            else -> ""
+                        },
+                        onSelect = { tag ->
+                            haptics.segmentTick()
+                            callbacks.onSelectAppLanguage(tag)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReadingSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.READING.title,
+        onBack = onBack,
+    ) {
+        item(key = "reading-svg-adaptation") {
+            SettingsGroupLabel(title = "SVG Dark-Mode Adaptation")
+            SettingsGroupCard {
+                val normalizedSvgMode = state.svgDarkModeAdaptation.uppercase().let {
+                    when (it) {
+                        UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
+                        UserPreferencesDataStore.SVG_ADAPTATION_OFF,
+                        -> it
+                        else -> UserPreferencesDataStore.SVG_ADAPTATION_AUTO
+                    }
+                }
+                SettingsChoiceRow(
+                    title = "Auto (Recommended)",
+                    subtitle = "Rewrites forced-light README diagrams & dark strokes for dark mode while preserving colorful badges",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_AUTO)
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsChoiceRow(
+                    title = "Smart Invert",
+                    subtitle = "Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT)
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsChoiceRow(
+                    title = "Off",
+                    subtitle = "Render all README and Markdown SVGs exactly as authored",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_OFF,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_OFF)
+                    },
+                )
+            }
+        }
+
+        item(key = "reading-code-theme") {
+            SettingsGroupLabel(title = "Code Theme")
+            SettingsGroupCard {
+                CodeTheme.entries.forEachIndexed { index, theme ->
+                    if (index > 0) {
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                    }
+                    CodeThemeRow(
+                        theme = theme,
+                        selected = state.codeTheme == theme,
+                        isDark = extended.isDark,
+                        onClick = {
+                            haptics.segmentTick()
+                            callbacks.onSelectCodeTheme(theme)
+                        },
+                    )
+                }
+            }
+        }
+
+        item(key = "reading-code-display") {
+            SettingsGroupLabel(title = "Code Display")
+            SettingsGroupCard {
+                val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Code,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Code font size",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = "${clampedFontSize}sp",
+                            style = LitHubMetaTextStyle.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Slider(
+                        value = clampedFontSize.toFloat(),
+                        onValueChange = { value ->
+                            val rounded = value.toInt().coerceIn(11, 18)
+                            if (rounded != clampedFontSize) {
+                                haptics.segmentTick()
+                                callbacks.onChangeCodeFontSizeSp(rounded)
+                            }
+                        },
+                        valueRange = 11f..18f,
+                        steps = 6,
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = extended.segmentedTrack,
+                    ) {
+                        Text(
+                            text = "val review = pullRequest.approve()",
+                            fontFamily = LitHubMonoFamily,
+                            fontSize = clampedFontSize.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.WrapText,
+                    title = "Default code word wrap",
+                    subtitle = "Wrap long lines by default in code viewer and diffs",
+                    checked = state.codeWordWrapDefault,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleCodeWordWrapDefault(checked)
+                    },
+                )
+            }
+        }
+
+        item(key = "reading-links") {
+            SettingsGroupLabel(title = "External Links")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.OpenInNew,
+                    title = "Open links in Custom Tabs",
+                    subtitle = "Open web links inside an in-app browser tab instead of leaving LitHub",
+                    checked = state.openLinksInCustomTabs,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleOpenLinksInCustomTabs(checked)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SyncSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.SYNC.title,
+        onBack = onBack,
+    ) {
+        item(key = "sync-schedule") {
+            SettingsGroupLabel(title = "Background Sync")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Schedule,
+                    title = "Background sync",
+                    subtitle = "Periodically refresh notifications, PRs, and widgets in the background",
+                    checked = state.backgroundSyncEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleBackgroundSync(checked)
+                    },
+                )
+                AnimatedVisibility(
+                    visible = state.backgroundSyncEnabled,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Sync interval",
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                        )
+                        SettingsSegmentedRow(
+                            options = listOf(
+                                15 to "15m",
+                                30 to "30m",
+                                60 to "60m",
+                            ),
+                            selected = when {
+                                state.backgroundSyncIntervalMinutes <= 15 -> 15
+                                state.backgroundSyncIntervalMinutes >= 60 -> 60
+                                else -> 30
+                            },
+                            onSelect = { minutes ->
+                                haptics.segmentTick()
+                                callbacks.onSelectBackgroundSyncInterval(minutes)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "sync-actions") {
+            SettingsGroupLabel(title = "Manual Sync & Offline Queue")
+            SettingsGroupCard {
+                val syncSubtitle =
+                    "${state.cachedRepoCount} repos · ${state.cachedPrCount} PRs · ${state.unreadNotificationCount} unread"
+                SettingsActionRow(
+                    icon = LitHubIcons.Sync,
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = if (state.isSyncing) "Syncing…" else "Sync now",
+                    subtitle = syncSubtitle,
+                    enabled = !state.isSyncing,
+                    onClick = callbacks.onSyncNow,
+                    trailing = if (state.isSyncing) {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 1.8.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                val pendingSubtitle = when {
+                    state.isReplayingPending -> "Replaying queued offline actions…"
+                    state.pendingActionsCount == 0 -> "No pending offline actions"
+                    state.pendingActionsCount == 1 -> "1 action waiting to sync"
+                    else -> "${state.pendingActionsCount} actions waiting to sync"
+                }
+                SettingsActionRow(
+                    icon = LitHubIcons.History,
+                    iconTint = if (state.pendingActionsCount > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    title = "Replay pending actions",
+                    subtitle = pendingSubtitle,
+                    enabled = state.pendingActionsCount > 0 && !state.isReplayingPending,
+                    onClick = callbacks.onReplayPendingActions,
+                    trailing = when {
+                        state.isReplayingPending -> {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        state.pendingActionsCount > 0 -> {
+                            {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                ) {
+                                    Text(
+                                        text = "${state.pendingActionsCount}",
+                                        style = LitHubMetaTextStyle.tabularNumbers().copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                        else -> null
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun NetworkSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.NETWORK.title,
+        onBack = onBack,
+    ) {
+        item(key = "network-endpoint") {
+            SettingsGroupLabel(title = "Active GitHub Endpoint")
+            SettingsGroupCard {
+                SettingsInfoRow(
+                    icon = LitHubIcons.Business,
+                    title = "GitHub host",
+                    value = state.activeHost.ifBlank { "github.com" },
+                    subtitle = "Switch enterprise endpoints via Account Switcher",
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.DataObject,
+                    title = "API endpoint",
+                    value = state.activeApiBaseUrl.removePrefix("https://").trimEnd('/'),
+                )
+            }
+        }
+
+        item(key = "network-acceleration") {
+            SettingsGroupLabel(title = "Network Acceleration")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Language,
+                    title = "DNS over HTTPS (DoH)",
+                    subtitle = "Resolve GitHub domains via AliDNS & DNSPod DoH to bypass DNS timeouts",
+                    checked = state.dohEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleDoh(checked)
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsToggleRow(
+                    icon = LitHubIcons.Key,
+                    title = "SNI Optimization",
+                    subtitle = "Omit TLS SNI for GitHub & Fastly domains while keeping strict certificate checks",
+                    checked = state.sniDisguiseEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleSniDisguise(checked)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PrivacySettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.PRIVACY.title,
+        onBack = onBack,
+    ) {
+        item(key = "privacy-app-lock") {
+            SettingsGroupLabel(title = "App Lock")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Key,
+                    title = "Biometric App Lock",
+                    subtitle = "Require fingerprint, face, or device PIN after leaving the app",
+                    checked = state.biometricLockEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleBiometricLock(checked)
+                    },
+                )
+                AnimatedVisibility(
+                    visible = state.biometricLockEnabled,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Lock timeout",
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                        )
+                        SettingsSegmentedRow(
+                            options = listOf(
+                                0 to "Immediate",
+                                60 to "1 min",
+                                300 to "5 min",
+                            ),
+                            selected = when (state.biometricLockTimeoutSeconds) {
+                                0 -> 0
+                                300 -> 300
+                                else -> 60
+                            },
+                            onSelect = { seconds ->
+                                haptics.segmentTick()
+                                callbacks.onSelectBiometricTimeout(seconds)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "privacy-screen-protection") {
+            SettingsGroupLabel(title = "Screen Protection")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.VisibilityOff,
+                    title = "Privacy screen",
+                    subtitle = "Hide app content in recents and block screenshots (FLAG_SECURE)",
+                    checked = state.privacyScreenEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onTogglePrivacyScreen(checked)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StorageSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear local cache?") },
+            text = {
+                Text(
+                    "This removes cached HTTP responses, images, and offline repository snapshots " +
+                        "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
+                        "Your signed-in accounts and preferences will be kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        haptics.segmentTick()
+                        callbacks.onClearCache()
+                    },
+                ) {
+                    Text("Clear", color = extended.coral)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.STORAGE.title,
+        onBack = onBack,
+    ) {
+        item(key = "storage-breakdown") {
+            SettingsGroupLabel(title = "Cache Breakdown")
+            SettingsGroupCard {
+                SettingsInfoRow(
+                    icon = LitHubIcons.FolderOpen,
+                    title = "Total disk cache",
+                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.Description,
+                    title = "Image cache",
+                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.imageCacheBytes),
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.Download,
+                    title = "HTTP cache",
+                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.httpCacheBytes),
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.DataObject,
+                    title = "In-memory entries",
+                    value = "${state.cacheStorageStats.memoryEntryCount}",
+                    subtitle = "${state.cachedRepoCount} cached repos · ${state.cachedPrCount} cached PRs",
+                )
+            }
+        }
+
+        item(key = "storage-actions") {
+            SettingsGroupLabel(title = "Maintenance")
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = LitHubIcons.Sync,
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = "Refresh storage stats",
+                    subtitle = "Recalculate current disk and memory usage",
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onRefreshCacheStats()
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsActionRow(
+                    icon = LitHubIcons.DeleteOutline,
+                    iconTint = extended.coral,
+                    title = "Clear local cache",
+                    titleColor = extended.coral,
+                    subtitle = "Free disk space without signing out",
+                    onClick = { showClearDialog = true },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountsSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.ACCOUNTS.title,
+        onBack = onBack,
+    ) {
+        item(key = "accounts-manage") {
+            SettingsGroupLabel(title = "GitHub Accounts")
+            SettingsGroupCard {
+                val accountSubtitle = buildString {
+                    if (!state.activeAccountLogin.isNullOrBlank()) {
+                        append("@${state.activeAccountLogin}")
+                    }
+                    if (state.accountCount > 1) {
+                        if (isNotEmpty()) append(" · ")
+                        append("${state.accountCount} accounts")
+                    }
+                }.ifBlank { "Manage signed-in accounts" }
+
+                SettingsActionRow(
+                    icon = LitHubIcons.Person,
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = "Switch or add account",
+                    subtitle = accountSubtitle,
+                    onClick = callbacks.onOpenAccountSwitcher,
+                    trailing = {
+                        Icon(
+                            imageVector = LitHubIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsActionRow(
+                    icon = LitHubIcons.Logout,
+                    iconTint = extended.coral,
+                    title = "Sign out",
+                    titleColor = extended.coral,
+                    subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
+                    onClick = callbacks.onSignOut,
+                )
+            }
+        }
+
+        item(key = "accounts-saved-replies") {
+            SettingsGroupLabel(title = "Saved Replies")
+            SettingsGroupCard {
+                val replySubtitle = when (state.savedRepliesCount) {
+                    0 -> "Saved on this device · None yet"
+                    1 -> "Saved on this device · 1 reply"
+                    else -> "Saved on this device · ${state.savedRepliesCount} replies"
+                }
+                SettingsActionRow(
+                    icon = LitHubIcons.ChatBubbleOutline,
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = "Local saved replies",
+                    subtitle = replySubtitle,
+                    onClick = callbacks.onOpenSavedReplies,
+                    trailing = {
+                        Icon(
+                            imageVector = LitHubIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.ABOUT.title,
+        onBack = onBack,
+    ) {
+        item(key = "about-app") {
+            SettingsGroupLabel(title = "Application")
+            SettingsGroupCard {
+                SettingsInfoRow(
+                    icon = LitHubIcons.Settings,
+                    title = "Version",
+                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.BugReport,
+                    title = "Build type",
+                    value = BuildConfig.BUILD_TYPE,
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.Code,
+                    title = "Android runtime",
+                    value = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.Business,
+                    title = "Active endpoint",
+                    value = state.activeHost.ifBlank { "github.com" },
+                )
+            }
+        }
+
+        item(key = "about-links") {
+            SettingsGroupLabel(title = "Links")
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = LitHubIcons.OpenInNew,
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = "GitHub Status",
+                    subtitle = "https://www.githubstatus.com",
+                    onClick = { callbacks.onOpenUrl("https://www.githubstatus.com") },
+                    trailing = {
+                        Icon(
+                            imageVector = LitHubIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}

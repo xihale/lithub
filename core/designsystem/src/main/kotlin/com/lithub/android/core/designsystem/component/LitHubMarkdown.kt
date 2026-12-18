@@ -82,8 +82,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -1405,6 +1407,8 @@ private fun TableCellImage(
     uriHandler: UriHandler,
 ) {
     val context = LocalContext.current
+    val isDark = LitHubTheme.extendedColors.isDark
+    val svgAdaptationMode = LocalSvgAdaptationMode.current
     val iconPx = with(LocalDensity.current) { TABLE_ICON_HEIGHT.roundToPx().coerceAtLeast(18) }
     val isAllowedUrl = remember(image.url) { isAllowedRemoteImageUrl(image.url) }
     var loadFailed by remember(image.url) { mutableStateOf(false) }
@@ -1430,7 +1434,7 @@ private fun TableCellImage(
         return
     }
 
-    val request = remember(image.url, context, iconPx, kind) {
+    val request = remember(image.url, context, iconPx, kind, isDark, svgAdaptationMode) {
         ImageRequest.Builder(context)
             .data(image.url)
             .apply {
@@ -1438,6 +1442,7 @@ private fun TableCellImage(
                     size(iconPx, iconPx)
                 }
             }
+            .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
             .crossfade(false)
             .build()
     }
@@ -1506,7 +1511,17 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData? {
         if (!isAllowedRemoteImageUrl(link)) return null
-        return Coil3ImageTransformerImpl.transform(link)
+        val context = LocalContext.current
+        val isDark = LitHubTheme.extendedColors.isDark
+        val svgAdaptationMode = LocalSvgAdaptationMode.current
+        val request = remember(link, context, isDark, svgAdaptationMode) {
+            ImageRequest.Builder(context)
+                .data(link)
+                .size(CoilSize.ORIGINAL)
+                .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+                .build()
+        }
+        return ImageData(rememberAsyncImagePainter(model = request))
     }
 
     @Composable
@@ -2562,13 +2577,16 @@ private fun preprocessProseChunk(
     out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
 }
 
+private const val GH_DARK_MODE_ONLY_FRAGMENT = "#gh-dark-mode-only"
+private const val GH_LIGHT_MODE_ONLY_FRAGMENT = "#gh-light-mode-only"
+
 private fun filterThemeUrl(url: String, isDark: Boolean): String? {
     return when {
-        url.endsWith("#gh-dark-mode-only", ignoreCase = true) ->
-            if (isDark) url.substringBefore("#gh-dark-mode-only") else null
+        url.endsWith(GH_DARK_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+            if (isDark) url.dropLast(GH_DARK_MODE_ONLY_FRAGMENT.length) else null
 
-        url.endsWith("#gh-light-mode-only", ignoreCase = true) ->
-            if (!isDark) url.substringBefore("#gh-light-mode-only") else null
+        url.endsWith(GH_LIGHT_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+            if (!isDark) url.dropLast(GH_LIGHT_MODE_ONLY_FRAGMENT.length) else null
 
         else -> url
     }

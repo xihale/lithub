@@ -68,6 +68,28 @@ data class ProfileUiState(
     val savedReplies: List<SavedReply> = emptyList(),
     val dohEnabled: Boolean = true,
     val sniDisguiseEnabled: Boolean = true,
+    val pureBlackDarkMode: Boolean = false,
+    val svgDarkModeAdaptation: String = UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
+    val hapticFeedbackEnabled: Boolean = true,
+    val openLinksInCustomTabs: Boolean = true,
+    val reducedMotionEnabled: Boolean = false,
+    val themeContrast: String = UserPreferencesDataStore.CONTRAST_STANDARD,
+    val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
+    val activeHost: String = StoredAccount.DEFAULT_HOST,
+    val activeApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,
+)
+
+private data class ExperiencePrefsBundle(
+    val pureBlackDarkMode: Boolean,
+    val svgDarkModeAdaptation: String,
+    val hapticFeedbackEnabled: Boolean,
+    val openLinksInCustomTabs: Boolean,
+    val reducedMotionEnabled: Boolean,
+)
+
+private data class NavigationAndContrastBundle(
+    val themeContrast: String,
+    val defaultStartTab: String,
 )
 
 private data class SecurityAndSyncBundle(
@@ -113,6 +135,8 @@ private data class AccountBundle(
     val signedInUser: GitHubUser?,
     val accounts: List<StoredAccount>,
     val activeAccountLogin: String?,
+    val activeHost: String,
+    val activeApiBaseUrl: String,
 )
 
 @HiltViewModel
@@ -146,11 +170,16 @@ class ProfileViewModel @Inject constructor(
         } else {
             null
         }
+        val activeAccount = accounts.firstOrNull {
+            it.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
+        }
         AccountBundle(
             authState = authState,
             signedInUser = effectiveUser,
             accounts = accounts,
             activeAccountLogin = activeLogin ?: effectiveUser?.login,
+            activeHost = activeAccount?.host?.takeIf { it.isNotBlank() } ?: userPreferences.host,
+            activeApiBaseUrl = activeAccount?.apiBaseUrl?.takeIf { it.isNotBlank() } ?: userPreferences.apiBaseUrl,
         )
     }
 
@@ -291,13 +320,47 @@ class ProfileViewModel @Inject constructor(
         userPreferences.sniDisguiseEnabled,
     ) { doh, sni -> doh to sni }
 
+    private val experiencePrefsFlow = combine(
+        userPreferences.pureBlackDarkMode,
+        userPreferences.svgDarkModeAdaptation,
+        userPreferences.hapticFeedbackEnabled,
+        userPreferences.openLinksInCustomTabs,
+        userPreferences.reducedMotionEnabled,
+    ) { pureBlack, svgMode, haptics, customTabs, reducedMotion ->
+        ExperiencePrefsBundle(
+            pureBlackDarkMode = pureBlack,
+            svgDarkModeAdaptation = svgMode,
+            hapticFeedbackEnabled = haptics,
+            openLinksInCustomTabs = customTabs,
+            reducedMotionEnabled = reducedMotion,
+        )
+    }
+
+    private val navigationAndContrastFlow = combine(
+        userPreferences.themeContrast,
+        userPreferences.defaultStartTab,
+    ) { contrast, startTab ->
+        NavigationAndContrastBundle(
+            themeContrast = contrast,
+            defaultStartTab = startTab,
+        )
+    }
+
+    private val extraPrefsFlow = combine(
+        networkAccelFlow,
+        experiencePrefsFlow,
+        navigationAndContrastFlow,
+    ) { networkAccel, experience, navContrast ->
+        Triple(networkAccel, experience, navContrast)
+    }
+
     private val settingsBundleFlow = combine(
         themePrefsFlow,
         securityAndSyncFlow,
         readingAndLocalFlow,
-        networkAccelFlow,
-    ) { themeTriple, securitySync, readingLocal, networkAccel ->
-        listOf(themeTriple, securitySync, readingLocal, networkAccel)
+        extraPrefsFlow,
+    ) { themeTriple, securitySync, readingLocal, extraPrefs ->
+        listOf(themeTriple, securitySync, readingLocal, extraPrefs)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -311,7 +374,10 @@ class ProfileViewModel @Inject constructor(
         val (themeMode, codeTheme, dynamicColor) = settingsList[0] as Triple<ThemeMode, CodeTheme, Boolean>
         val securitySync = settingsList[1] as SecurityAndSyncBundle
         val readingLocal = settingsList[2] as ReadingAndLocalBundle
-        val (dohEnabled, sniDisguiseEnabled) = settingsList[3] as Pair<Boolean, Boolean>
+        val extraPrefs = settingsList[3] as Triple<Pair<Boolean, Boolean>, ExperiencePrefsBundle, NavigationAndContrastBundle>
+        val (dohEnabled, sniDisguiseEnabled) = extraPrefs.first
+        val experience = extraPrefs.second
+        val navContrast = extraPrefs.third
         ProfileUiState(
             themeMode = themeMode,
             codeTheme = codeTheme,
@@ -345,6 +411,15 @@ class ProfileViewModel @Inject constructor(
             savedReplies = readingLocal.savedReplies,
             dohEnabled = dohEnabled,
             sniDisguiseEnabled = sniDisguiseEnabled,
+            pureBlackDarkMode = experience.pureBlackDarkMode,
+            svgDarkModeAdaptation = experience.svgDarkModeAdaptation,
+            hapticFeedbackEnabled = experience.hapticFeedbackEnabled,
+            openLinksInCustomTabs = experience.openLinksInCustomTabs,
+            reducedMotionEnabled = experience.reducedMotionEnabled,
+            themeContrast = navContrast.themeContrast,
+            defaultStartTab = navContrast.defaultStartTab,
+            activeHost = accountBundle.activeHost,
+            activeApiBaseUrl = accountBundle.activeApiBaseUrl,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -570,6 +645,48 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferences.setSniDisguiseEnabled(enabled)
             networkAccelerationController.onSettingsChanged()
+        }
+    }
+
+    fun setPureBlackDarkMode(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setPureBlackDarkMode(enabled)
+        }
+    }
+
+    fun setSvgDarkModeAdaptation(mode: String) {
+        viewModelScope.launch {
+            userPreferences.setSvgDarkModeAdaptation(mode)
+        }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setHapticFeedbackEnabled(enabled)
+        }
+    }
+
+    fun setOpenLinksInCustomTabs(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setOpenLinksInCustomTabs(enabled)
+        }
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setReducedMotionEnabled(enabled)
+        }
+    }
+
+    fun setThemeContrast(contrast: String) {
+        viewModelScope.launch {
+            userPreferences.setThemeContrast(contrast)
+        }
+    }
+
+    fun setDefaultStartTab(tab: String) {
+        viewModelScope.launch {
+            userPreferences.setDefaultStartTab(tab)
         }
     }
 

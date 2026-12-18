@@ -137,6 +137,13 @@ class UserPreferencesDataStore internal constructor(
         val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
         val DOH_ENABLED = booleanPreferencesKey("network_doh_enabled")
         val SNI_DISGUISE_ENABLED = booleanPreferencesKey("network_sni_disguise_enabled")
+        val PURE_BLACK_DARK_MODE = booleanPreferencesKey("pure_black_dark_mode")
+        val SVG_DARK_MODE_ADAPTATION = stringPreferencesKey("svg_dark_mode_adaptation")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val OPEN_LINKS_IN_CUSTOM_TABS = booleanPreferencesKey("open_links_in_custom_tabs")
+        val REDUCED_MOTION_ENABLED = booleanPreferencesKey("reduced_motion_enabled")
+        val THEME_CONTRAST = stringPreferencesKey("theme_contrast")
+        val DEFAULT_START_TAB = stringPreferencesKey("default_start_tab")
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
     }
 
@@ -285,6 +292,34 @@ class UserPreferencesDataStore internal constructor(
         enabled
     }.distinctUntilChanged()
 
+    val pureBlackDarkMode: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.PURE_BLACK_DARK_MODE] ?: false
+    }.distinctUntilChanged()
+
+    val svgDarkModeAdaptation: Flow<String> = dataStore.data.map { prefs ->
+        normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION])
+    }.distinctUntilChanged()
+
+    val hapticFeedbackEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true
+    }.distinctUntilChanged()
+
+    val openLinksInCustomTabs: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] ?: true
+    }.distinctUntilChanged()
+
+    val reducedMotionEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.REDUCED_MOTION_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    val themeContrast: Flow<String> = dataStore.data.map { prefs ->
+        normalizeThemeContrast(prefs[Keys.THEME_CONTRAST])
+    }.distinctUntilChanged()
+
+    val defaultStartTab: Flow<String> = dataStore.data.map { prefs ->
+        normalizeStartTab(prefs[Keys.DEFAULT_START_TAB])
+    }.distinctUntilChanged()
+
     override suspend fun setBiometricLockEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.BIOMETRIC_LOCK_ENABLED] = enabled
@@ -337,6 +372,51 @@ class UserPreferencesDataStore internal constructor(
         cachedSniDisguiseEnabled = enabled
         dataStore.edit { prefs ->
             prefs[Keys.SNI_DISGUISE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setPureBlackDarkMode(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PURE_BLACK_DARK_MODE] = enabled
+        }
+    }
+
+    suspend fun setSvgDarkModeAdaptation(mode: String) {
+        val normalized = normalizeSvgAdaptationMode(mode)
+        dataStore.edit { prefs ->
+            prefs[Keys.SVG_DARK_MODE_ADAPTATION] = normalized
+        }
+    }
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setOpenLinksInCustomTabs(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] = enabled
+        }
+    }
+
+    suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.REDUCED_MOTION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setThemeContrast(contrast: String) {
+        val normalized = normalizeThemeContrast(contrast)
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_CONTRAST] = normalized
+        }
+    }
+
+    suspend fun setDefaultStartTab(tab: String) {
+        val normalized = normalizeStartTab(tab)
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_START_TAB] = normalized
         }
     }
 
@@ -774,10 +854,42 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    private companion object {
-        const val PURPOSE_ACCESS_TOKEN = "access_token"
-        const val PURPOSE_PKCE_VERIFIER = "pkce_code_verifier"
-        const val PURPOSE_ACCOUNTS = "accounts_registry"
+    companion object {
+        private const val PURPOSE_ACCESS_TOKEN = "access_token"
+        private const val PURPOSE_PKCE_VERIFIER = "pkce_code_verifier"
+        private const val PURPOSE_ACCOUNTS = "accounts_registry"
+
+        const val SVG_ADAPTATION_AUTO = "AUTO"
+        const val SVG_ADAPTATION_SMART_INVERT = "SMART_INVERT"
+        const val SVG_ADAPTATION_OFF = "OFF"
+
+        const val CONTRAST_STANDARD = "STANDARD"
+        const val CONTRAST_MEDIUM = "MEDIUM"
+        const val CONTRAST_HIGH = "HIGH"
+
+        const val START_TAB_TODAY = "TODAY"
+        const val START_TAB_INBOX = "INBOX"
+        const val START_TAB_EXPLORE = "EXPLORE"
+        const val START_TAB_PROFILE = "PROFILE"
+
+        fun normalizeSvgAdaptationMode(raw: String?): String = when (raw?.trim()?.uppercase()) {
+            SVG_ADAPTATION_SMART_INVERT -> SVG_ADAPTATION_SMART_INVERT
+            SVG_ADAPTATION_OFF -> SVG_ADAPTATION_OFF
+            else -> SVG_ADAPTATION_AUTO
+        }
+
+        fun normalizeThemeContrast(raw: String?): String = when (raw?.trim()?.uppercase()) {
+            CONTRAST_MEDIUM -> CONTRAST_MEDIUM
+            CONTRAST_HIGH -> CONTRAST_HIGH
+            else -> CONTRAST_STANDARD
+        }
+
+        fun normalizeStartTab(raw: String?): String = when (raw?.trim()?.uppercase()) {
+            START_TAB_INBOX -> START_TAB_INBOX
+            START_TAB_EXPLORE -> START_TAB_EXPLORE
+            START_TAB_PROFILE -> START_TAB_PROFILE
+            else -> START_TAB_TODAY
+        }
     }
 }
 

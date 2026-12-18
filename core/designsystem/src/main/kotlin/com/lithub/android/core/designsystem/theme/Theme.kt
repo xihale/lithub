@@ -11,37 +11,82 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.lithub.android.core.model.CodeTheme
+
+enum class ThemeContrast(val storageValue: String) {
+    STANDARD("STANDARD"),
+    MEDIUM("MEDIUM"),
+    HIGH("HIGH"),
+    ;
+
+    companion object {
+        fun fromStorageValue(value: String?): ThemeContrast =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: STANDARD
+    }
+}
 
 val LocalCodeTheme = staticCompositionLocalOf { CodeTheme.VITESSE }
 val LocalExternalUrlOpener = staticCompositionLocalOf<((String) -> Unit)?> { null }
+val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
+val LocalThemeContrast = staticCompositionLocalOf { ThemeContrast.STANDARD }
+val LocalPureBlackDarkMode = staticCompositionLocalOf { false }
+
+private object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LitHubTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    pureBlackDarkMode: Boolean = false,
+    themeContrast: ThemeContrast = ThemeContrast.STANDARD,
+    reducedMotion: Boolean = false,
+    hapticFeedbackEnabled: Boolean = true,
     codeTheme: CodeTheme = CodeTheme.VITESSE,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> LitHubDarkColorScheme
         else -> LitHubLightColorScheme
     }
-    val extendedColors = if (darkTheme) DarkLitHubExtendedColors else LightLitHubExtendedColors
+    val effectivePureBlack = darkTheme && pureBlackDarkMode
+    val colorScheme = baseColorScheme
+        .let { if (effectivePureBlack) it.toPureBlackDarkScheme() else it }
+        .withContrast(contrast = themeContrast, darkTheme = darkTheme)
+
+    val baseExtendedColors = when {
+        effectivePureBlack -> PureBlackLitHubExtendedColors
+        darkTheme -> DarkLitHubExtendedColors
+        else -> LightLitHubExtendedColors
+    }
+    val extendedColors = baseExtendedColors.withContrast(themeContrast)
+
+    val currentHaptics = LocalHapticFeedback.current
+    val effectiveHaptics = if (hapticFeedbackEnabled) currentHaptics else NoOpHapticFeedback
 
     CompositionLocalProvider(
         LocalLitHubExtendedColors provides extendedColors,
         LocalCodeTheme provides codeTheme,
+        LocalReducedMotion provides reducedMotion,
+        LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
+        LocalThemeContrast provides themeContrast,
+        LocalPureBlackDarkMode provides effectivePureBlack,
+        LocalHapticFeedback provides effectiveHaptics,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
             shapes = LitHubShapes,
             typography = LitHubTypography,
             content = content,
@@ -59,4 +104,24 @@ object LitHubTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalCodeTheme.current
+
+    val reducedMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalReducedMotion.current
+
+    val hapticFeedbackEnabled: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHapticFeedbackEnabled.current
+
+    val themeContrast: ThemeContrast
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalThemeContrast.current
+
+    val isPureBlack: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPureBlackDarkMode.current
 }

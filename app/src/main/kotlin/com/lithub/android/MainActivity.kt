@@ -105,12 +105,15 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
+import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
@@ -153,6 +156,30 @@ private data class RootThemeState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val dynamicColor: Boolean = false,
+    val pureBlackDarkMode: Boolean = false,
+    val themeContrast: String = UserPreferencesDataStore.CONTRAST_STANDARD,
+    val reducedMotionEnabled: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
+    val svgDarkModeAdaptation: String = UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
+    val openLinksInCustomTabs: Boolean = true,
+    val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
+    val isLoaded: Boolean = false,
+)
+
+private data class RootVisualPrefs(
+    val themeMode: ThemeMode,
+    val codeTheme: CodeTheme,
+    val dynamicColor: Boolean,
+    val pureBlackDarkMode: Boolean,
+    val themeContrast: String,
+)
+
+private data class RootBehaviorPrefs(
+    val reducedMotionEnabled: Boolean,
+    val hapticFeedbackEnabled: Boolean,
+    val svgDarkModeAdaptation: String,
+    val openLinksInCustomTabs: Boolean,
+    val defaultStartTab: String,
 )
 
 private data class SecondaryPrefsState(
@@ -292,12 +319,37 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val themeStateFlow = remember {
                 val prefs = userPreferencesDataStore.get()
-                combine(
+                val visualFlow = combine(
                     prefs.themeMode,
                     prefs.codeTheme,
                     prefs.dynamicColor,
-                    ::RootThemeState,
-                ).distinctUntilChanged()
+                    prefs.pureBlackDarkMode,
+                    prefs.themeContrast,
+                    ::RootVisualPrefs,
+                )
+                val behaviorFlow = combine(
+                    prefs.reducedMotionEnabled,
+                    prefs.hapticFeedbackEnabled,
+                    prefs.svgDarkModeAdaptation,
+                    prefs.openLinksInCustomTabs,
+                    prefs.defaultStartTab,
+                    ::RootBehaviorPrefs,
+                )
+                combine(visualFlow, behaviorFlow) { visual, behavior ->
+                    RootThemeState(
+                        themeMode = visual.themeMode,
+                        codeTheme = visual.codeTheme,
+                        dynamicColor = visual.dynamicColor,
+                        pureBlackDarkMode = visual.pureBlackDarkMode,
+                        themeContrast = visual.themeContrast,
+                        reducedMotionEnabled = behavior.reducedMotionEnabled,
+                        hapticFeedbackEnabled = behavior.hapticFeedbackEnabled,
+                        svgDarkModeAdaptation = behavior.svgDarkModeAdaptation,
+                        openLinksInCustomTabs = behavior.openLinksInCustomTabs,
+                        defaultStartTab = behavior.defaultStartTab,
+                        isLoaded = true,
+                    )
+                }.distinctUntilChanged()
             }
             val themeState by themeStateFlow.collectAsStateWithLifecycle(
                 initialValue = RootThemeState(),
@@ -316,22 +368,35 @@ class MainActivity : AppCompatActivity() {
             LitHubTheme(
                 darkTheme = isDark,
                 dynamicColor = themeState.dynamicColor,
+                pureBlackDarkMode = themeState.pureBlackDarkMode,
+                themeContrast = ThemeContrast.fromStorageValue(themeState.themeContrast),
+                reducedMotion = themeState.reducedMotionEnabled,
+                hapticFeedbackEnabled = themeState.hapticFeedbackEnabled,
                 codeTheme = themeState.codeTheme,
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LitHubApp(
-                        authRepository = authRepository,
-                        repository = repository,
-                        userPreferencesDataStore = userPreferencesDataStore,
-                        pendingDeepLinkRoute = pendingDeepLinkRoute,
-                        screenshotEvents = screenshotEvents,
-                        onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
-                    )
-                    AppLockOverlayHost(
-                        isAppLockedFlow = _isAppLocked,
-                        activity = this@MainActivity,
-                        onUnlocked = { _isAppLocked.value = false },
-                    )
+                CompositionLocalProvider(
+                    LocalSvgAdaptationMode provides SvgAdaptationMode.fromStorageValue(
+                        themeState.svgDarkModeAdaptation,
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LitHubApp(
+                            authRepository = authRepository,
+                            repository = repository,
+                            userPreferencesDataStore = userPreferencesDataStore,
+                            pendingDeepLinkRoute = pendingDeepLinkRoute,
+                            screenshotEvents = screenshotEvents,
+                            openLinksInCustomTabs = themeState.openLinksInCustomTabs,
+                            defaultStartTab = themeState.defaultStartTab,
+                            hasLoadedPrefs = themeState.isLoaded,
+                            onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
+                        )
+                        AppLockOverlayHost(
+                            isAppLockedFlow = _isAppLocked,
+                            activity = this@MainActivity,
+                            onUnlocked = { _isAppLocked.value = false },
+                        )
+                    }
                 }
             }
         }
@@ -426,6 +491,9 @@ private fun LitHubApp(
     userPreferencesDataStore: Lazy<UserPreferencesDataStore>,
     pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
     screenshotEvents: SharedFlow<Unit>,
+    openLinksInCustomTabs: Boolean,
+    defaultStartTab: String,
+    hasLoadedPrefs: Boolean,
     onConsumeDeepLink: () -> Unit,
 ) {
     val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
@@ -504,6 +572,9 @@ private fun LitHubApp(
                 LitHubAppShell(
                     pendingDeepLinkRoute = pendingDeepLinkRoute,
                     screenshotEvents = screenshotEvents,
+                    openLinksInCustomTabs = openLinksInCustomTabs,
+                    defaultStartTab = defaultStartTab,
+                    hasLoadedPrefs = hasLoadedPrefs,
                     onConsumeDeepLink = onConsumeDeepLink,
                     onAddAccount = {
                         previousAccountLogin = userPreferencesDataStore.get().activeAccountLogin.value
@@ -545,7 +616,11 @@ private fun LitHubApp(
     }
 }
 
-private fun openUrl(context: Context, rawUrl: String) {
+private fun openUrl(
+    context: Context,
+    rawUrl: String,
+    useCustomTabs: Boolean = true,
+) {
     val trimmed = rawUrl.trim()
     if (trimmed.isEmpty() || trimmed.startsWith("#")) return
     if (trimmed.startsWith("mailto:", ignoreCase = true)) {
@@ -563,6 +638,14 @@ private fun openUrl(context: Context, rawUrl: String) {
         else -> return
     }
     val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return
+    if (!useCustomTabs) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return
+    }
     val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.78f).toInt().coerceAtLeast(600)
     try {
         CustomTabsIntent.Builder()
@@ -621,12 +704,17 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
 private fun LitHubAppShell(
     pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
     screenshotEvents: SharedFlow<Unit>,
+    openLinksInCustomTabs: Boolean,
+    defaultStartTab: String,
+    hasLoadedPrefs: Boolean,
     onConsumeDeepLink: () -> Unit,
     onAddAccount: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptics = rememberLitHubHaptics()
+    val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
     val shellSnackbarHostState = remember { SnackbarHostState() }
+    var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(false) }
     var selectedTabName by rememberSaveable { mutableStateOf(TopLevelTab.TODAY.name) }
     val selectedTab = TopLevelTab.entries.find { it.name == selectedTabName } ?: TopLevelTab.TODAY
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -639,10 +727,24 @@ private fun LitHubAppShell(
         isPostFirstFrame = true
     }
 
+    LaunchedEffect(defaultStartTab, hasLoadedPrefs) {
+        if (hasLoadedPrefs && !hasAppliedInitialStartTab) {
+            hasAppliedInitialStartTab = true
+            if (pendingDeepLinkRoute.value == null) {
+                selectedTabName = TopLevelTab.entries
+                    .find { it.name == defaultStartTab }?.name
+                    ?: TopLevelTab.TODAY.name
+            }
+        }
+    }
+
     val extended = LitHubTheme.extendedColors
 
     val selectTab: (TopLevelTab) -> Unit = remember {
-        { tab -> selectedTabName = tab.name }
+        { tab ->
+            hasAppliedInitialStartTab = true
+            selectedTabName = tab.name
+        }
     }
 
     val pushDetail: (LitHubRoute) -> Unit = remember(detailBackStack) {
@@ -732,10 +834,10 @@ private fun LitHubAppShell(
             pushDetail(LitHubRoute.CommitDetail(owner, repo, sha))
         }
     }
-    val openExternalUrl: (String) -> Unit = remember(context) {
-        { url: String -> openUrl(context, url) }
+    val openExternalUrl: (String) -> Unit = remember(context, openLinksInCustomTabs) {
+        { url: String -> openUrl(context, url, useCustomTabs = openLinksInCustomTabs) }
     }
-    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute) {
+    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute, openLinksInCustomTabs) {
         { rawUrl: String ->
             val trimmed = rawUrl.trim()
             val normalized = when {
@@ -749,7 +851,7 @@ private fun LitHubAppShell(
             if (parsedRoute != null) {
                 navigateToRoute(parsedRoute)
             } else {
-                openUrl(context, rawUrl)
+                openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)
             }
         }
     }
@@ -803,7 +905,7 @@ private fun LitHubAppShell(
             if (result == SnackbarResult.ActionPerformed) {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText("GitHub link", shareUrl))
-                haptics.confirm()
+                if (hapticFeedbackEnabled) haptics.confirm()
             }
         }
     }
@@ -911,7 +1013,7 @@ private fun LitHubAppShell(
                                             selected = selected,
                                             onClick = {
                                                 if (!selected) {
-                                                    haptics.segmentTick()
+                                                    if (hapticFeedbackEnabled) haptics.segmentTick()
                                                     selectTab(tab)
                                                 }
                                             },
@@ -1204,7 +1306,7 @@ private fun LitHubAppShell(
                             selected = selected,
                             onClick = {
                                 if (!selected) {
-                                    haptics.segmentTick()
+                                    if (hapticFeedbackEnabled) haptics.segmentTick()
                                     selectTab(tab)
                                 }
                             },

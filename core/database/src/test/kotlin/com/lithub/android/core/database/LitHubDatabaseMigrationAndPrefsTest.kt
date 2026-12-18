@@ -278,4 +278,59 @@ class LitHubDatabaseMigrationAndPrefsTest {
             executedSql,
         )
     }
+
+    @Test
+    fun `UserPreferencesDataStore appearance and modern platform preferences default, persist, and normalize`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "appearance_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+            // Defaults
+            assertFalse(store.pureBlackDarkMode.first())
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
+            assertTrue(store.hapticFeedbackEnabled.first())
+            assertTrue(store.openLinksInCustomTabs.first())
+            assertFalse(store.reducedMotionEnabled.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
+
+            // Updates & normalization
+            store.setPureBlackDarkMode(true)
+            store.setSvgDarkModeAdaptation(" smart_invert ")
+            store.setHapticFeedbackEnabled(false)
+            store.setOpenLinksInCustomTabs(false)
+            store.setReducedMotionEnabled(true)
+            store.setThemeContrast("high")
+            store.setDefaultStartTab("explore")
+
+            assertTrue(store.pureBlackDarkMode.first())
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT, store.svgDarkModeAdaptation.first())
+            assertFalse(store.hapticFeedbackEnabled.first())
+            assertFalse(store.openLinksInCustomTabs.first())
+            assertTrue(store.reducedMotionEnabled.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_HIGH, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_EXPLORE, store.defaultStartTab.first())
+
+            // Additional valid values & invalid fallbacks
+            store.setSvgDarkModeAdaptation("OFF")
+            store.setThemeContrast("MEDIUM")
+            store.setDefaultStartTab("INBOX")
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_OFF, store.svgDarkModeAdaptation.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_MEDIUM, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_INBOX, store.defaultStartTab.first())
+
+            store.setSvgDarkModeAdaptation("invalid_mode")
+            store.setThemeContrast("ultra")
+            store.setDefaultStartTab("unknown_tab")
+            assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
+            assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, store.themeContrast.first())
+            assertEquals(UserPreferencesDataStore.START_TAB_TODAY, store.defaultStartTab.first())
+        } finally {
+            scope.cancel()
+        }
+    }
 }
