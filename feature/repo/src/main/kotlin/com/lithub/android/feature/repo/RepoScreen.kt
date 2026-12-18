@@ -126,17 +126,6 @@ private data class PendingDownloadConflict(
     val conflict: ExistingDownloadConflict,
 )
 
-private enum class RepoActiveSubpage {
-    NONE,
-    CODE,
-    ISSUES,
-    PULL_REQUESTS,
-    COMMITS,
-    ACTIONS,
-    RELEASES,
-    PEOPLE,
-}
-
 sealed interface RepoInitialDestination {
     data object Overview : RepoInitialDestination
     data class CodeBrowser(val ref: String? = null, val path: String? = null) : RepoInitialDestination
@@ -195,7 +184,6 @@ fun RepoOverviewScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val downloadsByUrl by viewModel.downloadsByUrl.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     @Suppress("DEPRECATION")
@@ -313,15 +301,12 @@ fun RepoOverviewScreen(
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val activeSubpage = when {
-        uiState.codeBrowser.isOpen && repo != null -> RepoActiveSubpage.CODE
-        uiState.issuesSheet.isOpen && repo != null -> RepoActiveSubpage.ISSUES
-        uiState.pullRequestsSheet.isOpen && repo != null -> RepoActiveSubpage.PULL_REQUESTS
-        uiState.commitsSheet.isOpen -> RepoActiveSubpage.COMMITS
-        uiState.actionsSheet.isOpen -> RepoActiveSubpage.ACTIONS
-        uiState.releasesSheet.isOpen -> RepoActiveSubpage.RELEASES
-        uiState.peopleSheet.isOpen -> RepoActiveSubpage.PEOPLE
-        else -> RepoActiveSubpage.NONE
+    val activeSubpage = when (uiState.activeSubpage) {
+        RepoActiveSubpage.CODE,
+        RepoActiveSubpage.ISSUES,
+        RepoActiveSubpage.PULL_REQUESTS,
+        -> if (repo != null) uiState.activeSubpage else RepoActiveSubpage.NONE
+        else -> uiState.activeSubpage
     }
     val navigateBackFromSubpage: () -> Unit = {
         when (activeSubpage) {
@@ -931,7 +916,7 @@ fun RepoOverviewScreen(
                                     branch = uiState.activeBranch,
                                     state = uiState.releasesSheet,
                                     canManageReleases = uiState.canManageActions,
-                                    downloadsByUrl = downloadsByUrl,
+                                    downloadsByUrlFlow = viewModel.downloadsByUrl,
                                     onRetry = viewModel::loadReleases,
                                     onDownloadAsset = { asset ->
                                         startManagedDownload(

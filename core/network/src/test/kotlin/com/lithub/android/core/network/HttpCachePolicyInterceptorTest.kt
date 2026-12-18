@@ -126,16 +126,8 @@ class HttpCachePolicyInterceptorTest {
     private fun fakeChain(
         request: Request,
         onProceed: (Request) -> Response,
-    ): Interceptor.Chain = object : Interceptor.Chain {
+    ): Interceptor.Chain = object : StubInterceptorChain() {
         override fun request(): Request = request
         override fun proceed(request: Request): Response = onProceed(request)
-        override fun connection(): Connection? = null
-        override fun call(): Call = throw UnsupportedOperationException()
-        override fun connectTimeoutMillis(): Int = 10_000
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = 10_000
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 10_000
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
     }
 }

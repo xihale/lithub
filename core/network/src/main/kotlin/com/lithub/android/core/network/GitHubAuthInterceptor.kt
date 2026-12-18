@@ -38,6 +38,21 @@ class GitHubAuthInterceptor @Inject constructor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        val isCredentialProbe = originalRequest.header(HEADER_CREDENTIAL_PROBE) == "true"
+        if (isCredentialProbe) {
+            val probeBuilder = originalRequest.newBuilder()
+                .removeHeader(HEADER_CREDENTIAL_PROBE)
+                .header("User-Agent", "LitHub-Android/1.0")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+            if (originalRequest.header("Accept") == null) {
+                probeBuilder.header("Accept", "application/vnd.github+json")
+            }
+            if (!originalRequest.url.isHttps) {
+                probeBuilder.removeHeader("Authorization")
+            }
+            return chain.proceed(probeBuilder.build())
+        }
+
         val isAllowedAuthTarget = isAllowedAuthTarget(
             scheme = originalRequest.url.scheme,
             host = originalRequest.url.host,
@@ -104,6 +119,7 @@ class GitHubAuthInterceptor @Inject constructor(
     }
 
     companion object {
+        const val HEADER_CREDENTIAL_PROBE: String = "X-LitHub-Credential-Probe"
         internal val ALLOWED_AUTH_HOSTS: Set<String> = setOf("api.github.com")
     }
 }

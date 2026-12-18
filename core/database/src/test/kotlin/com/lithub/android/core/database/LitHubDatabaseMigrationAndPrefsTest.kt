@@ -215,6 +215,52 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
+    fun `MultiAccountStoreLogic keys accounts by host and login without overwriting same-login GHES account`() {
+        val publicOcto = StoredAccount(
+            login = "octocat",
+            displayName = "Public Octo",
+            avatarUrl = null,
+            accessToken = "ghp_public",
+            authMethod = "token",
+            host = StoredAccount.DEFAULT_HOST,
+        )
+        val ghesOcto = StoredAccount(
+            login = "octocat",
+            displayName = "Enterprise Octo",
+            avatarUrl = null,
+            accessToken = "ghp_ghes",
+            authMethod = "enterprise_pat",
+            host = "Git.Corp.Example",
+            apiBaseUrl = "https://git.corp.example/api/v3/",
+            webBaseUrl = "https://git.corp.example/",
+        )
+
+        var state = MultiAccountStoreLogic.addOrUpdate(MultiAccountState(), publicOcto)
+        state = MultiAccountStoreLogic.addOrUpdate(state, ghesOcto)
+
+        assertEquals(2, state.accounts.size)
+        assertEquals("git.corp.example/octocat", state.activeAccountKey)
+        assertEquals("ghp_ghes", state.activeAccount?.accessToken)
+
+        val (switchedState, switchedAccount) = MultiAccountStoreLogic.switchAccount(
+            state = state,
+            login = "octocat",
+            host = StoredAccount.DEFAULT_HOST,
+        )
+        assertEquals("ghp_public", switchedAccount?.accessToken)
+        assertEquals("github.com/octocat", switchedState.activeAccountKey)
+
+        val (afterRemove, nextActive) = MultiAccountStoreLogic.removeAccount(
+            state = switchedState,
+            login = "octocat",
+            host = StoredAccount.DEFAULT_HOST,
+        )
+        assertEquals(1, afterRemove.accounts.size)
+        assertEquals("git.corp.example", nextActive?.host)
+        assertEquals("ghp_ghes", nextActive?.accessToken)
+    }
+
+    @Test
     fun `MIGRATION_5_6 creates download_tasks and download_chunks tables and indexes`() {
         assertEquals(5, LitHubDatabase.MIGRATION_5_6.startVersion)
         assertEquals(6, LitHubDatabase.MIGRATION_5_6.endVersion)

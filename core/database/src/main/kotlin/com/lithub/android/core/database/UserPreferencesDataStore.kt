@@ -104,6 +104,9 @@ class UserPreferencesDataStore internal constructor(
     private val _activeAccountLogin = MutableStateFlow<String?>(null)
     override val activeAccountLogin: StateFlow<String?> = _activeAccountLogin.asStateFlow()
 
+    private val _activeAccountKey = MutableStateFlow<String?>(null)
+    override val activeAccountKey: StateFlow<String?> = _activeAccountKey.asStateFlow()
+
     internal object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val CODE_THEME = stringPreferencesKey("code_theme")
@@ -112,6 +115,7 @@ class UserPreferencesDataStore internal constructor(
         val LEGACY_ACCESS_TOKEN = stringPreferencesKey("github_access_token")
         val ENCRYPTED_ACCOUNTS = stringPreferencesKey("encrypted_accounts")
         val ACTIVE_ACCOUNT_LOGIN = stringPreferencesKey("active_account_login")
+        val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account_key")
         val OAUTH_CLIENT_ID = stringPreferencesKey("oauth_client_id")
         val USER_LOGIN = stringPreferencesKey("github_user_login")
         val USER_NAME = stringPreferencesKey("github_user_name")
@@ -493,47 +497,63 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override suspend fun setCachedUser(user: GitHubUser?) {
-        dataStore.edit { prefs ->
+        tokenMutex.withLock {
             if (user == null) {
-                prefs.remove(Keys.USER_LOGIN)
-                prefs.remove(Keys.USER_NAME)
-                prefs.remove(Keys.USER_AVATAR_URL)
-                prefs.remove(Keys.USER_BIO)
-                prefs.remove(Keys.USER_PUBLIC_REPOS)
-                prefs.remove(Keys.USER_FOLLOWERS)
+                dataStore.edit { prefs ->
+                    prefs.remove(Keys.USER_LOGIN)
+                    prefs.remove(Keys.USER_NAME)
+                    prefs.remove(Keys.USER_AVATAR_URL)
+                    prefs.remove(Keys.USER_BIO)
+                    prefs.remove(Keys.USER_PUBLIC_REPOS)
+                    prefs.remove(Keys.USER_FOLLOWERS)
+                }
+                return@withLock
+            }
+
+            ensureAccountsLoadedLocked()
+            val activeToken = cachedToken
+            val nextState = if (!activeToken.isNullOrBlank()) {
+                val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
+                val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
+                val account = StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = activeToken,
+                    authMethod = existing?.authMethod ?: "token",
+                    host = existing?.host ?: cachedHost,
+                    apiBaseUrl = existing?.apiBaseUrl ?: cachedApiBaseUrl,
+                    webBaseUrl = existing?.webBaseUrl ?: cachedWebBaseUrl,
+                )
+                MultiAccountStoreLogic.addOrUpdate(
+                    MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),
+                    account,
+                )
             } else {
+                null
+            }
+
+            val encryptedAccounts = nextState?.let { state ->
+                val encoded = MultiAccountStoreLogic.encode(state.accounts)
+                if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+            }
+
+            dataStore.edit { prefs ->
                 prefs[Keys.USER_LOGIN] = user.login
                 prefs[Keys.USER_NAME] = user.name
                 prefs[Keys.USER_AVATAR_URL] = user.avatarUrl
                 prefs[Keys.USER_BIO] = user.bio
                 prefs[Keys.USER_PUBLIC_REPOS] = user.publicRepos
                 prefs[Keys.USER_FOLLOWERS] = user.followers
-            }
-        }
-        if (user != null) {
-            tokenMutex.withLock {
-                ensureAccountsLoadedLocked()
-                val activeToken = cachedToken
-                if (!activeToken.isNullOrBlank()) {
-                    val existing = _accounts.value.firstOrNull {
-                        it.login.equals(user.login, ignoreCase = true)
-                    }
-                    val account = StoredAccount(
-                        login = user.login,
-                        displayName = user.name.takeIf { it.isNotBlank() },
-                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                        accessToken = activeToken,
-                        authMethod = existing?.authMethod ?: "token",
-                        host = existing?.host ?: cachedHost,
-                        apiBaseUrl = existing?.apiBaseUrl ?: cachedApiBaseUrl,
-                        webBaseUrl = existing?.webBaseUrl ?: cachedWebBaseUrl,
-                    )
-                    val nextState = MultiAccountStoreLogic.addOrUpdate(
-                        MultiAccountState(_accounts.value, _activeAccountLogin.value),
-                        account,
-                    )
-                    persistAccountRegistryLocked(nextState)
+                if (nextState != null && encryptedAccounts != null) {
+                    writeAccountRegistryToPrefs(prefs, nextState, encryptedAccounts)
                 }
+            }
+
+            if (nextState != null) {
+                _accounts.value = nextState.accounts
+                _activeAccountLogin.value = nextState.activeAccountLogin
+                _activeAccountKey.value = nextState.activeAccountKey
             }
         }
     }
@@ -581,19 +601,12 @@ class UserPreferencesDataStore internal constructor(
     }
 
     private suspend fun clearAuthSessionLocked() {
-        cachedToken = null
-        tokenLoaded = true
-        accountsLoaded = true
-        _accounts.value = emptyList()
-        _activeAccountLogin.value = null
-        cachedHost = StoredAccount.DEFAULT_HOST
-        cachedApiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL
-        cachedWebBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL
         dataStore.edit { prefs ->
             prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
             prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
             prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
+            prefs.remove(Keys.ACTIVE_ACCOUNT_KEY)
             prefs.remove(Keys.USER_LOGIN)
             prefs.remove(Keys.USER_NAME)
             prefs.remove(Keys.USER_AVATAR_URL)
@@ -608,6 +621,15 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.WIDGET_CONTRIBUTION_CACHE)
             prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
         }
+        cachedToken = null
+        tokenLoaded = true
+        accountsLoaded = true
+        _accounts.value = emptyList()
+        _activeAccountLogin.value = null
+        _activeAccountKey.value = null
+        cachedHost = StoredAccount.DEFAULT_HOST
+        cachedApiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL
+        cachedWebBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL
     }
 
     override fun getCachedAccessToken(): String? = cachedToken
@@ -649,32 +671,45 @@ class UserPreferencesDataStore internal constructor(
         )
     }
 
-    override suspend fun getAccessToken(): String? {
-        if (tokenLoaded && accountsLoaded) return cachedToken
+    override suspend fun getAccessToken(): String? = when (val result = readAccessToken()) {
+        is TokenReadResult.Present -> result.token
+        TokenReadResult.Missing, is TokenReadResult.TransientError -> null
+    }
+
+    override suspend fun readAccessToken(): TokenReadResult {
+        if (tokenLoaded && accountsLoaded) {
+            return cachedToken?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present)
+                ?: TokenReadResult.Missing
+        }
         return tokenMutex.withLock {
-            ensureAccountsLoadedLocked()
-            if (!accountsLoaded) return@withLock null
-            if (tokenLoaded) return@withLock cachedToken
+            val transientError = ensureAccountsLoadedLocked()
+            if (transientError != null || !accountsLoaded) {
+                return@withLock TokenReadResult.TransientError(transientError)
+            }
+            if (tokenLoaded) {
+                return@withLock cachedToken?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present)
+                    ?: TokenReadResult.Missing
+            }
             val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
             val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
             if (encrypted.isNullOrBlank()) {
                 cachedToken = null
                 tokenLoaded = true
-                return@withLock null
+                return@withLock TokenReadResult.Missing
             }
             when (val decrypted = tokenCrypto.decryptResult(encrypted, PURPOSE_ACCESS_TOKEN)) {
                 is TokenDecryptResult.Success -> {
                     cachedToken = decrypted.plaintext
                     tokenLoaded = true
-                    decrypted.plaintext
+                    TokenReadResult.Present(decrypted.plaintext)
                 }
                 TokenDecryptResult.PermanentFailure -> {
                     clearAuthSessionLocked()
-                    null
+                    TokenReadResult.Missing
                 }
                 is TokenDecryptResult.TransientFailure -> {
                     // Keep persisted ciphertext intact and leave tokenLoaded = false so a later call can retry.
-                    null
+                    TokenReadResult.TransientError(decrypted.cause)
                 }
             }
         }
@@ -683,37 +718,72 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun addOrUpdateAccount(account: StoredAccount) {
         tokenMutex.withLock {
             ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
             val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
             val active = nextState.activeAccount ?: return@withLock
-            persistAccountRegistryLocked(nextState)
-            applyActiveAccountLocked(active, clearProfileStats = !currentState.activeAccountLogin.equals(active.login, ignoreCase = true))
+            val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
+            persistStateAndActiveAccountLocked(
+                state = nextState,
+                active = active,
+                cachedUser = null,
+                clearProfileStats = accountChanged,
+            )
         }
     }
 
-    override suspend fun switchAccount(login: String): Boolean {
+    override suspend fun commitSignedInAccount(account: StoredAccount, user: GitHubUser) {
+        tokenMutex.withLock {
+            ensureAccountsLoadedLocked()
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+            val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
+            val active = nextState.activeAccount ?: return@withLock
+            val accountChanged = currentState.activeAccount?.accountKey != active.accountKey
+            persistStateAndActiveAccountLocked(
+                state = nextState,
+                active = active,
+                cachedUser = user,
+                clearProfileStats = accountChanged,
+            )
+        }
+    }
+
+    override suspend fun switchAccount(login: String): Boolean = switchAccount(login, host = null)
+
+    override suspend fun switchAccount(login: String, host: String?): Boolean {
         return tokenMutex.withLock {
             ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
-            val (nextState, target) = MultiAccountStoreLogic.switchAccount(currentState, login)
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+            val (nextState, target) = MultiAccountStoreLogic.switchAccount(currentState, login, host)
             if (target == null) return@withLock false
-            val changed = !currentState.activeAccountLogin.equals(target.login, ignoreCase = true)
-            persistAccountRegistryLocked(nextState)
-            applyActiveAccountLocked(target, clearProfileStats = changed)
+            val changed = currentState.activeAccount?.accountKey != target.accountKey
+            persistStateAndActiveAccountLocked(
+                state = nextState,
+                active = target,
+                cachedUser = null,
+                clearProfileStats = changed,
+            )
             true
         }
     }
 
-    override suspend fun removeAccount(login: String): StoredAccount? {
+    override suspend fun removeAccount(login: String): StoredAccount? = removeAccount(login, host = null)
+
+    override suspend fun removeAccount(login: String, host: String?): StoredAccount? {
         return tokenMutex.withLock {
             ensureAccountsLoadedLocked()
-            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
-            val removedWasActive = currentState.activeAccountLogin.equals(login.trim(), ignoreCase = true)
-            val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login)
-            persistAccountRegistryLocked(nextState)
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value)
+            val previousActiveKey = currentState.activeAccount?.accountKey
+            val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login, host)
+            val removedWasActive = previousActiveKey != null && nextActive?.accountKey != previousActiveKey
             when {
                 nextActive == null -> clearAuthSessionLocked()
-                removedWasActive -> applyActiveAccountLocked(nextActive, clearProfileStats = true)
+                removedWasActive -> persistStateAndActiveAccountLocked(
+                    state = nextState,
+                    active = nextActive,
+                    cachedUser = null,
+                    clearProfileStats = true,
+                )
+                else -> persistAccountRegistryLocked(nextState)
             }
             nextActive
         }
@@ -736,25 +806,27 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    private suspend fun ensureAccountsLoadedLocked() {
-        if (accountsLoaded) return
+    private suspend fun ensureAccountsLoadedLocked(): Throwable? {
+        if (accountsLoaded) return null
         val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
         val encryptedAccounts = prefs[Keys.ENCRYPTED_ACCOUNTS]
         val decodedAccounts = if (!encryptedAccounts.isNullOrBlank()) {
             when (val result = tokenCrypto.decryptResult(encryptedAccounts, PURPOSE_ACCOUNTS)) {
                 is TokenDecryptResult.Success -> MultiAccountStoreLogic.decode(result.plaintext)
                 TokenDecryptResult.PermanentFailure -> emptyList()
-                is TokenDecryptResult.TransientFailure -> return
+                is TokenDecryptResult.TransientFailure -> return result.cause
             }
         } else {
             emptyList()
         }
-        val storedActive = prefs[Keys.ACTIVE_ACCOUNT_LOGIN]?.takeIf { it.isNotBlank() }
+        val storedActiveLogin = prefs[Keys.ACTIVE_ACCOUNT_LOGIN]?.takeIf { it.isNotBlank() }
+        val storedActiveKey = prefs[Keys.ACTIVE_ACCOUNT_KEY]?.takeIf { it.isNotBlank() }
 
         val encryptedToken = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
         val initialState = MultiAccountState(
             accounts = decodedAccounts,
-            activeAccountLogin = storedActive,
+            activeAccountLogin = storedActiveLogin,
+            activeAccountKey = storedActiveKey,
         )
         // Only decrypt ENCRYPTED_ACCESS_TOKEN if multi-account registry does not already provide
         // an active account token — avoids a redundant AndroidKeyStore TEE IPC on every cold start.
@@ -762,7 +834,7 @@ class UserPreferencesDataStore internal constructor(
             when (val result = tokenCrypto.decryptResult(encryptedToken, PURPOSE_ACCESS_TOKEN)) {
                 is TokenDecryptResult.Success -> result.plaintext
                 TokenDecryptResult.PermanentFailure -> null
-                is TokenDecryptResult.TransientFailure -> return
+                is TokenDecryptResult.TransientFailure -> return result.cause
             }
         } else {
             null
@@ -790,6 +862,7 @@ class UserPreferencesDataStore internal constructor(
         accountsLoaded = true
         _accounts.value = migrated.accounts
         _activeAccountLogin.value = migrated.activeAccountLogin
+        _activeAccountKey.value = migrated.activeAccountKey
         migrated.activeAccount?.let { active ->
             cachedHost = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
             cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
@@ -809,49 +882,89 @@ class UserPreferencesDataStore internal constructor(
                 tokenLoaded = true
             }
         }
+        return null
+    }
+
+    private fun writeAccountRegistryToPrefs(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        state: MultiAccountState,
+        encryptedAccounts: String,
+    ) {
+        if (encryptedAccounts.isEmpty()) {
+            prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
+        } else {
+            prefs[Keys.ENCRYPTED_ACCOUNTS] = encryptedAccounts
+        }
+        val activeLogin = state.activeAccountLogin
+        if (activeLogin.isNullOrBlank()) {
+            prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
+        } else {
+            prefs[Keys.ACTIVE_ACCOUNT_LOGIN] = activeLogin
+        }
+        val activeKey = state.activeAccountKey
+        if (activeKey.isNullOrBlank()) {
+            prefs.remove(Keys.ACTIVE_ACCOUNT_KEY)
+        } else {
+            prefs[Keys.ACTIVE_ACCOUNT_KEY] = activeKey
+        }
     }
 
     private suspend fun persistAccountRegistryLocked(state: MultiAccountState) {
+        val encoded = MultiAccountStoreLogic.encode(state.accounts)
+        val encryptedAccounts = if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+        dataStore.edit { prefs ->
+            writeAccountRegistryToPrefs(prefs, state, encryptedAccounts)
+        }
         _accounts.value = state.accounts
         _activeAccountLogin.value = state.activeAccountLogin
-        val encoded = MultiAccountStoreLogic.encode(state.accounts)
-        dataStore.edit { prefs ->
-            if (encoded.isEmpty()) {
-                prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
-            } else {
-                prefs[Keys.ENCRYPTED_ACCOUNTS] = tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
-            }
-            val active = state.activeAccountLogin
-            if (active.isNullOrBlank()) {
-                prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
-            } else {
-                prefs[Keys.ACTIVE_ACCOUNT_LOGIN] = active
-            }
-        }
+        _activeAccountKey.value = state.activeAccountKey
     }
 
-    private suspend fun applyActiveAccountLocked(
-        account: StoredAccount,
+    private suspend fun persistStateAndActiveAccountLocked(
+        state: MultiAccountState,
+        active: StoredAccount,
+        cachedUser: GitHubUser?,
         clearProfileStats: Boolean,
     ) {
-        cachedToken = account.accessToken
-        tokenLoaded = true
-        cachedHost = account.host.ifBlank { StoredAccount.DEFAULT_HOST }
-        cachedApiBaseUrl = account.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
-        cachedWebBaseUrl = account.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+        val encoded = MultiAccountStoreLogic.encode(state.accounts)
+        val encryptedAccounts = if (encoded.isEmpty()) "" else tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+        val encryptedToken = tokenCrypto.encrypt(active.accessToken, PURPOSE_ACCESS_TOKEN)
         dataStore.edit { prefs ->
+            writeAccountRegistryToPrefs(prefs, state, encryptedAccounts)
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
-            prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(account.accessToken, PURPOSE_ACCESS_TOKEN)
-            prefs[Keys.USER_LOGIN] = account.login
-            prefs[Keys.USER_NAME] = account.displayName.orEmpty().ifBlank { account.login }
-            prefs[Keys.USER_AVATAR_URL] = account.avatarUrl.orEmpty()
-            if (clearProfileStats) {
-                prefs.remove(Keys.USER_BIO)
-                prefs.remove(Keys.USER_PUBLIC_REPOS)
-                prefs.remove(Keys.USER_FOLLOWERS)
-                prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+            prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedToken
+            if (cachedUser != null) {
+                prefs[Keys.USER_LOGIN] = cachedUser.login
+                prefs[Keys.USER_NAME] = cachedUser.name
+                prefs[Keys.USER_AVATAR_URL] = cachedUser.avatarUrl
+                prefs[Keys.USER_BIO] = cachedUser.bio
+                prefs[Keys.USER_PUBLIC_REPOS] = cachedUser.publicRepos
+                prefs[Keys.USER_FOLLOWERS] = cachedUser.followers
+                if (clearProfileStats) {
+                    prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+                }
+            } else {
+                prefs[Keys.USER_LOGIN] = active.login
+                prefs[Keys.USER_NAME] = active.displayName.orEmpty().ifBlank { active.login }
+                prefs[Keys.USER_AVATAR_URL] = active.avatarUrl.orEmpty()
+                if (clearProfileStats) {
+                    prefs.remove(Keys.USER_BIO)
+                    prefs.remove(Keys.USER_PUBLIC_REPOS)
+                    prefs.remove(Keys.USER_FOLLOWERS)
+                    prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+                }
             }
         }
+        // Update in-memory caches and StateFlows ONLY after DataStore commit succeeds.
+        cachedToken = active.accessToken
+        tokenLoaded = true
+        accountsLoaded = true
+        cachedHost = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
+        cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
+        cachedWebBaseUrl = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+        _accounts.value = state.accounts
+        _activeAccountLogin.value = state.activeAccountLogin
+        _activeAccountKey.value = state.activeAccountKey
     }
 
     companion object {

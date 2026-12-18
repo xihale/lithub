@@ -251,15 +251,20 @@ class Phase4WaveAContractTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val prefs = FakePreferences(token = null, activeLogin = null)
-            val api = fakeApi { methodName, _ ->
-                if (methodName == "getAuthenticatedUser") {
-                    GitHubUserDto(
-                        login = "ent-user",
-                        name = "Enterprise User",
-                        avatarUrl = "https://git.corp.example/u/1.png",
-                    )
-                } else {
-                    error("Unexpected API call: $methodName")
+            val api = fakeApi { methodName, args ->
+                when (methodName) {
+                    "getAuthenticatedUser", "getAuthenticatedUserForValidation" -> {
+                        if (methodName == "getAuthenticatedUserForValidation") {
+                            assertEquals("https://git.corp.example/api/v3/user", args?.getOrNull(0))
+                            assertEquals("Bearer ghp_ent_token", args?.getOrNull(1))
+                        }
+                        GitHubUserDto(
+                            login = "ent-user",
+                            name = "Enterprise User",
+                            avatarUrl = "https://git.corp.example/u/1.png",
+                        )
+                    }
+                    else -> error("Unexpected API call: $methodName")
                 }
             }
             val fakeLitHubRepo = Proxy.newProxyInstance(

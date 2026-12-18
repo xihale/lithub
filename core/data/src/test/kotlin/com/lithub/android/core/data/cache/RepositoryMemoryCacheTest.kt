@@ -1,8 +1,12 @@
 package com.lithub.android.core.data.cache
 
+import com.lithub.android.core.model.CodeFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -120,4 +124,91 @@ class RepositoryMemoryCacheTest {
             assertTrue(forceFailure.isFailure)
             assertEquals(3, fetchCount.get())
         }
+
+    @Test
+    fun `SingleFlight leader cancellation does not cancel active follower`() = runBlocking {
+        val singleFlight = SingleFlight<String>()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val invocations = AtomicInteger(0)
+
+        val leader = launch {
+            singleFlight.run<String>("shared-key") {
+                invocations.incrementAndGet()
+                started.complete(Unit)
+                release.await()
+                "payload-from-shared-flight"
+            }
+        }
+        started.await()
+
+        val follower = async {
+            singleFlight.run("shared-key") {
+                invocations.incrementAndGet()
+                "should-not-run"
+            }
+        }
+        // Give follower a moment to attach to the in-flight entry
+        delay(25)
+        leader.cancelAndJoin()
+        release.complete(Unit)
+
+        assertEquals("payload-from-shared-flight", follower.await())
+        assertEquals(1, invocations.get())
+    }
+
+    @Test
+    fun `generation guard prevents stale in-flight fetch from poisoning cache after clearAll`() = runBlocking {
+        val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+        val fetchStarted = CompletableDeferred<Unit>()
+        val allowFinish = CompletableDeferred<Unit>()
+
+        val staleJob = launch {
+            runCatching {
+                memoryCache.getOrFetchResult(
+                    namespace = "user",
+                    cache = memoryCache.repoBranches,
+                    key = "accountA/repo",
+                ) {
+                    fetchStarted.complete(Unit)
+                    allowFinish.await()
+                    emptyList()
+                }
+            }
+        }
+
+        fetchStarted.await()
+        // Simulate account switch clearing the cache while Account A's fetch is still in flight
+        memoryCache.clearAll()
+        allowFinish.complete(Unit)
+        staleJob.join()
+
+        assertNull(memoryCache.repoBranches.getStale("accountA/repo"))
+    }
+
+    @Test
+    fun `byte weight budgeting bounds repoFiles and trimMemory evicts entries`() {
+        val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+        // Each file has ~2MB of UTF-16 lines (1_000_000 chars * 2 bytes = ~2MB)
+        val bigLine = "a".repeat(1_000_000)
+        for (i in 1..6) {
+            memoryCache.repoFiles.put(
+                "repo/file$i.kt",
+                CodeFile(
+                    repoFullName = "acme/app",
+                    path = "file$i.kt",
+                    branch = "main",
+                    language = "kotlin",
+                    lines = listOf(bigLine),
+                ),
+            )
+        }
+        // 8MB budget fits at most 3-4 ~2MB files even though maxSize is 80
+        assertTrue(memoryCache.repoFiles.size() <= 4)
+        assertTrue(memoryCache.repoFiles.weightBytes() <= RepositoryMemoryCache.MAX_CODE_FILES_BYTES)
+
+        memoryCache.trimMemory(RepositoryMemoryCache.TRIM_MEMORY_MODERATE)
+        assertEquals(0, memoryCache.repoFiles.size())
+        assertEquals(0L, memoryCache.repoFiles.weightBytes())
+    }
 }

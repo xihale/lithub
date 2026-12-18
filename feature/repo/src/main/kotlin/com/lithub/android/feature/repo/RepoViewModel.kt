@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
@@ -33,8 +34,16 @@ import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -44,8 +53,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -53,8 +64,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+enum class RepoActiveSubpage {
+    NONE,
+    CODE,
+    ISSUES,
+    PULL_REQUESTS,
+    COMMITS,
+    ACTIONS,
+    RELEASES,
+    PEOPLE,
+}
+
+@Immutable
 data class RepoActionsSheetState(
-    val isOpen: Boolean = false,
     val runs: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
@@ -85,8 +107,8 @@ data class RepoActionsSheetState(
     val downloadingArtifactId: Long? = null,
 )
 
+@Immutable
 data class RepoCodeBrowserState(
-    val isOpen: Boolean = false,
     val currentPath: String = "",
     val entries: ImmutableList<RepoContentItem> = persistentListOf(),
     val selectedFile: CodeFile? = null,
@@ -95,6 +117,7 @@ data class RepoCodeBrowserState(
     val errorMessage: String? = null,
 )
 
+@Immutable
 data class RepoBranchSheetState(
     val isOpen: Boolean = false,
     val selectedTab: Int = 0, // 0 = Branches, 1 = Tags
@@ -116,8 +139,8 @@ enum class RepoIssueSort(
     COMMENTS(label = "Comments", apiValue = "comments"),
 }
 
+@Immutable
 data class RepoIssuesSheetState(
-    val isOpen: Boolean = false,
     val filterState: String = "open", // "open" | "closed"
     val searchQuery: String = "",
     val labelFilter: String? = null,
@@ -141,8 +164,8 @@ data class RepoIssuesSheetState(
             sortOption != RepoIssueSort.UPDATED
 }
 
+@Immutable
 data class RepoPullRequestsSheetState(
-    val isOpen: Boolean = false,
     val filterState: String = "open", // "open" | "closed"
     val searchQuery: String = "",
     val labelFilter: String? = null,
@@ -151,7 +174,7 @@ data class RepoPullRequestsSheetState(
     val availableLabels: ImmutableList<RepoLabel> = persistentListOf(),
     val isLoadingLabels: Boolean = false,
     val pullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
-    val commentCounts: Map<Int, Int> = emptyMap(),
+    val commentCounts: ImmutableMap<Int, Int> = persistentMapOf(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val isComposerOpen: Boolean = false,
@@ -170,8 +193,8 @@ data class RepoPullRequestsSheetState(
             sortOption != RepoIssueSort.UPDATED
 }
 
+@Immutable
 data class RepoCommitsSheetState(
-    val isOpen: Boolean = false,
     val loadedBranch: String? = null,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoading: Boolean = false,
@@ -185,8 +208,8 @@ data class RepoCommitsSheetState(
     val isLoadingMore: Boolean = false,
 )
 
+@Immutable
 data class RepoReleasesSheetState(
-    val isOpen: Boolean = false,
     val releases: ImmutableList<ReleaseItem> = persistentListOf(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -202,8 +225,8 @@ data class RepoReleasesSheetState(
     val isGeneratingNotes: Boolean = false,
 )
 
+@Immutable
 data class RepoPeopleSheetState(
-    val isOpen: Boolean = false,
     val selectedTab: Int = 0, // 0 = Contributors, 1 = Stargazers
     val contributors: ImmutableList<UserSummary> = persistentListOf(),
     val contributorStats: ImmutableList<RepoContributor> = persistentListOf(),
@@ -213,6 +236,7 @@ data class RepoPeopleSheetState(
     val errorMessage: String? = null,
 )
 
+@Immutable
 data class RepoStarListsSheetState(
     val isOpen: Boolean = false,
     val isLoading: Boolean = false,
@@ -221,13 +245,14 @@ data class RepoStarListsSheetState(
     val deletingListId: String? = null,
     val repoNodeId: String = "",
     val lists: ImmutableList<UserStarList> = persistentListOf(),
-    val selectedListIds: Set<String> = emptySet(),
-    val initialListIds: Set<String> = emptySet(),
+    val selectedListIds: ImmutableSet<String> = persistentSetOf(),
+    val initialListIds: ImmutableSet<String> = persistentSetOf(),
     val errorMessage: String? = null,
 ) {
     val hasListChanges: Boolean get() = selectedListIds != initialListIds
 }
 
+@Immutable
 data class RepoUiState(
     val repo: RepoSummary? = null,
     val isLoading: Boolean = true,
@@ -247,6 +272,7 @@ data class RepoUiState(
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val workflowRuns: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val canManageActions: Boolean = false,
+    val activeSubpage: RepoActiveSubpage = RepoActiveSubpage.NONE,
     val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
     val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
     val issuesSheet: RepoIssuesSheetState = RepoIssuesSheetState(),
@@ -279,7 +305,7 @@ class RepoViewModel @Inject constructor(
     private val downloadController: FileDownloadController,
 ) : ViewModel() {
 
-    val downloadsByUrl: StateFlow<Map<String, DownloadTask>> = downloadController.observeDownloads()
+    val downloadsByUrl: StateFlow<ImmutableMap<String, DownloadTask>> = downloadController.observeDownloads()
         .map { tasks ->
             buildMap {
                 tasks.forEach { task ->
@@ -287,12 +313,12 @@ class RepoViewModel @Inject constructor(
                         put(task.url, task)
                     }
                 }
-            }
+            }.toImmutableMap()
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyMap(),
+            initialValue = persistentMapOf(),
         )
 
     private data class RepoKey(val owner: String, val name: String)
@@ -325,6 +351,7 @@ class RepoViewModel @Inject constructor(
     )
 
     private data class SheetStates(
+        val activeSubpage: RepoActiveSubpage = RepoActiveSubpage.NONE,
         val starSheet: RepoStarListsSheetState = RepoStarListsSheetState(),
         val codeBrowser: RepoCodeBrowserState = RepoCodeBrowserState(),
         val branchSheet: RepoBranchSheetState = RepoBranchSheetState(),
@@ -345,6 +372,19 @@ class RepoViewModel @Inject constructor(
     private var pullRequestsLoadJob: Job? = null
     private var repoLabelsLoadJob: Job? = null
     private var labelsLoadedForKey: RepoKey? = null
+    private val slotJobs = mutableMapOf<String, Job>()
+
+    private fun launchLatest(slot: String, block: suspend CoroutineScope.() -> Unit): Job {
+        slotJobs.remove(slot)?.cancel()
+        return viewModelScope.launch(block = block).also { job ->
+            slotJobs[slot] = job
+        }
+    }
+
+    private fun cancelAllSlotJobs() {
+        slotJobs.values.forEach { it.cancel() }
+        slotJobs.clear()
+    }
 
     private val repoFlow = repoKey
         .filterNotNull()
@@ -417,6 +457,7 @@ class RepoViewModel @Inject constructor(
             hasForked = overrides.hasForked,
             activePullRequests = repoPrs,
             workflowRuns = sheets.actionsSheet.runs,
+            activeSubpage = sheets.activeSubpage,
             codeBrowser = sheets.codeBrowser,
             branchSheet = sheets.branchSheet,
             issuesSheet = sheets.issuesSheet,
@@ -435,11 +476,14 @@ class RepoViewModel @Inject constructor(
             repo.viewerCanPush ?: repo.owner.equals(signedInLogin, ignoreCase = true)
         )
         state.copy(canManageActions = canManageActions)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = RepoUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RepoUiState(),
+        )
 
     private var appliedInitialDestination: Pair<RepoKey, RepoInitialDestination>? = null
 
@@ -455,6 +499,7 @@ class RepoViewModel @Inject constructor(
             issuesLoadJob?.cancel()
             pullRequestsLoadJob?.cancel()
             repoLabelsLoadJob?.cancel()
+            cancelAllSlotJobs()
             labelsLoadedForKey = null
             isFetching.value = true
             appliedInitialDestination = null
@@ -661,8 +706,8 @@ class RepoViewModel @Inject constructor(
                         isLoading = false,
                         repoNodeId = fetched.repoNodeId,
                         lists = fetched.lists.toImmutableList(),
-                        selectedListIds = currentIds,
-                        initialListIds = currentIds,
+                        selectedListIds = currentIds.toImmutableSet(),
+                        initialListIds = currentIds.toImmutableSet(),
                         errorMessage = null,
                     ),
                 )
@@ -682,7 +727,7 @@ class RepoViewModel @Inject constructor(
     fun toggleStarListSelection(listId: String) {
         sheetStates.update { state ->
             val current = state.starSheet.selectedListIds
-            val next = if (listId in current) current - listId else current + listId
+            val next = (if (listId in current) current - listId else current + listId).toImmutableSet()
             state.copy(starSheet = state.starSheet.copy(selectedListIds = next))
         }
     }
@@ -714,7 +759,7 @@ class RepoViewModel @Inject constructor(
             }
             if (repoKey.value != key) return@launch
             result.onSuccess { confirmedIds ->
-                val confirmedSet = confirmedIds.toSet()
+                val confirmedSet = confirmedIds.toImmutableSet()
                 sheetStates.update { state ->
                     val updatedLists = state.starSheet.lists.map { list ->
                         val wasIn = list.id in state.starSheet.initialListIds
@@ -783,7 +828,7 @@ class RepoViewModel @Inject constructor(
                         starSheet = state.starSheet.copy(
                             isCreatingList = false,
                             lists = (listOf(created) + state.starSheet.lists).toImmutableList(),
-                            selectedListIds = state.starSheet.selectedListIds + created.id,
+                            selectedListIds = (state.starSheet.selectedListIds + created.id).toImmutableSet(),
                         ),
                     )
                 }
@@ -819,8 +864,8 @@ class RepoViewModel @Inject constructor(
                         starSheet = state.starSheet.copy(
                             deletingListId = null,
                             lists = state.starSheet.lists.filterNot { it.id == listId }.toImmutableList(),
-                            selectedListIds = state.starSheet.selectedListIds - listId,
-                            initialListIds = state.starSheet.initialListIds - listId,
+                            selectedListIds = (state.starSheet.selectedListIds - listId).toImmutableSet(),
+                            initialListIds = (state.starSheet.initialListIds - listId).toImmutableSet(),
                         ),
                     )
                 }
@@ -995,7 +1040,7 @@ class RepoViewModel @Inject constructor(
 
     fun loadBranchesAndTags() {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("branches") {
             sheetStates.update {
                 it.copy(
                     branchSheet = it.branchSheet.copy(
@@ -1011,6 +1056,7 @@ class RepoViewModel @Inject constructor(
                 val branchesResult = branchesDeferred.await()
                 val tagsResult = tagsDeferred.await()
 
+                if (repoKey.value != key) return@coroutineScope
                 val error = (branchesResult.exceptionOrNull() ?: tagsResult.exceptionOrNull())?.let {
                     GitHubErrorFormatter.format(it)
                 }
@@ -1176,8 +1222,8 @@ class RepoViewModel @Inject constructor(
     fun openCodeBrowser(initialPath: String = "", refOverride: String? = null) {
         sheetStates.update {
             it.copy(
+                activeSubpage = RepoActiveSubpage.CODE,
                 codeBrowser = it.codeBrowser.copy(
-                    isOpen = true,
                     selectedFile = null,
                     selectedFileSize = 0L,
                     errorMessage = null,
@@ -1198,11 +1244,11 @@ class RepoViewModel @Inject constructor(
         val branch = refOverride?.ifBlank { null }
             ?: localOverrides.value.activeBranch?.ifBlank { null }
             ?: uiState.value.activeBranch.ifBlank { null }
-        viewModelScope.launch {
+        launchLatest("codeBrowser") {
             sheetStates.update {
                 it.copy(
+                    activeSubpage = RepoActiveSubpage.CODE,
                     codeBrowser = it.codeBrowser.copy(
-                        isOpen = true,
                         currentPath = parentPath,
                         selectedFile = null,
                         selectedFileSize = 0L,
@@ -1217,6 +1263,7 @@ class RepoViewModel @Inject constructor(
                 path = cleanPath,
                 ref = branch,
             ).onSuccess { codeFile ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != parentPath) return@onSuccess
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1228,6 +1275,7 @@ class RepoViewModel @Inject constructor(
                     )
                 }
             }.onFailure { error ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != parentPath) return@onFailure
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1241,7 +1289,15 @@ class RepoViewModel @Inject constructor(
     }
 
     fun dismissCodeBrowser() {
-        sheetStates.update { it.copy(codeBrowser = it.codeBrowser.copy(isOpen = false)) }
+        sheetStates.update {
+            it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.CODE) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
+            )
+        }
     }
 
     fun loadDirectory(path: String, refOverride: String? = null) {
@@ -1250,7 +1306,7 @@ class RepoViewModel @Inject constructor(
             ?: localOverrides.value.activeBranch?.ifBlank { null }
             ?: uiState.value.activeBranch.ifBlank { null }
         val cleanPath = path.trim().trim('/')
-        viewModelScope.launch {
+        launchLatest("codeBrowser") {
             sheetStates.update {
                 it.copy(
                     codeBrowser = it.codeBrowser.copy(
@@ -1268,6 +1324,7 @@ class RepoViewModel @Inject constructor(
                 path = cleanPath,
                 ref = branch,
             ).onSuccess { items ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != cleanPath) return@onSuccess
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1278,6 +1335,7 @@ class RepoViewModel @Inject constructor(
                     )
                 }
             }.onFailure { error ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != cleanPath) return@onFailure
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1297,7 +1355,8 @@ class RepoViewModel @Inject constructor(
         }
         val key = repoKey.value ?: return
         val branch = uiState.value.activeBranch.ifBlank { null }
-        viewModelScope.launch {
+        val expectedPath = sheetStates.value.codeBrowser.currentPath
+        launchLatest("codeBrowser") {
             sheetStates.update {
                 it.copy(
                     codeBrowser = it.codeBrowser.copy(
@@ -1312,6 +1371,7 @@ class RepoViewModel @Inject constructor(
                 path = item.path,
                 ref = branch,
             ).onSuccess { codeFile ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != expectedPath) return@onSuccess
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1323,6 +1383,7 @@ class RepoViewModel @Inject constructor(
                     )
                 }
             }.onFailure { error ->
+                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != expectedPath) return@onFailure
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
@@ -1424,7 +1485,10 @@ class RepoViewModel @Inject constructor(
     fun openIssuesSheet() {
         val current = sheetStates.value.issuesSheet
         sheetStates.update {
-            it.copy(issuesSheet = current.copy(isOpen = true, isComposerOpen = false, errorMessage = null))
+            it.copy(
+                activeSubpage = RepoActiveSubpage.ISSUES,
+                issuesSheet = current.copy(isComposerOpen = false, errorMessage = null),
+            )
         }
         ensureRepoLabelsLoaded()
         loadIssues(current.filterState)
@@ -1432,7 +1496,14 @@ class RepoViewModel @Inject constructor(
 
     fun dismissIssuesSheet() {
         sheetStates.update {
-            it.copy(issuesSheet = it.issuesSheet.copy(isOpen = false, isComposerOpen = false))
+            it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.ISSUES) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
+                issuesSheet = it.issuesSheet.copy(isComposerOpen = false),
+            )
         }
     }
 
@@ -1671,7 +1742,10 @@ class RepoViewModel @Inject constructor(
     fun openPullRequestsSheet() {
         val current = sheetStates.value.pullRequestsSheet
         sheetStates.update {
-            it.copy(pullRequestsSheet = current.copy(isOpen = true, errorMessage = null))
+            it.copy(
+                activeSubpage = RepoActiveSubpage.PULL_REQUESTS,
+                pullRequestsSheet = current.copy(errorMessage = null),
+            )
         }
         ensureRepoLabelsLoaded()
         loadPullRequests(current.filterState)
@@ -1680,8 +1754,12 @@ class RepoViewModel @Inject constructor(
     fun dismissPullRequestsSheet() {
         sheetStates.update {
             it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.PULL_REQUESTS) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
                 pullRequestsSheet = it.pullRequestsSheet.copy(
-                    isOpen = false,
                     isComposerOpen = false,
                 ),
             )
@@ -1891,7 +1969,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             pullRequestsSheet = it.pullRequestsSheet.copy(
                                 pullRequests = mappedPrs.toImmutableList(),
-                                commentCounts = counts,
+                                commentCounts = counts.toImmutableMap(),
                                 isLoading = false,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
@@ -1925,7 +2003,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             pullRequestsSheet = it.pullRequestsSheet.copy(
                                 pullRequests = paged.items.toImmutableList(),
-                                commentCounts = emptyMap(),
+                                commentCounts = persistentMapOf(),
                                 isLoading = false,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
@@ -1994,7 +2072,7 @@ class RepoViewModel @Inject constructor(
                         sheet.copy(
                             pullRequestsSheet = sheet.pullRequestsSheet.copy(
                                 pullRequests = (sheet.pullRequestsSheet.pullRequests + appended).toImmutableList(),
-                                commentCounts = sheet.pullRequestsSheet.commentCounts + newCounts,
+                                commentCounts = (sheet.pullRequestsSheet.commentCounts + newCounts).toImmutableMap(),
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
@@ -2077,8 +2155,8 @@ class RepoViewModel @Inject constructor(
         val current = sheetStates.value.commitsSheet
         sheetStates.update {
             it.copy(
+                activeSubpage = RepoActiveSubpage.COMMITS,
                 commitsSheet = current.copy(
-                    isOpen = true,
                     selectedCommitSha = null,
                     commitDetail = null,
                     detailErrorMessage = null,
@@ -2093,8 +2171,12 @@ class RepoViewModel @Inject constructor(
     fun dismissCommitsSheet() {
         sheetStates.update {
             it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.COMMITS) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
                 commitsSheet = it.commitsSheet.copy(
-                    isOpen = false,
                     selectedCommitSha = null,
                     commitDetail = null,
                     detailErrorMessage = null,
@@ -2105,7 +2187,7 @@ class RepoViewModel @Inject constructor(
 
     fun loadCommits(branch: String = uiState.value.activeBranch) {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("commits") {
             sheetStates.update {
                 it.copy(
                     commitsSheet = it.commitsSheet.copy(
@@ -2191,7 +2273,7 @@ class RepoViewModel @Inject constructor(
 
     fun openCommitDetail(sha: String) {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("commitDetail") {
             sheetStates.update {
                 it.copy(
                     commitsSheet = it.commitsSheet.copy(
@@ -2204,6 +2286,9 @@ class RepoViewModel @Inject constructor(
             }
             repository.getCommitDetail(key.owner, key.name, sha)
                 .onSuccess { detail ->
+                    if (repoKey.value != key || sheetStates.value.commitsSheet.selectedCommitSha != sha) {
+                        return@onSuccess
+                    }
                     sheetStates.update {
                         it.copy(
                             commitsSheet = it.commitsSheet.copy(
@@ -2215,6 +2300,9 @@ class RepoViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
+                    if (repoKey.value != key || sheetStates.value.commitsSheet.selectedCommitSha != sha) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(
                             commitsSheet = it.commitsSheet.copy(
@@ -2244,7 +2332,12 @@ class RepoViewModel @Inject constructor(
 
     fun openActionsSheet() {
         val current = sheetStates.value.actionsSheet
-        sheetStates.update { it.copy(actionsSheet = current.copy(isOpen = true, errorMessage = null)) }
+        sheetStates.update {
+            it.copy(
+                activeSubpage = RepoActiveSubpage.ACTIONS,
+                actionsSheet = current.copy(errorMessage = null),
+            )
+        }
         if ((!current.hasLoaded || current.runs.isEmpty()) && !current.isLoading) {
             loadWorkflowRuns()
         }
@@ -2256,8 +2349,12 @@ class RepoViewModel @Inject constructor(
     fun dismissActionsSheet() {
         sheetStates.update {
             it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.ACTIONS) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
                 actionsSheet = it.actionsSheet.copy(
-                    isOpen = false,
                     selectedRun = null,
                     jobs = persistentListOf(),
                     isLoadingJobs = false,
@@ -2346,7 +2443,7 @@ class RepoViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        launchLatest("workflowRun") {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
@@ -2490,7 +2587,7 @@ class RepoViewModel @Inject constructor(
 
     fun openWorkflowJobLogs(job: WorkflowJobItem) {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("workflowJobLogs") {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
@@ -2539,7 +2636,7 @@ class RepoViewModel @Inject constructor(
 
     fun loadWorkflowRuns() {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("workflowRuns") {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
@@ -2837,8 +2934,8 @@ class RepoViewModel @Inject constructor(
         val effectiveTag = highlightTag ?: current.highlightedTag
         sheetStates.update {
             it.copy(
+                activeSubpage = RepoActiveSubpage.RELEASES,
                 releasesSheet = current.copy(
-                    isOpen = true,
                     highlightedTag = effectiveTag,
                     releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
                     errorMessage = null,
@@ -2853,8 +2950,12 @@ class RepoViewModel @Inject constructor(
     fun dismissReleasesSheet() {
         sheetStates.update {
             it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.RELEASES) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
                 releasesSheet = it.releasesSheet.copy(
-                    isOpen = false,
                     highlightedTag = null,
                     selectedRelease = null,
                     isComposerOpen = false,
@@ -3067,7 +3168,7 @@ class RepoViewModel @Inject constructor(
 
     fun loadReleases() {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("releases") {
             sheetStates.update {
                 it.copy(
                     releasesSheet = it.releasesSheet.copy(
@@ -3169,8 +3270,8 @@ class RepoViewModel @Inject constructor(
         val current = sheetStates.value.peopleSheet
         sheetStates.update {
             it.copy(
+                activeSubpage = RepoActiveSubpage.PEOPLE,
                 peopleSheet = current.copy(
-                    isOpen = true,
                     selectedTab = initialTab,
                     errorMessage = null,
                 ),
@@ -3184,7 +3285,15 @@ class RepoViewModel @Inject constructor(
     }
 
     fun dismissPeopleSheet() {
-        sheetStates.update { it.copy(peopleSheet = it.peopleSheet.copy(isOpen = false)) }
+        sheetStates.update {
+            it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.PEOPLE) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
+            )
+        }
     }
 
     fun selectPeopleTab(tabIndex: Int) {
@@ -3199,12 +3308,12 @@ class RepoViewModel @Inject constructor(
 
     fun loadContributors() {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("contributors") {
             sheetStates.update {
                 it.copy(peopleSheet = it.peopleSheet.copy(isLoadingContributors = true, errorMessage = null))
             }
             val statsResult = repository.getRepoContributorStats(key.owner, key.name)
-            if (repoKey.value != key) return@launch
+            if (repoKey.value != key) return@launchLatest
             statsResult.onSuccess { stats ->
                 val mappedUsers = stats.map { contributor ->
                     UserSummary(
@@ -3255,12 +3364,13 @@ class RepoViewModel @Inject constructor(
 
     fun loadStargazers() {
         val key = repoKey.value ?: return
-        viewModelScope.launch {
+        launchLatest("stargazers") {
             sheetStates.update {
                 it.copy(peopleSheet = it.peopleSheet.copy(isLoadingStargazers = true, errorMessage = null))
             }
             repository.getRepoStargazers(key.owner, key.name)
                 .onSuccess { users ->
+                    if (repoKey.value != key) return@onSuccess
                     sheetStates.update {
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(
@@ -3272,6 +3382,7 @@ class RepoViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
+                    if (repoKey.value != key) return@onFailure
                     sheetStates.update {
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(

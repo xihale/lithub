@@ -18,6 +18,7 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,14 +38,27 @@ class RepositoryMemoryCache internal constructor(
     constructor() : this(System::currentTimeMillis)
 
     private val singleFlight = SingleFlight<String>()
+    private val generation = AtomicLong(0L)
 
     val repoOverviews = TtlLruCache<String, RepoSummary>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoDirectories = TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)
-    val repoFiles = TtlLruCache<String, CodeFile>(maxSize = 80, ttlMs = 5 * MINUTE_MS, clock = clock)
+    val repoFiles = TtlLruCache<String, CodeFile>(
+        maxSize = 80,
+        ttlMs = 5 * MINUTE_MS,
+        clock = clock,
+        maxWeightBytes = MAX_CODE_FILES_BYTES,
+        weightOf = ::estimateCodeFileBytes,
+    )
     val repoBranches = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoTags = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
     val repoCommits = TtlLruCache<String, List<CommitSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
-    val commitDetails = TtlLruCache<String, CommitDetail>(maxSize = 40, ttlMs = 10 * MINUTE_MS, clock = clock)
+    val commitDetails = TtlLruCache<String, CommitDetail>(
+        maxSize = 40,
+        ttlMs = 10 * MINUTE_MS,
+        clock = clock,
+        maxWeightBytes = MAX_COMMIT_DETAILS_BYTES,
+        weightOf = ::estimateCommitDetailBytes,
+    )
     val repoReleases = TtlLruCache<String, List<ReleaseItem>>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
     val repoWorkflowRuns = TtlLruCache<String, List<WorkflowRunItem>>(maxSize = 30, ttlMs = 45 * SECOND_MS, clock = clock)
     val repoContributors = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
@@ -114,18 +128,23 @@ class RepositoryMemoryCache internal constructor(
         if (!forceRefresh) {
             cache.getFresh(key)?.let { return Result.success(it) }
         }
+        val startGen = generation.get()
         return try {
-            val value = singleFlight.run("$namespace:$key") {
-                if (!forceRefresh) {
+            val value = singleFlight.run("$startGen:$namespace:$key") {
+                if (!forceRefresh && generation.get() == startGen) {
                     cache.getFresh(key)?.let { return@run it }
                 }
-                fetcher().also { cache.put(key, it) }
+                fetcher().also { fetched ->
+                    if (generation.get() == startGen) {
+                        cache.put(key, fetched)
+                    }
+                }
             }
             Result.success(value)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val stale = if (!forceRefresh) cache.getStale(key) else null
+            val stale = if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
             if (stale != null) {
                 Result.success(stale)
             } else {
@@ -148,18 +167,23 @@ class RepositoryMemoryCache internal constructor(
         if (!forceRefresh) {
             cache.getFresh(key)?.let { return it }
         }
+        val startGen = generation.get()
         return try {
-            val value = singleFlight.run("$namespace:$key") {
-                if (!forceRefresh) {
+            val value = singleFlight.run("$startGen:$namespace:$key") {
+                if (!forceRefresh && generation.get() == startGen) {
                     cache.getFresh(key)?.let { return@run it }
                 }
-                fetcher()?.also { cache.put(key, it) }
+                fetcher()?.also { fetched ->
+                    if (generation.get() == startGen) {
+                        cache.put(key, fetched)
+                    }
+                }
             }
-            value ?: if (!forceRefresh) cache.getStale(key) else null
+            value ?: if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            if (!forceRefresh) cache.getStale(key) else null
+            if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
         }
     }
 
@@ -194,7 +218,39 @@ class RepositoryMemoryCache internal constructor(
 
     fun totalEntryCount(): Int = allCaches.sumOf { it.size() }
 
+    /**
+     * Trims or clears in-memory caches in response to Android `ComponentCallbacks2.onTrimMemory(level)`.
+     */
+    fun trimMemory(level: Int) {
+        when {
+            level >= TRIM_MEMORY_COMPLETE -> clearAll()
+            level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL -> {
+                repoFiles.clear()
+                commitDetails.clear()
+                repoDirectories.clear()
+                issueDetails.clear()
+                repoPullRequests.clear()
+                searchCode.clear()
+                allCaches.forEach { it.trimToRatio(0.25) }
+            }
+            level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW -> {
+                repoFiles.trimToRatio(0.25)
+                commitDetails.trimToRatio(0.25)
+                allCaches.forEach { cache ->
+                    if (cache !== repoFiles && cache !== commitDetails) {
+                        cache.trimToRatio(0.5)
+                    }
+                }
+            }
+            level >= TRIM_MEMORY_RUNNING_MODERATE -> {
+                repoFiles.trimToRatio(0.5)
+                commitDetails.trimToRatio(0.5)
+            }
+        }
+    }
+
     fun clearAll() {
+        generation.incrementAndGet()
         allCaches.forEach { it.clear() }
         singleFlight.clear()
     }
@@ -202,5 +258,39 @@ class RepositoryMemoryCache internal constructor(
     companion object {
         private const val SECOND_MS = 1_000L
         private const val MINUTE_MS = 60_000L
+        internal const val MAX_CODE_FILES_BYTES = 8L * 1024L * 1024L
+        internal const val MAX_COMMIT_DETAILS_BYTES = 6L * 1024L * 1024L
+
+        // Standard Android ComponentCallbacks2 trim levels (pure JVM constants).
+        const val TRIM_MEMORY_RUNNING_MODERATE = 5
+        const val TRIM_MEMORY_RUNNING_LOW = 10
+        const val TRIM_MEMORY_RUNNING_CRITICAL = 15
+        const val TRIM_MEMORY_UI_HIDDEN = 20
+        const val TRIM_MEMORY_BACKGROUND = 40
+        const val TRIM_MEMORY_MODERATE = 60
+        const val TRIM_MEMORY_COMPLETE = 80
+
+        internal fun estimateCodeFileBytes(file: CodeFile): Long {
+            var bytes = 256L + (file.repoFullName.length + file.path.length + file.branch.length).toLong() * 2L
+            for (line in file.lines) {
+                bytes += line.length.toLong() * 2L + 48L
+            }
+            return bytes
+        }
+
+        internal fun estimateCommitDetailBytes(detail: CommitDetail): Long {
+            var bytes = 512L +
+                (detail.summary.messageHeadline.length + detail.summary.messageBody.length).toLong() * 2L
+            for (file in detail.files) {
+                bytes += file.path.length.toLong() * 2L + 96L
+                for (hunk in file.hunks) {
+                    bytes += hunk.header.length.toLong() * 2L + 48L
+                    for (line in hunk.lines) {
+                        bytes += line.content.length.toLong() * 2L + 48L
+                    }
+                }
+            }
+            return bytes
+        }
     }
 }

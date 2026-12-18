@@ -5,7 +5,6 @@
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, RuntimeVisibleTypeAnnotations
 
 # Kotlinx Serialization (Navigation 3 NavKeys, domain models, network DTOs)
--keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
 
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -26,9 +25,6 @@
 # Keep Navigation 3 @Serializable route keys and their sealed hierarchy
 -keep class com.lithub.android.navigation.** { *; }
 
-# Keep @Serializable classes across app modules (domain models, DTOs, NavKeys)
--keep @kotlinx.serialization.Serializable class com.lithub.android.** { *; }
-
 # Retrofit service interfaces (R8 full mode)
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call
 -keep,allowobfuscation,allowshrinking class retrofit2.Response
@@ -38,17 +34,12 @@
     @retrofit2.http.* <methods>;
 }
 
-# Hilt / Dagger (supplement consumer rules for R8 full mode)
--keep class dagger.hilt.** { *; }
--keep class javax.inject.** { *; }
+# Hilt / Dagger (Hilt ships consumer rules; keep ViewModel constructors for factory reflection)
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }
 
-# Room (supplement consumer rules for R8 full mode)
--keep class * extends androidx.room.RoomDatabase { *; }
--keep @androidx.room.Entity class * { *; }
--keep @androidx.room.Dao interface * { *; }
+# Room relies on bundled Room consumer ProGuard rules
 
 # AndroidSVG + Coil 3 (R8 full mode: preserve enum names, CanvasLegacy reflection, and ServiceLoader targets)
 -keep enum com.caverock.androidsvg.** { *; }

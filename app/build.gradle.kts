@@ -1,3 +1,4 @@
+import java.io.StringReader
 import java.util.Properties
 
 plugins {
@@ -9,24 +10,30 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val localPropertiesText = providers
+    .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+    .asText
+    .orNull
+
 val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) {
-        file.inputStream().use(::load)
+    if (!localPropertiesText.isNullOrEmpty()) {
+        load(StringReader(localPropertiesText))
     }
 }
 
-val githubClientId = (
-    localProperties.getProperty("lithub.github.clientId")
-        ?: System.getenv("LITHUB_GITHUB_CLIENT_ID")
+fun resolveConfigProperty(localKey: String, envKey: String): String =
+    localProperties.getProperty(localKey)
+        ?: providers.environmentVariable(envKey).orNull
         ?: ""
-    ).trim()
+
+val githubClientId = resolveConfigProperty("lithub.github.clientId", "LITHUB_GITHUB_CLIENT_ID")
+    .trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
 android {
     namespace = "com.lithub.android"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.lithub.android"
@@ -46,31 +53,15 @@ android {
         localeFilters += listOf("en", "zh")
     }
 
-    val releaseStoreFilePath = (
-        localProperties.getProperty("lithub.release.storeFile")
-            ?: System.getenv("LITHUB_RELEASE_STORE_FILE")
-            ?: ""
-        ).trim()
-    val releaseStorePassword = (
-        localProperties.getProperty("lithub.release.storePassword")
-            ?: System.getenv("LITHUB_RELEASE_STORE_PASSWORD")
-            ?: ""
-        )
-    val releaseKeyAlias = (
-        localProperties.getProperty("lithub.release.keyAlias")
-            ?: System.getenv("LITHUB_RELEASE_KEY_ALIAS")
-            ?: ""
-        ).trim()
-    val releaseKeyPassword = (
-        localProperties.getProperty("lithub.release.keyPassword")
-            ?: System.getenv("LITHUB_RELEASE_KEY_PASSWORD")
-            ?: ""
-        )
+    val releaseStoreFilePath = resolveConfigProperty("lithub.release.storeFile", "LITHUB_RELEASE_STORE_FILE").trim()
+    val releaseStorePassword = resolveConfigProperty("lithub.release.storePassword", "LITHUB_RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = resolveConfigProperty("lithub.release.keyAlias", "LITHUB_RELEASE_KEY_ALIAS").trim()
+    val releaseKeyPassword = resolveConfigProperty("lithub.release.keyPassword", "LITHUB_RELEASE_KEY_PASSWORD")
     val hasReleaseSigningConfig = releaseStoreFilePath.isNotEmpty() &&
         releaseStorePassword.isNotEmpty() &&
         releaseKeyAlias.isNotEmpty() &&
         releaseKeyPassword.isNotEmpty() &&
-        file(releaseStoreFilePath).isFile
+        providers.fileContents(layout.projectDirectory.file(releaseStoreFilePath)).asBytes.orNull != null
 
     if (hasReleaseSigningConfig) {
         signingConfigs {
@@ -151,6 +142,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.browser)
 
@@ -170,7 +162,6 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
-    implementation(libs.coil.svg)
     implementation(libs.timber)
 
     testImplementation(libs.junit)

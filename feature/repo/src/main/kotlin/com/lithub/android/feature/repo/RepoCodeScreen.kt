@@ -693,8 +693,18 @@ private fun CodeFileViewer(
         var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
         var currentScale by remember(codeFile.path) { mutableFloatStateOf(1f) }
         var resetSignal by remember(codeFile.path) { mutableIntStateOf(0) }
-        val backdropColor = if (useLightBackdrop) Color(0xFFF6F8FA) else Color(0xFF0D1117)
-        val contentColor = if (useLightBackdrop) Color(0xFF1F2328) else Color.White
+        val backdropColor = when {
+            useLightBackdrop && !isDark -> extended.codeWell
+            useLightBackdrop && isDark -> MaterialTheme.colorScheme.inverseSurface
+            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.background
+            else -> MaterialTheme.colorScheme.inverseSurface
+        }
+        val contentColor = when {
+            useLightBackdrop && !isDark -> MaterialTheme.colorScheme.onSurface
+            useLightBackdrop && isDark -> MaterialTheme.colorScheme.inverseOnSurface
+            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.onBackground
+            else -> MaterialTheme.colorScheme.inverseOnSurface
+        }
 
         Box(
             modifier = modifier
@@ -1134,6 +1144,7 @@ private fun CodeFinderSheet(
                             itemsIndexed(
                                 items = filteredPaths,
                                 key = { _, path -> path },
+                                contentType = { _, _ -> "finder_file_path" },
                             ) { index, path ->
                                 val fileName = path.substringAfterLast('/')
                                 val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
@@ -1225,6 +1236,7 @@ private fun CodeFinderSheet(
                             itemsIndexed(
                                 items = state.codeMatches,
                                 key = { index, match -> "${match.id}:$index" },
+                                contentType = { _, _ -> "code_search_match" },
                             ) { index, match ->
                                 RepoCodeSearchResultRow(
                                     match = match,
@@ -1394,6 +1406,7 @@ private fun FileCommitHistorySheet(
                         itemsIndexed(
                             items = state.fileHistoryCommits,
                             key = { _, commit -> commit.sha },
+                            contentType = { _, _ -> "file_history_commit" },
                         ) { index, commit ->
                             FileHistoryCommitRow(
                                 commit = commit,

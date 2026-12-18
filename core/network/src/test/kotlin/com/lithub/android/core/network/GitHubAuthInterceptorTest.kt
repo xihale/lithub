@@ -33,7 +33,7 @@ class GitHubAuthInterceptorTest {
         private val initialRequest: Request,
         private val responseCode: Int,
         private val finalResponseRequest: Request? = null,
-    ) : Interceptor.Chain {
+    ) : StubInterceptorChain() {
         var proceededRequest: Request? = null
             private set
 
@@ -49,15 +49,6 @@ class GitHubAuthInterceptorTest {
                 .body("{}".toResponseBody("application/json".toMediaType()))
                 .build()
         }
-
-        override fun connection(): Connection? = null
-        override fun call(): Call = throw UnsupportedOperationException()
-        override fun connectTimeoutMillis(): Int = 10_000
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = 10_000
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 10_000
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
     }
 
     @Test

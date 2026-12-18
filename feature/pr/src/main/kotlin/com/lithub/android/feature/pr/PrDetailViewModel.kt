@@ -20,13 +20,26 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -62,14 +75,14 @@ data class PrDetailUiState(
     val effectivePrState: PrState = PrState.OPEN,
     val reviewDecision: PrReviewAction? = null,
     val checksExpanded: Boolean = false,
-    val checkRuns: List<PrCheckRunItem> = emptyList(),
+    val checkRuns: ImmutableList<PrCheckRunItem> = persistentListOf(),
     // A4: Timeline & Reviewers summary
-    val timelineEvents: List<PrTimelineEvent> = emptyList(),
-    val reviewerSummaries: List<PrReviewSummary> = emptyList(),
+    val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
+    val reviewerSummaries: ImmutableList<PrReviewSummary> = persistentListOf(),
     val isLoadingTimeline: Boolean = false,
     // A6: Check run drilldown
     val selectedCheckRun: PrCheckRunItem? = null,
-    val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
+    val checkAnnotations: ImmutableList<CheckRunAnnotation> = persistentListOf(),
     val isLoadingCheckAnnotations: Boolean = false,
     val checkAnnotationsError: String? = null,
     val checkJobLogs: String? = null,
@@ -79,8 +92,8 @@ data class PrDetailUiState(
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
-    val descriptionReactions: Map<String, Int> = emptyMap(),
-    val descriptionViewerReactions: Set<String> = emptySet(),
+    val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
+    val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
@@ -89,7 +102,7 @@ data class PrDetailUiState(
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
     val isMerging: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
-    val commits: List<CommitSummary> = emptyList(),
+    val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingCommits: Boolean = false,
     val commitsError: String? = null,
     val isUpdatingState: Boolean = false,
@@ -99,11 +112,11 @@ data class PrDetailUiState(
     val isLoadingTriageOptions: Boolean = false,
     val triageLoadError: String? = null,
     val isSavingTriage: Boolean = false,
-    val repoLabels: List<RepoLabel> = emptyList(),
-    val repoAssignees: List<SimpleUser> = emptyList(),
-    val repoMilestones: List<RepoMilestone> = emptyList(),
-    val triageSelectedLabels: Set<String> = emptySet(),
-    val triageSelectedUsers: Set<String> = emptySet(),
+    val repoLabels: ImmutableList<RepoLabel> = persistentListOf(),
+    val repoAssignees: ImmutableList<SimpleUser> = persistentListOf(),
+    val repoMilestones: ImmutableList<RepoMilestone> = persistentListOf(),
+    val triageSelectedLabels: ImmutableSet<String> = persistentSetOf(),
+    val triageSelectedUsers: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedMilestoneNumber: Int? = null,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
@@ -209,6 +222,11 @@ class PrDetailViewModel @Inject constructor(
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
+    private var detailJob: Job? = null
+    private var timelineJob: Job? = null
+    private var reviewsJob: Job? = null
+    private var checkAnnotationsJob: Job? = null
+    private var checkLogsJob: Job? = null
 
     private val observedPr = prKey
         .filterNotNull()
@@ -261,12 +279,12 @@ class PrDetailViewModel @Inject constructor(
             effectivePrState = effectiveState,
             reviewDecision = local.reviewDecision,
             checksExpanded = local.checksExpanded,
-            checkRuns = mergedPr?.checks?.toCheckRuns().orEmpty(),
-            timelineEvents = filteredTimeline,
-            reviewerSummaries = deduplicatedReviewers,
+            checkRuns = mergedPr?.checks?.toCheckRuns().orEmpty().toImmutableList(),
+            timelineEvents = filteredTimeline.toImmutableList(),
+            reviewerSummaries = deduplicatedReviewers.toImmutableList(),
             isLoadingTimeline = local.isLoadingTimeline,
             selectedCheckRun = local.selectedCheckRun,
-            checkAnnotations = local.checkAnnotations,
+            checkAnnotations = local.checkAnnotations.toImmutableList(),
             isLoadingCheckAnnotations = local.isLoadingCheckAnnotations,
             checkAnnotationsError = local.checkAnnotationsError,
             checkJobLogs = local.checkJobLogs,
@@ -275,8 +293,8 @@ class PrDetailViewModel @Inject constructor(
             checkJobLogsError = local.checkJobLogsError,
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
-            descriptionReactions = local.descriptionReactions,
-            descriptionViewerReactions = local.descriptionViewerReactions,
+            descriptionReactions = local.descriptionReactions.toImmutableMap(),
+            descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
             isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
@@ -285,7 +303,7 @@ class PrDetailViewModel @Inject constructor(
             selectedMergeMethod = local.selectedMergeMethod,
             isMerging = local.isMerging,
             isCommitsSheetOpen = local.isCommitsSheetOpen,
-            commits = local.commits,
+            commits = local.commits.toImmutableList(),
             isLoadingCommits = local.isLoadingCommits,
             commitsError = local.commitsError,
             isUpdatingState = local.isUpdatingState,
@@ -294,11 +312,11 @@ class PrDetailViewModel @Inject constructor(
             isLoadingTriageOptions = local.isLoadingTriageOptions,
             triageLoadError = local.triageLoadError,
             isSavingTriage = local.isSavingTriage,
-            repoLabels = local.repoLabels,
-            repoAssignees = local.repoAssignees,
-            repoMilestones = local.repoMilestones,
-            triageSelectedLabels = local.triageSelectedLabels,
-            triageSelectedUsers = local.triageSelectedUsers,
+            repoLabels = local.repoLabels.toImmutableList(),
+            repoAssignees = local.repoAssignees.toImmutableList(),
+            repoMilestones = local.repoMilestones.toImmutableList(),
+            triageSelectedLabels = local.triageSelectedLabels.toImmutableSet(),
+            triageSelectedUsers = local.triageSelectedUsers.toImmutableSet(),
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             editingCommentId = local.editingCommentId,
             editCommentDraft = local.editCommentDraft,
@@ -310,21 +328,30 @@ class PrDetailViewModel @Inject constructor(
             isRefreshing = local.isRefreshing,
             errorMessage = local.errorMessage,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PrDetailUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PrDetailUiState(),
+        )
 
     fun bind(repoFullName: String, prNumber: Int) {
         val next = PrKey(repoFullName, prNumber)
         if (prKey.value != next) {
+            detailJob?.cancel()
+            timelineJob?.cancel()
+            reviewsJob?.cancel()
+            checkAnnotationsJob?.cancel()
+            checkLogsJob?.cancel()
             prKey.value = next
             localState.update {
                 PrLocalOverrides(isLoading = true)
             }
-            viewModelScope.launch {
+            detailJob = viewModelScope.launch {
                 val loaded = repository.getPullRequestDetail(repoFullName, prNumber)
+                if (prKey.value != next) return@launch
                 localState.update {
                     it.copy(
                         isLoading = false,
@@ -339,11 +366,13 @@ class PrDetailViewModel @Inject constructor(
     fun refresh() {
         val key = prKey.value ?: return
         if (localState.value.isRefreshing) return
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             localState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
             }
+            if (prKey.value != key) return@launch
             localState.update {
                 it.copy(
                     isRefreshing = false,
@@ -372,7 +401,8 @@ class PrDetailViewModel @Inject constructor(
         val repo = parts[1]
         val expectedKey = PrKey(repoFullName, prNumber)
 
-        viewModelScope.launch {
+        timelineJob?.cancel()
+        timelineJob = viewModelScope.launch {
             localState.update { it.copy(isLoadingTimeline = true) }
             repository.getIssueTimeline(owner, repo, prNumber)
                 .onSuccess { events ->
@@ -386,7 +416,8 @@ class PrDetailViewModel @Inject constructor(
                     }
                 }
         }
-        viewModelScope.launch {
+        reviewsJob?.cancel()
+        reviewsJob = viewModelScope.launch {
             repository.getPullRequestReviews(owner, repo, prNumber)
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
@@ -414,7 +445,9 @@ class PrDetailViewModel @Inject constructor(
         if (item.checkRunId <= 0L) return
 
         val targetId = item.checkRunId
-        viewModelScope.launch {
+        checkAnnotationsJob?.cancel()
+        checkLogsJob?.cancel()
+        checkAnnotationsJob = viewModelScope.launch {
             repository.getCheckRunAnnotations(owner, repo, targetId)
                 .onSuccess { annotations ->
                     if (localState.value.selectedCheckRun?.checkRunId == targetId) {
@@ -440,7 +473,7 @@ class PrDetailViewModel @Inject constructor(
         }
 
         if (shouldFetchLogs) {
-            viewModelScope.launch {
+            checkLogsJob = viewModelScope.launch {
                 repository.getWorkflowJobLogs(owner, repo, targetId)
                     .onSuccess { rawLogs ->
                         if (localState.value.selectedCheckRun?.checkRunId == targetId) {

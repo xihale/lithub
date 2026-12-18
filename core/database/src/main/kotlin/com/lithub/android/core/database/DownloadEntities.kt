@@ -8,6 +8,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -84,7 +86,7 @@ interface DownloadDao {
     @Query("SELECT * FROM download_tasks WHERE status IN (:statuses) ORDER BY createdAtMs ASC")
     suspend fun getTasksByStatuses(statuses: List<String>): List<DownloadTaskEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertTask(task: DownloadTaskEntity)
 
     @Query(
@@ -147,6 +149,18 @@ interface DownloadDao {
         """,
     )
     suspend fun updateChunkProgress(taskId: String, chunkIndex: Int, downloadedBytes: Long)
+
+    @Transaction
+    suspend fun updateChunkAndTaskProgress(
+        taskId: String,
+        chunkIndex: Int,
+        chunkDownloadedBytes: Long,
+        taskDownloadedBytes: Long,
+        updatedAtMs: Long,
+    ) {
+        updateChunkProgress(taskId, chunkIndex, chunkDownloadedBytes)
+        updateTaskProgress(taskId, taskDownloadedBytes, updatedAtMs)
+    }
 
     @Query("DELETE FROM download_chunks WHERE taskId = :taskId")
     suspend fun deleteChunksForTask(taskId: String)

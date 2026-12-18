@@ -2,7 +2,11 @@ package com.lithub.android.core.data
 
 import com.lithub.android.core.database.AuthSessionStore
 import com.lithub.android.core.database.FastSessionSnapshot
+import com.lithub.android.core.database.MultiAccountState
+import com.lithub.android.core.database.MultiAccountStoreLogic
 import com.lithub.android.core.database.PendingPkceSession
+import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.database.TokenReadResult
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.network.GitHubApiService
@@ -47,6 +51,13 @@ class DefaultAuthRepositoryTest {
 
         override val oauthClientIdFlow: Flow<String?> = clientIdState
         override val cachedUserFlow: Flow<GitHubUser?> = cachedUserState
+        private val accountsState = MutableStateFlow<List<StoredAccount>>(emptyList())
+        private val activeLoginState = MutableStateFlow<String?>(null)
+        private val activeKeyState = MutableStateFlow<String?>(null)
+        override val accounts: kotlinx.coroutines.flow.StateFlow<List<StoredAccount>> = accountsState
+        override val activeAccountLogin: kotlinx.coroutines.flow.StateFlow<String?> = activeLoginState
+        override val activeAccountKey: kotlinx.coroutines.flow.StateFlow<String?> = activeKeyState
+
         override suspend fun getAccessToken(): String? = token
         override suspend fun setAccessToken(token: String?) {
             this.token = token
@@ -66,6 +77,46 @@ class DefaultAuthRepositoryTest {
             token = null
             cachedUserState.value = null
             pendingPkce = null
+            accountsState.value = emptyList()
+            activeLoginState.value = null
+            activeKeyState.value = null
+        }
+        override suspend fun addOrUpdateAccount(account: StoredAccount) {
+            val next = MultiAccountStoreLogic.addOrUpdate(
+                MultiAccountState(accountsState.value, activeLoginState.value, activeKeyState.value),
+                account,
+            )
+            accountsState.value = next.accounts
+            activeLoginState.value = next.activeAccountLogin
+            activeKeyState.value = next.activeAccountKey
+            token = next.activeAccount?.accessToken
+        }
+        override suspend fun switchAccount(login: String): Boolean = switchAccount(login, null)
+        override suspend fun switchAccount(login: String, host: String?): Boolean {
+            val (next, target) = MultiAccountStoreLogic.switchAccount(
+                MultiAccountState(accountsState.value, activeLoginState.value, activeKeyState.value),
+                login,
+                host,
+            )
+            if (target == null) return false
+            accountsState.value = next.accounts
+            activeLoginState.value = next.activeAccountLogin
+            activeKeyState.value = next.activeAccountKey
+            token = target.accessToken
+            return true
+        }
+        override suspend fun removeAccount(login: String): StoredAccount? = removeAccount(login, null)
+        override suspend fun removeAccount(login: String, host: String?): StoredAccount? {
+            val (next, nextActive) = MultiAccountStoreLogic.removeAccount(
+                MultiAccountState(accountsState.value, activeLoginState.value, activeKeyState.value),
+                login,
+                host,
+            )
+            accountsState.value = next.accounts
+            activeLoginState.value = next.activeAccountLogin
+            activeKeyState.value = next.activeAccountKey
+            token = nextActive?.accessToken
+            return nextActive
         }
     }
 
@@ -75,7 +126,7 @@ class DefaultAuthRepositoryTest {
             arrayOf(GitHubApiService::class.java),
         ) { _, method, _ ->
             when (method.name) {
-                "getAuthenticatedUser" -> onGetAuthenticatedUser()
+                "getAuthenticatedUser", "getAuthenticatedUserForValidation" -> onGetAuthenticatedUser()
                 else -> throw UnsupportedOperationException("Unexpected API call: ${method.name}")
             }
         } as GitHubApiService
@@ -662,6 +713,155 @@ class DefaultAuthRepositoryTest {
             repoRef.restoreSession()
             assertEquals(AuthState.SignedIn(cachedUser), stateObservedDuringTokenRead)
             assertEquals(AuthState.SignedIn(cachedUser), repoRef.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `failed signInWithEnterprisePat preserves existing stored accounts and active SignedIn state`() = runBlocking {
+        val existingUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_existing", initialUser = existingUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghp_existing",
+                authMethod = "token",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var failValidation = false
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    if (failValidation) throw http401()
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+
+            failValidation = true
+            val result = repo.signInWithEnterprisePat("github.company.com", "ghp_bad_token")
+            assertTrue(result.isFailure)
+            assertEquals(0, store.clearCount)
+            assertEquals("ghp_existing", store.token)
+            assertEquals(1, store.accounts.value.size)
+            assertEquals("octocat", store.activeAccountLogin.value)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `restoreSession preserves cached SignedIn state on transient Keystore error`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val transientStore = object : AuthSessionStore {
+            override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
+            override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(cachedUser)
+            override suspend fun getFastSessionSnapshot(): FastSessionSnapshot =
+                FastSessionSnapshot(hasStoredCredentials = true, cachedUser = cachedUser)
+            override suspend fun getAccessToken(): String? = null
+            override suspend fun readAccessToken(): TokenReadResult =
+                TokenReadResult.TransientError(IllegalStateException("Keystore temporarily locked"))
+            override suspend fun setAccessToken(token: String?) = Unit
+            override suspend fun setOAuthClientId(clientId: String?) = Unit
+            override suspend fun setCachedUser(user: GitHubUser?) = Unit
+            override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+            override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
+            override suspend fun clearAuthSession() = Unit
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API on transient Keystore error") },
+                preferences = transientStore,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(cachedUser), repo.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `switchAccount and removeAccount update authState and clear local data atomically`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = "ghp_pub", initialUser = null)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Public Octo",
+                avatarUrl = "https://github.com/octocat.png",
+                accessToken = "ghp_pub",
+                authMethod = "token",
+                host = StoredAccount.DEFAULT_HOST,
+            ),
+        )
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Corp Octo",
+                avatarUrl = "https://git.corp.example/octocat.png",
+                accessToken = "ghp_corp",
+                authMethod = "enterprise_pat",
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Verified Octo", avatarUrl = "https://example/v.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            assertTrue(repo.switchAccount("octocat", host = StoredAccount.DEFAULT_HOST))
+            assertEquals("github.com/octocat", store.activeAccountKey.value)
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+            assertEquals(1, clearLocalCount.get())
+
+            assertTrue(repo.removeAccount("octocat", host = StoredAccount.DEFAULT_HOST))
+            assertEquals(1, store.accounts.value.size)
+            assertEquals("git.corp.example/octocat", store.activeAccountKey.value)
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+            assertEquals(2, clearLocalCount.get())
+
+            assertTrue(repo.removeAccount("octocat", host = "git.corp.example"))
+            assertTrue(store.accounts.value.isEmpty())
+            assertEquals(AuthState.SignedOut, repo.authState.value)
+            assertEquals(3, clearLocalCount.get())
         } finally {
             testScope.cancel()
         }

@@ -3,6 +3,7 @@ package com.lithub.android.core.data
 import com.lithub.android.core.database.AuthSessionStore
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.database.TokenReadResult
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
@@ -137,51 +138,92 @@ class DefaultAuthRepository private constructor(
     }
 
     internal suspend fun restoreSession() {
-        val fastSnapshot = preferences.getFastSessionSnapshot()
-        val cachedUser = if (fastSnapshot != null) {
-            if (!fastSnapshot.hasStoredCredentials) {
-                _authState.value = AuthState.SignedOut
-                return
-            }
-            val snapshotUser = fastSnapshot.cachedUser
-            if (snapshotUser != null) {
-                // Unblock UI / splash immediately without waiting for AndroidKeyStore IPC.
-                _authState.value = AuthState.SignedIn(snapshotUser)
-                if (autoStart) {
-                    // Let first-frame composition & draw finish before starting Keystore/OkHttp init.
-                    delay(POST_FIRST_FRAME_VALIDATION_DELAY_MS)
+        var cachedUser: GitHubUser? = null
+        var shouldDelayForFirstFrame = false
+
+        val earlyExit = sessionMutex.withLock {
+            val fastSnapshot = preferences.getFastSessionSnapshot()
+            if (fastSnapshot != null) {
+                if (!fastSnapshot.hasStoredCredentials) {
+                    _authState.value = AuthState.SignedOut
+                    return@withLock true
+                }
+                val snapshotUser = fastSnapshot.cachedUser
+                if (snapshotUser != null) {
+                    cachedUser = snapshotUser
+                    // Unblock UI / splash immediately without waiting for AndroidKeyStore IPC.
+                    _authState.value = AuthState.SignedIn(snapshotUser)
+                    shouldDelayForFirstFrame = autoStart
                 }
             }
-            val token = preferences.getAccessToken()
-            if (token.isNullOrBlank()) {
-                _authState.value = AuthState.SignedOut
-                return
-            }
-            snapshotUser
-        } else {
-            val token = preferences.getAccessToken()
-            if (token.isNullOrBlank()) {
-                _authState.value = AuthState.SignedOut
-                return
-            }
-            preferences.cachedUserFlow.first().also { user ->
-                if (user != null) {
-                    _authState.value = AuthState.SignedIn(user)
+            false
+        }
+        if (earlyExit) return
+
+        if (shouldDelayForFirstFrame) {
+            // Let first-frame composition & draw finish before starting Keystore/OkHttp init.
+            delay(POST_FIRST_FRAME_VALIDATION_DELAY_MS)
+        }
+
+        val tokenBeforeCall = sessionMutex.withLock {
+            if (_authState.value is AuthState.SignedOut) return
+            when (val tokenResult = preferences.readAccessToken()) {
+                TokenReadResult.Missing -> {
+                    _authState.value = AuthState.SignedOut
+                    return
+                }
+                is TokenReadResult.TransientError -> {
+                    Timber.w(tokenResult.cause, "Transient Keystore/storage failure reading access token")
+                    if (cachedUser == null) {
+                        _authState.value = AuthState.Error(KEYSTORE_UNLOCK_ERROR_MESSAGE)
+                    }
+                    return
+                }
+                is TokenReadResult.Present -> {
+                    if (cachedUser == null) {
+                        val storedUser = preferences.cachedUserFlow.first()
+                        if (storedUser != null) {
+                            cachedUser = storedUser
+                            _authState.value = AuthState.SignedIn(storedUser)
+                        }
+                    }
+                    tokenResult.token
                 }
             }
         }
+
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
-            preferences.setCachedUser(remoteUser)
-            _authState.value = AuthState.SignedIn(remoteUser)
-            scope.launch { litHubRepository.refreshAll() }
+            val applied = sessionMutex.withLock {
+                if (_authState.value is AuthState.SignedOut ||
+                    preferences.getAccessToken() != tokenBeforeCall
+                ) {
+                    return@withLock false
+                }
+                preferences.setCachedUser(remoteUser)
+                _authState.value = AuthState.SignedIn(remoteUser)
+                true
+            }
+            if (applied) {
+                scope.launch { litHubRepository.refreshAll() }
+            }
         }.onFailure { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Unable to refresh GitHub user profile on startup")
             if (error is HttpException && error.code() == 401) {
-                handleUnauthorizedSession()
-            } else if (cachedUser == null) {
-                _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+                sessionMutex.withLock {
+                    if (_authState.value !is AuthState.SignedOut &&
+                        preferences.getAccessToken() == tokenBeforeCall
+                    ) {
+                        clearSessionAsExpiredLocked()
+                    }
+                }
+            } else {
+                sessionMutex.withLock {
+                    if (cachedUser == null && _authState.value !is AuthState.SignedOut) {
+                        _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+                    }
+                }
             }
         }
     }
@@ -437,32 +479,39 @@ class DefaultAuthRepository private constructor(
             ?: return Result.failure<AuthSession>(
                 IllegalArgumentException("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."),
             ).also {
-                _authState.value = AuthState.Error("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com).")
+                if (_authState.value !is AuthState.SignedIn) {
+                    _authState.value = AuthState.Error("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com).")
+                }
             }
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) {
             val error = IllegalArgumentException("Personal access token cannot be empty.")
-            _authState.value = AuthState.Error(error.message ?: "Personal access token cannot be empty.")
+            if (_authState.value !is AuthState.SignedIn) {
+                _authState.value = AuthState.Error(error.message ?: "Personal access token cannot be empty.")
+            }
             return Result.failure(error)
         }
         if (!trimmedToken.all { it in '\u0021'..'\u007e' }) {
             val error = IllegalArgumentException("Personal access token contains invalid characters.")
-            _authState.value = AuthState.Error(error.message ?: "Personal access token contains invalid characters.")
+            if (_authState.value !is AuthState.SignedIn) {
+                _authState.value = AuthState.Error(error.message ?: "Personal access token contains invalid characters.")
+            }
             return Result.failure(error)
         }
 
-        cancelPollingInternal()
-        _authState.value = AuthState.SigningIn
-        return runCatching {
-            preferences.setActiveEndpoint(
-                host = endpoint.host,
-                apiBaseUrl = endpoint.apiBaseUrl,
-                webBaseUrl = endpoint.webBaseUrl,
-            )
-            preferences.setAccessToken(trimmedToken)
-            val user = apiService.getAuthenticatedUser().toModel()
-            preferences.addOrUpdateAccount(
-                StoredAccount(
+        return sessionMutex.withLock {
+            cancelPollingInternal()
+            val previousState = _authState.value
+            val previousAccountKey = preferences.activeAccountKey.value
+            if (previousState !is AuthState.SignedIn) {
+                _authState.value = AuthState.SigningIn
+            }
+            runCatching {
+                val user = validateCredentialsForEndpoint(
+                    apiBaseUrl = endpoint.apiBaseUrl,
+                    accessToken = trimmedToken,
+                )
+                val account = StoredAccount(
                     login = user.login,
                     displayName = user.name.takeIf { it.isNotBlank() },
                     avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
@@ -471,29 +520,91 @@ class DefaultAuthRepository private constructor(
                     host = endpoint.host,
                     apiBaseUrl = endpoint.apiBaseUrl,
                     webBaseUrl = endpoint.webBaseUrl,
-                ),
-            )
-            preferences.setCachedUser(user)
-            _authState.value = AuthState.SignedIn(user)
-            scope.launch {
-                litHubRepository.refreshAll()
+                )
+                if (previousAccountKey != null && previousAccountKey != account.accountKey) {
+                    litHubRepository.clearLocalData()
+                }
+                preferences.commitSignedInAccount(account = account, user = user)
+                _authState.value = AuthState.SignedIn(user)
+                scope.launch {
+                    litHubRepository.refreshAll()
+                }
+                AuthSession(
+                    user = user,
+                    host = endpoint.host,
+                    apiBaseUrl = endpoint.apiBaseUrl,
+                    webBaseUrl = endpoint.webBaseUrl,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to validate GitHub Enterprise access token")
+                // Never wipe existing stored accounts when validating new credentials fails.
+                _authState.value = if (previousState is AuthState.SignedIn) {
+                    previousState
+                } else {
+                    AuthState.Error(GitHubErrorFormatter.format(error))
+                }
             }
-            AuthSession(
-                user = user,
-                host = endpoint.host,
-                apiBaseUrl = endpoint.apiBaseUrl,
-                webBaseUrl = endpoint.webBaseUrl,
-            )
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to validate GitHub Enterprise access token")
-            preferences.clearAuthSession()
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
         }
     }
 
     override suspend fun saveCustomClientId(clientId: String) {
         preferences.setOAuthClientId(clientId)
+    }
+
+    override suspend fun switchAccount(login: String, host: String?): Boolean {
+        val target = sessionMutex.withLock {
+            cancelPollingInternal()
+            val switched = preferences.switchAccount(login, host)
+            if (!switched) return false
+            val activeKey = preferences.activeAccountKey.value
+            val resolved = preferences.accounts.value.firstOrNull { account ->
+                if (!activeKey.isNullOrBlank()) {
+                    account.accountKey == activeKey
+                } else if (!host.isNullOrBlank()) {
+                    account.normalizedHost == StoredAccount.normalizeHostKey(host) &&
+                        account.login.equals(login.trim(), ignoreCase = true)
+                } else {
+                    account.login.equals(login.trim(), ignoreCase = true)
+                }
+            } ?: return false
+            litHubRepository.clearLocalData()
+            _authState.value = AuthState.SignedIn(resolved.toPlaceholderUser())
+            resolved
+        }
+        launchAccountRefresh(target.accountKey)
+        return true
+    }
+
+    override suspend fun removeAccount(login: String, host: String?): Boolean {
+        val nextActiveKeyToRefresh = sessionMutex.withLock {
+            cancelPollingInternal()
+            val previousActiveKey = preferences.activeAccountKey.value
+            val nextActive = preferences.removeAccount(login, host)
+            when {
+                nextActive == null -> {
+                    litHubRepository.clearLocalData()
+                    _authState.value = AuthState.SignedOut
+                    null
+                }
+                previousActiveKey != nextActive.accountKey -> {
+                    litHubRepository.clearLocalData()
+                    _authState.value = AuthState.SignedIn(nextActive.toPlaceholderUser())
+                    nextActive.accountKey
+                }
+                else -> null
+            }
+        }
+        if (nextActiveKeyToRefresh != null) {
+            launchAccountRefresh(nextActiveKeyToRefresh)
+        }
+        return true
+    }
+
+    override suspend fun clearAccountData() {
+        sessionMutex.withLock {
+            litHubRepository.clearLocalData()
+        }
     }
 
     override suspend fun signOut() {
@@ -507,25 +618,76 @@ class DefaultAuthRepository private constructor(
     }
 
     private suspend fun completeSignInWithToken(accessToken: String) {
-        _authState.value = AuthState.SigningIn
-        runCatching {
-            preferences.setActiveEndpoint(
-                host = StoredAccount.DEFAULT_HOST,
-                apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
-                webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
-            )
-            preferences.setAccessToken(accessToken)
-            val user = apiService.getAuthenticatedUser().toModel()
-            preferences.setCachedUser(user)
-            _authState.value = AuthState.SignedIn(user)
-            scope.launch {
-                litHubRepository.refreshAll()
+        sessionMutex.withLock {
+            val previousState = _authState.value
+            val previousAccountKey = preferences.activeAccountKey.value
+            if (previousState !is AuthState.SignedIn) {
+                _authState.value = AuthState.SigningIn
             }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to validate GitHub access token")
-            preferences.clearAuthSession()
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+            runCatching {
+                val user = validateCredentialsForEndpoint(
+                    apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                    accessToken = accessToken,
+                )
+                val account = StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = accessToken,
+                    authMethod = "token",
+                    host = StoredAccount.DEFAULT_HOST,
+                    apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                    webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
+                )
+                if (previousAccountKey != null && previousAccountKey != account.accountKey) {
+                    litHubRepository.clearLocalData()
+                }
+                preferences.commitSignedInAccount(account = account, user = user)
+                _authState.value = AuthState.SignedIn(user)
+                scope.launch {
+                    litHubRepository.refreshAll()
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to validate GitHub access token")
+                // Never wipe existing stored accounts when validating new credentials fails.
+                _authState.value = if (previousState is AuthState.SignedIn) {
+                    previousState
+                } else {
+                    AuthState.Error(GitHubErrorFormatter.format(error))
+                }
+            }
+        }
+    }
+
+    private suspend fun validateCredentialsForEndpoint(
+        apiBaseUrl: String,
+        accessToken: String,
+    ): GitHubUser {
+        val userUrl = apiBaseUrl.trimEnd('/') + "/user"
+        return apiService.getAuthenticatedUserForValidation(
+            url = userUrl,
+            authorization = "Bearer $accessToken",
+        ).toModel()
+    }
+
+    private fun launchAccountRefresh(expectedAccountKey: String) {
+        scope.launch {
+            runCatching {
+                val remoteUser = apiService.getAuthenticatedUser().toModel()
+                sessionMutex.withLock {
+                    if (preferences.activeAccountKey.value == expectedAccountKey &&
+                        _authState.value is AuthState.SignedIn
+                    ) {
+                        preferences.setCachedUser(remoteUser)
+                        _authState.value = AuthState.SignedIn(remoteUser)
+                    }
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to refresh profile after account transition")
+            }
+            litHubRepository.refreshAll(force = true)
         }
     }
 
@@ -546,10 +708,18 @@ class DefaultAuthRepository private constructor(
     companion object {
         const val SESSION_EXPIRED_MESSAGE: String =
             "Your GitHub session has expired or was revoked. Please sign in again."
+        const val KEYSTORE_UNLOCK_ERROR_MESSAGE: String =
+            "Unable to unlock saved credentials right now. Please try again."
         internal const val PKCE_SESSION_TTL_MS: Long = 10L * 60L * 1_000L
         private const val POST_FIRST_FRAME_VALIDATION_DELAY_MS: Long = 250L
     }
 }
+
+private fun StoredAccount.toPlaceholderUser(): GitHubUser = GitHubUser(
+    login = login,
+    name = displayName?.takeIf { it.isNotBlank() } ?: login,
+    avatarUrl = avatarUrl.orEmpty(),
+)
 
 private fun GitHubUserDto.toModel(): GitHubUser = GitHubUser(
     login = login,

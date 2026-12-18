@@ -44,6 +44,7 @@ data class ProfileUiState(
     val signedInUser: GitHubUser? = null,
     val accounts: List<StoredAccount> = emptyList(),
     val activeAccountLogin: String? = null,
+    val activeAccountKey: String? = null,
     val profileDetail: UserProfileDetail? = null,
     val recentRepos: List<RepoSummary> = emptyList(),
     val activePullRequests: List<PullRequestDetail> = emptyList(),
@@ -135,6 +136,7 @@ private data class AccountBundle(
     val signedInUser: GitHubUser?,
     val accounts: List<StoredAccount>,
     val activeAccountLogin: String?,
+    val activeAccountKey: String?,
     val activeHost: String,
     val activeApiBaseUrl: String,
 )
@@ -164,20 +166,26 @@ class ProfileViewModel @Inject constructor(
         userPreferences.cachedUserFlow,
         userPreferences.accounts,
         userPreferences.activeAccountLogin,
-    ) { authState, cachedUser, accounts, activeLogin ->
+        userPreferences.activeAccountKey,
+    ) { authState, cachedUser, accounts, activeLogin, activeKey ->
         val effectiveUser = if (authState is AuthState.SignedIn) {
             cachedUser ?: authState.user
         } else {
             null
         }
-        val activeAccount = accounts.firstOrNull {
-            it.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
+        val activeAccount = accounts.firstOrNull { account ->
+            if (!activeKey.isNullOrBlank()) {
+                account.accountKey == activeKey
+            } else {
+                account.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
+            }
         }
         AccountBundle(
             authState = authState,
             signedInUser = effectiveUser,
             accounts = accounts,
-            activeAccountLogin = activeLogin ?: effectiveUser?.login,
+            activeAccountLogin = activeAccount?.login ?: activeLogin ?: effectiveUser?.login,
+            activeAccountKey = activeKey ?: activeAccount?.accountKey,
             activeHost = activeAccount?.host?.takeIf { it.isNotBlank() } ?: userPreferences.host,
             activeApiBaseUrl = activeAccount?.apiBaseUrl?.takeIf { it.isNotBlank() } ?: userPreferences.apiBaseUrl,
         )
@@ -189,9 +197,9 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             accountBundleFlow
-                .map { it.signedInUser?.login }
+                .map { it.activeAccountKey to it.signedInUser?.login }
                 .distinctUntilChanged()
-                .collect { login ->
+                .collect { (_, login) ->
                     if (login.isNullOrBlank()) {
                         profileDetail.value = null
                         recentEvents.value = emptyList()
@@ -387,6 +395,7 @@ class ProfileViewModel @Inject constructor(
             signedInUser = accountBundle.signedInUser,
             accounts = accountBundle.accounts,
             activeAccountLogin = accountBundle.activeAccountLogin,
+            activeAccountKey = accountBundle.activeAccountKey,
             profileDetail = remote.profileDetail,
             recentRepos = meta.recentRepos,
             activePullRequests = meta.activePullRequests,
@@ -429,6 +438,7 @@ class ProfileViewModel @Inject constructor(
             signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
             accounts = userPreferences.accounts.value,
             activeAccountLogin = userPreferences.activeAccountLogin.value,
+            activeAccountKey = userPreferences.activeAccountKey.value,
         ),
     )
 
@@ -486,42 +496,51 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun switchAccount(login: String) {
-        if (login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)) return
+    fun switchAccount(login: String, host: String? = null) {
+        val targetKey = host?.takeIf { it.isNotBlank() }
+            ?.let { "${StoredAccount.normalizeHostKey(it)}/${login.trim().lowercase()}" }
+        val currentKey = userPreferences.activeAccountKey.value
+        if (targetKey != null && targetKey == currentKey) return
+        if (targetKey == null && login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)) return
+
         viewModelScope.launch {
-            val switched = userPreferences.switchAccount(login)
-            if (!switched) return@launch
+            isSyncing.value = true
             profileDetail.value = null
             recentEvents.value = emptyList()
             contributionCalendar.value = ContributionCalendar()
-            repository.clearLocalData()
-            isSyncing.value = true
-            repository.refreshAll()
-            fetchRemoteProfileData(login)
-            LitHubWidgetUpdater.updateAll(appContext)
+            val switched = authRepository.switchAccount(login = login, host = host)
+            if (switched) {
+                fetchRemoteProfileData(login)
+                LitHubWidgetUpdater.updateAll(appContext)
+                statusMessage.value = "Switched to @$login"
+            }
             isSyncing.value = false
-            statusMessage.value = "Switched to @$login"
         }
     }
 
-    fun removeAccount(login: String) {
+    fun removeAccount(login: String, host: String? = null) {
         viewModelScope.launch {
-            val wasActive = login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)
-            val nextActive = userPreferences.removeAccount(login)
+            val previousActiveKey = userPreferences.activeAccountKey.value
+            val removed = authRepository.removeAccount(login = login, host = host)
+            if (!removed) return@launch
+
+            val nextActiveKey = userPreferences.activeAccountKey.value
+            val nextActiveLogin = userPreferences.activeAccountLogin.value
             when {
-                nextActive == null -> {
-                    authRepository.signOut()
-                }
-                wasActive -> {
+                nextActiveKey == null -> {
                     profileDetail.value = null
                     recentEvents.value = emptyList()
                     contributionCalendar.value = ContributionCalendar()
-                    repository.clearLocalData()
+                }
+                nextActiveKey != previousActiveKey && !nextActiveLogin.isNullOrBlank() -> {
+                    profileDetail.value = null
+                    recentEvents.value = emptyList()
+                    contributionCalendar.value = ContributionCalendar()
                     isSyncing.value = true
-                    repository.refreshAll()
-                    fetchRemoteProfileData(nextActive.login)
+                    fetchRemoteProfileData(nextActiveLogin)
+                    LitHubWidgetUpdater.updateAll(appContext)
                     isSyncing.value = false
-                    statusMessage.value = "Switched to @${nextActive.login}"
+                    statusMessage.value = "Switched to @$nextActiveLogin"
                 }
                 else -> {
                     statusMessage.value = "Removed @$login"
@@ -539,15 +558,21 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun signOut() {
-        val activeLogin = userPreferences.activeAccountLogin.value
+        val activeKey = userPreferences.activeAccountKey.value
+        val activeAccount = userPreferences.accounts.value.firstOrNull { account ->
+            if (!activeKey.isNullOrBlank()) {
+                account.accountKey == activeKey
+            } else {
+                account.login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)
+            }
+        }
+        val activeLogin = activeAccount?.login
+            ?: userPreferences.activeAccountLogin.value
             ?: uiState.value.signedInUser?.login
         if (!activeLogin.isNullOrBlank() && userPreferences.accounts.value.size > 1) {
-            removeAccount(activeLogin)
+            removeAccount(login = activeLogin, host = activeAccount?.host)
         } else {
             viewModelScope.launch {
-                if (!activeLogin.isNullOrBlank()) {
-                    userPreferences.removeAccount(activeLogin)
-                }
                 authRepository.signOut()
             }
         }
@@ -580,7 +605,7 @@ class ProfileViewModel @Inject constructor(
             userPreferences.setBackgroundSyncEnabled(enabled)
             if (enabled) {
                 val interval = userPreferences.getBackgroundSyncIntervalMinutes()
-                syncScheduler.schedulePeriodicSync(interval)
+                syncScheduler.schedulePeriodicSync(intervalMinutes = interval, replaceExisting = true)
             } else {
                 syncScheduler.cancelPeriodicSync()
             }
@@ -592,7 +617,7 @@ class ProfileViewModel @Inject constructor(
             val clamped = minutes.coerceAtLeast(15)
             userPreferences.setBackgroundSyncIntervalMinutes(clamped)
             if (userPreferences.getBackgroundSyncEnabled()) {
-                syncScheduler.schedulePeriodicSync(clamped)
+                syncScheduler.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
             }
         }
     }

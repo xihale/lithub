@@ -10,7 +10,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.BackEventCompat
 import androidx.activity.SystemBarStyle
@@ -65,7 +64,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -142,6 +140,7 @@ import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
+import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.Lazy
@@ -193,8 +192,6 @@ private data class RootBehaviorPrefs(
 private data class SecondaryPrefsState(
     val privacyScreenEnabled: Boolean,
     val appLanguageTag: String,
-    val biometricLockEnabled: Boolean,
-    val biometricLockTimeoutSeconds: Int,
 )
 
 @AndroidEntryPoint
@@ -209,30 +206,21 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var userPreferencesDataStore: Lazy<UserPreferencesDataStore>
 
+    @Inject
+    lateinit var appLockManager: AppLockManager
+
     private val _pendingDeepLinkRoute = MutableStateFlow<LitHubRoute?>(null)
     private val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = _pendingDeepLinkRoute.asStateFlow()
 
     private val _screenshotEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
 
-    private val _isAppLocked = MutableStateFlow(false)
-    private var biometricLockEnabledCached: Boolean = false
-    private var biometricLockTimeoutSecondsCached: Int = 60
-    private var lastBackgroundedElapsedMs: Long? = null
     private var appliedSystemBarDark: Boolean? = null
 
     private var screenCaptureCallback: Any? = null
 
     override fun onStart() {
         super.onStart()
-        val backgroundedAt = lastBackgroundedElapsedMs
-        lastBackgroundedElapsedMs = null
-        if (biometricLockEnabledCached && backgroundedAt != null) {
-            val elapsedSeconds = (SystemClock.elapsedRealtime() - backgroundedAt).coerceAtLeast(0L) / 1000L
-            if (elapsedSeconds >= biometricLockTimeoutSecondsCached.toLong()) {
-                _isAppLocked.value = true
-            }
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val callback = Activity.ScreenCaptureCallback {
                 _screenshotEvents.tryEmit(Unit)
@@ -243,9 +231,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations && biometricLockEnabledCached) {
-            lastBackgroundedElapsedMs = SystemClock.elapsedRealtime()
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             (screenCaptureCallback as? Activity.ScreenCaptureCallback)?.let { callback ->
                 runCatching { unregisterScreenCaptureCallback(callback) }
@@ -284,8 +269,6 @@ class MainActivity : AppCompatActivity() {
             combine(
                 prefs.privacyScreenEnabled,
                 prefs.appLanguageTag,
-                prefs.biometricLockEnabled,
-                prefs.biometricLockTimeoutSeconds,
                 ::SecondaryPrefsState,
             ).distinctUntilChanged().collect { state ->
                 if (state.privacyScreenEnabled) {
@@ -302,13 +285,6 @@ class MainActivity : AppCompatActivity() {
                 if (AppCompatDelegate.getApplicationLocales() != targetLocales) {
                     AppCompatDelegate.setApplicationLocales(targetLocales)
                 }
-
-                biometricLockEnabledCached = state.biometricLockEnabled
-                biometricLockTimeoutSecondsCached = state.biometricLockTimeoutSeconds
-                if (!state.biometricLockEnabled) {
-                    _isAppLocked.value = false
-                    lastBackgroundedElapsedMs = null
-                }
             }
         }
     }
@@ -316,6 +292,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        appLockManager.attachToProcessLifecycle()
         val initialSystemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         applyEdgeToEdge(initialSystemDark)
@@ -400,9 +377,9 @@ class MainActivity : AppCompatActivity() {
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                         )
                         AppLockOverlayHost(
-                            isAppLockedFlow = _isAppLocked,
+                            isAppLockedFlow = appLockManager.isLocked,
                             activity = this@MainActivity,
-                            onUnlocked = { _isAppLocked.value = false },
+                            onUnlocked = { appLockManager.unlock() },
                         )
                     }
                 }
@@ -505,14 +482,14 @@ private fun LitHubApp(
     onConsumeDeepLink: () -> Unit,
 ) {
     val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
+    val resolvedPrefs = remember(userPreferencesDataStore) { userPreferencesDataStore.get() }
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
-    val coroutineScope = rememberCoroutineScope()
+    val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
 
     ReportDrawnWhen { authState !is AuthState.Restoring }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
-    var previousAccountLogin by rememberSaveable { mutableStateOf<String?>(null) }
-    var sawAddAccountTransition by rememberSaveable { mutableStateOf(false) }
+    var startingAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
     var previousAuthState by remember { mutableStateOf<AuthState?>(null) }
     val appContext = LocalContext.current.applicationContext
 
@@ -529,29 +506,14 @@ private fun LitHubApp(
         }
     }
 
-    LaunchedEffect(isAddingAccount, authState) {
+    LaunchedEffect(isAddingAccount, activeAccountKey, authState) {
         if (!isAddingAccount) return@LaunchedEffect
-        when (val state = authState) {
-            AuthState.RequestingCode,
-            is AuthState.AwaitingDeviceApproval,
-            AuthState.SigningIn,
-            -> {
-                sawAddAccountTransition = true
-            }
-            is AuthState.SignedIn -> {
-                val switchedToNewAccount = !state.user.login.equals(previousAccountLogin, ignoreCase = true)
-                if (sawAddAccountTransition || switchedToNewAccount) {
-                    if (switchedToNewAccount) {
-                        val repo = repository.get()
-                        repo.clearLocalData()
-                        repo.refreshAll()
-                    }
-                    isAddingAccount = false
-                    sawAddAccountTransition = false
-                    previousAccountLogin = null
-                }
-            }
-            else -> Unit
+        if (authState is AuthState.SignedIn &&
+            !activeAccountKey.isNullOrBlank() &&
+            activeAccountKey != startingAccountKey
+        ) {
+            isAddingAccount = false
+            startingAccountKey = null
         }
     }
 
@@ -585,9 +547,7 @@ private fun LitHubApp(
                     hasLoadedPrefs = hasLoadedPrefs,
                     onConsumeDeepLink = onConsumeDeepLink,
                     onAddAccount = {
-                        previousAccountLogin = userPreferencesDataStore.get().activeAccountLogin.value
-                            ?: (resolvedAuthRepository.authState.value as? AuthState.SignedIn)?.user?.login
-                        sawAddAccountTransition = false
+                        startingAccountKey = activeAccountKey
                         isAddingAccount = true
                     },
                 )
@@ -597,22 +557,8 @@ private fun LitHubApp(
                 SignInScreen(
                     isAddingAccount = true,
                     onCancelAddAccount = {
-                        val prevLogin = previousAccountLogin
                         isAddingAccount = false
-                        sawAddAccountTransition = false
-                        previousAccountLogin = null
-                        if (!prevLogin.isNullOrBlank()) {
-                            coroutineScope.launch {
-                                val prefs = userPreferencesDataStore.get()
-                                prefs.switchAccount(prevLogin)
-                                if (resolvedAuthRepository.authState.value !is AuthState.SignedIn) {
-                                    val prevToken = prefs.getAccessToken()
-                                    if (!prevToken.isNullOrBlank()) {
-                                        resolvedAuthRepository.signInWithPersonalAccessToken(prevToken)
-                                    }
-                                }
-                            }
-                        }
+                        startingAccountKey = null
                     },
                 )
             }

@@ -261,7 +261,7 @@ class MultiThreadDownloadEngine(
         )
     }
 
-    internal fun probeRemoteFile(url: String): ProbeResult {
+    internal suspend fun probeRemoteFile(url: String): ProbeResult {
         val request = Request.Builder()
             .url(url)
             .header("Range", "bytes=0-0")
@@ -270,38 +270,50 @@ class MultiThreadDownloadEngine(
             .get()
             .build()
 
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                throw IOException("HTTP ${response.code} ${response.message}")
-            }
-            val resolvedUrl = response.request.url.toString()
-            val etag = response.header("ETag")
-            val lastModified = response.header("Last-Modified")
-            val mimeType = response.header("Content-Type")?.substringBefore(';')?.trim()
+        val call = okHttpClient.newCall(request)
+        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion {
+            call.cancel()
+        }
 
-            if (response.code == 206) {
-                val totalFromRange = parseTotalLengthFromContentRange(response.header("Content-Range"))
-                if (totalFromRange != null && totalFromRange > 0L) {
-                    return ProbeResult(
-                        resolvedUrl = resolvedUrl,
-                        totalBytes = totalFromRange,
-                        supportsRange = true,
-                        etag = etag,
-                        lastModified = lastModified,
-                        mimeType = mimeType,
-                    )
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful && response.code != 206) {
+                    throw IOException("HTTP ${response.code} ${response.message}")
                 }
-            }
+                val resolvedUrl = response.request.url.toString()
+                val etag = response.header("ETag")
+                val lastModified = response.header("Last-Modified")
+                val mimeType = response.header("Content-Type")?.substringBefore(';')?.trim()
 
-            val contentLength = response.header("Content-Length")?.toLongOrNull() ?: -1L
-            return ProbeResult(
-                resolvedUrl = resolvedUrl,
-                totalBytes = contentLength,
-                supportsRange = false,
-                etag = etag,
-                lastModified = lastModified,
-                mimeType = mimeType,
-            )
+                if (response.code == 206) {
+                    val totalFromRange = parseTotalLengthFromContentRange(response.header("Content-Range"))
+                    if (totalFromRange != null && totalFromRange > 0L) {
+                        return ProbeResult(
+                            resolvedUrl = resolvedUrl,
+                            totalBytes = totalFromRange,
+                            supportsRange = true,
+                            etag = etag,
+                            lastModified = lastModified,
+                            mimeType = mimeType,
+                        )
+                    }
+                }
+
+                val contentLength = response.header("Content-Length")?.toLongOrNull() ?: -1L
+                return ProbeResult(
+                    resolvedUrl = resolvedUrl,
+                    totalBytes = contentLength,
+                    supportsRange = false,
+                    etag = etag,
+                    lastModified = lastModified,
+                    mimeType = mimeType,
+                )
+            }
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            cancelHandle.dispose()
         }
     }
 
@@ -374,7 +386,6 @@ class MultiThreadDownloadEngine(
             call.cancel()
         }
 
-        var bytesSinceCheckpoint = 0L
         var lastCheckpointMs = System.currentTimeMillis()
 
         try {
@@ -405,19 +416,28 @@ class MultiThreadDownloadEngine(
 
                         raf.write(buffer, 0, toWrite)
                         chunkWritten += toWrite
-                        bytesSinceCheckpoint += toWrite
                         val globalDownloaded = totalDownloaded.addAndGet(toWrite.toLong())
 
                         val now = System.currentTimeMillis()
-                        if (bytesSinceCheckpoint >= CHECKPOINT_BYTES || now - lastCheckpointMs >= CHECKPOINT_INTERVAL_MS) {
-                            downloadDao.updateChunkProgress(task.id, chunk.chunkIndex, chunkWritten)
-                            downloadDao.updateTaskProgress(task.id, globalDownloaded, now)
-                            bytesSinceCheckpoint = 0L
+                        if (now - lastCheckpointMs >= CHECKPOINT_INTERVAL_MS) {
+                            downloadDao.updateChunkAndTaskProgress(
+                                taskId = task.id,
+                                chunkIndex = chunk.chunkIndex,
+                                chunkDownloadedBytes = chunkWritten,
+                                taskDownloadedBytes = globalDownloaded,
+                                updatedAtMs = now,
+                            )
                             lastCheckpointMs = now
                         }
                         progressReporter.maybeEmit(globalDownloaded)
                         if (chunkWritten >= chunkLength) break
                     }
+                }
+                if (chunkWritten < chunkLength) {
+                    throw IOException(
+                        "Truncated chunk ${chunk.chunkIndex} for task ${task.id}: " +
+                            "expected $chunkLength bytes, got $chunkWritten bytes",
+                    )
                 }
             }
         } catch (e: IOException) {
@@ -428,8 +448,13 @@ class MultiThreadDownloadEngine(
             cancelHandle.dispose()
             withContext(NonCancellable) {
                 runCatching {
-                    downloadDao.updateChunkProgress(task.id, chunk.chunkIndex, chunkWritten)
-                    downloadDao.updateTaskProgress(task.id, totalDownloaded.get(), System.currentTimeMillis())
+                    downloadDao.updateChunkAndTaskProgress(
+                        taskId = task.id,
+                        chunkIndex = chunk.chunkIndex,
+                        chunkDownloadedBytes = chunkWritten,
+                        taskDownloadedBytes = totalDownloaded.get(),
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
                 }
             }
         }
@@ -485,12 +510,23 @@ class MultiThreadDownloadEngine(
 
                         val now = System.currentTimeMillis()
                         if (now - lastCheckpointMs >= CHECKPOINT_INTERVAL_MS) {
-                            downloadDao.updateChunkProgress(task.id, 0, written)
-                            downloadDao.updateTaskProgress(task.id, written, now)
+                            downloadDao.updateChunkAndTaskProgress(
+                                taskId = task.id,
+                                chunkIndex = 0,
+                                chunkDownloadedBytes = written,
+                                taskDownloadedBytes = written,
+                                updatedAtMs = now,
+                            )
                             lastCheckpointMs = now
                         }
                         progressReporter.maybeEmit(written)
                     }
+                }
+                if (task.totalBytes > 0L && written < task.totalBytes) {
+                    throw IOException(
+                        "Truncated stream for task ${task.id}: " +
+                            "expected ${task.totalBytes} bytes, got $written bytes",
+                    )
                 }
             }
             progressReporter.emitNow(written, force = true)
@@ -501,8 +537,13 @@ class MultiThreadDownloadEngine(
             cancelHandle.dispose()
             withContext(NonCancellable) {
                 runCatching {
-                    downloadDao.updateChunkProgress(task.id, 0, written)
-                    downloadDao.updateTaskProgress(task.id, written, System.currentTimeMillis())
+                    downloadDao.updateChunkAndTaskProgress(
+                        taskId = task.id,
+                        chunkIndex = 0,
+                        chunkDownloadedBytes = written,
+                        taskDownloadedBytes = written,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
                 }
             }
         }
@@ -583,8 +624,7 @@ class MultiThreadDownloadEngine(
         const val MIN_MULTI_THREAD_BYTES = 512L * 1024L // 512 KB
         const val FOUR_THREAD_THRESHOLD_BYTES = 4L * 1024L * 1024L // 4 MB
         private const val IO_BUFFER_SIZE = 32 * 1024
-        private const val CHECKPOINT_BYTES = 256L * 1024L
-        private const val CHECKPOINT_INTERVAL_MS = 500L
+        private const val CHECKPOINT_INTERVAL_MS = 1_500L
         private const val PROGRESS_EMIT_INTERVAL_MS = 350L
         private const val USER_AGENT = "LitHub-Android/1.0"
 

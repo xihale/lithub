@@ -17,7 +17,7 @@ class DynamicBaseUrlInterceptorTest {
 
     private class FakeChain(
         private val initialRequest: Request,
-    ) : Interceptor.Chain {
+    ) : StubInterceptorChain() {
         var proceededRequest: Request? = null
             private set
 
@@ -33,15 +33,6 @@ class DynamicBaseUrlInterceptorTest {
                 .body("{}".toResponseBody("application/json".toMediaType()))
                 .build()
         }
-
-        override fun connection(): Connection? = null
-        override fun call(): Call = throw UnsupportedOperationException()
-        override fun connectTimeoutMillis(): Int = 10_000
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = 10_000
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 10_000
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
     }
 
     private fun ghesProvider(host: String = "git.corp.example"): GitHubEndpointProvider =

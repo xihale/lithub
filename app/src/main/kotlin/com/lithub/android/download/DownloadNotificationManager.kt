@@ -305,5 +305,6 @@ class DownloadNotificationManager @Inject constructor(
     companion object {
         const val CHANNEL_ID = "lithub_file_downloads"
         const val NOTIFICATION_ID_BASE = 5100
+        const val NOTIFICATION_ID_RANGE = 900 // 5100..5999
     }
 }

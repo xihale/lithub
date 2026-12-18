@@ -412,12 +412,13 @@ fun ProfileScreen(
             AccountSwitcherSheet(
                 accounts = effectiveAccounts,
                 activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
-                onSelectAccount = { login ->
+                activeAccountKey = uiState.activeAccountKey,
+                onSelectAccount = { login, host ->
                     showSettings = false
-                    viewModel.switchAccount(login)
+                    viewModel.switchAccount(login = login, host = host)
                 },
-                onRemoveAccount = { login ->
-                    viewModel.removeAccount(login)
+                onRemoveAccount = { login, host ->
+                    viewModel.removeAccount(login = login, host = host)
                 },
                 onAddAccount = {
                     showSettings = false

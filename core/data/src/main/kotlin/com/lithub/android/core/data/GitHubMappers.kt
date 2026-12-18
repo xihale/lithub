@@ -564,6 +564,11 @@ private fun languageColorHex(language: String): Long = when (language.lowercase(
     else -> 0xFF6E7681
 }
 
+internal fun parseIsoToEpochMs(isoTimestamp: String): Long? {
+    if (isoTimestamp.isBlank()) return null
+    return runCatching { Instant.parse(isoTimestamp.trim()).toEpochMilli() }.getOrNull()
+}
+
 internal fun formatRelativeIsoTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
     return runCatching {
@@ -618,7 +623,7 @@ internal fun RepoEntity.toModel() = RepoSummary(
     readmePreview = readmePreview,
 )
 
-internal fun NotificationEntity.toModel() = NotificationItem(
+internal fun NotificationEntity.toModel(updatedAtEpochMs: Long? = null) = NotificationItem(
     id = id,
     repoFullName = repoFullName,
     title = title,
@@ -631,6 +636,7 @@ internal fun NotificationEntity.toModel() = NotificationItem(
     isSaved = isSaved,
     isDone = isDone,
     groupSection = groupSection,
+    updatedAtEpochMs = updatedAtEpochMs,
 )
 
 internal fun PullRequestDetail.toActivePrEntity(orderIndex: Int) = ActivePrEntity(

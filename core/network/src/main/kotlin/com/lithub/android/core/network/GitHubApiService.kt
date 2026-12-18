@@ -9,6 +9,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.HTTP
+import retrofit2.http.Header
 import retrofit2.http.Headers
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -16,6 +17,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
+import retrofit2.http.Url
 
 @Serializable
 data class GitHubUserDto(
@@ -927,6 +929,13 @@ data class GitHubDependabotAlertDto(
 interface GitHubApiService {
     @GET("user")
     suspend fun getAuthenticatedUser(): GitHubUserDto
+
+    @GET
+    @Headers("${GitHubAuthInterceptor.HEADER_CREDENTIAL_PROBE}: true")
+    suspend fun getAuthenticatedUserForValidation(
+        @Url url: String,
+        @Header("Authorization") authorization: String,
+    ): GitHubUserDto
 
     @GET("notifications")
     suspend fun getNotifications(

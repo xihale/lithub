@@ -14,15 +14,22 @@ import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
@@ -52,10 +59,22 @@ class AndroidFileDownloadController @Inject constructor(
         )
     }
 
-    private val activeJobs = ConcurrentHashMap<String, Job>()
-    private val pauseRequested = ConcurrentHashMap.newKeySet<String>()
-    private val cancelRequested = ConcurrentHashMap.newKeySet<String>()
+    private enum class PendingCommand {
+        NONE,
+        PAUSE,
+        CANCEL,
+    }
+
+    private class TaskControl {
+        val mutex = Mutex()
+        var job: Job? = null
+        var pendingCommand: PendingCommand = PendingCommand.NONE
+    }
+
+    private val taskControls = ConcurrentHashMap<String, TaskControl>()
+    private val activeTasks = ConcurrentHashMap<String, DownloadTask>()
     private val liveProgress = MutableStateFlow<Map<String, DownloadProgressSnapshot>>(emptyMap())
+    private val recoveryReady = CompletableDeferred<Unit>()
 
     @Volatile
     private var onTaskNotificationUpdated: ((DownloadTask, DownloadTask?) -> Unit)? = null
@@ -66,6 +85,9 @@ class AndroidFileDownloadController @Inject constructor(
     init {
         recoverInterruptedTasks()
     }
+
+    private fun controlFor(taskId: String): TaskControl =
+        taskControls.computeIfAbsent(taskId) { TaskControl() }
 
     internal fun bindServiceCallbacks(
         onTaskNotificationUpdated: (DownloadTask, DownloadTask?) -> Unit,
@@ -80,7 +102,7 @@ class AndroidFileDownloadController @Inject constructor(
         this.onAllActiveFinished = null
     }
 
-    internal fun hasActiveJobs(): Boolean = activeJobs.isNotEmpty()
+    internal fun hasActiveJobs(): Boolean = activeTasks.isNotEmpty()
 
     override fun observeDownloads(): Flow<List<DownloadTask>> {
         return combine(
@@ -101,6 +123,8 @@ class AndroidFileDownloadController @Inject constructor(
         expectedSha256: String?,
         conflictStrategy: DownloadConflictStrategy,
     ): DownloadEnqueueResult {
+        recoveryReady.await()
+
         val trimmedUrl = url.trim()
         if (trimmedUrl.isBlank() ||
             (!trimmedUrl.startsWith("https://", ignoreCase = true) &&
@@ -117,11 +141,15 @@ class AndroidFileDownloadController @Inject constructor(
             val existingStatus = runCatching { DownloadStatus.valueOf(existing.status) }
                 .getOrDefault(DownloadStatus.FAILED)
             if (existingStatus == DownloadStatus.RUNNING || existingStatus == DownloadStatus.QUEUED) {
-                if (activeJobs.containsKey(existing.id)) {
+                val control = controlFor(existing.id)
+                val isAlreadyRunning = control.mutex.withLock {
+                    control.job?.isActive == true
+                }
+                if (isAlreadyRunning) {
                     return DownloadEnqueueResult.AlreadyRunning(existing.toModel(liveProgress.value[existing.id]))
                 }
             }
-            resume(existing.id)
+            resumeAndWait(existing.id)
             return DownloadEnqueueResult.Resumed(
                 existing.copy(status = DownloadStatus.QUEUED.name).toModel(null),
             )
@@ -142,7 +170,7 @@ class AndroidFileDownloadController @Inject constructor(
         val partFile = File(stagingDir, "$taskId.part")
         val now = System.currentTimeMillis()
         val notificationId = DownloadNotificationManager.NOTIFICATION_ID_BASE +
-            ((taskId.hashCode() and 0x7FFFFFFF) % 4000)
+            ((taskId.hashCode() and 0x7FFFFFFF) % DownloadNotificationManager.NOTIFICATION_ID_RANGE)
 
         val entity = DownloadTaskEntity(
             id = taskId,
@@ -166,107 +194,241 @@ class AndroidFileDownloadController @Inject constructor(
             createdAtMs = now,
             updatedAtMs = now,
         )
-        downloadDao.upsertTask(entity)
-
-        val model = entity.toModel(null)
+        val control = controlFor(taskId)
+        val model = control.mutex.withLock {
+            control.pendingCommand = PendingCommand.NONE
+            downloadDao.upsertTask(entity)
+            entity.toModel(null)
+        }
         startForegroundServiceFor(model)
         return DownloadEnqueueResult.Started(model)
     }
 
     override fun pause(taskId: String) {
-        pauseRequested.add(taskId)
-        val activeJob = activeJobs.remove(taskId)
-        if (activeJob != null) {
-            activeJob.cancel()
-        } else {
-            scope.launch {
-                val entity = downloadDao.getTask(taskId) ?: return@launch
-                val now = System.currentTimeMillis()
-                downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
-                clearLiveProgress(taskId)
-                val pausedTask = entity.copy(
-                    status = DownloadStatus.PAUSED.name,
-                    errorMessage = null,
-                    updatedAtMs = now,
-                ).toModel(null)
-                dispatchNotificationUpdate(pausedTask)
-            }
+        scope.launch {
+            pauseAndWait(taskId)
         }
     }
 
+    internal suspend fun pauseAndWait(taskId: String) {
+        recoveryReady.await()
+        val control = controlFor(taskId)
+        var runningJob: Job? = null
+        control.mutex.withLock {
+            val currentJob = control.job
+            if (currentJob != null && currentJob.isActive) {
+                control.pendingCommand = PendingCommand.PAUSE
+                runningJob = currentJob
+                currentJob.cancel()
+            } else {
+                // Record PAUSE so a pending FileDownloadService start does not drop it.
+                control.pendingCommand = PendingCommand.PAUSE
+                activeTasks.remove(taskId)
+                val entity = downloadDao.getTask(taskId)
+                if (entity != null) {
+                    val status = runCatching { DownloadStatus.valueOf(entity.status) }
+                        .getOrDefault(DownloadStatus.FAILED)
+                    if (status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING) {
+                        val now = System.currentTimeMillis()
+                        downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
+                        clearLiveProgress(taskId)
+                        val pausedTask = entity.copy(
+                            status = DownloadStatus.PAUSED.name,
+                            errorMessage = null,
+                            updatedAtMs = now,
+                        ).toModel(null)
+                        dispatchNotificationUpdate(pausedTask)
+                    }
+                }
+            }
+        }
+        runningJob?.join()
+    }
+
     override fun resume(taskId: String) {
-        pauseRequested.remove(taskId)
-        cancelRequested.remove(taskId)
         scope.launch {
-            val entity = downloadDao.getTask(taskId) ?: return@launch
-            if (activeJobs.containsKey(taskId)) return@launch
+            resumeAndWait(taskId)
+        }
+    }
+
+    internal suspend fun resumeAndWait(taskId: String) {
+        recoveryReady.await()
+        val control = controlFor(taskId)
+        val queuedTask = control.mutex.withLock {
+            if (control.job?.isActive == true) return
+            val entity = downloadDao.getTask(taskId) ?: return
+            control.pendingCommand = PendingCommand.NONE
             val now = System.currentTimeMillis()
             downloadDao.updateTaskStatus(taskId, DownloadStatus.QUEUED.name, null, now)
-            val queued = entity.copy(
+            entity.copy(
                 status = DownloadStatus.QUEUED.name,
                 errorMessage = null,
                 updatedAtMs = now,
             ).toModel(null)
-            startForegroundServiceFor(queued)
         }
+        startForegroundServiceFor(queuedTask)
     }
 
     override fun retry(taskId: String) {
         resume(taskId)
     }
 
+    internal suspend fun retryAndWait(taskId: String) {
+        resumeAndWait(taskId)
+    }
+
     override fun cancel(taskId: String) {
-        cancelRequested.add(taskId)
-        pauseRequested.remove(taskId)
-        val activeJob = activeJobs.remove(taskId)
-        if (activeJob != null) {
-            activeJob.cancel()
-        } else {
-            scope.launch {
-                cleanupCancelledTask(taskId)
-            }
+        scope.launch {
+            cancelAndWait(taskId)
         }
     }
 
+    internal suspend fun cancelAndWait(taskId: String) {
+        recoveryReady.await()
+        val control = controlFor(taskId)
+        var runningJob: Job? = null
+        control.mutex.withLock {
+            val currentJob = control.job
+            if (currentJob != null && currentJob.isActive) {
+                control.pendingCommand = PendingCommand.CANCEL
+                runningJob = currentJob
+                currentJob.cancel()
+            } else {
+                // Record CANCEL so a pending FileDownloadService start does not drop it.
+                control.pendingCommand = PendingCommand.CANCEL
+                activeTasks.remove(taskId)
+                cleanupCancelledTask(taskId)
+            }
+        }
+        runningJob?.join()
+    }
+
     internal fun pauseAllActive() {
-        val ids = activeJobs.keys.toList()
+        val ids = activeTasks.keys.toList()
         ids.forEach { pause(it) }
     }
 
     internal fun startExecutionFromService(taskId: String) {
-        if (activeJobs.containsKey(taskId)) return
-        pauseRequested.remove(taskId)
-        cancelRequested.remove(taskId)
+        scope.launch {
+            recoveryReady.await()
+            val control = controlFor(taskId)
+            control.mutex.withLock {
+                if (control.job?.isActive == true) return@withLock
 
-        val job = scope.launch {
-            val initial = downloadDao.getTask(taskId) ?: return@launch
-            dispatchNotificationUpdate(initial.copy(status = DownloadStatus.RUNNING.name).toModel(null))
-
-            try {
-                val completedEntity = engine.download(taskId) { snapshot ->
-                    if (!activeJobs.containsKey(taskId)) return@download
-                    liveProgress.update { it + (taskId to snapshot) }
-                    scope.launch {
-                        if (!activeJobs.containsKey(taskId)) return@launch
-                        val current = downloadDao.getTask(taskId) ?: return@launch
-                        if (current.status == DownloadStatus.RUNNING.name) {
-                            dispatchNotificationUpdate(current.toModel(snapshot))
+                when (control.pendingCommand) {
+                    PendingCommand.CANCEL -> {
+                        control.pendingCommand = PendingCommand.NONE
+                        activeTasks.remove(taskId)
+                        cleanupCancelledTask(taskId)
+                        if (activeTasks.isEmpty()) {
+                            onAllActiveFinished?.invoke(true)
                         }
+                        return@withLock
                     }
+                    PendingCommand.PAUSE -> {
+                        control.pendingCommand = PendingCommand.NONE
+                        activeTasks.remove(taskId)
+                        val current = downloadDao.getTask(taskId)
+                        if (current != null &&
+                            (current.status == DownloadStatus.QUEUED.name || current.status == DownloadStatus.RUNNING.name)
+                        ) {
+                            val now = System.currentTimeMillis()
+                            downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
+                            clearLiveProgress(taskId)
+                            dispatchNotificationUpdate(
+                                current.copy(
+                                    status = DownloadStatus.PAUSED.name,
+                                    errorMessage = null,
+                                    updatedAtMs = now,
+                                ).toModel(null),
+                            )
+                        } else if (activeTasks.isEmpty()) {
+                            onAllActiveFinished?.invoke(false)
+                        }
+                        return@withLock
+                    }
+                    PendingCommand.NONE -> Unit
                 }
+
+                val initial = downloadDao.getTask(taskId)
+                if (initial == null ||
+                    (initial.status != DownloadStatus.QUEUED.name && initial.status != DownloadStatus.RUNNING.name)
+                ) {
+                    if (activeTasks.isEmpty()) {
+                        onAllActiveFinished?.invoke(initial == null)
+                    }
+                    return@withLock
+                }
+
+                val runningTask = initial.copy(status = DownloadStatus.RUNNING.name).toModel(null)
+                activeTasks[taskId] = runningTask
+                val job = scope.launch(start = CoroutineStart.LAZY) {
+                    runDownloadJob(taskId = taskId, control = control, initialRunningTask = runningTask)
+                }
+                control.job = job
+                job.start()
+            }
+        }
+    }
+
+    private suspend fun runDownloadJob(
+        taskId: String,
+        control: TaskControl,
+        initialRunningTask: DownloadTask,
+    ) {
+        val currentJob = currentCoroutineContext()[Job]
+        var latestTask = initialRunningTask
+        dispatchNotificationUpdate(latestTask)
+
+        try {
+            val completedEntity = engine.download(taskId) { snapshot ->
+                if (!activeTasks.containsKey(taskId)) return@download
+                liveProgress.update { it + (taskId to snapshot) }
+                val updatedTask = latestTask.copy(
+                    totalBytes = snapshot.totalBytes,
+                    downloadedBytes = snapshot.downloadedBytes,
+                    speedBytesPerSec = snapshot.speedBytesPerSec,
+                    threadCount = snapshot.threadCount,
+                    supportsRange = snapshot.supportsRange,
+                    status = DownloadStatus.RUNNING,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                latestTask = updatedTask
+                activeTasks[taskId] = updatedTask
+                dispatchNotificationUpdate(updatedTask)
+            }
+            withContext(NonCancellable) {
                 clearLiveProgress(taskId)
-                activeJobs.remove(taskId)
+                activeTasks.remove(taskId)
+                control.mutex.withLock {
+                    if (control.job === currentJob) {
+                        control.job = null
+                    }
+                    control.pendingCommand = PendingCommand.NONE
+                }
                 dispatchNotificationUpdate(completedEntity.toModel(null))
-            } catch (_: CancellationException) {
+            }
+        } catch (_: CancellationException) {
+            withContext(NonCancellable) {
                 clearLiveProgress(taskId)
-                activeJobs.remove(taskId)
-                when {
-                    cancelRequested.remove(taskId) -> {
+                activeTasks.remove(taskId)
+                val command = control.mutex.withLock {
+                    if (control.job === currentJob) {
+                        control.job = null
+                    }
+                    val cmd = control.pendingCommand
+                    control.pendingCommand = PendingCommand.NONE
+                    cmd
+                }
+                when (command) {
+                    PendingCommand.CANCEL -> {
                         cleanupCancelledTask(taskId)
                     }
-                    pauseRequested.remove(taskId) -> {
+                    PendingCommand.PAUSE, PendingCommand.NONE -> {
                         val current = downloadDao.getTask(taskId)
-                        if (current != null) {
+                        if (current != null &&
+                            (command == PendingCommand.PAUSE || current.status == DownloadStatus.RUNNING.name)
+                        ) {
                             val now = System.currentTimeMillis()
                             downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
                             val paused = current.copy(
@@ -277,21 +439,19 @@ class AndroidFileDownloadController @Inject constructor(
                             dispatchNotificationUpdate(paused)
                         }
                     }
-                    else -> {
-                        val current = downloadDao.getTask(taskId)
-                        if (current != null && current.status == DownloadStatus.RUNNING.name) {
-                            val now = System.currentTimeMillis()
-                            downloadDao.updateTaskStatus(taskId, DownloadStatus.PAUSED.name, null, now)
-                            dispatchNotificationUpdate(
-                                current.copy(status = DownloadStatus.PAUSED.name, updatedAtMs = now).toModel(null),
-                            )
-                        }
-                    }
                 }
-            } catch (error: Throwable) {
+            }
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
                 Timber.w(error, "Download failed for task %s", taskId)
                 clearLiveProgress(taskId)
-                activeJobs.remove(taskId)
+                activeTasks.remove(taskId)
+                control.mutex.withLock {
+                    if (control.job === currentJob) {
+                        control.job = null
+                    }
+                    control.pendingCommand = PendingCommand.NONE
+                }
                 val message = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
                 val now = System.currentTimeMillis()
                 downloadDao.updateTaskStatus(taskId, DownloadStatus.FAILED.name, message, now)
@@ -301,8 +461,6 @@ class AndroidFileDownloadController @Inject constructor(
                 }
             }
         }
-
-        activeJobs[taskId] = job
     }
 
     private suspend fun cleanupCancelledTask(taskId: String) {
@@ -318,18 +476,24 @@ class AndroidFileDownloadController @Inject constructor(
 
     private fun recoverInterruptedTasks() {
         scope.launch {
-            val stale = downloadDao.getTasksByStatuses(
-                listOf(DownloadStatus.RUNNING.name, DownloadStatus.QUEUED.name),
-            )
-            val now = System.currentTimeMillis()
-            stale.forEach { entity ->
-                downloadDao.updateTaskStatus(entity.id, DownloadStatus.PAUSED.name, null, now)
-                val paused = entity.copy(
-                    status = DownloadStatus.PAUSED.name,
-                    errorMessage = null,
-                    updatedAtMs = now,
-                ).toModel(null)
-                notificationManager.notifyTask(paused)
+            try {
+                val stale = downloadDao.getTasksByStatuses(
+                    listOf(DownloadStatus.RUNNING.name, DownloadStatus.QUEUED.name),
+                )
+                val now = System.currentTimeMillis()
+                stale.forEach { entity ->
+                    downloadDao.updateTaskStatus(entity.id, DownloadStatus.PAUSED.name, null, now)
+                    val paused = entity.copy(
+                        status = DownloadStatus.PAUSED.name,
+                        errorMessage = null,
+                        updatedAtMs = now,
+                    ).toModel(null)
+                    notificationManager.notifyTask(paused)
+                }
+            } catch (error: Throwable) {
+                Timber.w(error, "Failed to recover interrupted downloads")
+            } finally {
+                recoveryReady.complete(Unit)
             }
         }
     }
@@ -349,7 +513,7 @@ class AndroidFileDownloadController @Inject constructor(
         }
     }
 
-    private suspend fun dispatchNotificationUpdate(task: DownloadTask) {
+    private fun dispatchNotificationUpdate(task: DownloadTask) {
         val nextActive = findAnotherActiveTask(excludingTaskId = task.id)
         val callback = onTaskNotificationUpdated
         if (callback != null) {
@@ -357,19 +521,13 @@ class AndroidFileDownloadController @Inject constructor(
         } else {
             notificationManager.notifyTask(task)
         }
-        if (!task.isActive && activeJobs.isEmpty() && nextActive == null) {
+        if (!task.isActive && activeTasks.isEmpty() && nextActive == null) {
             onAllActiveFinished?.invoke(task.status == DownloadStatus.CANCELLED)
         }
     }
 
-    private suspend fun findAnotherActiveTask(excludingTaskId: String): DownloadTask? {
-        val activeIds = activeJobs.keys.filter { it != excludingTaskId }
-        for (id in activeIds) {
-            val entity = downloadDao.getTask(id) ?: continue
-            val model = entity.toModel(liveProgress.value[id])
-            if (model.isActive) return model
-        }
-        return null
+    private fun findAnotherActiveTask(excludingTaskId: String): DownloadTask? {
+        return activeTasks.values.firstOrNull { it.id != excludingTaskId && it.isActive }
     }
 
     private fun clearLiveProgress(taskId: String) {

@@ -70,6 +70,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -136,13 +137,6 @@ internal fun formatQuoteReply(body: String): String {
         .lines()
         .joinToString("\n") { line -> if (line.isBlank()) ">" else "> $line" }
     return if (quoted.isBlank()) "" else "$quoted\n\n"
-}
-
-internal fun parseLabelColor(colorHex: String, fallback: Color): Color {
-    val clean = colorHex.trim().removePrefix("#")
-    if (clean.length != 6) return fallback
-    val parsed = clean.toLongOrNull(16) ?: return fallback
-    return Color((0xFF000000L or parsed))
 }
 
 @Composable
@@ -624,10 +618,14 @@ internal fun TriagePickerSheet(
                                         EmptyPickerRow("No labels found in this repository.")
                                     }
                                 } else {
-                                    items(availableLabels, key = { it.name }) { label ->
+                                    items(
+                                        items = availableLabels,
+                                        key = { it.name },
+                                        contentType = { "triage_label" },
+                                    ) { label ->
                                         val isSelected = label.name in selectedLabels
                                         val dotColor = remember(label.colorHex, extended.textTertiary) {
-                                            parseLabelColor(label.colorHex, extended.textTertiary)
+                                            parseGitHubHexColor(label.colorHex, extended.textTertiary)
                                         }
                                         Row(
                                             modifier = Modifier
@@ -685,7 +683,11 @@ internal fun TriagePickerSheet(
                                         EmptyPickerRow("No assignable users found.")
                                     }
                                 } else {
-                                    items(availableUsers, key = { it.login }) { user ->
+                                    items(
+                                        items = availableUsers,
+                                        key = { it.login },
+                                        contentType = { "triage_user" },
+                                    ) { user ->
                                         val isSelected = user.login in selectedUsers
                                         Row(
                                             modifier = Modifier
@@ -755,7 +757,11 @@ internal fun TriagePickerSheet(
                                         EmptyPickerRow("No open milestones in this repository.")
                                     }
                                 } else {
-                                    items(availableMilestones, key = { it.number }) { milestone ->
+                                    items(
+                                        items = availableMilestones,
+                                        key = { it.number },
+                                        contentType = { "triage_milestone" },
+                                    ) { milestone ->
                                         val isSelected = selectedMilestoneNumber == milestone.number
                                         Row(
                                             modifier = Modifier
@@ -1313,8 +1319,8 @@ internal fun PrTimelineEventRow(
                 }
 
                 if ((type == "labeled" || type == "unlabeled") && !event.labelName.isNullOrBlank()) {
-                    val labelTint = parseLabelColor(
-                        colorHex = event.labelColor.orEmpty(),
+                    val labelTint = parseGitHubHexColor(
+                        hex = event.labelColor.orEmpty(),
                         fallback = MaterialTheme.colorScheme.primary,
                     )
                     Surface(

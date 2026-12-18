@@ -226,7 +226,7 @@ class DefaultLitHubRepository private constructor(
         notificationDaoProvider = { notificationDao.get() },
         preferences = preferences as UserPreferencesStore,
         apiServiceProvider = { apiService.get() },
-        clearDatabaseTables = { withContext(Dispatchers.IO) { databaseCleaner.get().clearAllUserData() } },
+        clearDatabaseTables = { withContext(Dispatchers.IO) { databaseCleaner.get().clearAccountScopedTables() } },
         homeCacheDaoProvider = { homeCacheDao.get() },
         memoryCache = memoryCache,
         httpCacheControllerProvider = { httpCacheController.get() },
@@ -3226,7 +3226,9 @@ class DefaultLitHubRepository private constructor(
                 notificationDao.upsertAll(entities)
             }
         }
-        entities.map { it.toModel() }
+        remoteUnread.zip(entities) { dto, entity ->
+            entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
+        }
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Background notification sync failed")

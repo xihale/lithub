@@ -165,6 +165,34 @@ object SvgDarkModeRewriter {
         """shields\.io|badgen\.net|for-the-badge|flat-square""",
         RegexOption.IGNORE_CASE,
     )
+    private val G_FILL_WHITE_REGEX = Regex(
+        """<g\b[^>]*\bfill\s*=\s*["'](#fff|#ffffff|white)["'][^>]*>""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ATTR_FILL_OR_COLOR_REGEX = Regex(
+        """\b(fill|color)\s*=""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ATTR_FILL_REGEX = Regex(
+        """\bfill\s*=""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CSS_FILL_PROP_REGEX = Regex(
+        """\bfill\s*:""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ATTR_STROKE_REGEX = Regex(
+        """\bstroke\s*=""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CSS_STROKE_PROP_REGEX = Regex(
+        """\bstroke\s*:""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SVG_TAG_REGEX = Regex(
+        """<([a-zA-Z][\w:-]*)\b([^>]*)(/?>)""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
 
     private val NAMED_COLORS: Map<String, Int> = mapOf(
         "black" to 0x000000,
@@ -531,11 +559,7 @@ object SvgDarkModeRewriter {
         }
         // Also check parent <g fill="#fff"> wrapping <text> (very common in shields.io!)
         if (!hasLightText && svgXml.contains("<text", ignoreCase = true)) {
-            val gFillWhite = Regex(
-                """<g\b[^>]*\bfill\s*=\s*["'](#fff|#ffffff|white)["'][^>]*>""",
-                RegexOption.IGNORE_CASE,
-            )
-            if (gFillWhite.containsMatchIn(svgXml)) {
+            if (G_FILL_WHITE_REGEX.containsMatchIn(svgXml)) {
                 hasLightText = true
             }
         }
@@ -553,18 +577,18 @@ object SvgDarkModeRewriter {
 
         // Implicit black elements: root <svg> has no explicit fill/color, and at least one
         // drawable element has no fill attribute and no fill in style, and no <style> fill rule.
-        val rootHasFillOrColor = Regex("""\b(fill|color)\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(svgAttrs)
+        val rootHasFillOrColor = ATTR_FILL_OR_COLOR_REGEX.containsMatchIn(svgAttrs)
         val styleBlockDefinesFill = STYLE_BLOCK_REGEX.findAll(svgXml).any {
-            Regex("""\bfill\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(it.groupValues[2])
+            CSS_FILL_PROP_REGEX.containsMatchIn(it.groupValues[2])
         }
         var hasImplicitBlackElements = false
         if (!rootHasFillOrColor && !styleBlockDefinesFill && !hasVibrantFill && !hasLightText) {
             for (el in SHAPE_OR_TEXT_TAG_REGEX.findAll(svgXml)) {
                 val attrs = el.groupValues[2]
-                val hasFill = Regex("""\bfill\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(attrs) ||
-                    Regex("""\bfill\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(attrs)
-                val hasStroke = Regex("""\bstroke\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(attrs) ||
-                    Regex("""\bstroke\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(attrs)
+                val hasFill = ATTR_FILL_REGEX.containsMatchIn(attrs) ||
+                    CSS_FILL_PROP_REGEX.containsMatchIn(attrs)
+                val hasStroke = ATTR_STROKE_REGEX.containsMatchIn(attrs) ||
+                    CSS_STROKE_PROP_REGEX.containsMatchIn(attrs)
                 if (!hasFill && !hasStroke) {
                     hasImplicitBlackElements = true
                     break
@@ -630,8 +654,7 @@ object SvgDarkModeRewriter {
         profile: SvgProfile,
     ): String {
         // Rewrite tags one by one so we know whether we're inside <text>/<tspan> or <svg>.
-        val tagRegex = Regex("""<([a-zA-Z][\w:-]*)\b([^>]*)(/?>)""", RegexOption.DOT_MATCHES_ALL)
-        return tagRegex.replace(svgXml) { tagMatch ->
+        return SVG_TAG_REGEX.replace(svgXml) { tagMatch ->
             val tagName = tagMatch.groupValues[1].lowercase(Locale.US)
             val attrs = tagMatch.groupValues[2]
             val closing = tagMatch.groupValues[3]

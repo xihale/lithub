@@ -1213,7 +1213,7 @@ private fun topicAccentColor(topic: ExploreTopic): Color {
         "android" -> extended.emerald
         "compose" -> primary
         "llm", "machine-learning" -> extended.purple
-        "react" -> Color(0xFF00ADD8)
+        "react" -> primary
         "cli" -> extended.emerald
         "devops" -> extended.amber
         "self-hosted" -> primary
@@ -1551,10 +1551,7 @@ private fun ExploreTopicPickerSheet(
     val extended = LitHubTheme.extendedColors
     val trimmedQuery = searchQuery.trim()
     val customSlugCandidate = remember(trimmedQuery) {
-        trimmedQuery.lowercase()
-            .replace(Regex("""\s+"""), "-")
-            .replace(Regex("""[^a-z0-9-]"""), "")
-            .trim('-')
+        normalizeTopicSlug(trimmedQuery)
     }
     val hasExactSlugMatch = remember(topics, customSlugCandidate) {
         customSlugCandidate.isNotEmpty() && topics.any { it.id.equals(customSlugCandidate, ignoreCase = true) }
@@ -1794,6 +1791,7 @@ private fun ExploreTopicPickerSheet(
                             itemsIndexed(
                                 items = topics,
                                 key = { _, topic -> "sheet_topic:${topic.id}" },
+                                contentType = { _, _ -> "sheet_topic" },
                             ) { index, topic ->
                                 val selected = selectedTopic?.id == topic.id
                                 val accent = topicAccentColor(topic)

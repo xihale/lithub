@@ -86,6 +86,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -101,6 +102,7 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
+import com.mikepenz.markdown.model.ImageWidth
 import com.mikepenz.markdown.model.PlaceholderConfig
 import com.mikepenz.markdown.model.markdownDimens
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +114,7 @@ import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
+import java.util.concurrent.ConcurrentHashMap
 
 private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
@@ -1798,6 +1801,18 @@ internal fun computeMarkdownImagePlaceholderSize(
     }
 }
 
+private val MARKDOWN_RASTER_MAX_SIZE = CoilSize(1440, 1440)
+
+private fun isLikelySvgUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    val path = lower.substringBefore('#').substringBefore('?')
+    return path.endsWith(".svg") ||
+        path.endsWith(".svgz") ||
+        lower.contains("img.shields.io/") ||
+        lower.contains("badgen.net/") ||
+        lower.contains("format=svg")
+}
+
 private object SafeCoil3ImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData? {
@@ -1809,7 +1824,14 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         val request = remember(link, context, isDark, svgAdaptationMode) {
             ImageRequest.Builder(context)
                 .data(link)
-                .size(CoilSize.ORIGINAL)
+                .apply {
+                    if (isLikelySvgUrl(link)) {
+                        size(CoilSize.ORIGINAL)
+                    } else {
+                        size(MARKDOWN_RASTER_MAX_SIZE)
+                        precision(Precision.INEXACT)
+                    }
+                }
                 .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
                 .build()
         }
@@ -1842,14 +1864,17 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         Coil3ImageTransformerImpl.intrinsicSize(painter)
 
     override fun placeholderConfig(
+        link: String,
         density: Density,
         containerSize: Size,
-        intrinsicImageSize: Size,
+        imageWidth: ImageWidth,
+        imageSize: Size,
+        imageSizeChanged: ((String, Size) -> Unit)?,
     ): PlaceholderConfig = PlaceholderConfig(
         size = computeMarkdownImagePlaceholderSize(
             density = density,
             containerSize = containerSize,
-            intrinsicImageSize = intrinsicImageSize,
+            intrinsicImageSize = imageSize,
         ),
     )
 }
@@ -2176,10 +2201,12 @@ internal fun cleanDetailsBody(rawBody: String): String {
         .trim()
 }
 
+private val RAW_GITHUB_URL_REGEX =
+    Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)(/.*)?$")
+
 internal fun deriveBaseWebUrl(baseRawImageUrl: String?): String? {
     val raw = baseRawImageUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val match = Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)(/.*)?$")
-        .matchEntire(raw) ?: return null
+    val match = RAW_GITHUB_URL_REGEX.matchEntire(raw) ?: return null
     val owner = match.groupValues[1]
     val repo = match.groupValues[2]
     val branch = match.groupValues[3]
@@ -2783,7 +2810,7 @@ private fun convertHtmlAnchors(input: String, baseWebUrl: String?): String {
         }
         val href = extractHtmlAttr(attrs, "href")
         val cleanedInner = rawInner
-            .replace(Regex("\\s*\\n\\s*"), " ")
+            .replace(NEWLINE_WHITESPACE_REGEX, " ")
             .trim()
         if (cleanedInner.isEmpty()) return@replacePairedHtmlTags ""
         if (href.isNullOrBlank()) return@replacePairedHtmlTags cleanedInner
@@ -2859,7 +2886,7 @@ private fun preprocessProseChunk(
             fullMatch
         } else {
             val level = tagName.drop(1).toIntOrNull()?.coerceIn(1, 6) ?: 2
-            val headingText = inner.replace(Regex("\\s*\\n\\s*"), " ").trim()
+            val headingText = inner.replace(NEWLINE_WHITESPACE_REGEX, " ").trim()
             if (headingText.isEmpty()) "" else "\n\n${"#".repeat(level)} $headingText\n\n"
         }
     }
@@ -2934,8 +2961,14 @@ private fun filterThemeUrl(url: String, isDark: Boolean): String? {
     }
 }
 
+private val NEWLINE_WHITESPACE_REGEX = Regex("\\s*\\n\\s*")
+private val HTML_ATTR_REGEX_CACHE = ConcurrentHashMap<String, Regex>()
+
 private fun extractHtmlAttr(attrs: String, name: String): String? {
-    val pattern = Regex("""\b$name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
+    val key = name.lowercase()
+    val pattern = HTML_ATTR_REGEX_CACHE.computeIfAbsent(key) { attrName ->
+        Regex("""\b${Regex.escape(attrName)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
+    }
     val match = pattern.find(attrs) ?: return null
     return match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } }
 }

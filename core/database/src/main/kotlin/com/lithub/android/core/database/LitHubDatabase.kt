@@ -368,6 +368,8 @@ interface OfflinePendingActionDao {
 
 fun interface DatabaseCleaner {
     fun clearAllUserData()
+
+    fun clearAccountScopedTables() = clearAllUserData()
 }
 
 @Database(
@@ -385,7 +387,7 @@ fun interface DatabaseCleaner {
         DownloadChunkEntity::class,
     ],
     version = 7,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
     abstract fun repoDao(): RepoDao
@@ -407,7 +409,35 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
         }
     }
 
+    /**
+     * Wipes only account-scoped Room tables (`repos`, `notifications`, `active_pull_requests`,
+     * `activity_events`, `following_events`, `cache_metadata`, `offline_pending_actions`)
+     * without deleting device-level `download_tasks`, `download_chunks`, or `saved_replies`.
+     * Must be called off the main thread.
+     */
+    override fun clearAccountScopedTables() {
+        runInTransaction {
+            val db = openHelper.writableDatabase
+            ACCOUNT_SCOPED_TABLES.forEach { table ->
+                db.execSQL("DELETE FROM `$table`")
+            }
+        }
+        invalidationTracker.refreshVersionsAsync()
+        runCatching {
+            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+        }
+    }
+
     companion object {
+        internal val ACCOUNT_SCOPED_TABLES: List<String> = listOf(
+            "repos",
+            "notifications",
+            "active_pull_requests",
+            "activity_events",
+            "following_events",
+            "cache_metadata",
+            "offline_pending_actions",
+        )
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")

@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.lithub.android.feature.inbox"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
@@ -40,7 +40,6 @@ dependencies {
     implementation(project(":core:data"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
-    implementation(libs.kotlinx.collections.immutable)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)

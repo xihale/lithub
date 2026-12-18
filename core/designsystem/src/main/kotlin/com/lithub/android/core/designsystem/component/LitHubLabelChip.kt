@@ -34,8 +34,8 @@ fun LitHubLabelChip(
     val fallbackText = MaterialTheme.colorScheme.onSurfaceVariant
 
     val (containerColor, contentColor) = remember(colorHex, extended.isDark) {
-        val parsed = parseHexColorOrNull(colorHex)
-        if (parsed == null) {
+        val parsed = colorHex?.let { parseGitHubHexColor(it) } ?: Color.Unspecified
+        if (parsed == Color.Unspecified) {
             fallbackBg to fallbackText
         } else {
             computeLabelColors(baseColor = parsed, isDark = extended.isDark)
@@ -58,9 +58,16 @@ fun LitHubLabelChip(
     }
 }
 
-private fun parseHexColorOrNull(raw: String?): Color? {
-    if (raw.isNullOrBlank()) return null
-    val cleaned = raw.trim().removePrefix("#")
+/**
+ * Parses a GitHub hex color string (`"d73a4a"`, `"#d73a4a"`, 3-char `"f00"`, or 8-char ARGB)
+ * into a Compose [Color], returning [fallback] when blank or malformed.
+ */
+fun parseGitHubHexColor(
+    hex: String,
+    fallback: Color = Color.Unspecified,
+): Color {
+    val cleaned = hex.trim().removePrefix("#")
+    if (cleaned.isEmpty()) return fallback
     return try {
         when (cleaned.length) {
             6 -> Color(0xFF000000L or cleaned.toLong(16))
@@ -74,10 +81,10 @@ private fun parseHexColorOrNull(raw: String?): Color? {
                 }
                 Color(0xFF000000L or expanded.toLong(16))
             }
-            else -> null
+            else -> fallback
         }
     } catch (_: NumberFormatException) {
-        null
+        fallback
     }
 }
 

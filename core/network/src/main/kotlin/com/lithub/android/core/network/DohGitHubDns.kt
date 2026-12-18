@@ -16,6 +16,7 @@ import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
 internal data class DohJsonResponse(
@@ -54,6 +55,8 @@ class DohGitHubDns(
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
+    private val hostLocks = ConcurrentHashMap<String, Any>()
+    private val dohFailureCooldownUntilMs = AtomicLong(0L)
 
     override fun lookup(hostname: String): List<InetAddress> {
         val normalized = GitHubAccelerationPolicy.normalizeHost(hostname)
@@ -67,14 +70,41 @@ class DohGitHubDns(
             return orderByHealth(cached.addresses, now)
         }
 
-        val resolved = queryDoh(normalized, now)
-        if (resolved != null && resolved.addresses.isNotEmpty()) {
-            cache[normalized] = resolved
-            return orderByHealth(resolved.addresses, now)
+        if (now < dohFailureCooldownUntilMs.get()) {
+            if (cached != null && cached.addresses.isNotEmpty()) {
+                return orderByHealth(cached.addresses, now)
+            }
+            return fallbackDns.lookup(hostname)
         }
 
-        if (cached != null && cached.addresses.isNotEmpty()) {
-            return orderByHealth(cached.addresses, now)
+        val hostLock = hostLocks.computeIfAbsent(normalized) { Any() }
+        val resolved = synchronized(hostLock) {
+            val lockedNow = clockMs()
+            val refreshedCache = cache[normalized]
+            if (refreshedCache != null && lockedNow < refreshedCache.expiresAtMs && refreshedCache.addresses.isNotEmpty()) {
+                return@synchronized refreshedCache
+            }
+            if (lockedNow < dohFailureCooldownUntilMs.get()) {
+                return@synchronized null
+            }
+            val fetched = queryDoh(normalized, lockedNow)
+            if (fetched != null && fetched.addresses.isNotEmpty()) {
+                dohFailureCooldownUntilMs.set(0L)
+                cache[normalized] = fetched
+                fetched
+            } else {
+                dohFailureCooldownUntilMs.set(clockMs() + DOH_FAILURE_BACKOFF_MS)
+                null
+            }
+        }
+
+        if (resolved != null && resolved.addresses.isNotEmpty()) {
+            return orderByHealth(resolved.addresses, clockMs())
+        }
+
+        val stale = cache[normalized]
+        if (stale != null && stale.addresses.isNotEmpty()) {
+            return orderByHealth(stale.addresses, clockMs())
         }
 
         return fallbackDns.lookup(hostname)
@@ -100,6 +130,7 @@ class DohGitHubDns(
     fun clearCache() {
         cache.clear()
         failedIpTimestamps.clear()
+        dohFailureCooldownUntilMs.set(0L)
     }
 
     private fun queryDoh(hostname: String, nowMs: Long): CacheEntry? {
@@ -163,6 +194,7 @@ class DohGitHubDns(
         private const val MIN_TTL_SECONDS = 30L
         private const val MAX_TTL_SECONDS = 600L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
+        internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
 
         val DEFAULT_DOH_ENDPOINTS = listOf(
             "https://223.5.5.5/resolve",
@@ -172,13 +204,15 @@ class DohGitHubDns(
         )
 
         private fun defaultDohFetcher(): (String) -> String? {
-            val bootstrapClient = OkHttpClient.Builder()
-                .dns(Dns.SYSTEM)
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(3, TimeUnit.SECONDS)
-                .callTimeout(4, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false)
-                .build()
+            val bootstrapClient by lazy {
+                OkHttpClient.Builder()
+                    .dns(Dns.SYSTEM)
+                    .connectTimeout(3, TimeUnit.SECONDS)
+                    .readTimeout(3, TimeUnit.SECONDS)
+                    .callTimeout(4, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(false)
+                    .build()
+            }
 
             return { url ->
                 val request = Request.Builder()
@@ -187,7 +221,7 @@ class DohGitHubDns(
                     .build()
                 bootstrapClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use null
-                    response.body?.string()
+                    response.body.string()
                 }
             }
         }

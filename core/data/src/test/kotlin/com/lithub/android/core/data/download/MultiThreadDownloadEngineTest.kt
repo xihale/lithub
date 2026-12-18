@@ -562,6 +562,118 @@ class MultiThreadDownloadEngineTest {
         }
     }
 
+    @Test
+    fun `truncated HTTP 206 chunk throws IOException instead of exporting corrupted file`() = runBlocking {
+        val totalSize = 600_000
+        val payload = ByteArray(totalSize) { i -> (i and 0xFF).toByte() }
+        val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val executor = Executors.newCachedThreadPool()
+        val running = AtomicBoolean(true)
+        executor.execute {
+            while (running.get()) {
+                val client = runCatching { server.accept() }.getOrNull() ?: break
+                executor.execute {
+                    client.use { s ->
+                        val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                        val requestLine = reader.readLine() ?: return@use
+                        if (requestLine.isBlank()) return@use
+                        var rangeHeader: String? = null
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Range:", ignoreCase = true)) {
+                                rangeHeader = line.substringAfter(":").trim()
+                            }
+                        }
+                        val out = s.getOutputStream()
+                        if (rangeHeader == "bytes=0-0") {
+                            val headers = buildString {
+                                append("HTTP/1.1 206 Partial Content\r\n")
+                                append("Content-Type: application/octet-stream\r\n")
+                                append("Content-Range: bytes 0-0/$totalSize\r\n")
+                                append("Content-Length: 1\r\n")
+                                append("Connection: close\r\n\r\n")
+                            }
+                            out.write(headers.toByteArray(Charsets.US_ASCII))
+                            out.write(payload, 0, 1)
+                            out.flush()
+                        } else {
+                            val spec = rangeHeader!!.removePrefix("bytes=").trim()
+                            val parts = spec.split("-")
+                            val start = parts[0].toInt()
+                            val end = parts[1].toInt()
+                            val fullLength = end - start + 1
+                            // Intentionally truncate body to half the requested range and close socket
+                            val truncatedLength = fullLength / 2
+                            val headers = buildString {
+                                append("HTTP/1.1 206 Partial Content\r\n")
+                                append("Content-Type: application/octet-stream\r\n")
+                                append("Content-Range: bytes $start-$end/$totalSize\r\n")
+                                append("Connection: close\r\n\r\n")
+                            }
+                            out.write(headers.toByteArray(Charsets.US_ASCII))
+                            out.write(payload, start, truncatedLength)
+                            out.flush()
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            val dao = FakeDownloadDao()
+            val partFile = File(tempFolder.root, "truncated.part")
+            val exported = AtomicBoolean(false)
+            val taskId = "truncated-task"
+            dao.upsertTask(
+                DownloadTaskEntity(
+                    id = taskId,
+                    url = "http://127.0.0.1:${server.localPort}/truncated.bin",
+                    resolvedUrl = null,
+                    fileName = "truncated.bin",
+                    partFilePath = partFile.absolutePath,
+                    savedUri = null,
+                    mimeType = null,
+                    etag = null,
+                    lastModified = null,
+                    totalBytes = -1L,
+                    downloadedBytes = 0L,
+                    threadCount = 1,
+                    supportsRange = false,
+                    status = DownloadStatus.QUEUED.name,
+                    errorMessage = null,
+                    notificationId = 5109,
+                    createdAtMs = 1L,
+                    updatedAtMs = 1L,
+                ),
+            )
+            val engine = MultiThreadDownloadEngine(
+                okHttpClient = OkHttpClient(),
+                downloadDao = dao,
+                exporter = DownloadFileExporter { _, _, _, _ ->
+                    exported.set(true)
+                    "file://should-not-export"
+                },
+                defaultMaxThreads = 2,
+            )
+
+            var caught: Throwable? = null
+            try {
+                engine.download(taskId) {}
+            } catch (t: Throwable) {
+                caught = t
+            }
+
+            assertTrue("Expected IOException on truncated chunk but got $caught", caught is java.io.IOException)
+            assertTrue("Truncated message expected, got ${caught?.message}", caught?.message?.contains("Truncated") == true)
+            assertTrue("Corrupted file must never be exported", !exported.get())
+        } finally {
+            running.set(false)
+            runCatching { server.close() }
+            executor.shutdownNow()
+        }
+    }
+
     private fun startRangeServer(
         payload: ByteArray,
         supportRange: Boolean,

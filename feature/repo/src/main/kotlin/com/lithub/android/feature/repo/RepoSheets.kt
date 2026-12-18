@@ -111,8 +111,11 @@ import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContributor
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoWatchState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 private fun RepoMicroTag(
@@ -429,6 +432,7 @@ internal fun StarListsSheet(
                         itemsIndexed(
                             items = state.lists,
                             key = { _, item -> item.id },
+                            contentType = { _, _ -> "star_list_option" },
                         ) { index, list ->
                             val isSelected = list.id in state.selectedListIds
                             StarListOptionRow(
@@ -1545,7 +1549,11 @@ private fun RepoLabelFilterPickerContent(
                         .fillMaxWidth()
                         .heightIn(max = 280.dp),
                 ) {
-                    items(filteredLabels, key = { it.name }) { label ->
+                    items(
+                        items = filteredLabels,
+                        key = { it.name },
+                        contentType = { "filter_label_option" },
+                    ) { label ->
                         val isSelected = label.name.equals(selectedLabel, ignoreCase = true)
                         Row(
                             modifier = Modifier
@@ -2825,7 +2833,7 @@ internal fun RepoReleasesScreen(
     branch: String,
     state: RepoReleasesSheetState,
     canManageReleases: Boolean = false,
-    downloadsByUrl: Map<String, DownloadTask> = emptyMap(),
+    downloadsByUrlFlow: StateFlow<ImmutableMap<String, DownloadTask>>,
     onRetry: () -> Unit,
     onDownloadAsset: (ReleaseAsset) -> Unit,
     onPauseDownload: (String) -> Unit = {},
@@ -2844,6 +2852,7 @@ internal fun RepoReleasesScreen(
     onDeleteRelease: (ReleaseItem) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val downloadsByUrl by downloadsByUrlFlow.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val baseRawImageUrl = remember(owner, repoName, branch) {
         val ref = branch.ifBlank { "HEAD" }

@@ -35,6 +35,10 @@ class LitHubSyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        if (preferences.getAccessToken().isNullOrBlank()) {
+            return Result.success()
+        }
+
         // Best-effort replay of queued offline actions whenever background sync runs
         runCatching {
             repository.replayPendingActions()
@@ -71,10 +75,12 @@ class LitHubSyncWorker @AssistedInject constructor(
 
         val unreadItems = syncResult.getOrDefault(emptyList())
         val newHighPriorityItems = unreadItems.filter { item ->
+            val itemTimestampMs = item.updatedAtEpochMs
+                ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
             item.isUnread &&
                 !item.isDone &&
                 isHighPriorityReason(item.reason) &&
-                estimateNotificationTimestampMs(item.updatedAtRelative, nowMs) > cutoffMs
+                itemTimestampMs > cutoffMs
         }
 
         if (newHighPriorityItems.isNotEmpty()) {
@@ -95,7 +101,8 @@ class LitHubSyncWorker @AssistedInject constructor(
 
         val visibleItems = items.take(MAX_INDIVIDUAL_NOTIFICATIONS)
         visibleItems.forEach { item ->
-            val notificationId = NOTIFICATION_ID_BASE + (item.id.hashCode() and 0x7FFF)
+            val notificationId = NOTIFICATION_ID_BASE +
+                ((item.id.hashCode() and 0x7FFFFFFF) % NOTIFICATION_ID_RANGE)
             val contentIntent = buildPendingIntent(
                 requestCode = notificationId,
                 deepLinkUri = deepLinkUriFor(item),
@@ -192,6 +199,7 @@ class LitHubSyncWorker @AssistedInject constructor(
         private const val INBOX_DEEP_LINK_URI = "lithub://tab/inbox"
         private const val SUMMARY_NOTIFICATION_ID = 4100
         private const val NOTIFICATION_ID_BASE = 4101
+        private const val NOTIFICATION_ID_RANGE = 899 // 4101..4999
         private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
         private const val MAX_RETRY_ATTEMPTS = 3
 

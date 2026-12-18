@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 
 data class PendingPkceSession(
     val clientId: String,
@@ -27,25 +28,83 @@ data class StoredAccount(
     val apiBaseUrl: String = DEFAULT_API_BASE_URL,
     val webBaseUrl: String = DEFAULT_WEB_BASE_URL,
 ) {
+    val normalizedHost: String
+        get() = normalizeHostKey(host)
+
+    val accountKey: String
+        get() = buildAccountKey(host = host, login = login)
+
     companion object {
         const val DEFAULT_HOST = "github.com"
         const val DEFAULT_API_BASE_URL = "https://api.github.com/"
         const val DEFAULT_WEB_BASE_URL = "https://github.com/"
+
+        fun normalizeHostKey(host: String?): String =
+            host?.trim()?.lowercase(Locale.ROOT)?.ifEmpty { DEFAULT_HOST } ?: DEFAULT_HOST
+
+        fun buildAccountKey(host: String?, login: String): String =
+            "${normalizeHostKey(host)}/${login.trim().lowercase(Locale.ROOT)}"
+
+        /**
+         * Parses a composite account key `"host/login"` or legacy `"login"` into `(normalizedHost?, login)`.
+         */
+        fun parseAccountKey(keyOrLogin: String): Pair<String?, String> {
+            val trimmed = keyOrLogin.trim()
+            val slashIdx = trimmed.indexOf('/')
+            return if (slashIdx > 0 && slashIdx < trimmed.lastIndex) {
+                normalizeHostKey(trimmed.substring(0, slashIdx)) to trimmed.substring(slashIdx + 1).trim()
+            } else {
+                null to trimmed
+            }
+        }
     }
 }
 
 data class MultiAccountState(
     val accounts: List<StoredAccount> = emptyList(),
     val activeAccountLogin: String? = null,
+    val activeAccountKey: String? = null,
 ) {
     val activeAccount: StoredAccount?
-        get() = activeAccountLogin?.let { active ->
-            accounts.firstOrNull { it.login.equals(active, ignoreCase = true) }
+        get() {
+            val byKey = activeAccountKey?.takeIf { it.isNotBlank() }?.let { key ->
+                findAccount(accounts, key)
+            }
+            if (byKey != null) return byKey
+            return activeAccountLogin?.takeIf { it.isNotBlank() }?.let { active ->
+                findAccount(accounts, active)
+            }
         }
+
+    companion object {
+        internal fun findAccount(
+            accounts: List<StoredAccount>,
+            keyOrLogin: String,
+            host: String? = null,
+        ): StoredAccount? {
+            if (!host.isNullOrBlank()) {
+                val normalizedHost = StoredAccount.normalizeHostKey(host)
+                val trimmedLogin = keyOrLogin.trim()
+                return accounts.firstOrNull {
+                    it.normalizedHost == normalizedHost && it.login.equals(trimmedLogin, ignoreCase = true)
+                }
+            }
+            val (parsedHost, parsedLogin) = StoredAccount.parseAccountKey(keyOrLogin)
+            return if (parsedHost != null) {
+                accounts.firstOrNull {
+                    it.normalizedHost == parsedHost && it.login.equals(parsedLogin, ignoreCase = true)
+                }
+            } else {
+                accounts.firstOrNull { it.login.equals(parsedLogin, ignoreCase = true) }
+            }
+        }
+    }
 }
 
 /**
  * Pure JVM state transitions & serialization for multi-account storage.
+ * Accounts are uniquely keyed by `(normalizedHost, login)` with backward-compatible
+ * parsing/migration for legacy login-only selectors.
  * Encrypted at rest by [UserPreferencesDataStore] via [TokenCrypto].
  */
 object MultiAccountStoreLogic {
@@ -58,11 +117,16 @@ object MultiAccountStoreLogic {
         legacyUser: GitHubUser?,
     ): MultiAccountState {
         if (state.accounts.isNotEmpty()) {
-            val resolvedActive = state.activeAccount?.login ?: state.accounts.first().login
-            return if (resolvedActive == state.activeAccountLogin) {
+            val resolvedActive = state.activeAccount ?: state.accounts.first()
+            return if (resolvedActive.login == state.activeAccountLogin &&
+                resolvedActive.accountKey == state.activeAccountKey
+            ) {
                 state
             } else {
-                state.copy(activeAccountLogin = resolvedActive)
+                state.copy(
+                    activeAccountLogin = resolvedActive.login,
+                    activeAccountKey = resolvedActive.accountKey,
+                )
             }
         }
         val token = legacyToken?.trim()?.takeIf { it.isNotEmpty() } ?: return state
@@ -77,6 +141,7 @@ object MultiAccountStoreLogic {
         return MultiAccountState(
             accounts = listOf(migrated),
             activeAccountLogin = migrated.login,
+            activeAccountKey = migrated.accountKey,
         )
     }
 
@@ -94,12 +159,12 @@ object MultiAccountStoreLogic {
             avatarUrl = account.avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
             accessToken = token,
             authMethod = account.authMethod.trim().ifEmpty { "token" },
-            host = account.host.trim().ifEmpty { StoredAccount.DEFAULT_HOST },
+            host = StoredAccount.normalizeHostKey(account.host),
             apiBaseUrl = account.apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL },
             webBaseUrl = account.webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL },
         )
 
-        val existingIndex = state.accounts.indexOfFirst { it.login.equals(login, ignoreCase = true) }
+        val existingIndex = state.accounts.indexOfFirst { it.accountKey == normalized.accountKey }
         val updated = if (existingIndex >= 0) {
             state.accounts.toMutableList().apply { this[existingIndex] = normalized }
         } else {
@@ -109,38 +174,57 @@ object MultiAccountStoreLogic {
         return MultiAccountState(
             accounts = updated,
             activeAccountLogin = normalized.login,
+            activeAccountKey = normalized.accountKey,
         )
     }
 
     fun switchAccount(
         state: MultiAccountState,
         login: String,
+        host: String? = null,
     ): Pair<MultiAccountState, StoredAccount?> {
-        val target = state.accounts.firstOrNull { it.login.equals(login.trim(), ignoreCase = true) }
+        val target = MultiAccountState.findAccount(state.accounts, login, host)
             ?: return state to null
-        return state.copy(activeAccountLogin = target.login) to target
+        return state.copy(
+            activeAccountLogin = target.login,
+            activeAccountKey = target.accountKey,
+        ) to target
     }
 
     fun removeAccount(
         state: MultiAccountState,
         login: String,
+        host: String? = null,
     ): Pair<MultiAccountState, StoredAccount?> {
-        val trimmed = login.trim()
-        val remaining = state.accounts.filterNot { it.login.equals(trimmed, ignoreCase = true) }
+        val (parsedHost, parsedLogin) = if (!host.isNullOrBlank()) {
+            StoredAccount.normalizeHostKey(host) to login.trim()
+        } else {
+            StoredAccount.parseAccountKey(login)
+        }
+        val remaining = if (parsedHost != null) {
+            state.accounts.filterNot {
+                it.normalizedHost == parsedHost && it.login.equals(parsedLogin, ignoreCase = true)
+            }
+        } else {
+            state.accounts.filterNot { it.login.equals(parsedLogin, ignoreCase = true) }
+        }
         if (remaining.size == state.accounts.size) {
             return state to state.activeAccount
         }
 
-        val removedWasActive = state.activeAccountLogin.equals(trimmed, ignoreCase = true)
-        val nextActive = if (removedWasActive) {
+        val previousActive = state.activeAccount
+        val removedWasActive = previousActive != null &&
+            remaining.none { it.accountKey == previousActive.accountKey }
+        val nextActive = if (removedWasActive || previousActive == null) {
             remaining.firstOrNull()
         } else {
-            remaining.firstOrNull { it.login.equals(state.activeAccountLogin, ignoreCase = true) }
+            remaining.firstOrNull { it.accountKey == previousActive.accountKey }
                 ?: remaining.firstOrNull()
         }
         return MultiAccountState(
             accounts = remaining,
             activeAccountLogin = nextActive?.login,
+            activeAccountKey = nextActive?.accountKey,
         ) to nextActive
     }
 
@@ -216,12 +300,20 @@ data class FastSessionSnapshot(
     val cachedUser: GitHubUser?,
 )
 
+sealed interface TokenReadResult {
+    data class Present(val token: String) : TokenReadResult
+    data object Missing : TokenReadResult
+    data class TransientError(val cause: Throwable? = null) : TokenReadResult
+}
+
 interface AuthSessionStore {
     val oauthClientIdFlow: Flow<String?>
     val cachedUserFlow: Flow<GitHubUser?>
     val accounts: StateFlow<List<StoredAccount>>
         get() = MutableStateFlow(emptyList())
     val activeAccountLogin: StateFlow<String?>
+        get() = MutableStateFlow(null)
+    val activeAccountKey: StateFlow<String?>
         get() = MutableStateFlow(null)
 
     /**
@@ -231,6 +323,14 @@ interface AuthSessionStore {
     suspend fun getFastSessionSnapshot(): FastSessionSnapshot? = null
 
     suspend fun getAccessToken(): String?
+
+    /**
+     * Reads the active access token while distinguishing transient Keystore/storage errors
+     * from genuinely absent credentials.
+     */
+    suspend fun readAccessToken(): TokenReadResult =
+        getAccessToken()?.takeIf { it.isNotBlank() }?.let(TokenReadResult::Present) ?: TokenReadResult.Missing
+
     suspend fun setAccessToken(token: String?)
     suspend fun setOAuthClientId(clientId: String?)
     suspend fun setCachedUser(user: GitHubUser?)
@@ -238,8 +338,30 @@ interface AuthSessionStore {
     suspend fun setPendingPkceSession(session: PendingPkceSession?)
     suspend fun clearAuthSession()
     suspend fun addOrUpdateAccount(account: StoredAccount) {}
+
+    /**
+     * Atomically commits a validated sign-in (account registry + active endpoint/token + cached user)
+     * in a single DataStore transaction.
+     */
+    suspend fun commitSignedInAccount(account: StoredAccount, user: GitHubUser) {
+        setActiveEndpoint(
+            host = account.host,
+            apiBaseUrl = account.apiBaseUrl,
+            webBaseUrl = account.webBaseUrl,
+        )
+        setAccessToken(account.accessToken)
+        addOrUpdateAccount(account)
+        setCachedUser(user)
+    }
+
     suspend fun switchAccount(login: String): Boolean = false
+    suspend fun switchAccount(login: String, host: String?): Boolean =
+        switchAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
+
     suspend fun removeAccount(login: String): StoredAccount? = null
+    suspend fun removeAccount(login: String, host: String?): StoredAccount? =
+        removeAccount(if (!host.isNullOrBlank()) StoredAccount.buildAccountKey(host, login) else login)
+
     suspend fun setActiveEndpoint(
         host: String = StoredAccount.DEFAULT_HOST,
         apiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,

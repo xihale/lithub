@@ -64,8 +64,12 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.SecurityAlertItem
+import androidx.compose.runtime.Immutable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,12 +77,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class RepoSecurityUiState(
     val owner: String = "",
     val repo: String = "",
-    val alerts: List<SecurityAlertItem> = emptyList(),
+    val alerts: ImmutableList<SecurityAlertItem> = persistentListOf(),
     val selectedSeverity: String? = null,
     val isLoading: Boolean = false,
+    val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
     val isPermissionOrDisabledError: Boolean = false,
 )
@@ -95,9 +101,7 @@ class RepoSecurityViewModel @Inject constructor(
 
     fun bind(owner: String, repo: String) {
         val current = _uiState.value
-        if (current.owner == owner && current.repo == repo &&
-            (current.isLoading || current.alerts.isNotEmpty() || current.errorMessage != null || current.isPermissionOrDisabledError)
-        ) {
+        if (current.owner == owner && current.repo == repo && (current.isLoading || current.hasLoaded)) {
             return
         }
         loadJob?.cancel()
@@ -136,9 +140,11 @@ class RepoSecurityViewModel @Inject constructor(
                             .thenByDescending { it.number },
                     )
                     _uiState.update {
+                        if (it.owner != owner || it.repo != repo) return@update it
                         it.copy(
-                            alerts = sorted,
+                            alerts = sorted.toImmutableList(),
                             isLoading = false,
+                            hasLoaded = true,
                             errorMessage = null,
                             isPermissionOrDisabledError = false,
                         )
@@ -147,8 +153,10 @@ class RepoSecurityViewModel @Inject constructor(
                 onFailure = { error ->
                     val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
                     _uiState.update {
+                        if (it.owner != owner || it.repo != repo) return@update it
                         it.copy(
                             isLoading = false,
+                            hasLoaded = true,
                             isPermissionOrDisabledError = isPermissionOrDisabled,
                             errorMessage = if (isPermissionOrDisabled) {
                                 "Dependabot alerts are either disabled for this repository or your account does not have permission to view security alerts."
@@ -361,6 +369,7 @@ fun RepoSecuritySheet(
                         items(
                             items = filteredAlerts,
                             key = { "${it.number}-${it.packageName}" },
+                            contentType = { "security_alert" },
                         ) { alert ->
                             SecurityAlertRow(
                                 alert = alert,

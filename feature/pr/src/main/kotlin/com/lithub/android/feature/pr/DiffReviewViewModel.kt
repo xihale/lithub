@@ -10,13 +10,26 @@ import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,7 +50,7 @@ enum class DiffReviewSubmitOption(val label: String) {
 data class DiffReviewUiState(
     val repoFullName: String = "",
     val prNumber: Int = 0,
-    val files: List<DiffFile> = emptyList(),
+    val files: ImmutableList<DiffFile> = persistentListOf(),
     val selectedFileIndex: Int = 0,
     val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
     val wrapLines: Boolean = false,
@@ -49,8 +62,8 @@ data class DiffReviewUiState(
     val isSelectingRange: Boolean = false,
     val rangeAnchorLine: Int? = null,
     val rangeAnchorSide: String = "RIGHT",
-    val threadsByFile: Map<String, List<PullRequestReviewThread>> = emptyMap(),
-    val resolvingThreadIds: Set<String> = emptySet(),
+    val threadsByFile: ImmutableMap<String, ImmutableList<PullRequestReviewThread>> = persistentMapOf(),
+    val resolvingThreadIds: ImmutableSet<String> = persistentSetOf(),
     val activeReplyThreadId: String? = null,
     val replyDraft: String = "",
     val isSubmittingReply: Boolean = false,
@@ -66,8 +79,8 @@ data class DiffReviewUiState(
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
 
-    val currentFileThreads: List<PullRequestReviewThread>
-        get() = currentFile?.let { threadsByFile[it.path].orEmpty() }.orEmpty()
+    val currentFileThreads: ImmutableList<PullRequestReviewThread>
+        get() = currentFile?.let { threadsByFile[it.path] } ?: persistentListOf()
 
     val activeComposerLineRange: IntRange?
         get() = activeComposerLine?.let { end ->
@@ -90,6 +103,19 @@ data class DiffReviewUiState(
 
 private data class DiffKey(val repoFullName: String, val prNumber: Int)
 
+private data class DiffDraftState(
+    val composerDraft: String = "",
+    val replyDraft: String = "",
+    val reviewSummaryDraft: String = "",
+)
+
+private data class MergedDiffDomainState(
+    val key: DiffKey?,
+    val mergedFiles: ImmutableList<DiffFile>,
+    val threadsByFile: ImmutableMap<String, ImmutableList<PullRequestReviewThread>>,
+    val local: DiffLocalState,
+)
+
 private data class DiffLocalState(
     val selectedFileIndex: Int = 0,
     val diffMode: DiffViewMode = DiffViewMode.UNIFIED,
@@ -97,17 +123,14 @@ private data class DiffLocalState(
     val activeComposerLine: Int? = null,
     val composerStartLine: Int? = null,
     val composerSide: String = "RIGHT",
-    val composerDraft: String = "",
     val isSelectingRange: Boolean = false,
     val rangeAnchorLine: Int? = null,
     val rangeAnchorSide: String = "RIGHT",
     val activeReplyThreadId: String? = null,
-    val replyDraft: String = "",
     val isSubmittingReply: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val reviewThreads: List<PullRequestReviewThread> = emptyList(),
     val threadResolvedOverrides: Map<String, Boolean> = emptyMap(),
@@ -131,6 +154,10 @@ class DiffReviewViewModel @Inject constructor(
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
+    private val draftState = MutableStateFlow(DiffDraftState())
+    private var filesMetadataJob: Job? = null
+    private var commitsMetadataJob: Job? = null
+    private var threadsMetadataJob: Job? = null
 
     private val observedFiles = diffKey
         .filterNotNull()
@@ -138,7 +165,7 @@ class DiffReviewViewModel @Inject constructor(
             repository.observeDiffFiles(key.repoFullName, key.prNumber)
         }
 
-    val uiState: StateFlow<DiffReviewUiState> = combine(
+    private val mergedDomainState = combine(
         diffKey,
         observedFiles,
         localState,
@@ -154,7 +181,7 @@ class DiffReviewViewModel @Inject constructor(
             }
             .groupBy { it.path }
 
-        val threadsByFile = LinkedHashMap<String, List<PullRequestReviewThread>>()
+        val threadsByFile = LinkedHashMap<String, ImmutableList<PullRequestReviewThread>>()
         val mergedFiles = files.map { file ->
             val effectiveViewed = local.viewedOverrides[file.path] ?: file.isViewed
             val graphqlThreads = threadsByPathFromGraphQl[file.path].orEmpty()
@@ -206,17 +233,34 @@ class DiffReviewViewModel @Inject constructor(
                     )
                 }
 
-            threadsByFile[file.path] = graphqlThreads + fallbackThreads
+            threadsByFile[file.path] = (graphqlThreads + fallbackThreads).toImmutableList()
             if (effectiveViewed != file.isViewed) {
                 file.copy(isViewed = effectiveViewed)
             } else {
                 file
             }
-        }
+        }.toImmutableList()
+
+        MergedDiffDomainState(
+            key = key,
+            mergedFiles = mergedFiles,
+            threadsByFile = threadsByFile.toImmutableMap(),
+            local = local,
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<DiffReviewUiState> = combine(
+        mergedDomainState,
+        draftState,
+    ) { domain, drafts ->
+        val local = domain.local
+        val mergedFiles = domain.mergedFiles
         val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
         DiffReviewUiState(
-            repoFullName = key?.repoFullName.orEmpty(),
-            prNumber = key?.prNumber ?: 0,
+            repoFullName = domain.key?.repoFullName.orEmpty(),
+            prNumber = domain.key?.prNumber ?: 0,
             files = mergedFiles,
             selectedFileIndex = clampedIndex,
             diffMode = local.diffMode,
@@ -224,35 +268,41 @@ class DiffReviewViewModel @Inject constructor(
             activeComposerLine = local.activeComposerLine,
             composerStartLine = local.composerStartLine,
             composerSide = local.composerSide,
-            composerDraft = local.composerDraft,
+            composerDraft = drafts.composerDraft,
             isSubmittingInlineComment = local.isSubmittingInlineComment,
             isSelectingRange = local.isSelectingRange,
             rangeAnchorLine = local.rangeAnchorLine,
             rangeAnchorSide = local.rangeAnchorSide,
-            threadsByFile = threadsByFile,
-            resolvingThreadIds = local.resolvingThreadIds,
+            threadsByFile = domain.threadsByFile,
+            resolvingThreadIds = local.resolvingThreadIds.toImmutableSet(),
             activeReplyThreadId = local.activeReplyThreadId,
-            replyDraft = local.replyDraft,
+            replyDraft = drafts.replyDraft,
             isSubmittingReply = local.isSubmittingReply,
             isFileTreeSheetOpen = local.isFileTreeSheetOpen,
             isReviewSheetOpen = local.isReviewSheetOpen,
             selectedReviewOption = local.selectedReviewOption,
-            reviewSummaryDraft = local.reviewSummaryDraft,
+            reviewSummaryDraft = drafts.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
             isLoading = local.isLoading && mergedFiles.isEmpty(),
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = DiffReviewUiState(),
-    )
+    }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = DiffReviewUiState(),
+        )
 
     fun bind(repoFullName: String, prNumber: Int) {
         val next = DiffKey(repoFullName, prNumber)
         if (diffKey.value != next) {
+            filesMetadataJob?.cancel()
+            commitsMetadataJob?.cancel()
+            threadsMetadataJob?.cancel()
             diffKey.value = next
+            draftState.value = DiffDraftState()
             localState.update {
                 it.copy(
                     isLoading = true,
@@ -267,11 +317,9 @@ class DiffReviewViewModel @Inject constructor(
                     syncingViewedPaths = emptySet(),
                     activeComposerLine = null,
                     composerStartLine = null,
-                    composerDraft = "",
                     isSelectingRange = false,
                     rangeAnchorLine = null,
                     activeReplyThreadId = null,
-                    replyDraft = "",
                     isSubmittingReply = false,
                 )
             }
@@ -293,9 +341,12 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     private fun loadDiffMetadata(repoFullName: String, prNumber: Int) {
-        viewModelScope.launch {
+        val expectedKey = DiffKey(repoFullName, prNumber)
+        filesMetadataJob?.cancel()
+        filesMetadataJob = viewModelScope.launch {
             repository.getPullRequestFilesPaged(repoFullName, prNumber, page = 1)
                 .onSuccess { paged ->
+                    if (diffKey.value != expectedKey) return@launch
                     localState.update {
                         it.copy(
                             isLoading = false,
@@ -306,7 +357,9 @@ class DiffReviewViewModel @Inject constructor(
                     }
                 }
                 .onFailure {
+                    if (diffKey.value != expectedKey) return@launch
                     repository.getDiffFiles(repoFullName, prNumber)
+                    if (diffKey.value != expectedKey) return@launch
                     localState.update {
                         it.copy(
                             isLoading = false,
@@ -317,9 +370,11 @@ class DiffReviewViewModel @Inject constructor(
                     }
                 }
         }
-        viewModelScope.launch {
+        commitsMetadataJob?.cancel()
+        commitsMetadataJob = viewModelScope.launch {
             repository.getPullRequestCommits(repoFullName, prNumber)
                 .onSuccess { commits ->
+                    if (diffKey.value != expectedKey) return@launch
                     val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
                     if (headSha != null) {
                         localState.update { it.copy(headCommitSha = headSha) }
@@ -327,10 +382,12 @@ class DiffReviewViewModel @Inject constructor(
                 }
         }
         val parts = repoFullName.split("/")
+        threadsMetadataJob?.cancel()
         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            viewModelScope.launch {
+            threadsMetadataJob = viewModelScope.launch {
                 repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
                     .onSuccess { threads ->
+                        if (diffKey.value != expectedKey) return@launch
                         localState.update { state ->
                             state.copy(reviewThreads = threads)
                         }
@@ -340,16 +397,15 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun selectFile(index: Int) {
+        draftState.update { it.copy(composerDraft = "", replyDraft = "") }
         localState.update {
             it.copy(
                 selectedFileIndex = index,
                 activeComposerLine = null,
                 composerStartLine = null,
-                composerDraft = "",
                 isSelectingRange = false,
                 rangeAnchorLine = null,
                 activeReplyThreadId = null,
-                replyDraft = "",
                 isFileTreeSheetOpen = false,
             )
         }
@@ -390,6 +446,9 @@ class DiffReviewViewModel @Inject constructor(
                     } else {
                         current.selectedFileIndex
                     }
+                    if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                        draftState.update { it.copy(composerDraft = "") }
+                    }
                     current.copy(
                         selectedFileIndex = nextSelectedIndex,
                         filesPage = paged.page,
@@ -399,11 +458,6 @@ class DiffReviewViewModel @Inject constructor(
                             null
                         } else {
                             current.activeComposerLine
-                        },
-                        composerDraft = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
-                            ""
-                        } else {
-                            current.composerDraft
                         },
                     )
                 }
@@ -538,11 +592,11 @@ class DiffReviewViewModel @Inject constructor(
                     )
                 }
             } else {
+                draftState.update { it.copy(composerDraft = "") }
                 state.copy(
                     activeComposerLine = lineNumber,
                     composerStartLine = null,
                     composerSide = side,
-                    composerDraft = "",
                     activeReplyThreadId = null,
                 )
             }
@@ -550,13 +604,13 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
+        val draft = if (replyTo != null) "@$replyTo " else ""
+        draftState.update { it.copy(composerDraft = draft) }
         localState.update { state ->
-            val draft = if (replyTo != null) "@$replyTo " else ""
             state.copy(
                 activeComposerLine = lineNumber,
                 composerStartLine = null,
                 composerSide = "RIGHT",
-                composerDraft = draft,
                 isSelectingRange = false,
                 rangeAnchorLine = null,
                 activeReplyThreadId = null,
@@ -565,22 +619,22 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun dismissLineComposer() {
+        draftState.update { it.copy(composerDraft = "") }
         localState.update {
             it.copy(
                 activeComposerLine = null,
                 composerStartLine = null,
-                composerDraft = "",
             )
         }
     }
 
     fun updateComposerDraft(text: String) {
-        localState.update { it.copy(composerDraft = text) }
+        draftState.update { it.copy(composerDraft = text) }
     }
 
     fun insertSuggestion(selectedLines: List<String>) {
         val block = buildSuggestionMarkdownBlock(selectedLines)
-        localState.update { state ->
+        draftState.update { state ->
             val current = state.composerDraft
             val next = when {
                 current.isBlank() -> block
@@ -598,10 +652,10 @@ class DiffReviewViewModel @Inject constructor(
             }
             return
         }
+        draftState.update { it.copy(replyDraft = "") }
         localState.update {
             it.copy(
                 activeReplyThreadId = threadId,
-                replyDraft = "",
                 activeComposerLine = null,
                 composerStartLine = null,
             )
@@ -609,20 +663,20 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun dismissThreadReply() {
+        draftState.update { it.copy(replyDraft = "") }
         localState.update {
             it.copy(
                 activeReplyThreadId = null,
-                replyDraft = "",
             )
         }
     }
 
     fun updateReplyDraft(text: String) {
-        localState.update { it.copy(replyDraft = text) }
+        draftState.update { it.copy(replyDraft = text) }
     }
 
     fun submitThreadReply(threadId: String) {
-        val body = localState.value.replyDraft.trim()
+        val body = draftState.value.replyDraft.trim()
         if (body.isEmpty() || localState.value.isSubmittingReply) return
 
         viewModelScope.launch {
@@ -649,10 +703,10 @@ class DiffReviewViewModel @Inject constructor(
                             thread
                         }
                     }
+                    draftState.update { it.copy(replyDraft = "") }
                     state.copy(
                         reviewThreads = updatedThreads,
                         activeReplyThreadId = null,
-                        replyDraft = "",
                         isSubmittingReply = false,
                         snackbarMessage = "Reply posted",
                     )
@@ -674,7 +728,7 @@ class DiffReviewViewModel @Inject constructor(
         val endLineRaw = localState.value.activeComposerLine ?: return
         val startLineRaw = localState.value.composerStartLine
         val side = localState.value.composerSide
-        val body = localState.value.composerDraft.trim()
+        val body = draftState.value.composerDraft.trim()
         if (body.isEmpty() || localState.value.isSubmittingInlineComment) return
 
         val effectiveStartLine = if (startLineRaw != null && startLineRaw != endLineRaw) {
@@ -721,12 +775,12 @@ class DiffReviewViewModel @Inject constructor(
                         diffSide = createdThread.diffSide.ifBlank { side },
                     )
                     val filtered = state.reviewThreads.filterNot { it.threadId == normalizedThread.threadId }
+                    draftState.update { it.copy(composerDraft = "") }
                     state.copy(
                         isSubmittingInlineComment = false,
                         reviewThreads = filtered + normalizedThread,
                         activeComposerLine = null,
                         composerStartLine = null,
-                        composerDraft = "",
                         snackbarMessage = "Comment posted on $lineLabel",
                     )
                 }
@@ -829,13 +883,13 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun updateReviewSummaryDraft(text: String) {
-        localState.update { it.copy(reviewSummaryDraft = text) }
+        draftState.update { it.copy(reviewSummaryDraft = text) }
     }
 
     fun submitReview() {
         val key = diffKey.value ?: return
         val option = localState.value.selectedReviewOption
-        val summary = localState.value.reviewSummaryDraft.trim()
+        val summary = draftState.value.reviewSummaryDraft.trim()
 
         val (event, body) = when (option) {
             DiffReviewSubmitOption.APPROVE -> "APPROVE" to summary
@@ -852,10 +906,10 @@ class DiffReviewViewModel @Inject constructor(
                 event = event,
                 body = body,
             ).onSuccess {
+                draftState.update { it.copy(reviewSummaryDraft = "") }
                 localState.update {
                     it.copy(
                         isReviewSheetOpen = false,
-                        reviewSummaryDraft = "",
                         snackbarMessage = "Review submitted (${option.label})",
                     )
                 }

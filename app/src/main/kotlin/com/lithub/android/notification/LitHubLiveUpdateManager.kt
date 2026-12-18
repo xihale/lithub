@@ -84,7 +84,8 @@ class LitHubLiveUpdateManager @Inject constructor(
         isCompleted: Boolean = false,
         isSuccess: Boolean = true,
     ) {
-        val id = NOTIFICATION_ID_WORKFLOW_BASE + (runId % 1000).toInt()
+        val id = NOTIFICATION_ID_WORKFLOW_BASE +
+            Math.floorMod(runId, NOTIFICATION_ID_WORKFLOW_RANGE.toLong()).toInt()
         showProgressNotification(
             notificationId = id,
             title = "$workflowName · $repoFullName",
@@ -186,7 +187,8 @@ class LitHubLiveUpdateManager @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = "lithub_live_updates"
-        const val NOTIFICATION_ID_SYNC = 4100
-        const val NOTIFICATION_ID_WORKFLOW_BASE = 4200
+        const val NOTIFICATION_ID_SYNC = 6100
+        const val NOTIFICATION_ID_WORKFLOW_BASE = 6200
+        const val NOTIFICATION_ID_WORKFLOW_RANGE = 800 // 6200..6999
     }
 }

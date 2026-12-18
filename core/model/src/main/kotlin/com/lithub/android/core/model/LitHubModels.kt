@@ -277,6 +277,7 @@ data class NotificationItem(
     val isSaved: Boolean = false,
     val isDone: Boolean = false,
     val groupSection: String = "TODAY",
+    val updatedAtEpochMs: Long? = null,
 )
 
 @Serializable

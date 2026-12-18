@@ -42,8 +42,9 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 fun AccountSwitcherSheet(
     accounts: List<StoredAccount>,
     activeAccountLogin: String?,
-    onSelectAccount: (login: String) -> Unit,
-    onRemoveAccount: (login: String) -> Unit,
+    activeAccountKey: String? = null,
+    onSelectAccount: (login: String, host: String) -> Unit,
+    onRemoveAccount: (login: String, host: String) -> Unit,
     onAddAccount: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -82,7 +83,11 @@ fun AccountSwitcherSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             accounts.forEach { account ->
-                val isActive = account.login.equals(activeAccountLogin, ignoreCase = true)
+                val isActive = if (!activeAccountKey.isNullOrBlank()) {
+                    account.accountKey == activeAccountKey
+                } else {
+                    account.login.equals(activeAccountLogin, ignoreCase = true)
+                }
                 val displayName = account.displayName?.takeIf { it.isNotBlank() } ?: account.login
 
                 Row(
@@ -92,7 +97,7 @@ fun AccountSwitcherSheet(
                         .clickable {
                             onDismiss()
                             if (!isActive) {
-                                onSelectAccount(account.login)
+                                onSelectAccount(account.login, account.host)
                             }
                         }
                         .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -164,7 +169,7 @@ fun AccountSwitcherSheet(
                             if (accounts.size <= 1) {
                                 onDismiss()
                             }
-                            onRemoveAccount(account.login)
+                            onRemoveAccount(account.login, account.host)
                         },
                     ) {
                         Icon(

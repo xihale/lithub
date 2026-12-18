@@ -54,6 +54,7 @@ class MultiAccountStoreLogicTest {
         val existing = MultiAccountState(
             accounts = listOf(accountA, accountB),
             activeAccountLogin = accountB.login,
+            activeAccountKey = accountB.accountKey,
         )
         val legacyUser = GitHubUser(
             login = "legacy",
@@ -156,5 +157,42 @@ class MultiAccountStoreLogicTest {
         assertEquals(listOf(tricky, minimal), decoded)
         assertEquals(emptyList<StoredAccount>(), MultiAccountStoreLogic.decode(""))
         assertEquals(emptyList<StoredAccount>(), MultiAccountStoreLogic.decode("corrupted|line"))
+    }
+
+    @Test
+    fun `same login on github dot com and enterprise host coexist and switch independently`() {
+        val ghesOctocat = StoredAccount(
+            login = "octocat",
+            displayName = "Enterprise Octocat",
+            avatarUrl = null,
+            accessToken = "ghp_ghes_token",
+            authMethod = "enterprise_pat",
+            host = "github.company.com",
+            apiBaseUrl = "https://github.company.com/api/v3/",
+            webBaseUrl = "https://github.company.com",
+        )
+
+        val state1 = MultiAccountStoreLogic.addOrUpdate(MultiAccountState(), accountA)
+        val state2 = MultiAccountStoreLogic.addOrUpdate(state1, ghesOctocat)
+
+        assertEquals(2, state2.accounts.size)
+        assertEquals("github.company.com/octocat", state2.activeAccountKey)
+
+        val (switchedToCloud, cloudTarget) = MultiAccountStoreLogic.switchAccount(
+            state = state2,
+            login = "octocat",
+            host = StoredAccount.DEFAULT_HOST,
+        )
+        assertEquals("github.com/octocat", switchedToCloud.activeAccountKey)
+        assertEquals(accountA.accessToken, cloudTarget?.accessToken)
+
+        val (afterRemoveGhes, activeAfterRemove) = MultiAccountStoreLogic.removeAccount(
+            state = switchedToCloud,
+            login = "octocat",
+            host = "github.company.com",
+        )
+        assertEquals(1, afterRemoveGhes.accounts.size)
+        assertEquals("github.com/octocat", afterRemoveGhes.activeAccountKey)
+        assertEquals(accountA.accessToken, activeAfterRemove?.accessToken)
     }
 }

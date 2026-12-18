@@ -11,8 +11,10 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.DarkModeSvgDecoder
+import com.lithub.android.security.AppLockManager
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -40,6 +42,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     @Inject
     lateinit var userPreferencesDataStore: Lazy<UserPreferencesDataStore>
 
+    @Inject
+    lateinit var repositoryMemoryCache: Lazy<RepositoryMemoryCache>
+
+    @Inject
+    lateinit var appLockManager: AppLockManager
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val workManagerConfiguration: Configuration
@@ -62,6 +70,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
         }
+        appLockManager.attachToProcessLifecycle()
         // Overlap DataStore disk read with Activity/Compose startup on Dispatchers.IO (no Keystore IPC),
         // then defer WorkManager initialization & periodic sync scheduling well past cold-start
         // first frame so SQLite/SystemJobScheduler setup never contends with startup rendering.
@@ -74,11 +83,19 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             val intervalMinutes = runCatching { prefs.getBackgroundSyncIntervalMinutes() }
                 .getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
             if (enabled) {
-                syncScheduler.get().schedulePeriodicSync(intervalMinutes = intervalMinutes)
+                syncScheduler.get().schedulePeriodicSync(
+                    intervalMinutes = intervalMinutes,
+                    replaceExisting = false,
+                )
             } else {
                 syncScheduler.get().cancelPeriodicSync()
             }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        repositoryMemoryCache.get().trimMemory(level)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

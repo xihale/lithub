@@ -23,6 +23,9 @@ class DynamicBaseUrlInterceptor @Inject constructor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        if (originalRequest.header(GitHubAuthInterceptor.HEADER_CREDENTIAL_PROBE) == "true") {
+            return chain.proceed(originalRequest)
+        }
         val url = originalRequest.url
 
         if (!url.isHttps || !url.host.equals(GitHubEndpointProvider.DEFAULT_API_HOST, ignoreCase = true)) {

@@ -77,12 +77,16 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
+import androidx.compose.runtime.Immutable
 import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -92,13 +96,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class RepoDiscussionsUiState(
     val owner: String = "",
     val repo: String = "",
-    val categories: List<DiscussionCategory> = emptyList(),
+    val categories: ImmutableList<DiscussionCategory> = persistentListOf(),
     val selectedCategoryId: String? = null,
-    val discussions: List<DiscussionSummary> = emptyList(),
+    val discussions: ImmutableList<DiscussionSummary> = persistentListOf(),
     val isLoadingList: Boolean = false,
+    val hasLoaded: Boolean = false,
     val listError: String? = null,
     val activeDiscussionNumber: Int? = null,
     val activeDetail: DiscussionDetail? = null,
@@ -125,9 +131,7 @@ class RepoDiscussionsViewModel @Inject constructor(
 
     fun bind(owner: String, repo: String) {
         val current = _uiState.value
-        if (current.owner == owner && current.repo == repo &&
-            (current.isLoadingList || current.discussions.isNotEmpty() || current.categories.isNotEmpty() || current.listError != null)
-        ) {
+        if (current.owner == owner && current.repo == repo && (current.isLoadingList || current.hasLoaded)) {
             return
         }
         listJob?.cancel()
@@ -170,9 +174,11 @@ class RepoDiscussionsViewModel @Inject constructor(
             ).fold(
                 onSuccess = { items ->
                     _uiState.update {
+                        if (it.owner != state.owner || it.repo != state.repo) return@update it
                         it.copy(
-                            discussions = items,
+                            discussions = items.toImmutableList(),
                             isLoadingList = false,
+                            hasLoaded = true,
                             listError = null,
                         )
                     }
@@ -278,7 +284,7 @@ class RepoDiscussionsViewModel @Inject constructor(
                     _uiState.update { current ->
                         current.copy(
                             isCreatingDiscussion = false,
-                            discussions = listOf(created) + current.discussions.filterNot { it.id == created.id },
+                            discussions = (listOf(created) + current.discussions.filterNot { it.id == created.id }).toImmutableList(),
                         )
                     }
                     onSuccess()
@@ -410,23 +416,27 @@ class RepoDiscussionsViewModel @Inject constructor(
                 val categoriesResult = categoriesDeferred.await()
                 val discussionsResult = discussionsDeferred.await()
 
-                val resolvedCategories = categoriesResult.getOrElse { _uiState.value.categories }
+                val resolvedCategories = categoriesResult.getOrElse { _uiState.value.categories }.toImmutableList()
                 discussionsResult.fold(
                     onSuccess = { items ->
                         _uiState.update {
+                            if (it.owner != owner || it.repo != repo) return@update it
                             it.copy(
                                 categories = resolvedCategories,
-                                discussions = items,
+                                discussions = items.toImmutableList(),
                                 isLoadingList = false,
+                                hasLoaded = true,
                                 listError = null,
                             )
                         }
                     },
                     onFailure = { error ->
                         _uiState.update {
+                            if (it.owner != owner || it.repo != repo) return@update it
                             it.copy(
                                 categories = resolvedCategories,
                                 isLoadingList = false,
+                                hasLoaded = true,
                                 listError = formatDiscussionError(error, "load discussions").first,
                             )
                         }
@@ -447,7 +457,10 @@ class RepoDiscussionsViewModel @Inject constructor(
                 repo = repo,
                 categoryId = categoryId,
             ).onSuccess { items ->
-                _uiState.update { it.copy(discussions = items) }
+                _uiState.update {
+                    if (it.owner != owner || it.repo != repo) return@update it
+                    it.copy(discussions = items.toImmutableList())
+                }
             }
         }
     }
@@ -458,13 +471,14 @@ class RepoDiscussionsViewModel @Inject constructor(
             repository.getDiscussionDetail(owner, repo, number).fold(
                 onSuccess = { detail ->
                     _uiState.update { current ->
+                        if (current.owner != owner || current.repo != repo) return@update current
                         current.copy(
                             activeDetail = detail,
                             isLoadingDetail = false,
                             detailError = null,
                             discussions = current.discussions.map { existing ->
                                 if (existing.number == detail.summary.number) detail.summary else existing
-                            },
+                            }.toImmutableList(),
                         )
                     }
                 },
@@ -791,6 +805,7 @@ private fun DiscussionsListBody(
                     items(
                         items = uiState.discussions,
                         key = { it.id },
+                        contentType = { "discussion_summary" },
                     ) { discussion ->
                         DiscussionListRow(
                             discussion = discussion,
@@ -1049,6 +1064,7 @@ private fun DiscussionDetailBody(
                         items(
                             items = detail.comments,
                             key = { it.id },
+                            contentType = { "discussion_comment" },
                         ) { comment ->
                             DiscussionCommentItem(
                                 owner = owner,

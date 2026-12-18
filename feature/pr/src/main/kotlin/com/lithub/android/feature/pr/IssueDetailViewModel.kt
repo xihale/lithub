@@ -13,6 +13,16 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,8 +46,8 @@ data class IssueDetailUiState(
     val editBodyDraft: String = "",
     val isSavingEdit: Boolean = false,
     val isUpdatingState: Boolean = false,
-    val reactionCounts: Map<String, Int> = emptyMap(),
-    val userReactedContents: Set<String> = emptySet(),
+    val reactionCounts: ImmutableMap<String, Int> = persistentMapOf(),
+    val userReactedContents: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val commentFocusRequestId: Int = 0,
     // Triage picker state
@@ -45,11 +55,11 @@ data class IssueDetailUiState(
     val isLoadingTriageOptions: Boolean = false,
     val triageLoadError: String? = null,
     val isSavingTriage: Boolean = false,
-    val repoLabels: List<RepoLabel> = emptyList(),
-    val repoAssignees: List<SimpleUser> = emptyList(),
-    val repoMilestones: List<RepoMilestone> = emptyList(),
-    val triageSelectedLabels: Set<String> = emptySet(),
-    val triageSelectedAssignees: Set<String> = emptySet(),
+    val repoLabels: ImmutableList<RepoLabel> = persistentListOf(),
+    val repoAssignees: ImmutableList<SimpleUser> = persistentListOf(),
+    val repoMilestones: ImmutableList<RepoMilestone> = persistentListOf(),
+    val triageSelectedLabels: ImmutableSet<String> = persistentSetOf(),
+    val triageSelectedAssignees: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedMilestoneNumber: Int? = null,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
@@ -79,6 +89,9 @@ class IssueDetailViewModel @Inject constructor(
     )
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
 
+    private var loadJob: Job? = null
+    private var triageLoadJob: Job? = null
+
     init {
         viewModelScope.launch {
             authRepository.authState.collect { auth ->
@@ -90,17 +103,52 @@ class IssueDetailViewModel @Inject constructor(
 
     fun bind(owner: String, repo: String, issueNumber: Int) {
         val current = _uiState.value
-        if (current.owner == owner && current.repo == repo && current.issueNumber == issueNumber && current.issue != null) {
+        val sameIssue = current.owner == owner && current.repo == repo && current.issueNumber == issueNumber
+        if (sameIssue && (current.issue != null || loadJob?.isActive == true)) {
             return
         }
-        _uiState.update {
-            it.copy(
-                owner = owner,
-                repo = repo,
-                issueNumber = issueNumber,
-                isLoading = true,
-                errorMessage = null,
-            )
+        if (!sameIssue) {
+            loadJob?.cancel()
+            triageLoadJob?.cancel()
+            val sameRepo = current.owner == owner && current.repo == repo
+            _uiState.update {
+                it.copy(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = issueNumber,
+                    issue = null,
+                    isLoading = true,
+                    isRefreshing = false,
+                    errorMessage = null,
+                    commentDraft = "",
+                    isEditSheetOpen = false,
+                    editTitleDraft = "",
+                    editBodyDraft = "",
+                    reactionCounts = persistentMapOf(),
+                    userReactedContents = persistentSetOf(),
+                    activeTriagePicker = null,
+                    isLoadingTriageOptions = false,
+                    triageLoadError = null,
+                    isSavingTriage = false,
+                    repoLabels = if (sameRepo) it.repoLabels else persistentListOf(),
+                    repoAssignees = if (sameRepo) it.repoAssignees else persistentListOf(),
+                    repoMilestones = if (sameRepo) it.repoMilestones else persistentListOf(),
+                    triageSelectedLabels = persistentSetOf(),
+                    triageSelectedAssignees = persistentSetOf(),
+                    triageSelectedMilestoneNumber = null,
+                    editingCommentId = null,
+                    editCommentDraft = "",
+                    deletingCommentId = null,
+                    isLockDialogOpen = false,
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isLoading = it.issue == null,
+                    errorMessage = null,
+                )
+            }
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
     }
@@ -112,7 +160,8 @@ class IssueDetailViewModel @Inject constructor(
     }
 
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = !isRefresh && it.issue == null,
@@ -128,9 +177,12 @@ class IssueDetailViewModel @Inject constructor(
             result
                 .onSuccess { detail ->
                     _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
                         state.copy(
                             issue = detail,
-                            reactionCounts = detail.reactions,
+                            reactionCounts = detail.reactions.toImmutableMap(),
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = null,
@@ -139,6 +191,9 @@ class IssueDetailViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
                         state.copy(
                             isLoading = false,
                             isRefreshing = false,
@@ -387,8 +442,8 @@ class IssueDetailViewModel @Inject constructor(
             it.copy(
                 activeTriagePicker = kind,
                 triageLoadError = null,
-                triageSelectedLabels = issue.labels.toSet(),
-                triageSelectedAssignees = issue.assignees.toSet(),
+                triageSelectedLabels = issue.labels.toImmutableSet(),
+                triageSelectedAssignees = issue.assignees.toImmutableSet(),
                 triageSelectedMilestoneNumber = issue.milestoneNumber,
             )
         }
@@ -421,21 +476,26 @@ class IssueDetailViewModel @Inject constructor(
         }
         if (alreadyLoaded && !force) return
 
-        viewModelScope.launch {
+        val owner = state.owner
+        val repo = state.repo
+        triageLoadJob?.cancel()
+        triageLoadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
             when (kind) {
                 TriagePickerKind.LABELS -> {
-                    repository.getRepoLabels(state.owner, state.repo)
+                    repository.getRepoLabels(owner, repo)
                         .onSuccess { labels ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
-                                    repoLabels = labels,
+                                    repoLabels = labels.toImmutableList(),
                                     isLoadingTriageOptions = false,
                                 )
                             }
                         }
                         .onFailure { error ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
                                     triageLoadError = GitHubErrorFormatter.format(error),
@@ -445,17 +505,19 @@ class IssueDetailViewModel @Inject constructor(
                 }
 
                 TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
-                    repository.getRepoAssignees(state.owner, state.repo)
+                    repository.getRepoAssignees(owner, repo)
                         .onSuccess { users ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
-                                    repoAssignees = users,
+                                    repoAssignees = users.toImmutableList(),
                                     isLoadingTriageOptions = false,
                                 )
                             }
                         }
                         .onFailure { error ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
                                     triageLoadError = GitHubErrorFormatter.format(error),
@@ -465,17 +527,19 @@ class IssueDetailViewModel @Inject constructor(
                 }
 
                 TriagePickerKind.MILESTONE -> {
-                    repository.getRepoMilestones(state.owner, state.repo)
+                    repository.getRepoMilestones(owner, repo)
                         .onSuccess { milestones ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
-                                    repoMilestones = milestones,
+                                    repoMilestones = milestones.toImmutableList(),
                                     isLoadingTriageOptions = false,
                                 )
                             }
                         }
                         .onFailure { error ->
                             _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
                                     triageLoadError = GitHubErrorFormatter.format(error),
@@ -490,9 +554,9 @@ class IssueDetailViewModel @Inject constructor(
     fun toggleTriageLabel(name: String) {
         _uiState.update { state ->
             val next = if (name in state.triageSelectedLabels) {
-                state.triageSelectedLabels - name
+                (state.triageSelectedLabels - name).toImmutableSet()
             } else {
-                state.triageSelectedLabels + name
+                (state.triageSelectedLabels + name).toImmutableSet()
             }
             state.copy(triageSelectedLabels = next)
         }
@@ -501,9 +565,9 @@ class IssueDetailViewModel @Inject constructor(
     fun toggleTriageAssignee(login: String) {
         _uiState.update { state ->
             val next = if (login in state.triageSelectedAssignees) {
-                state.triageSelectedAssignees - login
+                (state.triageSelectedAssignees - login).toImmutableSet()
             } else {
-                state.triageSelectedAssignees + login
+                (state.triageSelectedAssignees + login).toImmutableSet()
             }
             state.copy(triageSelectedAssignees = next)
         }
@@ -678,8 +742,8 @@ class IssueDetailViewModel @Inject constructor(
             val updatedCounts = current.reactionCounts.toMutableMap()
             updatedCounts[content] = (updatedCounts[content] ?: 0) + 1
             current.copy(
-                reactionCounts = updatedCounts,
-                userReactedContents = current.userReactedContents + content,
+                reactionCounts = updatedCounts.toImmutableMap(),
+                userReactedContents = (current.userReactedContents + content).toImmutableSet(),
             )
         }
 
@@ -692,8 +756,8 @@ class IssueDetailViewModel @Inject constructor(
                         val next = (reverted[content] ?: 1) - 1
                         if (next <= 0) reverted.remove(content) else reverted[content] = next
                         current.copy(
-                            reactionCounts = reverted,
-                            userReactedContents = current.userReactedContents - content,
+                            reactionCounts = reverted.toImmutableMap(),
+                            userReactedContents = (current.userReactedContents - content).toImmutableSet(),
                             snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }

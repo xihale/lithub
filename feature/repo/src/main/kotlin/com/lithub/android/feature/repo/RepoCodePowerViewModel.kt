@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
@@ -35,6 +36,7 @@ internal enum class FileCommitTarget {
     NEW_BRANCH_PR,
 }
 
+@Immutable
 internal data class FileEditSheetState(
     val isOpen: Boolean = false,
     val mode: FileEditMode = FileEditMode.EDIT,
@@ -50,6 +52,7 @@ internal data class FileEditSheetState(
     val errorMessage: String? = null,
 )
 
+@Immutable
 internal data class RepoCodePowerUiState(
     // B2: File Jump & Repo Code Search
     val isFinderOpen: Boolean = false,

@@ -145,21 +145,23 @@ data class UserProfileUiState(
     val orgTeamsScopeMissing: Boolean = false,
 
     val snackbarMessage: String? = null,
-) {
-    val popularRepos: ImmutableList<RepoSummary> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        repos
-            .sortedByDescending { it.starsCount }
-            .take(4)
-            .toImmutableList()
-    }
+    val popularRepos: ImmutableList<RepoSummary> = persistentListOf(),
+    val sortedRepos: ImmutableList<RepoSummary> = persistentListOf(),
+)
 
-    val sortedRepos: ImmutableList<RepoSummary> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        when (repoSort) {
-            UserRepoSort.UPDATED -> repos
-            UserRepoSort.STARS -> repos.sortedByDescending { it.starsCount }.toImmutableList()
-            UserRepoSort.NAME -> repos.sortedBy { it.name.lowercase() }.toImmutableList()
-        }
-    }
+private fun computePopularRepos(repos: ImmutableList<RepoSummary>): ImmutableList<RepoSummary> =
+    repos
+        .sortedByDescending { it.starsCount }
+        .take(4)
+        .toImmutableList()
+
+private fun computeSortedRepos(
+    repos: ImmutableList<RepoSummary>,
+    repoSort: UserRepoSort,
+): ImmutableList<RepoSummary> = when (repoSort) {
+    UserRepoSort.UPDATED -> repos
+    UserRepoSort.STARS -> repos.sortedByDescending { it.starsCount }.toImmutableList()
+    UserRepoSort.NAME -> repos.sortedBy { it.name.lowercase() }.toImmutableList()
 }
 
 @HiltViewModel
@@ -420,7 +422,12 @@ class UserProfileViewModel @Inject constructor(
 
     fun selectRepoSort(sort: UserRepoSort) {
         if (_uiState.value.repoSort == sort) return
-        _uiState.update { it.copy(repoSort = sort) }
+        _uiState.update { current ->
+            current.copy(
+                repoSort = sort,
+                sortedRepos = computeSortedRepos(current.repos, sort),
+            )
+        }
     }
 
     fun toggleFollow() {
@@ -1009,8 +1016,11 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update { current ->
                         val existingIds = current.repos.mapTo(HashSet()) { it.id }
                         val appended = paged.items.filterNot { it.id in existingIds }
+                        val updatedRepos = (current.repos + appended).toImmutableList()
                         current.copy(
-                            repos = (current.repos + appended).toImmutableList(),
+                            repos = updatedRepos,
+                            popularRepos = computePopularRepos(updatedRepos),
+                            sortedRepos = computeSortedRepos(updatedRepos, current.repoSort),
                             reposPage = paged.page,
                             hasMoreRepos = paged.hasNextPage,
                             isLoadingMoreRepos = false,
@@ -1268,9 +1278,12 @@ class UserProfileViewModel @Inject constructor(
         repository.getUserReposPaged(username, sort = apiSort, page = 1).fold(
             onSuccess = { paged ->
                 if (!activeUsername.equals(username, ignoreCase = true)) return
-                _uiState.update {
-                    it.copy(
-                        repos = paged.items.toImmutableList(),
+                val loadedRepos = paged.items.toImmutableList()
+                _uiState.update { current ->
+                    current.copy(
+                        repos = loadedRepos,
+                        popularRepos = computePopularRepos(loadedRepos),
+                        sortedRepos = computeSortedRepos(loadedRepos, current.repoSort),
                         isLoadingRepos = false,
                         reposLoaded = true,
                         reposError = null,

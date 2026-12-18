@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,7 +46,6 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,8 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -69,7 +64,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val StatusPillShape = RoundedCornerShape(4.dp)
-private val CodeBlockShape = LitHubCodeShape
 private val SnackbarShape = LitHubCardShape
 
 enum class LitHubStatusTone {
@@ -531,34 +525,6 @@ fun LitHubStatusPill(
             color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-fun LitHubCodeBlock(
-    code: String,
-    modifier: Modifier = Modifier,
-    softWrap: Boolean = false,
-    textStyle: TextStyle = LitHubCodeTextStyle,
-) {
-    val extended = LitHubTheme.extendedColors
-    val scrollModifier = if (softWrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CodeBlockShape)
-            .background(extended.codeWell)
-            .border(0.5.dp, extended.hairline, CodeBlockShape)
-            .then(scrollModifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = code,
-            style = textStyle,
-            color = MaterialTheme.colorScheme.onSurface,
-            softWrap = softWrap,
         )
     }
 }

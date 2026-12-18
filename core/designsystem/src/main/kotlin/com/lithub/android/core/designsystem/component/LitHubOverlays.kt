@@ -1,8 +1,14 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,16 +41,30 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
@@ -188,11 +208,129 @@ fun LitHubModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Work around a Material 3 1.5.0-alpha10 ModalBottomSheet bug where
+    // ConsumeSwipeWithinBottomSheetBoundsNestedScrollConnection.onPostFling unconditionally
+    // suspends in sheetState.anchoredDrag(...) for ~250-330ms even on upward flings when the
+    // sheet is already Expanded. That freezes inner LazyColumn overscroll and causes a delayed
+    // stretch + bounce back after finger lift. Disabling ModalBottomSheet's internal gesture
+    // connection and handling downward-only drag-to-dismiss here preserves native LazyColumn
+    // scroll/overscroll physics while keeping drag-to-dismiss smooth.
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissDistancePx = with(density) { 112.dp.toPx() }
+    val dismissVelocityPx = with(density) { 900.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val currentSheetState by rememberUpdatedState(sheetState)
+
+    fun settleSheet(velocityY: Float) {
+        if (isDismissing) return
+        val shouldDismiss = dragOffsetY.value > dismissDistancePx ||
+            (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+        if (shouldDismiss) {
+            isDismissing = true
+            coroutineScope.launch {
+                try {
+                    currentSheetState.hide()
+                } finally {
+                    currentOnDismissRequest()
+                }
+            }
+        } else if (dragOffsetY.value > 0f) {
+            coroutineScope.launch {
+                dragOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+            }
+        }
+    }
+
+    val sheetDraggableState = rememberDraggableState { delta ->
+        if (isDismissing) return@rememberDraggableState
+        val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
+        if (target != dragOffsetY.value) {
+            coroutineScope.launch { dragOffsetY.snapTo(target) }
+        }
+    }
+
+    val downwardDismissNestedScroll = remember(dismissDistancePx, dismissVelocityPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || isDismissing) return Offset.Zero
+                val current = dragOffsetY.value
+                if (current > 0f && available.y < 0f) {
+                    val newOffset = (current + available.y).coerceAtLeast(0f)
+                    val consumedY = newOffset - current
+                    coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+                    return Offset(x = 0f, y = consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || isDismissing) return Offset.Zero
+                if (available.y > 0f) {
+                    val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
+                    val consumedY = newOffset - dragOffsetY.value
+                    coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+                    return Offset(x = 0f, y = consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffsetY.value > 0f) {
+                    settleSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity {
+                if (dragOffsetY.value > 0f) {
+                    settleSheet(available.y)
+                    return available
+                }
+                if (available.y > dismissVelocityPx && !isDismissing) {
+                    isDismissing = true
+                    coroutineScope.launch {
+                        try {
+                            currentSheetState.hide()
+                        } finally {
+                            currentOnDismissRequest()
+                        }
+                    }
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        modifier = modifier
+            .graphicsLayer { translationY = dragOffsetY.value }
+            .draggable(
+                state = sheetDraggableState,
+                orientation = Orientation.Vertical,
+                onDragStopped = { velocity -> settleSheet(velocity) },
+            ),
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
+        sheetGesturesEnabled = false,
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -201,8 +339,15 @@ fun LitHubModalBottomSheet(
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
         properties = properties,
-        content = content,
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .nestedScroll(downwardDismissNestedScroll),
+            content = content,
+        )
+    }
 }
 
 /**

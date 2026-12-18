@@ -18,7 +18,10 @@ import javax.inject.Singleton
 class LitHubSyncScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    fun schedulePeriodicSync(intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES) {
+    fun schedulePeriodicSync(
+        intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES,
+        replaceExisting: Boolean = false,
+    ) {
         val clampedMinutes = intervalMinutes.toLong().coerceAtLeast(MIN_INTERVAL_MINUTES)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -38,9 +41,14 @@ class LitHubSyncScheduler @Inject constructor(
             .addTag(SYNC_WORK_TAG)
             .build()
 
+        val policy = if (replaceExisting) {
+            ExistingPeriodicWorkPolicy.UPDATE
+        } else {
+            ExistingPeriodicWorkPolicy.KEEP
+        }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_SYNC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            policy,
             request,
         )
     }

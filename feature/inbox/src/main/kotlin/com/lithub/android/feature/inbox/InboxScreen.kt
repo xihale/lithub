@@ -518,31 +518,27 @@ private fun InboxUndoBar(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LitHubTheme.extendedColors.isDark
-    val isPureBlack = LitHubTheme.isPureBlack
-    val containerColor = when {
-        isPureBlack -> Color(0xFF1A1E26)
-        isDark -> Color(0xFF212632)
-        else -> Color(0xFF161B24)
-    }
-    val borderColor = Color.White.copy(alpha = if (isDark) 0.14f else 0.08f)
-    val contentColor = Color(0xFFF4F6FA)
-    val undoAccentColor = Color(0xFF58A6FF)
+    val colorScheme = MaterialTheme.colorScheme
+    val extended = LitHubTheme.extendedColors
+    val containerColor = colorScheme.inverseSurface
+    val borderColor = colorScheme.inverseOnSurface.copy(alpha = if (extended.isDark) 0.14f else 0.08f)
+    val contentColor = colorScheme.inverseOnSurface
+    val undoAccentColor = colorScheme.inversePrimary
 
     val (icon, accentColor, message) = when (batch.type) {
         PendingInboxActionType.DONE -> Triple(
             LitHubIcons.Check,
-            Color(0xFF3FB950),
+            extended.emerald,
             if (batch.count == 1) "Marked as done" else "Marked ${batch.count} done",
         )
         PendingInboxActionType.MUTE -> Triple(
             LitHubIcons.NotificationsOff,
-            Color(0xFFD29922),
+            extended.amber,
             if (batch.count == 1) "Muted thread" else "Muted ${batch.count} threads",
         )
         PendingInboxActionType.UNSUBSCRIBE -> Triple(
             LitHubIcons.VisibilityOff,
-            Color(0xFFF85149),
+            extended.coral,
             if (batch.count == 1) {
                 "Unsubscribed from thread"
             } else {

@@ -540,11 +540,7 @@ class SearchViewModel private constructor(
     }
 
     fun selectCustomTopicSlug(rawSlug: String) {
-        val normalized = rawSlug.trim()
-            .lowercase()
-            .replace(Regex("""\s+"""), "-")
-            .replace(Regex("""[^a-z0-9-]"""), "")
-            .trim('-')
+        val normalized = normalizeTopicSlug(rawSlug)
         if (normalized.isEmpty()) return
         val custom = ExploreTopic(
             id = normalized,
@@ -1226,3 +1222,13 @@ internal fun IssueSummary.toPrSearchItem(): PrSearchItem {
             .toImmutableList(),
     )
 }
+
+private val TOPIC_WHITESPACE_REGEX = Regex("""\s+""")
+private val TOPIC_INVALID_CHARS_REGEX = Regex("""[^a-z0-9-]""")
+
+internal fun normalizeTopicSlug(raw: String): String =
+    raw.trim()
+        .lowercase()
+        .replace(TOPIC_WHITESPACE_REGEX, "-")
+        .replace(TOPIC_INVALID_CHARS_REGEX, "")
+        .trim('-')
