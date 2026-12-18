@@ -42,8 +42,10 @@ fun formatCompactCount(count: Long): String {
 }
 
 private fun formatOneDecimal(value: Double): String {
-    val rounded = String.format(Locale.US, "%.1f", value)
-    return if (rounded.endsWith(".0")) rounded.dropLast(2) else rounded
+    val tenths = kotlin.math.round(value * 10.0).toLong()
+    val whole = tenths / 10L
+    val frac = tenths % 10L
+    return if (frac == 0L) whole.toString() else "$whole.$frac"
 }
 
 /**

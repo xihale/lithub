@@ -6,8 +6,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Light Mode (Primary — Things 3 Crisp Paper 4-Tier Canvas)
-val ThingsLightCanvas = Color(0xFFF5F6F8)
+// Light Mode (Primary — Pure Crisp Paper Canvas)
+val ThingsLightCanvas = Color(0xFFFFFFFF)
 val ThingsLightCard = Color(0xFFFFFFFF)
 val ThingsLightInset = Color(0xFFECEFF4)
 val ThingsLightCodeWell = Color(0xFFF0F2F6)

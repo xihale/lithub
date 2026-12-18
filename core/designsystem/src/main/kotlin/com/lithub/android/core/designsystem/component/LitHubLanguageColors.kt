@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,7 +88,6 @@ fun LitHubLanguageDot(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(dotColor),
+            .background(dotColor, CircleShape),
     )
 }

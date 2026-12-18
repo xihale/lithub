@@ -1,9 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -102,29 +100,35 @@ fun LitHubAvatar(
     }
 
     var imageLoaded by remember(resolvedUrl) { mutableStateOf(false) }
-    val monogramAlpha = animateFloatAsState(
-        targetValue = if (imageLoaded) 0f else 1f,
-        animationSpec = tween(durationMillis = 150),
-        label = "avatarMonogramAlpha",
-    )
+    val borderColor = extended.cardBorder
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
+            .drawWithContent {
+                drawContent()
+                val strokePx = 0.5.dp.toPx()
+                drawCircle(
+                    color = borderColor,
+                    radius = (this.size.minDimension - strokePx) / 2f,
+                    style = Stroke(width = strokePx),
+                )
+            }
             .then(clickableModifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initial,
-            color = fgColor,
-            fontFamily = LitHubSansFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = fontSize,
-            maxLines = 1,
-            modifier = Modifier.graphicsLayer { alpha = monogramAlpha.value },
-        )
+        if (!imageLoaded) {
+            Text(
+                text = initial,
+                color = fgColor,
+                fontFamily = LitHubSansFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = fontSize,
+                maxLines = 1,
+            )
+        }
 
         if (resolvedUrl != null) {
             val request = remember(resolvedUrl, sizePx, context) {
@@ -143,12 +147,5 @@ fun LitHubAvatar(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-
-        // Crisp 0.5dp hairline ring above the image so light avatars never blend into cards
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .border(0.5.dp, extended.cardBorder, CircleShape),
-        )
     }
 }

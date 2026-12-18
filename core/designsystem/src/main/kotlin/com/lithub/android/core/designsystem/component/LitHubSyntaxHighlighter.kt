@@ -11,6 +11,7 @@ import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.CodeHighlight
 import dev.snipme.highlights.model.ColorHighlight
+import dev.snipme.highlights.model.PhraseLocation
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
@@ -26,6 +27,66 @@ import dev.snipme.highlights.model.SyntaxThemes
 object LitHubSyntaxHighlighter {
 
     private const val ALPHA_MASK: Int = 0xFF000000.toInt()
+    private const val MAX_CACHE_ENTRIES: Int = 64
+    private const val MAX_CACHED_CODE_CHARS: Int = 24_000
+
+    private data class HighlightCacheKey(
+        val code: String,
+        val language: String,
+        val isDark: Boolean,
+        val codeTheme: CodeTheme,
+    )
+
+    private val linesCacheLock = Any()
+    private val linesCache = object : LinkedHashMap<HighlightCacheKey, List<AnnotatedString>>(
+        MAX_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<HighlightCacheKey, List<AnnotatedString>>?,
+        ): Boolean = size > MAX_CACHE_ENTRIES
+    }
+
+    private val codeCacheLock = Any()
+    private val codeCache = object : LinkedHashMap<HighlightCacheKey, AnnotatedString>(
+        MAX_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<HighlightCacheKey, AnnotatedString>?,
+        ): Boolean = size > MAX_CACHE_ENTRIES
+    }
+
+    /**
+     * Fast, non-blocking cache lookup for [highlightLines] so scrolling composables can
+     * initialize `produceState` with cached spans and avoid plain-to-highlighted flashes.
+     */
+    fun getCachedHighlightedLines(
+        code: String,
+        language: String?,
+        isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
+    ): List<AnnotatedString>? {
+        if (code.length > MAX_CACHED_CODE_CHARS) return null
+        val key = HighlightCacheKey(code, inferLanguage(language), isDark, codeTheme)
+        return synchronized(linesCacheLock) { linesCache[key] }
+    }
+
+    /**
+     * Fast, non-blocking cache lookup for [highlightCode].
+     */
+    fun getCachedHighlightedCode(
+        code: String,
+        language: String?,
+        isDark: Boolean,
+        codeTheme: CodeTheme = CodeTheme.VITESSE,
+    ): AnnotatedString? {
+        if (code.length > MAX_CACHED_CODE_CHARS) return null
+        val key = HighlightCacheKey(code, inferLanguage(language), isDark, codeTheme)
+        return synchronized(codeCacheLock) { codeCache[key] }
+    }
 
     internal val VitesseDarkTheme = SyntaxTheme(
         key = "vitesse_dark",
@@ -185,7 +246,7 @@ object LitHubSyntaxHighlighter {
             "java" -> SyntaxLanguage.JAVA
             "typescript" -> SyntaxLanguage.TYPESCRIPT
             "python" -> SyntaxLanguage.PYTHON
-            "rust" -> SyntaxLanguage.RUST
+            "rust", "zig" -> SyntaxLanguage.RUST
             "go" -> SyntaxLanguage.GO
             "cpp" -> SyntaxLanguage.CPP
             "csharp" -> SyntaxLanguage.CSHARP
@@ -201,8 +262,16 @@ object LitHubSyntaxHighlighter {
     }
 
     /**
-     * Highlights [code] line-by-line using [Highlights] while preserving multi-line
-     * comment and string state across lines.
+     * Returns true when [language] is highlighted by a built-in custom tokenizer
+     * rather than `dev.snipme.highlights.Highlights` (e.g. Typst).
+     */
+    fun usesCustomHighlighter(language: String?): Boolean =
+        inferLanguage(language) == "typst"
+
+    /**
+     * Highlights [code] line-by-line using [Highlights] (or a built-in tokenizer
+     * for languages like Typst) while preserving multi-line comment and string
+     * state across lines.
      */
     fun highlightLines(
         code: String,
@@ -210,6 +279,16 @@ object LitHubSyntaxHighlighter {
         isDark: Boolean,
         codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): List<AnnotatedString> {
+        val canonicalLanguage = inferLanguage(language)
+        val cacheKey = if (code.length <= MAX_CACHED_CODE_CHARS) {
+            HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            synchronized(linesCacheLock) { linesCache[cacheKey] }?.let { return it }
+        }
+
         val normalized = code.replace("\r\n", "\n").replace('\r', '\n')
         val rawLines = normalized.split('\n')
         if (normalized.isEmpty()) {
@@ -217,23 +296,31 @@ object LitHubSyntaxHighlighter {
         }
 
         val theme = resolveTheme(codeTheme, isDark)
-        val syntaxLanguage = toSyntaxLanguage(language)
 
-        val highlights = runCatching {
-            Highlights.Builder()
-                .code(normalized)
-                .language(syntaxLanguage)
-                .theme(theme)
-                .build()
-                .getHighlights()
-        }.getOrElse { emptyList() }
+        val highlights = if (canonicalLanguage == "typst") {
+            highlightTypst(normalized, theme)
+        } else {
+            val syntaxLanguage = toSyntaxLanguage(language)
+            runCatching {
+                Highlights.Builder()
+                    .code(normalized)
+                    .language(syntaxLanguage)
+                    .theme(theme)
+                    .build()
+                    .getHighlights()
+            }.getOrElse { emptyList() }
+        }
 
-        return sliceHighlightsByLine(
+        val result = sliceHighlightsByLine(
             rawLines = rawLines,
             totalLength = normalized.length,
             highlights = highlights,
             theme = theme,
         )
+        if (cacheKey != null) {
+            synchronized(linesCacheLock) { linesCache[cacheKey] = result }
+        }
+        return result
     }
 
     /**
@@ -245,13 +332,27 @@ object LitHubSyntaxHighlighter {
         isDark: Boolean,
         codeTheme: CodeTheme = CodeTheme.VITESSE,
     ): AnnotatedString {
+        val canonicalLanguage = inferLanguage(language)
+        val cacheKey = if (code.length <= MAX_CACHED_CODE_CHARS) {
+            HighlightCacheKey(code, canonicalLanguage, isDark, codeTheme)
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            synchronized(codeCacheLock) { codeCache[cacheKey] }?.let { return it }
+        }
+
         val lines = highlightLines(code = code, language = language, isDark = isDark, codeTheme = codeTheme)
-        return buildAnnotatedString {
+        val result = buildAnnotatedString {
             lines.forEachIndexed { index, annotatedLine ->
                 if (index > 0) append('\n')
                 append(annotatedLine)
             }
         }
+        if (cacheKey != null) {
+            synchronized(codeCacheLock) { codeCache[cacheKey] = result }
+        }
+        return result
     }
 
     /**
@@ -344,4 +445,453 @@ object LitHubSyntaxHighlighter {
         }
         return (lo - 1).coerceAtLeast(0)
     }
+
+    // -------------------------------------------------------------------------
+    // Lightweight Typst (.typ / typst) syntax highlighter
+    // -------------------------------------------------------------------------
+
+    private enum class TypstMode {
+        MARKUP,
+        MARKUP_BRACKET,
+        CODE_STMT,
+        CODE_PAREN,
+        CODE_BRACE,
+    }
+
+    private val TYPST_KEYWORDS: Set<String> = setOf(
+        "let", "set", "show", "import", "include",
+        "if", "else", "for", "while", "in",
+        "return", "break", "continue", "context",
+        "as", "and", "or", "not",
+        "none", "auto", "true", "false",
+    )
+
+    private val TYPST_STMT_KEYWORDS: Set<String> = setOf(
+        "let", "set", "show", "import", "include",
+        "if", "for", "while", "context", "return",
+    )
+
+    private val TYPST_UNITS: Set<String> = setOf(
+        "pt", "mm", "cm", "in", "em", "fr", "deg", "rad",
+    )
+
+    private fun highlightTypst(code: String, theme: SyntaxTheme): List<CodeHighlight> {
+        val n = code.length
+        val out = ArrayList<CodeHighlight>()
+        val modes = ArrayDeque<TypstMode>()
+        modes.addLast(TypstMode.MARKUP)
+
+        var i = 0
+        var atLineStart = true
+
+        while (i < n) {
+            val mode = modes.last()
+            val inMarkup = mode == TypstMode.MARKUP || mode == TypstMode.MARKUP_BRACKET
+            val ch = code[i]
+
+            if (ch == '\n') {
+                if (mode == TypstMode.CODE_STMT) {
+                    modes.removeLast()
+                }
+                atLineStart = true
+                i++
+                continue
+            }
+
+            if (ch == ' ' || ch == '\t') {
+                i++
+                continue
+            }
+
+            // Comments: // line comment and nested /* ... */ block comment (valid in both markup and code)
+            if (ch == '/' && i + 1 < n && code[i + 1] == '/') {
+                val start = i
+                i += 2
+                while (i < n && code[i] != '\n') i++
+                out.add(ColorHighlight(PhraseLocation(start, i), theme.comment))
+                atLineStart = false
+                continue
+            }
+            if (ch == '/' && i + 1 < n && code[i + 1] == '*') {
+                val start = i
+                i = scanTypstBlockComment(code, i)
+                out.add(ColorHighlight(PhraseLocation(start, i), theme.multilineComment))
+                atLineStart = false
+                continue
+            }
+
+            // Raw/code spans (`...` or ```...```)
+            if (ch == '`') {
+                val start = i
+                i = scanTypstRaw(code, i)
+                out.add(ColorHighlight(PhraseLocation(start, i), theme.literal))
+                atLineStart = false
+                continue
+            }
+
+            // Inline or block math ($...$)
+            if (ch == '$') {
+                val start = i
+                i = scanTypstMath(code, i)
+                out.add(ColorHighlight(PhraseLocation(start, i), theme.metadata))
+                atLineStart = false
+                continue
+            }
+
+            if (inMarkup) {
+                // Escaped characters in markup mode
+                if (ch == '\\' && i + 1 < n) {
+                    i += 2
+                    atLineStart = false
+                    continue
+                }
+
+                // Headings: = ..., == ..., === ... at start of line
+                if (atLineStart && ch == '=') {
+                    var eqEnd = i
+                    while (eqEnd < n && code[eqEnd] == '=') eqEnd++
+                    if (eqEnd < n && (code[eqEnd] == ' ' || code[eqEnd] == '\t')) {
+                        val start = i
+                        var end = eqEnd
+                        while (end < n && code[end] != '\n') {
+                            if (code[end] == '/' && end + 1 < n && (code[end + 1] == '/' || code[end + 1] == '*')) {
+                                break
+                            }
+                            if (code[end] == '<' && scanTypstLabelEnd(code, end) > end) {
+                                break
+                            }
+                            end++
+                        }
+                        val trimmedEnd = trimTrailingSpaces(code, start, end)
+                        if (trimmedEnd > start) {
+                            val loc = PhraseLocation(start, trimmedEnd)
+                            out.add(ColorHighlight(loc, theme.mark))
+                            out.add(BoldHighlight(loc))
+                        }
+                        i = end
+                        atLineStart = false
+                        continue
+                    }
+                }
+
+                // Content bracket nesting
+                if (ch == '[') {
+                    modes.addLast(TypstMode.MARKUP_BRACKET)
+                    i++
+                    atLineStart = false
+                    continue
+                }
+                if (ch == ']' && mode == TypstMode.MARKUP_BRACKET) {
+                    modes.removeLast()
+                    i++
+                    atLineStart = false
+                    continue
+                }
+
+                // Labels (<label>)
+                if (ch == '<') {
+                    val end = scanTypstLabelEnd(code, i)
+                    if (end > i) {
+                        out.add(ColorHighlight(PhraseLocation(i, end), theme.metadata))
+                        i = end
+                        atLineStart = false
+                        continue
+                    }
+                }
+
+                // References (@ref) when not part of an email/word
+                if (ch == '@' && (i == 0 || !isTypstRefPrevBlocked(code[i - 1]))) {
+                    val end = scanTypstRefEnd(code, i)
+                    if (end > i + 1) {
+                        out.add(ColorHighlight(PhraseLocation(i, end), theme.metadata))
+                        i = end
+                        atLineStart = false
+                        continue
+                    }
+                }
+
+                // Code expressions in markup (#let, #set, #text(...), #{...}, #(...))
+                if (ch == '#' && i + 1 < n) {
+                    val next = code[i + 1]
+                    if (next == '{') {
+                        modes.addLast(TypstMode.CODE_BRACE)
+                        i += 2
+                        atLineStart = false
+                        continue
+                    }
+                    if (next == '(') {
+                        modes.addLast(TypstMode.CODE_PAREN)
+                        i += 2
+                        atLineStart = false
+                        continue
+                    }
+                    if (isTypstIdentStart(next)) {
+                        val start = i
+                        val identEnd = scanTypstIdentEnd(code, i + 1)
+                        val ident = code.substring(i + 1, identEnd)
+                        if (ident in TYPST_KEYWORDS) {
+                            out.add(ColorHighlight(PhraseLocation(start, identEnd), theme.keyword))
+                            if (ident in TYPST_STMT_KEYWORDS) {
+                                modes.addLast(TypstMode.CODE_STMT)
+                            }
+                            i = identEnd
+                        } else {
+                            out.add(ColorHighlight(PhraseLocation(start, identEnd), theme.mark))
+                            i = identEnd
+                            // Handle chained field/method calls like #std.text(12pt) or #calc.sin(90deg)
+                            while (i + 1 < n && code[i] == '.' && isTypstIdentStart(code[i + 1])) {
+                                val segStart = i + 1
+                                val segEnd = scanTypstIdentEnd(code, segStart)
+                                if (segEnd < n && code[segEnd] == '(') {
+                                    out.add(ColorHighlight(PhraseLocation(segStart, segEnd), theme.mark))
+                                }
+                                i = segEnd
+                            }
+                            if (i < n && code[i] == '(') {
+                                modes.addLast(TypstMode.CODE_PAREN)
+                                i++
+                            }
+                        }
+                        atLineStart = false
+                        continue
+                    }
+                }
+
+                atLineStart = false
+                i++
+            } else {
+                // CODE mode (CODE_STMT, CODE_PAREN, CODE_BRACE)
+                atLineStart = false
+
+                // String literals
+                if (ch == '"') {
+                    val start = i
+                    i = scanTypstString(code, i)
+                    out.add(ColorHighlight(PhraseLocation(start, i), theme.string))
+                    continue
+                }
+
+                // Labels (<label>)
+                if (ch == '<') {
+                    val end = scanTypstLabelEnd(code, i)
+                    if (end > i) {
+                        out.add(ColorHighlight(PhraseLocation(i, end), theme.metadata))
+                        i = end
+                        continue
+                    }
+                }
+
+                // References (@ref)
+                if (ch == '@' && (i == 0 || !isTypstRefPrevBlocked(code[i - 1]))) {
+                    val end = scanTypstRefEnd(code, i)
+                    if (end > i + 1) {
+                        out.add(ColorHighlight(PhraseLocation(i, end), theme.metadata))
+                        i = end
+                        continue
+                    }
+                }
+
+                // Numbers & Typst units (12pt, 1.5em, 50%, 2fr, 10mm, 90deg, 0xff)
+                if (ch.isDigit()) {
+                    val start = i
+                    i = scanTypstNumberEnd(code, i)
+                    out.add(ColorHighlight(PhraseLocation(start, i), theme.literal))
+                    continue
+                }
+
+                // Identifiers, keywords, and function calls
+                if (isTypstIdentStart(ch)) {
+                    val start = i
+                    val end = scanTypstIdentEnd(code, i)
+                    val ident = code.substring(start, end)
+                    if (ident in TYPST_KEYWORDS) {
+                        out.add(ColorHighlight(PhraseLocation(start, end), theme.keyword))
+                    } else if (end < n && code[end] == '(') {
+                        out.add(ColorHighlight(PhraseLocation(start, end), theme.mark))
+                    }
+                    i = end
+                    continue
+                }
+
+                // Delimiters & mode transitions
+                when (ch) {
+                    '(' -> modes.addLast(TypstMode.CODE_PAREN)
+                    '{' -> modes.addLast(TypstMode.CODE_BRACE)
+                    '[' -> modes.addLast(TypstMode.MARKUP_BRACKET)
+                    ')' -> if (mode == TypstMode.CODE_PAREN) modes.removeLast()
+                    '}' -> if (mode == TypstMode.CODE_BRACE) modes.removeLast()
+                    ';' -> if (mode == TypstMode.CODE_STMT) modes.removeLast()
+                }
+                i++
+            }
+        }
+
+        return out
+    }
+
+    private fun scanTypstBlockComment(code: String, start: Int): Int {
+        val n = code.length
+        var i = start + 2
+        var depth = 1
+        while (i < n && depth > 0) {
+            if (code[i] == '/' && i + 1 < n && code[i + 1] == '*') {
+                depth++
+                i += 2
+            } else if (code[i] == '*' && i + 1 < n && code[i + 1] == '/') {
+                depth--
+                i += 2
+            } else {
+                i++
+            }
+        }
+        return i
+    }
+
+    private fun scanTypstString(code: String, start: Int): Int {
+        val n = code.length
+        var i = start + 1
+        while (i < n) {
+            when (code[i]) {
+                '\\' -> i += if (i + 1 < n) 2 else 1
+                '"' -> return i + 1
+                else -> i++
+            }
+        }
+        return n
+    }
+
+    private fun scanTypstMath(code: String, start: Int): Int {
+        val n = code.length
+        var i = start + 1
+        var inString = false
+        while (i < n) {
+            val ch = code[i]
+            if (ch == '\\' && i + 1 < n) {
+                i += 2
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                i++
+                continue
+            }
+            if (!inString && ch == '$') {
+                return i + 1
+            }
+            i++
+        }
+        return n
+    }
+
+    private fun scanTypstRaw(code: String, start: Int): Int {
+        val n = code.length
+        var ticks = 0
+        var i = start
+        while (i < n && code[i] == '`') {
+            ticks++
+            i++
+        }
+        // In Typst, `` (two backticks) is an empty raw span.
+        if (ticks == 2) return i
+        while (i < n) {
+            if (code[i] == '`') {
+                var run = 0
+                while (i + run < n && code[i + run] == '`') run++
+                i += run
+                if (run >= ticks) return i
+            } else {
+                i++
+            }
+        }
+        return n
+    }
+
+    private fun scanTypstNumberEnd(code: String, start: Int): Int {
+        val n = code.length
+        var i = start
+        if (code[i] == '0' && i + 1 < n) {
+            when (code[i + 1]) {
+                'x', 'X' -> {
+                    i += 2
+                    while (i < n && (code[i].isDigit() || code[i] in 'a'..'f' || code[i] in 'A'..'F')) i++
+                    return i
+                }
+                'b', 'B' -> {
+                    i += 2
+                    while (i < n && (code[i] == '0' || code[i] == '1')) i++
+                    return i
+                }
+                'o', 'O' -> {
+                    i += 2
+                    while (i < n && code[i] in '0'..'7') i++
+                    return i
+                }
+            }
+        }
+        while (i < n && code[i].isDigit()) i++
+        if (i < n && code[i] == '.' && i + 1 < n && code[i + 1].isDigit()) {
+            i++
+            while (i < n && code[i].isDigit()) i++
+        }
+        if (i < n && (code[i] == 'e' || code[i] == 'E')) {
+            var exp = i + 1
+            if (exp < n && (code[exp] == '+' || code[exp] == '-')) exp++
+            if (exp < n && code[exp].isDigit()) {
+                i = exp
+                while (i < n && code[i].isDigit()) i++
+            }
+        }
+        if (i < n && code[i] == '%') {
+            return i + 1
+        }
+        if (i < n && code[i].isLetter()) {
+            var uEnd = i
+            while (uEnd < n && code[uEnd].isLetter()) uEnd++
+            val unit = code.substring(i, uEnd)
+            if (unit in TYPST_UNITS && (uEnd == n || !isTypstIdentPart(code[uEnd]))) {
+                return uEnd
+            }
+        }
+        return i
+    }
+
+    private fun scanTypstIdentEnd(code: String, start: Int): Int {
+        val n = code.length
+        var i = start
+        while (i < n && isTypstIdentPart(code[i])) i++
+        while (i > start && code[i - 1] == '-') i--
+        return i
+    }
+
+    private fun scanTypstLabelEnd(code: String, start: Int): Int {
+        val n = code.length
+        var i = start + 1
+        if (i >= n || !isTypstIdentStart(code[i])) return start
+        while (i < n && isTypstLabelChar(code[i])) i++
+        return if (i < n && code[i] == '>') i + 1 else start
+    }
+
+    private fun scanTypstRefEnd(code: String, start: Int): Int {
+        val n = code.length
+        var i = start + 1
+        if (i >= n || !isTypstIdentStart(code[i])) return start
+        while (i < n && isTypstLabelChar(code[i])) i++
+        while (i > start + 1 && (code[i - 1] == '.' || code[i - 1] == ':' || code[i - 1] == '-')) i--
+        return i
+    }
+
+    private fun trimTrailingSpaces(code: String, start: Int, end: Int): Int {
+        var i = end
+        while (i > start && (code[i - 1] == ' ' || code[i - 1] == '\t')) i--
+        return i
+    }
+
+    private fun isTypstIdentStart(ch: Char): Boolean = ch.isLetter() || ch == '_'
+
+    private fun isTypstIdentPart(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_' || ch == '-'
+
+    private fun isTypstLabelChar(ch: Char): Boolean =
+        ch.isLetterOrDigit() || ch == '_' || ch == '-' || ch == ':' || ch == '.'
+
+    private fun isTypstRefPrevBlocked(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_'
 }

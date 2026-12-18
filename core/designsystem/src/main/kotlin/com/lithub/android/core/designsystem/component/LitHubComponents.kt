@@ -1,8 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,9 +60,14 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+private val StatusPillShape = RoundedCornerShape(4.dp)
+private val CodeBlockShape = RoundedCornerShape(6.dp)
+private val SnackbarShape = RoundedCornerShape(6.dp)
 
 enum class LitHubStatusTone {
     OPEN,
@@ -101,11 +104,6 @@ private data class PressScaleElement(
     }
 }
 
-private val PressScaleSpec = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-)
-
 private class PressScaleNode(
     private var interactionSource: InteractionSource,
     private var pressedScale: Float,
@@ -141,10 +139,10 @@ private class PressScaleNode(
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> {
-                        launch { scale.animateTo(pressedScale, PressScaleSpec) }
+                        launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        launch { scale.animateTo(1f, PressScaleSpec) }
+                        launch { scale.animateTo(1f, LitHubMotion.PressScaleSpec) }
                     }
                 }
             }
@@ -173,26 +171,8 @@ fun LitHubGroupedCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val hairlineColor = extended.hairline
-    val hairlineModifier = Modifier
+    val contentModifier = Modifier
         .fillMaxWidth()
-        .drawBehind {
-            val strokePx = 0.5.dp.toPx()
-            val halfStroke = strokePx / 2f
-            drawLine(
-                color = hairlineColor,
-                start = Offset(0f, halfStroke),
-                end = Offset(size.width, halfStroke),
-                strokeWidth = strokePx,
-            )
-            drawLine(
-                color = hairlineColor,
-                start = Offset(0f, size.height - halfStroke),
-                end = Offset(size.width, size.height - halfStroke),
-                strokeWidth = strokePx,
-            )
-        }
         .padding(contentPadding)
 
     if (onClick != null) {
@@ -201,22 +181,22 @@ fun LitHubGroupedCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = RectangleShape,
-            color = extended.cardSurface,
+            color = MaterialTheme.colorScheme.background,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             interactionSource = interactionSource,
         ) {
-            Column(modifier = hairlineModifier, content = content)
+            Column(modifier = contentModifier, content = content)
         }
     } else {
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = RectangleShape,
-            color = extended.cardSurface,
+            color = MaterialTheme.colorScheme.background,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
-            Column(modifier = hairlineModifier, content = content)
+            Column(modifier = contentModifier, content = content)
         }
     }
 }
@@ -299,6 +279,15 @@ fun LitHubRepoRow(
     val formattedUpdatedAt = remember(updatedAt) {
         updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
     }
+    val formattedStars = remember(starsCount) { formatCompactCount(starsCount) }
+    val formattedForks = remember(forksCount) { if (forksCount > 0) formatCompactCount(forksCount) else "" }
+    val baseTitleStyle = MaterialTheme.typography.titleMedium
+    val standaloneRepoTitleStyle = remember(baseTitleStyle) {
+        baseTitleStyle.copy(
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
     val titleText = remember(owner, name, showOwner, onSurface, onSurfaceVariant, textTertiary) {
         if (!showOwner) {
             null
@@ -365,10 +354,7 @@ fun LitHubRepoRow(
         } else {
             Text(
                 text = name,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = standaloneRepoTitleStyle,
                 color = onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -426,7 +412,7 @@ fun LitHubRepoRow(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = formatCompactCount(starsCount),
+                        text = formattedStars,
                         style = LitHubMetaTextStyle,
                         color = onSurfaceVariant,
                         maxLines = 1,
@@ -446,7 +432,7 @@ fun LitHubRepoRow(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = formatCompactCount(forksCount),
+                            text = formattedForks,
                             style = LitHubMetaTextStyle,
                             color = onSurfaceVariant,
                             maxLines = 1,
@@ -525,12 +511,10 @@ fun LitHubStatusPill(
         LitHubStatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val container = content.copy(alpha = 0.12f)
-    val shape = RoundedCornerShape(4.dp)
 
     Row(
         modifier = modifier
-            .clip(shape)
-            .background(container)
+            .background(container, StatusPillShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -556,15 +540,14 @@ fun LitHubCodeBlock(
     textStyle: TextStyle = LitHubCodeTextStyle,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(6.dp)
     val scrollModifier = if (softWrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(CodeBlockShape)
             .background(extended.codeWell)
-            .border(0.5.dp, extended.hairline, shape)
+            .border(0.5.dp, extended.hairline, CodeBlockShape)
             .then(scrollModifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -586,7 +569,7 @@ fun LitHubSnackbar(
     Snackbar(
         snackbarData = snackbarData,
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
+        shape = SnackbarShape,
         containerColor = MaterialTheme.colorScheme.onSurface,
         contentColor = extended.cardSurface,
         actionColor = MaterialTheme.colorScheme.primaryContainer,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -121,45 +124,50 @@ private fun WrappedCodeSurface(
         listState.scrollToItem(0)
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        contentPadding = contentPadding,
-    ) {
-        itemsIndexed(
-            items = lines,
-            key = { index, _ -> index },
-        ) { index, line ->
-            val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(bgColor)
-                    .padding(end = 12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                if (showLineNumbers) {
+    SelectionContainer(modifier = modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        ) {
+            itemsIndexed(
+                items = lines,
+                key = { index, _ -> index },
+                contentType = { _, _ -> "code_line" },
+            ) { index, line ->
+                val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(bgColor)
+                        .padding(end = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    if (showLineNumbers) {
+                        DisableSelection {
+                            Text(
+                                text = (index + 1).toString(),
+                                style = LitHubCodeTextStyle,
+                                color = extended.textTertiary,
+                                textAlign = TextAlign.End,
+                                softWrap = false,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .width(gutterWidthDp)
+                                    .padding(start = 8.dp, end = 10.dp),
+                            )
+                        }
+                    }
                     Text(
-                        text = (index + 1).toString(),
+                        text = line,
                         style = LitHubCodeTextStyle,
-                        color = extended.textTertiary,
-                        textAlign = TextAlign.End,
-                        softWrap = false,
-                        maxLines = 1,
+                        color = plainTextColor,
+                        softWrap = true,
                         modifier = Modifier
-                            .width(gutterWidthDp)
-                            .padding(start = 8.dp, end = 10.dp),
+                            .weight(1f)
+                            .padding(start = if (showLineNumbers) 0.dp else 12.dp),
                     )
                 }
-                Text(
-                    text = line,
-                    style = LitHubCodeTextStyle,
-                    color = plainTextColor,
-                    softWrap = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = if (showLineNumbers) 0.dp else 12.dp),
-                )
             }
         }
     }
@@ -305,10 +313,7 @@ private fun FreePan2DCodeSurface(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        userScrollEnabled = false,
-        contentPadding = contentPadding,
+    Box(
         modifier = modifier
             .clipToBounds()
             .onSizeChanged { size ->
@@ -317,7 +322,7 @@ private fun FreePan2DCodeSurface(
             }
             .pointerInput(listState, splineDecay) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = true)
                     flingJobs.cancelAll()
 
                     val velocityTracker = VelocityTracker()
@@ -404,57 +409,69 @@ private fun FreePan2DCodeSurface(
                 }
             },
     ) {
-        itemsIndexed(
-            items = lines,
-            key = { index, _ -> index },
-        ) { index, line ->
-            val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(bgColor),
-                verticalAlignment = Alignment.CenterVertically,
+        SelectionContainer(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = false,
+                contentPadding = contentPadding,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                if (showLineNumbers) {
-                    Text(
-                        text = (index + 1).toString(),
-                        style = LitHubCodeTextStyle,
-                        color = extended.textTertiary,
-                        textAlign = TextAlign.End,
-                        softWrap = false,
-                        maxLines = 1,
+                itemsIndexed(
+                    items = lines,
+                    key = { index, _ -> index },
+                    contentType = { _, _ -> "code_line" },
+                ) { index, line ->
+                    val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                    Row(
                         modifier = Modifier
-                            .width(gutterWidthDp)
-                            .background(gutterBgColor)
-                            .drawBehind {
-                                drawLine(
-                                    color = gutterBorderColor,
-                                    start = Offset(size.width - dividerStrokePx / 2f, 0f),
-                                    end = Offset(size.width - dividerStrokePx / 2f, size.height),
-                                    strokeWidth = dividerStrokePx,
+                            .fillMaxWidth()
+                            .background(bgColor),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showLineNumbers) {
+                            DisableSelection {
+                                Text(
+                                    text = (index + 1).toString(),
+                                    style = LitHubCodeTextStyle,
+                                    color = extended.textTertiary,
+                                    textAlign = TextAlign.End,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .width(gutterWidthDp)
+                                        .background(gutterBgColor)
+                                        .drawBehind {
+                                            drawLine(
+                                                color = gutterBorderColor,
+                                                start = Offset(size.width - dividerStrokePx / 2f, 0f),
+                                                end = Offset(size.width - dividerStrokePx / 2f, size.height),
+                                                strokeWidth = dividerStrokePx,
+                                            )
+                                        }
+                                        .padding(start = 8.dp, end = 10.dp),
                                 )
                             }
-                            .padding(start = 8.dp, end = 10.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clipToBounds(),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = line,
-                        style = LitHubCodeTextStyle,
-                        color = plainTextColor,
-                        softWrap = false,
-                        maxLines = 1,
-                        overflow = TextOverflow.Visible,
-                        modifier = Modifier
-                            .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                            .graphicsLayer { translationX = -scrollXState.floatValue }
-                            .padding(horizontal = 12.dp),
-                    )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clipToBounds(),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = line,
+                                style = LitHubCodeTextStyle,
+                                color = plainTextColor,
+                                softWrap = false,
+                                maxLines = 1,
+                                overflow = TextOverflow.Visible,
+                                modifier = Modifier
+                                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                                    .graphicsLayer { translationX = -scrollXState.floatValue }
+                                    .padding(horizontal = 12.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

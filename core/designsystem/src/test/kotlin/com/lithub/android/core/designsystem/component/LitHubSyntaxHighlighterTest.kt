@@ -3,6 +3,7 @@ package com.lithub.android.core.designsystem.component
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.lithub.android.core.model.CodeTheme
 import dev.snipme.highlights.model.SyntaxLanguage
 import org.junit.Assert.assertEquals
@@ -54,6 +55,16 @@ class LitHubSyntaxHighlighterTest {
         assertEquals(SyntaxLanguage.SHELL, LitHubSyntaxHighlighter.toSyntaxLanguage("run.sh"))
         assertEquals(SyntaxLanguage.DART, LitHubSyntaxHighlighter.toSyntaxLanguage("main.dart"))
         assertEquals(SyntaxLanguage.CSHARP, LitHubSyntaxHighlighter.toSyntaxLanguage("Program.cs"))
+        assertEquals(SyntaxLanguage.RUST, LitHubSyntaxHighlighter.toSyntaxLanguage("build.zig"))
+    }
+
+    @Test
+    fun `usesCustomHighlighter identifies typst files and tags`() {
+        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("paper.typ"))
+        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("typst"))
+        assertTrue(LitHubSyntaxHighlighter.usesCustomHighlighter("TYP"))
+        assertEquals(false, LitHubSyntaxHighlighter.usesCustomHighlighter("Main.kt"))
+        assertEquals(false, LitHubSyntaxHighlighter.usesCustomHighlighter(null))
     }
 
     @Test
@@ -209,5 +220,174 @@ class LitHubSyntaxHighlighterTest {
         val combined: AnnotatedString = LitHubSyntaxHighlighter.highlightCode(code, "kotlin", isDark = false)
         assertEquals(code, combined.text)
         assertTrue(combined.spanStyles.isNotEmpty())
+    }
+
+    @Test
+    fun `typst highlights keywords comments strings numbers units functions math headings labels and refs in dark and light Vitesse`() {
+        val code = """
+            // Document setup
+            #set page(paper: "a4", margin: 2cm)
+            #set text(size: 12pt, tracking: 1.5em)
+            #show heading: set text(weight: "bold")
+            = Introduction <intro>
+            /* Outer /* nested */
+             * comment line
+             */
+            #let fib(n) = {
+              if n <= 1 { return n }
+              fib(n - 1) + 50% + 2fr + 10mm + 90deg
+            }
+            In @intro, email user@example.com, math ${'$'}f(x) = x^2 + 1${'$'}, raw `fib(10)`, #align(center)[#text("ok")]
+        """.trimIndent()
+
+        fun assertTypstPalette(isDark: Boolean, expectedKeyword: Color, expectedString: Color, expectedLiteral: Color, expectedComment: Color, expectedMetadata: Color, expectedMark: Color) {
+            val lines = LitHubSyntaxHighlighter.highlightLines(code, "paper.typ", isDark = isDark, codeTheme = CodeTheme.VITESSE)
+            assertEquals(13, lines.size)
+
+            // Line 0: // Document setup
+            assertTrue(
+                "Expected line comment styled with $expectedComment, got ${lines[0].spanStyles}",
+                lines[0].spanStyles.any { it.item.color == expectedComment && it.item.fontStyle == FontStyle.Italic },
+            )
+
+            // Line 1: #set, page(, "a4", 2cm
+            assertTrue(
+                "Expected #set keyword, got ${lines[1].spanStyles}",
+                lines[1].spanStyles.any { it.item.color == expectedKeyword && lines[1].text.substring(it.start, it.end) == "#set" },
+            )
+            assertTrue(
+                "Expected page function call, got ${lines[1].spanStyles}",
+                lines[1].spanStyles.any { it.item.color == expectedMark && lines[1].text.substring(it.start, it.end) == "page" },
+            )
+            assertTrue(
+                "Expected \"a4\" string, got ${lines[1].spanStyles}",
+                lines[1].spanStyles.any { it.item.color == expectedString && lines[1].text.substring(it.start, it.end) == "\"a4\"" },
+            )
+            assertTrue(
+                "Expected 2cm unit literal, got ${lines[1].spanStyles}",
+                lines[1].spanStyles.any { it.item.color == expectedLiteral && lines[1].text.substring(it.start, it.end) == "2cm" },
+            )
+
+            // Line 2: 12pt and 1.5em
+            assertTrue(
+                lines[2].spanStyles.any { it.item.color == expectedLiteral && lines[2].text.substring(it.start, it.end) == "12pt" },
+            )
+            assertTrue(
+                lines[2].spanStyles.any { it.item.color == expectedLiteral && lines[2].text.substring(it.start, it.end) == "1.5em" },
+            )
+
+            // Line 3: #show and bare set
+            assertTrue(
+                lines[3].spanStyles.any { it.item.color == expectedKeyword && lines[3].text.substring(it.start, it.end) == "#show" },
+            )
+            assertTrue(
+                lines[3].spanStyles.any { it.item.color == expectedKeyword && lines[3].text.substring(it.start, it.end) == "set" },
+            )
+
+            // Line 4: = Introduction (mark + bold) and <intro> (metadata)
+            assertTrue(
+                "Expected heading mark color, got ${lines[4].spanStyles}",
+                lines[4].spanStyles.any { it.item.color == expectedMark && lines[4].text.substring(it.start, it.end) == "= Introduction" },
+            )
+            assertTrue(
+                "Expected heading bold span, got ${lines[4].spanStyles}",
+                lines[4].spanStyles.any { it.item.fontWeight == FontWeight.Bold && lines[4].text.substring(it.start, it.end) == "= Introduction" },
+            )
+            assertTrue(
+                "Expected <intro> label, got ${lines[4].spanStyles}",
+                lines[4].spanStyles.any { it.item.color == expectedMetadata && lines[4].text.substring(it.start, it.end) == "<intro>" },
+            )
+
+            // Lines 5-7: nested multi-line block comment
+            for (lineIdx in 5..7) {
+                assertTrue(
+                    "Expected nested block comment on line $lineIdx, got ${lines[lineIdx].spanStyles}",
+                    lines[lineIdx].spanStyles.any { it.item.color == expectedComment && it.item.fontStyle == FontStyle.Italic },
+                )
+            }
+
+            // Line 8-10: #let, if, return, units (50%, 2fr, 10mm, 90deg)
+            assertTrue(
+                lines[8].spanStyles.any { it.item.color == expectedKeyword && lines[8].text.substring(it.start, it.end) == "#let" },
+            )
+            assertTrue(
+                lines[9].spanStyles.any { it.item.color == expectedKeyword && lines[9].text.substring(it.start, it.end) == "if" },
+            )
+            assertTrue(
+                lines[9].spanStyles.any { it.item.color == expectedKeyword && lines[9].text.substring(it.start, it.end) == "return" },
+            )
+            for (unit in listOf("50%", "2fr", "10mm", "90deg")) {
+                assertTrue(
+                    "Expected unit $unit highlighted, got ${lines[10].spanStyles}",
+                    lines[10].spanStyles.any { it.item.color == expectedLiteral && lines[10].text.substring(it.start, it.end) == unit },
+                )
+            }
+
+            // Line 12: @intro ref, email NOT ref, math, raw span, #align, #text, "ok", prose "In" NOT keyword
+            val line12 = lines[12]
+            assertTrue(
+                line12.spanStyles.any { it.item.color == expectedMetadata && line12.text.substring(it.start, it.end) == "@intro" },
+            )
+            assertTrue(
+                "Email should not be highlighted as a Typst ref",
+                line12.spanStyles.none { line12.text.substring(it.start, it.end).startsWith("@example") },
+            )
+            assertTrue(
+                "Expected math span highlighted, got ${line12.spanStyles}",
+                line12.spanStyles.any { it.item.color == expectedMetadata && line12.text.substring(it.start, it.end) == "\$f(x) = x^2 + 1\$" },
+            )
+            assertTrue(
+                "Expected raw span highlighted, got ${line12.spanStyles}",
+                line12.spanStyles.any { it.item.color == expectedLiteral && line12.text.substring(it.start, it.end) == "`fib(10)`" },
+            )
+            assertTrue(
+                line12.spanStyles.any { it.item.color == expectedMark && line12.text.substring(it.start, it.end) == "#align" },
+            )
+            assertTrue(
+                line12.spanStyles.any { it.item.color == expectedMark && line12.text.substring(it.start, it.end) == "#text" },
+            )
+            assertTrue(
+                line12.spanStyles.any { it.item.color == expectedString && line12.text.substring(it.start, it.end) == "\"ok\"" },
+            )
+            assertTrue(
+                "Prose words in markup mode must not be highlighted as keywords",
+                line12.spanStyles.none { it.item.color == expectedKeyword },
+            )
+        }
+
+        // Vitesse Dark
+        assertTypstPalette(
+            isDark = true,
+            expectedKeyword = Color(0xFF4D9375),
+            expectedString = Color(0xFFC98A7D),
+            expectedLiteral = Color(0xFF4C9A91),
+            expectedComment = Color(0xFF758575),
+            expectedMetadata = Color(0xFF5DA994),
+            expectedMark = Color(0xFF80A665),
+        )
+
+        // Vitesse Light
+        assertTypstPalette(
+            isDark = false,
+            expectedKeyword = Color(0xFF1E754F),
+            expectedString = Color(0xFFB56959),
+            expectedLiteral = Color(0xFF2F798A),
+            expectedComment = Color(0xFFA0ADA0),
+            expectedMetadata = Color(0xFF2E8F82),
+            expectedMark = Color(0xFF59873A),
+        )
+    }
+
+    @Test
+    fun `typst respects all four CodeTheme palettes`() {
+        val sample = """#let title = "LitHub" // note"""
+        val darkKeywords = CodeTheme.entries.map { theme ->
+            val line = LitHubSyntaxHighlighter.highlightLine(sample, "typst", isDark = true, codeTheme = theme)
+            line.spanStyles.first { sample.substring(it.start, it.end) == "#let" }.item.color
+        }
+        assertEquals(CodeTheme.entries.size, darkKeywords.toSet().size)
+        assertEquals(Color(0xFF4D9375), darkKeywords[CodeTheme.VITESSE.ordinal])
+        assertEquals(Color(0xFFBB9AF7), darkKeywords[CodeTheme.TOKYO_NIGHT.ordinal])
+        assertEquals(Color(0xFFDA702C), darkKeywords[CodeTheme.FLEXOKI.ordinal])
     }
 }

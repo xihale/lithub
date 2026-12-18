@@ -1,8 +1,14 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.UriHandler
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -154,5 +160,650 @@ class LitHubMarkdownParserTest {
         val content = (sections.single() as MarkdownSection.Content).markdown
         assertTrue(content.contains("<details>"))
         assertTrue(content.contains("Hidden body"))
+    }
+
+    @Test
+    fun `details summary extracts markdown image icons and strips raw url`() {
+        val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg"
+        val md = """
+            <details>
+            <summary>![]($iconUrl) **Recent review info**</summary>
+
+            - **Source mode**: Auto
+            </details>
+        """.trimIndent()
+
+        val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
+        assertEquals("Recent review info", details.summary)
+        assertEquals(listOf(iconUrl), details.summaryIcons)
+        assertFalse(details.summary.contains("http"))
+        assertFalse(details.summary.contains("![]"))
+    }
+
+    @Test
+    fun `details summary extracts html img icons and strips residual markup`() {
+        val iconUrl = "https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"
+        val parsed = parseDetailsSummary(
+            """<img src="$iconUrl" alt="commit" width="16" height="16" /> <b>Commits</b>""",
+        )
+        assertEquals("Commits", parsed.text)
+        assertEquals(listOf(iconUrl), parsed.iconUrls)
+
+        val md = """
+            <details>
+            <summary><img src="$iconUrl" width="16" /> Commits</summary>
+
+            - `abc1234` Fix bug
+            </details>
+        """.trimIndent()
+        val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
+        assertEquals("Commits", details.summary)
+        assertEquals(listOf(iconUrl), details.summaryIcons)
+    }
+
+    @Test
+    fun `details body strips blockquote wrappers html comments br tags and leading gaps`() {
+        val md = """
+            <details>
+            <summary>Recent review info</summary>
+            <!-- coderabbit internal metadata -->
+
+            <blockquote>
+            <br/>
+
+            - **Source mode**: Auto
+            - **Repository**: Unavailable
+
+            </blockquote>
+            </details>
+        """.trimIndent()
+
+        val details = preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Details
+        assertEquals(
+            "- **Source mode**: Auto\n- **Repository**: Unavailable",
+            details.body,
+        )
+    }
+
+    @Test
+    fun `cleanDetailsBody preserves html tags inside fenced code blocks`() {
+        val raw = """
+            <blockquote>
+
+            ```html
+            <blockquote>keep me</blockquote>
+            <!-- keep comment -->
+            ```
+
+            </blockquote>
+        """.trimIndent()
+
+        val cleaned = cleanDetailsBody(raw)
+        assertTrue(cleaned.startsWith("```html"))
+        assertTrue(cleaned.contains("<blockquote>keep me</blockquote>"))
+        assertTrue(cleaned.contains("<!-- keep comment -->"))
+    }
+
+    @Test
+    fun `isMarkdownCheckboxChecked distinguishes checked and unchecked gfm task tokens`() {
+        assertTrue(isMarkdownCheckboxChecked("[x] "))
+        assertTrue(isMarkdownCheckboxChecked("[X] "))
+        assertTrue(isMarkdownCheckboxChecked("[x]"))
+        assertFalse(isMarkdownCheckboxChecked("[ ] "))
+        assertFalse(isMarkdownCheckboxChecked("[ ]"))
+        assertFalse(isMarkdownCheckboxChecked(""))
+    }
+
+    @Test
+    fun `nested details wrapped in h6 dl dd br parse cleanly with theme icons and no leading gap`() {
+        val md = """
+            <h6>
+            <details>
+            <summary><strong><picture><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg" width="12" height="12" align="absmiddle" alt=""></picture> Recent review info</strong></summary>
+            <dl>
+            <dd>
+            <br>
+
+            <!-- review_info_content -->
+            <details>
+            <summary><strong><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog-dark.svg"><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog.svg" width="16" height="16" align="absmiddle" alt=""></picture> Run configuration</strong></summary>
+            <dl>
+            <dd>
+            <br>
+
+            - **Source mode**: Auto
+            - **Repository**: Unavailable
+
+            </dd>
+            </dl>
+            </details>
+
+            <details>
+            <summary><strong><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal.svg" width="16" height="16" align="absmiddle" alt=""></picture> Commits</strong></summary>
+            <dl>
+            <dd>
+            <br>
+
+            Reviewing files that changed.
+
+            </dd>
+            </dl>
+            </details>
+
+            **Included review availability:** 7 remain.
+
+            </dd>
+            </dl>
+            </details>
+            </h6>
+        """.trimIndent()
+
+        val darkSections = preprocessGitHubMarkdownSections(md, isDark = true)
+        assertEquals(1, darkSections.size)
+        val outer = darkSections.single() as MarkdownSection.Details
+        assertEquals("Recent review info", outer.summary)
+        assertEquals(
+            listOf("https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg"),
+            outer.summaryIcons,
+        )
+        assertEquals(3, outer.bodySections.size)
+
+        val runConfig = outer.bodySections[0] as MarkdownSection.Details
+        assertEquals("Run configuration", runConfig.summary)
+        assertEquals(
+            listOf("https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog-dark.svg"),
+            runConfig.summaryIcons,
+        )
+        assertEquals("- **Source mode**: Auto\n- **Repository**: Unavailable", runConfig.body)
+
+        val commits = outer.bodySections[1] as MarkdownSection.Details
+        assertEquals("Commits", commits.summary)
+        assertEquals(
+            listOf("https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/git-commit-horizontal-dark.svg"),
+            commits.summaryIcons,
+        )
+        assertEquals("Reviewing files that changed.", commits.body)
+
+        val trailing = outer.bodySections[2] as MarkdownSection.Content
+        assertEquals("**Included review availability:** 7 remain.", trailing.markdown)
+
+        val lightOuter = preprocessGitHubMarkdownSections(md, isDark = false).single() as MarkdownSection.Details
+        val lightRunConfig = lightOuter.bodySections[0] as MarkdownSection.Details
+        assertEquals(
+            listOf("https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/cog.svg"),
+            lightRunConfig.summaryIcons,
+        )
+    }
+
+    @Test
+    fun `details open attribute honors true open and ignores data-open`() {
+        val md = """
+            <details open>
+            <summary>Opened</summary>
+            Visible by default
+            </details>
+
+            <details data-open="true" class="is-open">
+            <summary>Closed</summary>
+            Hidden by default
+            </details>
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        assertEquals(2, sections.size)
+        val first = sections[0] as MarkdownSection.Details
+        val second = sections[1] as MarkdownSection.Details
+        assertTrue(first.initiallyOpen)
+        assertFalse(second.initiallyOpen)
+    }
+
+    @Test
+    fun `inline and layout html tags convert cleanly without breaking code fences or inline code`() {
+        val md = """
+            <div align="center">
+              <h1>LitHub</h1>
+              <p align="center">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> &mdash; <del>old</del> <s>legacy</s> H<sub>2</sub>O x<sup>2</sup></p>
+            </div>
+            <hr />
+            Inline code preserves `<kbd>Enter</kbd>` and `&nbsp;` and `@ignored`.
+
+            ```html
+            <div align="center"><kbd>Esc</kbd> &mdash; <hr/></div>
+            ```
+        """.trimIndent()
+
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("# LitHub"))
+        assertTrue(content.contains("`Ctrl`+`K`"))
+        assertTrue(content.contains("\u2014"))
+        assertTrue(content.contains("~~old~~"))
+        assertTrue(content.contains("~~legacy~~"))
+        assertTrue(content.contains("H2O"))
+        assertTrue(content.contains("x2"))
+        assertTrue(content.contains("---"))
+        assertTrue(content.contains("`<kbd>Enter</kbd>`"))
+        assertTrue(content.contains("`&nbsp;`"))
+        assertTrue(content.contains("`@ignored`"))
+        assertTrue(content.contains("<div align=\"center\"><kbd>Esc</kbd> &mdash; <hr/></div>"))
+        assertFalse(content.substringBefore("```html").contains("<div"))
+        assertFalse(content.substringBefore("```html").contains("<p align"))
+        assertFalse(content.substringBefore("```html").contains("<sub"))
+        assertFalse(content.substringBefore("```html").contains("<sup"))
+        assertFalse(content.substringBefore("```html").contains("<hr"))
+    }
+
+    @Test
+    fun `clickable shields badges and html anchors convert to markdown links without leaking tags`() {
+        val md = """
+            <a id="top"></a>
+            <p align="center">
+              <a href="https://github.com/org/repo/actions">
+                <img src="https://img.shields.io/badge/build-passing-brightgreen.svg" alt="Build" />
+              </a>
+              <a href="docs/guide.md">Read <code>guide</code></a>
+              <a href="https://example.com"><img src="dark-badge.svg#gh-dark-mode-only" alt="DarkOnly" /></a>
+            </p>
+        """.trimIndent()
+
+        val lightContent = (preprocessGitHubMarkdownSections(
+            rawMarkdown = md,
+            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+            isDark = false,
+        ).single() as MarkdownSection.Content).markdown
+
+        assertTrue(
+            lightContent.contains(
+                "[![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/org/repo/actions)",
+            ),
+        )
+        assertTrue(lightContent.contains("[Read `guide`](https://github.com/org/repo/blob/main/docs/guide.md)"))
+        assertFalse(lightContent.contains("DarkOnly"))
+        assertFalse(lightContent.contains("<a "))
+        assertFalse(lightContent.contains("</a>"))
+        assertFalse(lightContent.contains("<img"))
+    }
+
+    @Test
+    fun `html entities decode in prose including numeric and typographic entities`() {
+        val md = "A&nbsp;B &ndash; C &mdash; D&#39;s &#x2713; &lt;tag&gt;"
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertEquals("A B \u2013 C \u2014 D's \u2713 <tag>", content)
+    }
+
+    @Test
+    fun `picture source media tolerates whitespace around prefers-color-scheme colon`() {
+        val md = """
+            <picture>
+              <source media="(prefers-color-scheme:dark)" srcset="dark.svg">
+              <source media="(prefers-color-scheme : light)" srcset="light.svg">
+              <img alt="Logo" src="fallback.svg">
+            </picture>
+        """.trimIndent()
+
+        val darkContent = (preprocessGitHubMarkdownSections(md, isDark = true).single() as MarkdownSection.Content).markdown
+        val lightContent = (preprocessGitHubMarkdownSections(md, isDark = false).single() as MarkdownSection.Content).markdown
+        assertEquals("![Logo](dark.svg)", darkContent)
+        assertEquals("![Logo](light.svg)", lightContent)
+    }
+
+    @Test
+    fun `github alerts parse into Alert sections while preserving alerts inside code fences`() {
+        val md = """
+            Intro paragraph.
+
+            > [!NOTE]
+            > Useful information for readers.
+            > Second line with `code`.
+
+            > [!WARNING]
+            > Watch out for breaking changes.
+
+            ```markdown
+            > [!CAUTION]
+            > Keep literal inside fence.
+            ```
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        assertEquals(4, sections.size)
+        assertEquals("Intro paragraph.", (sections[0] as MarkdownSection.Content).markdown)
+
+        val note = sections[1] as MarkdownSection.Alert
+        assertEquals(GitHubAlertType.NOTE, note.type)
+        assertEquals("Useful information for readers.\nSecond line with `code`.", note.body)
+
+        val warning = sections[2] as MarkdownSection.Alert
+        assertEquals(GitHubAlertType.WARNING, warning.type)
+        assertEquals("Watch out for breaking changes.", warning.body)
+
+        val fenced = sections[3] as MarkdownSection.Content
+        assertTrue(fenced.markdown.contains("> [!CAUTION]"))
+    }
+
+    @Test
+    fun `simple html table converts to gfm pipe table and inline br stays on row`() {
+        val md = """
+            <table>
+              <thead>
+                <tr><th>Package</th><th>Version</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>coil3</code></td><td><a href="https://coil-kt.github.io">3.2.0</a><br/>latest</td></tr>
+              </tbody>
+            </table>
+        """.trimIndent()
+
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("| Package | Version |"))
+        assertTrue(content.contains("| --- | --- |"))
+        assertTrue(content.contains("| `coil3` | [3.2.0](https://coil-kt.github.io) latest |"))
+        assertFalse(content.contains("<table"))
+        assertFalse(content.contains("<tr"))
+        assertFalse(content.contains("<td"))
+    }
+
+    @Test
+    fun `summary preserves inline markdown formatting and dark svg contrast helper detects monochrome svgs`() {
+        val md = """
+            <details>
+            <summary>Fix <code>LitHubMarkdown</code> **crash** in <a href="docs/md.md">parser</a></summary>
+
+            Body content.
+            </details>
+        """.trimIndent()
+
+        val details = preprocessGitHubMarkdownSections(
+            rawMarkdown = md,
+            baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+        ).single() as MarkdownSection.Details
+
+        assertEquals("Fix LitHubMarkdown crash in parser", details.summary)
+        assertEquals(
+            "Fix `LitHubMarkdown` **crash** in [parser](https://github.com/org/repo/blob/main/docs/md.md)",
+            details.summaryMarkdown,
+        )
+    }
+
+    @Test
+    fun `coderabbit warning alert parses both multiline and single-line forms without leaking tag or duplicate emoji`() {
+        val md = """
+            <!-- autopilot:start -->
+            - [ ] <!-- {"checkboxId":"1"} --> <strong>Autofix</strong> · Keep fixing
+            <!-- autopilot:end -->
+            > [!WARNING]
+            > ⚠️ This pull request has been flagged as potential spam.
+            <!-- tips_start -->
+
+            > [!WARNING] ⚠️ Single-line warning with leading emoji.
+
+            > [!TIP] Single-line tip without emoji.
+        """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        val alerts = sections.filterIsInstance<MarkdownSection.Alert>()
+        assertEquals(3, alerts.size)
+
+        assertEquals(GitHubAlertType.WARNING, alerts[0].type)
+        assertEquals("This pull request has been flagged as potential spam.", alerts[0].body)
+        assertFalse(alerts[0].body.contains("[!WARNING]"))
+
+        assertEquals(GitHubAlertType.WARNING, alerts[1].type)
+        assertEquals("Single-line warning with leading emoji.", alerts[1].body)
+
+        assertEquals(GitHubAlertType.TIP, alerts[2].type)
+        assertEquals("Single-line tip without emoji.", alerts[2].body)
+    }
+
+    @Test
+    fun `gfm table cell and alignment parsers extract images, badges, and clean plain text`() {
+        val statusCell = parseTableCell(
+            " ![Passed](https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg) ",
+        )
+        assertEquals("", statusCell.textMarkdown)
+        assertEquals("", statusCell.plainText)
+        assertEquals(1, statusCell.images.size)
+        assertEquals("Passed", statusCell.images[0].alt)
+        assertEquals(
+            "https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg",
+            statusCell.images[0].url,
+        )
+        assertEquals(null, statusCell.images[0].linkUrl)
+
+        val badgeAndText = parseTableCell(
+            "[![Build](https://img.shields.io/badge/build-passing-green.svg)](https://example.com) **Linked** `check` a\\|b",
+        )
+        assertEquals(1, badgeAndText.images.size)
+        assertEquals("https://example.com", badgeAndText.images[0].linkUrl)
+        assertEquals("**Linked** `check` a|b", badgeAndText.textMarkdown)
+        assertEquals("Linked check a|b", badgeAndText.plainText)
+
+        val alignments = parseTableAlignments("| :------- | :------: | -------: | --- |")
+        assertEquals(
+            listOf(
+                MarkdownTableAlignment.START,
+                MarkdownTableAlignment.CENTER,
+                MarkdownTableAlignment.END,
+                MarkdownTableAlignment.START,
+            ),
+            alignments,
+        )
+    }
+
+    @Test
+    fun `classifyTableCellImage distinguishes icons, badges, and standalone screenshots`() {
+        assertEquals(
+            TableCellImageKind.BADGE,
+            classifyTableCellImage(
+                ParsedTableImage("Build", "https://img.shields.io/badge/build-passing-green.svg"),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.BADGE,
+            classifyTableCellImage(
+                ParsedTableImage("Release", "https://badgen.net/github/release/owner/repo"),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.ICON,
+            classifyTableCellImage(
+                ParsedTableImage(
+                    "Passed",
+                    "https://storage.googleapis.com/coderabbit_public_assets/pre-merge-checks-passed.svg",
+                ),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.ICON,
+            classifyTableCellImage(
+                ParsedTableImage("Icon", "https://raw.githubusercontent.com/org/repo/main/docs/icon.png"),
+                cellHasText = true,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.SCREENSHOT,
+            classifyTableCellImage(
+                ParsedTableImage("Home", "https://raw.githubusercontent.com/xihale/goke/main/docs/home.png"),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.SCREENSHOT,
+            classifyTableCellImage(
+                ParsedTableImage("Preview", "https://example.com/preview.webp?raw=true"),
+                cellHasText = false,
+            ),
+        )
+        assertEquals(
+            TableCellImageKind.SCREENSHOT,
+            classifyTableCellImage(
+                ParsedTableImage("Attachment", "https://github.com/user-attachments/assets/12345678-abcd"),
+                cellHasText = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `buildSummaryAnnotatedString wraps inline code with non-breaking spaces`() {
+        val annotated = buildSummaryAnnotatedString(
+            summaryMarkdown = "`student_id`",
+            linkColor = Color.Blue,
+            codeBackground = Color.Gray,
+        )
+        assertEquals("\u00A0student_id\u00A0", annotated.text)
+        assertFalse(annotated.text.contains(' '))
+        assertTrue(annotated.spanStyles.any { it.item.background == Color.Gray })
+    }
+
+    @Test
+    fun `parseCodeFenceNode and parseCodeBlockNode extract language and preserve blank lines`() {
+        val parser = MarkdownParser(GFMFlavourDescriptor())
+        val fencedMd = "```typst\n#let title = \"Paper\"\n\n= Intro\n```"
+        val fencedTree = parser.buildMarkdownTreeFromString(fencedMd)
+        val fenceNode = fencedTree.children.first { it.type == MarkdownElementTypes.CODE_FENCE }
+        val parsedFence = parseCodeFenceNode(fencedMd, fenceNode)
+        assertEquals("typst", parsedFence.language)
+        assertEquals("#let title = \"Paper\"\n\n= Intro", parsedFence.code)
+
+        val indentedMd = "    val a = 1\n    val b = 2\n"
+        val indentedTree = parser.buildMarkdownTreeFromString(indentedMd)
+        val blockNode = indentedTree.children.first { it.type == MarkdownElementTypes.CODE_BLOCK }
+        val parsedBlock = parseCodeBlockNode(indentedMd, blockNode)
+        assertNull(parsedBlock.language)
+        assertEquals("val a = 1\nval b = 2", parsedBlock.code)
+    }
+
+    @Test
+    fun `pathological backticks and unclosed html tags complete in linear time`() {
+        // Warm up JVM before timing pathological inputs.
+        preprocessGitHubMarkdownSections("`warmup` <a href=\"https://example.com\">link</a>")
+
+        val backtickPayload = "`".repeat(60_000)
+        val distinctBackticks = buildString {
+            for (i in 1..250) {
+                append("`".repeat(i))
+                append('x')
+            }
+        }
+        val unclosedAnchors = "<a href=\"https://example.com\">".repeat(15_000)
+        val unclosedAnchorOpeners = "<a ".repeat(20_000)
+        val unclosedHtmlTags = "<strong><b><em><i><code><kbd><del><s><table><tr><td><h1><li><!-- ".repeat(500)
+
+        val cases = listOf(
+            "60k backticks" to backtickPayload,
+            "distinct backtick runs" to distinctBackticks,
+            "15k unclosed <a> tags" to unclosedAnchors,
+            "20k unclosed <a openers" to unclosedAnchorOpeners,
+            "unclosed paired html tags" to unclosedHtmlTags,
+        )
+
+        for ((label, payload) in cases) {
+            val startNs = System.nanoTime()
+            val sections = preprocessGitHubMarkdownSections(payload)
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            assertTrue("$label should produce output", sections.isNotEmpty())
+            assertTrue(
+                "$label took ${elapsedMs}ms (expected < 200ms)",
+                elapsedMs < 200L,
+            )
+        }
+    }
+
+    @Test
+    fun `default markdown uri handler enforces scheme allowlist`() {
+        val fallbackOpened = mutableListOf<String>()
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
+            }
+        }
+        val handler = createMarkdownUriHandler(
+            onLinkClick = null,
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+        )
+
+        val blockedSchemes = listOf(
+            "javascript:alert(1)",
+            "JAVASCRIPT:void(0)",
+            "file:///sdcard/secret.txt",
+            "content://com.android.providers.media/1",
+            "intent://scan/#Intent;end",
+            "market://details?id=com.evil",
+            "tel:+15551234567",
+            "sms:+15551234567",
+            "data:text/html,<script>alert(1)</script>",
+            "lithub-user://../evil",
+            "",
+        )
+        blockedSchemes.forEach { handler.openUri(it) }
+        assertTrue("Expected all blocked schemes to be dropped, got: $fallbackOpened", fallbackOpened.isEmpty())
+
+        handler.openUri("https://github.com/google")
+        handler.openUri("http://example.com/docs")
+        handler.openUri("mailto:security@example.com")
+        handler.openUri("lithub-user://octocat")
+        assertEquals(
+            listOf(
+                "https://github.com/google",
+                "http://example.com/docs",
+                "mailto:security@example.com",
+                "https://github.com/octocat",
+            ),
+            fallbackOpened,
+        )
+    }
+
+    @Test
+    fun `resolveRelativeUrl and markdown preprocessing strip disallowed uri and image schemes`() {
+        assertEquals("", resolveRelativeUrl("javascript:alert(1)", "https://github.com/o/r/blob/main/"))
+        assertEquals("", resolveRelativeUrl("file:///etc/passwd", null))
+        assertEquals("", resolveRelativeUrl("content://media/external/images/1", null))
+        assertEquals("", resolveRelativeUrl("intent://evil/#Intent;end", null))
+        assertEquals("https://example.com/a", resolveRelativeUrl("https://example.com/a", null))
+        assertEquals("mailto:test@example.com", resolveRelativeUrl("mailto:test@example.com", null))
+        assertEquals("#section", resolveRelativeUrl("#section", null))
+
+        assertTrue(isAllowedRemoteImageUrl("https://raw.githubusercontent.com/a/b/main/x.png"))
+        assertTrue(isAllowedRemoteImageUrl("http://example.com/badge.svg"))
+        assertFalse(isAllowedRemoteImageUrl("file:///sdcard/DCIM/x.jpg"))
+        assertFalse(isAllowedRemoteImageUrl("content://media/1"))
+        assertFalse(isAllowedRemoteImageUrl("data:image/png;base64,AAAA"))
+        assertFalse(isAllowedRemoteImageUrl("javascript:alert(1)"))
+
+        val md = """
+            <a href="javascript:alert(1)">Click me</a>
+            [Bad link](intent://evil)
+            ![Local](file:///sdcard/secret.png)
+            <img src="content://media/1" alt="Secret">
+        """.trimIndent()
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertFalse(content.contains("javascript:"))
+        assertFalse(content.contains("intent://"))
+        assertFalse(content.contains("file:///"))
+        assertFalse(content.contains("content://"))
+        assertTrue(content.contains("Click me"))
+        assertTrue(content.contains("Bad link"))
+
+        val summary = parseDetailsSummary(
+            rawSummary = """<img src="file:///sdcard/x.png"><img src="https://example.com/ok.png"> Summary""",
+        )
+        assertEquals(listOf("https://example.com/ok.png"), summary.iconUrls)
+    }
+
+    @Test
+    fun `sanitizeClipboardPayload caps oversized payloads to prevent TransactionTooLargeException`() {
+        val small = "hello world"
+        assertEquals(small to false, sanitizeClipboardPayload(small))
+
+        val exact = "a".repeat(MAX_CLIPBOARD_CHARS)
+        assertEquals(exact to false, sanitizeClipboardPayload(exact))
+
+        val oversized = "b".repeat(MAX_CLIPBOARD_CHARS + 500)
+        val (sanitized, truncated) = sanitizeClipboardPayload(oversized)
+        assertTrue(truncated)
+        assertEquals(MAX_CLIPBOARD_CHARS, sanitized.length)
     }
 }

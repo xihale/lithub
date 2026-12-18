@@ -1,0 +1,291 @@
+package com.lithub.android.core.designsystem.theme
+
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+
+/**
+ * Unified 120Hz MD3 Expressive motion language for LitHub.
+ *
+ * Guidelines:
+ * - Use spatial springs for position, scale, and bounds changes (interruptible at 120Hz).
+ * - Use non-overshooting effects tweens for alpha and color transitions.
+ * - Prefer draw/graphicsLayer animations over layout-thrashing modifiers.
+ */
+object LitHubMotion {
+    // MD3 Expressive easing curves
+    val EmphasizedEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+    val EmphasizedDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+    val EmphasizedAccelerateEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+    // Snappy 120Hz-tuned durations
+    const val ExitDurationMs = 80
+    const val FastDurationMs = 110
+    const val StandardDurationMs = 150
+    const val EmphasizedDurationMs = 200
+
+    // Pre-allocated specs for hot paths (zero per-recomposition allocation)
+    val PressScaleSpec: SpringSpec<Float> = spring(
+        dampingRatio = 0.88f,
+        stiffness = 1600f,
+    )
+
+    val ColorSpec: FiniteAnimationSpec<Color> = tween(
+        durationMillis = FastDurationMs,
+        easing = EmphasizedEasing,
+    )
+
+    val ListItemPlacementSpec: SpringSpec<IntOffset> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 900f,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    )
+
+    val ListItemFadeSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = FastDurationMs,
+        easing = EmphasizedDecelerateEasing,
+    )
+
+    val FastFloatEffectsSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = FastDurationMs,
+        easing = EmphasizedDecelerateEasing,
+    )
+
+    val DefaultFloatEffectsSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = StandardDurationMs,
+        easing = EmphasizedEasing,
+    )
+
+    val ExitFloatEffectsSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = ExitDurationMs,
+        easing = EmphasizedAccelerateEasing,
+    )
+
+    val DefaultOffsetSpatialSpec: SpringSpec<IntOffset> = spring(
+        dampingRatio = 0.92f,
+        stiffness = 1100f,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    )
+
+    val DefaultSizeSpatialSpec: SpringSpec<IntSize> = spring(
+        dampingRatio = 0.95f,
+        stiffness = 1100f,
+        visibilityThreshold = IntSize.VisibilityThreshold,
+    )
+
+    val FastFloatSpatialSpec: SpringSpec<Float> = spring(
+        dampingRatio = 0.90f,
+        stiffness = 1600f,
+    )
+
+    val DefaultFloatSpatialSpec: SpringSpec<Float> = spring(
+        dampingRatio = 0.92f,
+        stiffness = 1100f,
+    )
+
+    // Generic factories for arbitrary animated value types (Dp, Float, IntOffset, etc.)
+    fun <T> fastSpatialSpec(): SpringSpec<T> = spring(
+        dampingRatio = 0.90f,
+        stiffness = 1600f,
+    )
+
+    fun <T> defaultSpatialSpec(): SpringSpec<T> = spring(
+        dampingRatio = 0.92f,
+        stiffness = 1100f,
+    )
+
+    fun <T> expressiveSpatialSpec(): SpringSpec<T> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 850f,
+    )
+
+    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = FastDurationMs,
+        easing = EmphasizedDecelerateEasing,
+    )
+
+    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = StandardDurationMs,
+        easing = EmphasizedEasing,
+    )
+
+    fun <T> exitEffectsSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = ExitDurationMs,
+        easing = EmphasizedAccelerateEasing,
+    )
+
+    // --- Shared Transition Presets ---
+
+    /**
+     * Smooth, non-jarring skeleton -> loaded content crossfade.
+     */
+    fun skeletonToContentTransform(): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(DefaultFloatEffectsSpec),
+        initialContentExit = fadeOut(ExitFloatEffectsSpec),
+        sizeTransform = SizeTransform(clip = false),
+    )
+
+    /**
+     * Fast, responsive tab / filter / segment content switch.
+     * Pass [direction] = +1 (moving forward/right), -1 (moving backward/left), or 0 (crossfade).
+     */
+    fun tabSwitchTransform(direction: Int = 0): ContentTransform {
+        return if (direction == 0) {
+            ContentTransform(
+                targetContentEnter = fadeIn(FastFloatEffectsSpec) +
+                    scaleIn(initialScale = 0.985f, animationSpec = FastFloatSpatialSpec),
+                initialContentExit = fadeOut(ExitFloatEffectsSpec),
+                sizeTransform = SizeTransform(clip = false),
+            )
+        } else {
+            val dir = if (direction > 0) 1 else -1
+            ContentTransform(
+                targetContentEnter = slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> dir * (fullWidth / 22) } +
+                    fadeIn(FastFloatEffectsSpec),
+                initialContentExit = slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -dir * (fullWidth / 22) } +
+                    fadeOut(ExitFloatEffectsSpec),
+                sizeTransform = SizeTransform(clip = false),
+            )
+        }
+    }
+
+    /**
+     * Crisp vertical expand/collapse for inline sections, diffs, and details cards.
+     */
+    fun expandEnter(expandFrom: Alignment.Vertical = Alignment.Top): EnterTransition =
+        fadeIn(FastFloatEffectsSpec) +
+            expandVertically(
+                animationSpec = DefaultSizeSpatialSpec,
+                expandFrom = expandFrom,
+            )
+
+    fun collapseExit(shrinkTowards: Alignment.Vertical = Alignment.Top): ExitTransition =
+        fadeOut(ExitFloatEffectsSpec) +
+            shrinkVertically(
+                animationSpec = DefaultSizeSpatialSpec,
+                shrinkTowards = shrinkTowards,
+            )
+
+    /**
+     * Subtle scale + fade for overlays, lock screens, and floating panels.
+     */
+    fun overlayEnter(): EnterTransition =
+        fadeIn(DefaultFloatEffectsSpec) +
+            scaleIn(initialScale = 0.96f, animationSpec = DefaultFloatSpatialSpec)
+
+    fun overlayExit(): ExitTransition =
+        fadeOut(ExitFloatEffectsSpec) +
+            scaleOut(targetScale = 0.96f, animationSpec = FastFloatSpatialSpec)
+
+    /**
+     * Bottom navigation bar reveal/hide synchronized with detail navigation.
+     */
+    fun bottomBarEnter(): EnterTransition =
+        slideInVertically(DefaultOffsetSpatialSpec) { it } + fadeIn(FastFloatEffectsSpec)
+
+    fun bottomBarExit(): ExitTransition =
+        slideOutVertically(DefaultOffsetSpatialSpec) { it } + fadeOut(ExitFloatEffectsSpec)
+
+    /**
+     * Navigation push transition: subtle horizontal slide + fade, with subtle depth recede
+     * on the outgoing detail screen and zero blank flash over the mounted tabs host.
+     */
+    fun screenPushTransform(fromTabsHost: Boolean): ContentTransform {
+        val enter = slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> fullWidth / 5 } +
+            fadeIn(FastFloatEffectsSpec)
+        val exit = if (fromTabsHost) {
+            ExitTransition.None
+        } else {
+            slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -fullWidth / 10 } +
+                scaleOut(targetScale = 0.97f, animationSpec = DefaultFloatSpatialSpec) +
+                fadeOut(ExitFloatEffectsSpec)
+        }
+        return enter togetherWith exit
+    }
+
+    /**
+     * Symmetric navigation pop transition matching [screenPushTransform].
+     */
+    fun screenPopTransform(toTabsHost: Boolean): ContentTransform {
+        val enter = if (toTabsHost) {
+            EnterTransition.None
+        } else {
+            slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -fullWidth / 10 } +
+                scaleIn(initialScale = 0.97f, animationSpec = DefaultFloatSpatialSpec) +
+                fadeIn(FastFloatEffectsSpec)
+        }
+        val exit = slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> fullWidth / 5 } +
+            fadeOut(ExitFloatEffectsSpec)
+        return enter togetherWith exit
+    }
+
+    /**
+     * 1:1 finger-tracked predictive back transition for Navigation 3.
+     */
+    fun predictivePopTransform(
+        isLeftEdge: Boolean,
+        toTabsHost: Boolean,
+    ): ContentTransform {
+        val exitTransformOrigin = TransformOrigin(
+            pivotFractionX = if (isLeftEdge) 0.85f else 0.15f,
+            pivotFractionY = 0.5f,
+        )
+        val exitSlideOffset: (Int) -> Int = { fullWidth ->
+            val shift = (fullWidth * 0.12f).toInt()
+            if (isLeftEdge) shift else -shift
+        }
+        val linearFloatSpec = tween<Float>(durationMillis = 140, easing = LinearEasing)
+        val linearOffsetSpec = tween<IntOffset>(durationMillis = 140, easing = LinearEasing)
+        val exitTransition = scaleOut(
+            targetScale = 0.88f,
+            transformOrigin = exitTransformOrigin,
+            animationSpec = linearFloatSpec,
+        ) + slideOutHorizontally(
+            animationSpec = linearOffsetSpec,
+            targetOffsetX = exitSlideOffset,
+        ) + fadeOut(
+            animationSpec = tween(
+                durationMillis = 90,
+                delayMillis = 50,
+                easing = LinearEasing,
+            ),
+        )
+        return if (toTabsHost) {
+            EnterTransition.None togetherWith exitTransition
+        } else {
+            val enterTransition = scaleIn(
+                initialScale = 0.96f,
+                animationSpec = linearFloatSpec,
+            ) + fadeIn(
+                animationSpec = linearFloatSpec,
+                initialAlpha = 0.85f,
+            )
+            enterTransition togetherWith exitTransition
+        }
+    }
+}
