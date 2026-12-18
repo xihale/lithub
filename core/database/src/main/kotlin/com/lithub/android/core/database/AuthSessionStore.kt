@@ -415,6 +415,14 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setSniDisguiseEnabled(enabled: Boolean) {}
     suspend fun getWidgetRepo(widgetId: Int): String? = null
     suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
+    suspend fun getViewerStarListsCacheJson(): String? = null
+    suspend fun setViewerStarListsCacheJson(json: String?) {}
+    suspend fun getRepoNodeIdsCacheJson(): String? = null
+    suspend fun setRepoNodeIdsCacheJson(json: String?) {}
+    suspend fun clearStarListsCache() {
+        setViewerStarListsCacheJson(null)
+        setRepoNodeIdsCacheJson(null)
+    }
     fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
         kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
     suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}

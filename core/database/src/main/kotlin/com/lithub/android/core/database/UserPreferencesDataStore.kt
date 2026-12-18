@@ -133,6 +133,8 @@ class UserPreferencesDataStore internal constructor(
         val PKCE_CREATED_AT_EPOCH_MS = longPreferencesKey("pkce_created_at_epoch_ms")
         val WIDGET_CONTRIBUTION_CACHE = stringPreferencesKey("widget_contribution_cache")
         val WIDGET_SPOTLIGHT_REPO_INDEX = intPreferencesKey("widget_spotlight_repo_index")
+        val VIEWER_STAR_LISTS_CACHE_JSON = stringPreferencesKey("viewer_star_lists_cache_json")
+        val REPO_NODE_IDS_CACHE_JSON = stringPreferencesKey("repo_node_ids_cache_json")
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
         val BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("background_sync_interval_minutes")
         val LAST_NOTIFIED_TIMESTAMP_MS = longPreferencesKey("last_notified_timestamp_ms")
@@ -527,6 +529,39 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
+    override suspend fun getViewerStarListsCacheJson(): String? =
+        dataStore.data.first()[Keys.VIEWER_STAR_LISTS_CACHE_JSON]
+
+    override suspend fun setViewerStarListsCacheJson(json: String?) {
+        dataStore.edit { prefs ->
+            if (json.isNullOrBlank()) {
+                prefs.remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
+            } else {
+                prefs[Keys.VIEWER_STAR_LISTS_CACHE_JSON] = json
+            }
+        }
+    }
+
+    override suspend fun getRepoNodeIdsCacheJson(): String? =
+        dataStore.data.first()[Keys.REPO_NODE_IDS_CACHE_JSON]
+
+    override suspend fun setRepoNodeIdsCacheJson(json: String?) {
+        dataStore.edit { prefs ->
+            if (json.isNullOrBlank()) {
+                prefs.remove(Keys.REPO_NODE_IDS_CACHE_JSON)
+            } else {
+                prefs[Keys.REPO_NODE_IDS_CACHE_JSON] = json
+            }
+        }
+    }
+
+    override suspend fun clearStarListsCache() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
+            prefs.remove(Keys.REPO_NODE_IDS_CACHE_JSON)
+        }
+    }
+
     override suspend fun setActiveEndpoint(
         host: String,
         apiBaseUrl: String,
@@ -706,6 +741,8 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
             prefs.remove(Keys.WIDGET_CONTRIBUTION_CACHE)
             prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+            prefs.remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
+            prefs.remove(Keys.REPO_NODE_IDS_CACHE_JSON)
         }
         cachedToken = null
         tokenLoaded = true

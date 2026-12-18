@@ -106,8 +106,8 @@ class RepositoryMemoryCache internal constructor(
     val searchCode = TtlLruCache<String, List<CodeSearchMatch>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val searchRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val searchUsers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
-    val viewerStarLists = TtlLruCache<String, List<CachedUserStarList>>(maxSize = 2, ttlMs = 5 * MINUTE_MS, clock = clock)
-    val repoNodeIds = TtlLruCache<String, String>(maxSize = 200, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val viewerStarLists = TtlLruCache<String, List<CachedUserStarList>>(maxSize = 2, ttlMs = 6 * HOUR_MS, clock = clock)
+    val repoNodeIds = TtlLruCache<String, String>(maxSize = 200, ttlMs = 7 * DAY_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
@@ -286,6 +286,8 @@ class RepositoryMemoryCache internal constructor(
     companion object {
         private const val SECOND_MS = 1_000L
         private const val MINUTE_MS = 60_000L
+        private const val HOUR_MS = 60L * MINUTE_MS
+        private const val DAY_MS = 24L * HOUR_MS
         internal const val MAX_CODE_FILES_BYTES = 8L * 1024L * 1024L
         internal const val MAX_COMMIT_DETAILS_BYTES = 6L * 1024L * 1024L
 

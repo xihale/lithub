@@ -719,37 +719,62 @@ class DefaultLitHubRepository private constructor(
         val repoCacheKey = "${normalizedOwner.lowercase()}/${normalizedRepo.lowercase()}"
 
         if (!forceRefresh) {
-            val cachedLists = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
-            if (cachedLists != null) {
+            val l1Lists = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
+            if (l1Lists != null) {
                 val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
                 val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
                 return@runCatching RepoStarListsState(
                     repoNodeId = repoNodeId,
                     viewerHasStarred = viewerHasStarred,
-                    lists = cachedLists.map { it.toUserStarList(repoNodeId) },
+                    lists = l1Lists.map { it.toUserStarList(repoNodeId) },
+                )
+            }
+
+            val l2Entry = loadPersistedViewerStarLists()
+            if (l2Entry != null && !l2Entry.isExpired(System.currentTimeMillis(), STAR_LISTS_DISK_TTL_MS)) {
+                memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, l2Entry.lists)
+                val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
+                val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
+                return@runCatching RepoStarListsState(
+                    repoNodeId = repoNodeId,
+                    viewerHasStarred = viewerHasStarred,
+                    lists = l2Entry.lists.map { it.toUserStarList(repoNodeId) },
                 )
             }
         }
 
-        val fetched = memoryCache.getOrFetchResult(
-            namespace = "viewer_star_lists",
-            cache = memoryCache.viewerStarLists,
-            key = VIEWER_STAR_LISTS_CACHE_KEY,
-            forceRefresh = forceRefresh,
-        ) {
-            val response = executeGraphQlChecked(
-                query = GRAPHQL_FETCH_REPO_STAR_LISTS,
-                variables = buildJsonObject {
-                    put("owner", normalizedOwner)
-                    put("repo", normalizedRepo)
-                },
-            )
-            val snapshot = response.parseRepoStarListsSnapshot()
-            if (snapshot.repoNodeId.isNotBlank()) {
-                memoryCache.repoNodeIds.put(repoCacheKey, snapshot.repoNodeId)
+        val fetched = runCatching {
+            memoryCache.getOrFetchResult(
+                namespace = "viewer_star_lists",
+                cache = memoryCache.viewerStarLists,
+                key = VIEWER_STAR_LISTS_CACHE_KEY,
+                forceRefresh = forceRefresh,
+            ) {
+                val response = executeGraphQlChecked(
+                    query = GRAPHQL_FETCH_REPO_STAR_LISTS,
+                    variables = buildJsonObject {
+                        put("owner", normalizedOwner)
+                        put("repo", normalizedRepo)
+                    },
+                )
+                val snapshot = response.parseRepoStarListsSnapshot()
+                if (snapshot.repoNodeId.isNotBlank()) {
+                    memoryCache.repoNodeIds.put(repoCacheKey, snapshot.repoNodeId)
+                    persistRepoNodeId(repoCacheKey, snapshot.repoNodeId)
+                }
+                persistViewerStarLists(snapshot.lists)
+                snapshot.lists
+            }.getOrThrow()
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            val staleDisk = if (!forceRefresh) loadPersistedViewerStarLists() else null
+            if (staleDisk != null) {
+                memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, staleDisk.lists)
+                staleDisk.lists
+            } else {
+                throw error
             }
-            snapshot.lists
-        }.getOrThrow()
+        }
 
         val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
         val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
@@ -812,6 +837,7 @@ class DefaultLitHubRepository private constructor(
         val created = response.parseCreatedUserStarList()
         val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
             ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: loadPersistedViewerStarLists()?.lists
         if (cached != null) {
             val newEntry = CachedUserStarList(
                 id = created.id,
@@ -821,7 +847,9 @@ class DefaultLitHubRepository private constructor(
                 itemsCount = 0,
                 repoNodeIds = emptySet(),
             )
-            memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, listOf(newEntry) + cached)
+            val updated = listOf(newEntry) + cached
+            memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
+            persistViewerStarLists(updated)
         }
         created
     }.onFailure { error ->
@@ -1320,6 +1348,7 @@ class DefaultLitHubRepository private constructor(
         followingEventsFlow.value = emptyList()
         lastRefreshAllAtMs = 0L
         memoryCache.clearAll()
+        preferences.clearStarListsCache()
         httpCacheController.evictAll()
         imageCacheCleaner?.clear()
     }
@@ -4112,11 +4141,11 @@ class DefaultLitHubRepository private constructor(
         val trimmedId = listId.trim()
         val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
             ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: loadPersistedViewerStarLists()?.lists
         if (cached != null) {
-            memoryCache.viewerStarLists.put(
-                VIEWER_STAR_LISTS_CACHE_KEY,
-                cached.filterNot { it.id == trimmedId },
-            )
+            val updated = cached.filterNot { it.id == trimmedId }
+            memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
+            persistViewerStarLists(updated)
         }
         Unit
     }.onFailure { error ->
@@ -4614,10 +4643,57 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    private fun updateCachedStarListMembership(repoNodeId: String, confirmedListIds: Set<String>) {
+    private fun currentStarListsAccountKey(): String =
+        preferences.activeAccountKey.value?.takeIf { it.isNotBlank() } ?: "default"
+
+    private suspend fun loadPersistedViewerStarLists(): PersistedViewerStarLists? {
+        val raw = preferences.getViewerStarListsCacheJson() ?: return null
+        val decoded = decodeViewerStarLists(raw) ?: return null
+        return if (decoded.accountKey == currentStarListsAccountKey()) decoded else null
+    }
+
+    private suspend fun persistViewerStarLists(lists: List<CachedUserStarList>) {
+        val encoded = encodeViewerStarLists(
+            accountKey = currentStarListsAccountKey(),
+            updatedAtMs = System.currentTimeMillis(),
+            lists = lists,
+        )
+        preferences.setViewerStarListsCacheJson(encoded)
+    }
+
+    private suspend fun loadPersistedRepoNodeId(repoCacheKey: String): String? {
+        val raw = preferences.getRepoNodeIdsCacheJson() ?: return null
+        val decoded = decodeRepoNodeIds(raw) ?: return null
+        if (decoded.accountKey != currentStarListsAccountKey()) return null
+        val entry = decoded.entries[repoCacheKey] ?: return null
+        memoryCache.repoNodeIds.put(repoCacheKey, entry)
+        return entry
+    }
+
+    private suspend fun persistRepoNodeId(repoCacheKey: String, nodeId: String) {
+        if (nodeId.isBlank()) return
+        val accountKey = currentStarListsAccountKey()
+        val existing = preferences.getRepoNodeIdsCacheJson()
+            ?.let(::decodeRepoNodeIds)
+            ?.takeIf { it.accountKey == accountKey }
+            ?.entries
+            .orEmpty()
+        val next = LinkedHashMap<String, String>(existing.size + 1)
+        next.putAll(existing)
+        next.remove(repoCacheKey)
+        next[repoCacheKey] = nodeId
+        while (next.size > MAX_PERSISTED_REPO_NODE_IDS) {
+            val firstKey = next.keys.firstOrNull() ?: break
+            next.remove(firstKey)
+        }
+        preferences.setRepoNodeIdsCacheJson(encodeRepoNodeIds(accountKey, next))
+    }
+
+    private suspend fun updateCachedStarListMembership(repoNodeId: String, confirmedListIds: Set<String>) {
         if (repoNodeId.isBlank()) return
         val cached = memoryCache.viewerStarLists.getFresh(VIEWER_STAR_LISTS_CACHE_KEY)
             ?: memoryCache.viewerStarLists.getStale(VIEWER_STAR_LISTS_CACHE_KEY)
+            ?: loadPersistedViewerStarLists()?.lists
             ?: return
         val updated = cached.map { list ->
             val wasIn = repoNodeId in list.repoNodeIds
@@ -4635,18 +4711,22 @@ class DefaultLitHubRepository private constructor(
             }
         }
         memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, updated)
+        persistViewerStarLists(updated)
     }
 
-    private fun removeRepoFromCachedStarLists(owner: String, name: String) {
+    private suspend fun removeRepoFromCachedStarLists(owner: String, name: String) {
         val repoCacheKey = "${owner.trim().lowercase()}/${name.trim().lowercase()}"
         val repoNodeId = memoryCache.repoNodeIds.getFresh(repoCacheKey)
             ?: memoryCache.repoNodeIds.getStale(repoCacheKey)
+            ?: loadPersistedRepoNodeId(repoCacheKey)
             ?: return
         updateCachedStarListMembership(repoNodeId, emptySet())
     }
 
     private suspend fun resolveRepositoryNodeId(owner: String, repo: String): String {
         val cacheKey = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
+        memoryCache.repoNodeIds.getFresh(cacheKey)?.let { return it }
+        loadPersistedRepoNodeId(cacheKey)?.let { return it }
         return memoryCache.getOrFetchResult(
             namespace = "repo_node_id",
             cache = memoryCache.repoNodeIds,
@@ -4661,8 +4741,10 @@ class DefaultLitHubRepository private constructor(
             )
             val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
             val repoObj = data["repository"] as? JsonObject ?: error("Repository $owner/$repo not found")
-            repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val id = repoObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: error("Repository $owner/$repo is missing GraphQL node ID")
+            persistRepoNodeId(cacheKey, id)
+            id
         }.getOrThrow()
     }
 
@@ -5227,8 +5309,96 @@ private fun JsonObject.parseCreatedUserStarList(): UserStarList {
     )
 }
 
+private data class PersistedViewerStarLists(
+    val accountKey: String,
+    val updatedAtMs: Long,
+    val lists: List<CachedUserStarList>,
+) {
+    fun isExpired(nowMs: Long, ttlMs: Long): Boolean = nowMs - updatedAtMs >= ttlMs
+}
+
+private data class PersistedRepoNodeIds(
+    val accountKey: String,
+    val entries: Map<String, String>,
+)
+
+private fun encodeViewerStarLists(
+    accountKey: String,
+    updatedAtMs: Long,
+    lists: List<CachedUserStarList>,
+): String = buildJsonObject {
+    put("accountKey", accountKey)
+    put("updatedAtMs", updatedAtMs)
+    put(
+        "lists",
+        JsonArray(
+            lists.map { list ->
+                buildJsonObject {
+                    put("id", list.id)
+                    put("name", list.name)
+                    put("description", list.description)
+                    put("isPrivate", list.isPrivate)
+                    put("itemsCount", list.itemsCount)
+                    put("repoNodeIds", JsonArray(list.repoNodeIds.map(::JsonPrimitive)))
+                }
+            },
+        ),
+    )
+}.toString()
+
+private fun decodeViewerStarLists(raw: String): PersistedViewerStarLists? = runCatching {
+    val root = Json.parseToJsonElement(raw).jsonObject
+    val accountKey = root["accountKey"]?.jsonPrimitive?.contentOrNull ?: return null
+    val updatedAtMs = root["updatedAtMs"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: return null
+    val listsArray = root["lists"] as? JsonArray ?: return null
+    val lists = listsArray.mapNotNull { el ->
+        val obj = el as? JsonObject ?: return@mapNotNull null
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val repoIds = (obj["repoNodeIds"] as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+            .toSet()
+        CachedUserStarList(
+            id = id,
+            name = name,
+            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            isPrivate = obj["isPrivate"]?.jsonPrimitive?.booleanOrNull ?: false,
+            itemsCount = obj["itemsCount"]?.jsonPrimitive?.intOrNull ?: 0,
+            repoNodeIds = repoIds,
+        )
+    }
+    PersistedViewerStarLists(accountKey = accountKey, updatedAtMs = updatedAtMs, lists = lists)
+}.getOrNull()
+
+private fun encodeRepoNodeIds(accountKey: String, entries: Map<String, String>): String = buildJsonObject {
+    put("accountKey", accountKey)
+    put(
+        "entries",
+        buildJsonObject {
+            entries.forEach { (k, v) -> put(k, v) }
+        },
+    )
+}.toString()
+
+private fun decodeRepoNodeIds(raw: String): PersistedRepoNodeIds? = runCatching {
+    val root = Json.parseToJsonElement(raw).jsonObject
+    val accountKey = root["accountKey"]?.jsonPrimitive?.contentOrNull ?: return null
+    val entriesObj = root["entries"] as? JsonObject ?: return null
+    val entries = LinkedHashMap<String, String>(entriesObj.size)
+    entriesObj.forEach { (k, v) ->
+        val id = (v as? JsonPrimitive)?.contentOrNull
+        if (!id.isNullOrBlank()) {
+            entries[k] = id
+        }
+    }
+    PersistedRepoNodeIds(accountKey = accountKey, entries = entries)
+}.getOrNull()
+
 private const val MAX_PR_CACHE_ENTRIES = 20
 private const val VIEWER_STAR_LISTS_CACHE_KEY = "viewer"
+private const val STAR_LISTS_DISK_TTL_MS = 24L * 60L * 60L * 1_000L
+private const val MAX_PERSISTED_REPO_NODE_IDS = 200
 private const val PR_DETAIL_TTL_MS = 60_000L
 private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
