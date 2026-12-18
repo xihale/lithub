@@ -1,9 +1,11 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.gestures.rememberScrollable2DState
-import androidx.compose.foundation.gestures.scrollable2D
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,10 +18,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -27,22 +32,30 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
  * Virtualized code surface with two rendering modes:
- * - **Free-pan mode (`wrapLines = false`)**: Smooth 2D/diagonal panning powered by
- *   `Modifier.scrollable2D` driving a virtualized `LazyColumn` vertically and GPU
+ * - **Free-pan mode (`wrapLines = false`)**: Smooth 2D/diagonal panning with independent X and Y
+ *   spline-based decay flings driving a virtualized `LazyColumn` vertically and GPU
  *   `graphicsLayer` translation horizontally with a pinned line-number gutter.
  * - **Wrap mode (`wrapLines = true`)**: Virtualized `LazyColumn` with soft-wrapped lines.
  */
@@ -175,25 +188,80 @@ private fun FreePan2DCodeSurface(
     val listState = rememberLazyListState()
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }
-    val flingBehavior = ScrollableDefaults.flingBehavior()
+    val coroutineScope = rememberCoroutineScope()
+    val splineDecay = rememberSplineBasedDecay<Float>()
+    val flingJobs = remember { FreePanFlingJobs() }
+    val latestContentWidthPx = rememberUpdatedState(contentWidthPx)
+    val latestGutterWidthPx = rememberUpdatedState(gutterWidthPx)
 
     fun currentMaxScrollX(): Float {
-        val codeViewportWidth = (viewportWidthPxState.intValue - gutterWidthPx).coerceAtLeast(0f)
-        return (contentWidthPx - codeViewportWidth).coerceAtLeast(0f)
+        val codeViewportWidth =
+            (viewportWidthPxState.intValue - latestGutterWidthPx.value).coerceAtLeast(0f)
+        return (latestContentWidthPx.value - codeViewportWidth).coerceAtLeast(0f)
     }
 
     SideEffect {
         scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
     }
 
-    val scrollable2DState = rememberScrollable2DState { delta ->
-        val maxScrollX = currentMaxScrollX()
-        val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-        val nextX = (prevX - delta.x).coerceIn(0f, maxScrollX)
-        scrollXState.floatValue = nextX
-        val consumedX = prevX - nextX
-        val consumedY = if (delta.y != 0f) -listState.dispatchRawDelta(-delta.y) else 0f
-        Offset(consumedX, consumedY)
+    DisposableEffect(flingJobs) {
+        onDispose { flingJobs.cancelAll() }
+    }
+
+    fun applyDragDelta(delta: Offset) {
+        if (delta.x != 0f) {
+            val maxScrollX = currentMaxScrollX()
+            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
+            scrollXState.floatValue = (prevX - delta.x).coerceIn(0f, maxScrollX)
+        }
+        if (delta.y != 0f) {
+            listState.dispatchRawDelta(-delta.y)
+        }
+    }
+
+    fun launchIndependentFlings(velocity: Velocity) {
+        flingJobs.cancelAll()
+        if (abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
+            flingJobs.y = coroutineScope.launch {
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = velocity.y,
+                ).animateDecay(splineDecay) {
+                    val stepY = value - lastValue
+                    lastValue = value
+                    if (stepY != 0f) {
+                        val targetScrollY = -stepY
+                        val consumedY = listState.dispatchRawDelta(targetScrollY)
+                        if (consumedY == 0f || abs(targetScrollY - consumedY) > FLING_STOP_EPSILON_PX) {
+                            cancelAnimation()
+                        }
+                    }
+                }
+            }
+        }
+        if (abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
+            flingJobs.x = coroutineScope.launch {
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = velocity.x,
+                ).animateDecay(splineDecay) {
+                    val stepX = value - lastValue
+                    lastValue = value
+                    if (stepX != 0f) {
+                        val maxScrollX = currentMaxScrollX()
+                        val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
+                        val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
+                        scrollXState.floatValue = nextX
+                        val consumedX = prevX - nextX
+                        if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
+                            cancelAnimation()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     LazyColumn(
@@ -206,10 +274,87 @@ private fun FreePan2DCodeSurface(
                 viewportWidthPxState.intValue = size.width
                 scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
             }
-            .scrollable2D(
-                state = scrollable2DState,
-                flingBehavior = flingBehavior,
-            ),
+            .pointerInput(listState, splineDecay) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    flingJobs.cancelAll()
+
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPointerInputChange(down)
+
+                    val touchSlop = viewConfiguration.touchSlop
+                    var activePointerId = down.id
+                    var dragStarted = false
+                    var accumulated = Offset.Zero
+                    var cancelled = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == activePointerId }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break
+
+                        if (change.id != activePointerId) {
+                            activePointerId = change.id
+                            velocityTracker.resetTracking()
+                            velocityTracker.addPointerInputChange(change)
+                            continue
+                        }
+
+                        if (!change.pressed) {
+                            val nextPressed = event.changes.firstOrNull { it.pressed }
+                            if (nextPressed != null) {
+                                activePointerId = nextPressed.id
+                                velocityTracker.resetTracking()
+                                velocityTracker.addPointerInputChange(nextPressed)
+                                continue
+                            }
+                            if (change.isConsumed) {
+                                cancelled = true
+                            } else {
+                                velocityTracker.addPointerInputChange(change)
+                            }
+                            break
+                        }
+
+                        if (change.isConsumed) {
+                            cancelled = true
+                            break
+                        }
+
+                        val delta = change.positionChange()
+                        velocityTracker.addPointerInputChange(change)
+
+                        if (!dragStarted) {
+                            accumulated += delta
+                            if (accumulated.getDistance() >= touchSlop) {
+                                val primarilyVertical = abs(accumulated.y) > abs(accumulated.x)
+                                val atVerticalEdge =
+                                    (accumulated.y > 0f && !listState.canScrollBackward) ||
+                                        (accumulated.y < 0f && !listState.canScrollForward)
+                                if (primarilyVertical && atVerticalEdge) {
+                                    cancelled = true
+                                    break
+                                }
+                                dragStarted = true
+                                if (delta != Offset.Zero) {
+                                    applyDragDelta(delta)
+                                    change.consume()
+                                }
+                            }
+                        } else if (delta != Offset.Zero) {
+                            applyDragDelta(delta)
+                            change.consume()
+                        }
+                    }
+
+                    if (dragStarted && !cancelled) {
+                        val maxV = viewConfiguration.maximumFlingVelocity
+                        val velocity = velocityTracker.calculateVelocity(Velocity(maxV, maxV))
+                        launchIndependentFlings(velocity)
+                    }
+                }
+            },
     ) {
         itemsIndexed(
             items = lines,
@@ -265,5 +410,20 @@ private fun FreePan2DCodeSurface(
                 }
             }
         }
+    }
+}
+
+private const val MIN_FLING_VELOCITY_PX_PER_SEC = 1f
+private const val FLING_STOP_EPSILON_PX = 0.5f
+
+private class FreePanFlingJobs {
+    var x: Job? = null
+    var y: Job? = null
+
+    fun cancelAll() {
+        x?.cancel()
+        y?.cancel()
+        x = null
+        y = null
     }
 }
