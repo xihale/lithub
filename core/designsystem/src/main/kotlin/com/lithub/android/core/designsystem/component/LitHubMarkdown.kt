@@ -97,6 +97,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownParagraph
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -711,6 +712,18 @@ private fun LitHubMarkdownCore(
                 MarkdownTaskCheckbox(
                     checked = isMarkdownCheckboxChecked(it.node.getTextInNode(it.content)),
                 )
+            },
+            paragraph = {
+                val blockImages = extractStandaloneBlockImages(it.content, it.node)
+                if (blockImages != null) {
+                    MarkdownBlockImages(images = blockImages)
+                } else {
+                    MarkdownParagraph(
+                        content = it.content,
+                        node = it.node,
+                        style = it.typography.paragraph,
+                    )
+                }
             },
             table = {
                 val bleed = if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
@@ -1745,12 +1758,7 @@ internal fun computeMarkdownImagePlaceholderSize(
     ) {
         val loadingWDp = minOf(containerWDp, 240f)
         val loadingHDp = 96f
-        return with(density) {
-            Size(
-                (loadingWDp * density.density).toSp().value,
-                (loadingHDp * density.density).toSp().value,
-            )
-        }
+        return Size(loadingWDp, loadingHDp)
     }
 
     val wDp = intrinsicImageSize.width / density.density
@@ -1793,11 +1801,169 @@ internal fun computeMarkdownImagePlaceholderSize(
         }
     }
 
-    return with(density) {
-        Size(
-            (targetWDp * density.density).toSp().value,
-            (targetHDp * density.density).toSp().value,
-        )
+    return Size(targetWDp, targetHDp)
+}
+
+private data class MarkdownBlockImageSpec(
+    val imageUrl: String,
+    val alt: String,
+    val linkUrl: String? = null,
+)
+
+private val BlockImageShape = RoundedCornerShape(8.dp)
+
+private fun isLikelyBadgeUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    val path = lower.substringBefore('#').substringBefore('?')
+    return lower.contains("img.shields.io/") ||
+        lower.contains("badgen.net/") ||
+        lower.contains("codecov.io/") ||
+        lower.contains("coveralls.io/") ||
+        lower.contains("badge.svg") ||
+        lower.contains("badge.png") ||
+        path.endsWith("/badge")
+}
+
+private fun extractImageSpecFromNode(content: String, imageNode: ASTNode): MarkdownBlockImageSpec? {
+    val linkNode = imageNode.children.firstOrNull { it.type == MarkdownElementTypes.INLINE_LINK }
+        ?: return null
+    val dest = linkNode.children
+        .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+        ?.getTextInNode(content)
+        ?.toString()
+        ?.trim()
+        ?.removePrefix("<")
+        ?.removeSuffix(">")
+        ?.takeIf { isAllowedRemoteImageUrl(it) }
+        ?: return null
+    val alt = linkNode.children
+        .firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
+        ?.getTextInNode(content)
+        ?.toString()
+        ?.trim()
+        ?.removePrefix("[")
+        ?.removeSuffix("]")
+        ?.trim()
+        .orEmpty()
+    return MarkdownBlockImageSpec(imageUrl = dest, alt = alt)
+}
+
+private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List<MarkdownBlockImageSpec>? {
+    if (paragraphNode.type != MarkdownElementTypes.PARAGRAPH) return null
+    val images = mutableListOf<MarkdownBlockImageSpec>()
+    for (child in paragraphNode.children) {
+        when (child.type) {
+            MarkdownTokenTypes.WHITE_SPACE,
+            MarkdownTokenTypes.EOL,
+            MarkdownTokenTypes.HARD_LINE_BREAK,
+            -> continue
+
+            MarkdownElementTypes.IMAGE -> {
+                val spec = extractImageSpecFromNode(content, child) ?: return null
+                images += spec
+            }
+
+            MarkdownElementTypes.INLINE_LINK -> {
+                val linkTextNode = child.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
+                    ?: return null
+                var nestedImage: MarkdownBlockImageSpec? = null
+                for (textChild in linkTextNode.children) {
+                    when (textChild.type) {
+                        MarkdownTokenTypes.LBRACKET,
+                        MarkdownTokenTypes.RBRACKET,
+                        MarkdownTokenTypes.WHITE_SPACE,
+                        MarkdownTokenTypes.EOL,
+                        -> continue
+
+                        MarkdownElementTypes.IMAGE -> {
+                            if (nestedImage != null) return null
+                            nestedImage = extractImageSpecFromNode(content, textChild) ?: return null
+                        }
+
+                        else -> return null
+                    }
+                }
+                val spec = nestedImage ?: return null
+                val linkUrl = child.children
+                    .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+                    ?.getTextInNode(content)
+                    ?.toString()
+                    ?.trim()
+                    ?.removePrefix("<")
+                    ?.removeSuffix(">")
+                    ?.takeIf { isAllowedMarkdownUri(it) }
+                images += spec.copy(linkUrl = linkUrl)
+            }
+
+            else -> {
+                val raw = child.getTextInNode(content).toString()
+                if (raw.isNotBlank()) return null
+            }
+        }
+    }
+    if (images.isEmpty()) return null
+    // Keep badge rows inline so multiple shields.io badges wrap horizontally.
+    if (images.all { isLikelyBadgeUrl(it.imageUrl) }) return null
+    return images
+}
+
+@Composable
+private fun MarkdownBlockImages(
+    images: List<MarkdownBlockImageSpec>,
+) {
+    val context = LocalContext.current
+    val isDark = LitHubTheme.extendedColors.isDark
+    val svgAdaptationMode = LocalSvgAdaptationMode.current
+    val imagePreviewer = LocalImagePreviewer.current
+    val uriHandler = LocalUriHandler.current
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        images.forEach { spec ->
+            val request = remember(spec.imageUrl, context, isDark, svgAdaptationMode) {
+                ImageRequest.Builder(context)
+                    .data(spec.imageUrl)
+                    .apply {
+                        if (isLikelySvgUrl(spec.imageUrl)) {
+                            size(CoilSize.ORIGINAL)
+                        } else {
+                            size(MARKDOWN_RASTER_MAX_SIZE)
+                            precision(Precision.INEXACT)
+                        }
+                    }
+                    .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+                    .build()
+            }
+            val clickModifier = when {
+                imagePreviewer != null -> Modifier.clickable(
+                    interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    imagePreviewer(
+                        MediaPreviewRequest(
+                            imageUrl = spec.imageUrl,
+                            title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
+                            sourceUrl = spec.linkUrl,
+                        ),
+                    )
+                }
+                spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+                else -> Modifier
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = spec.alt.ifBlank { null },
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                    .clip(BlockImageShape)
+                    .then(clickModifier),
+            )
+        }
     }
 }
 

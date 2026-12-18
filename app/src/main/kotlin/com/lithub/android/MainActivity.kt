@@ -23,6 +23,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -62,6 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,8 +73,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -85,11 +89,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -1041,42 +1052,35 @@ private fun LitHubAppShell(
                 maxCornerRadius = 20.dp,
                 modifier = paneModifier,
             ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        LitHubMotion.tabSwitchTransform(
-                            direction = targetState.ordinal.compareTo(initialState.ordinal),
-                        )
-                    },
-                    label = "top-level-tab",
+                KeepAliveTopLevelTabs(
+                    selectedTab = selectedTab,
+                    saveableStateHolder = saveableStateHolder,
                 ) { tab ->
-                    saveableStateHolder.SaveableStateProvider(key = tab.name) {
-                        when (tab) {
-                            TopLevelTab.TODAY -> TodayScreen(
-                                onOpenRepo = onOpenRepo,
-                                onOpenPr = onOpenPr,
-                                onOpenSearch = onOpenSearch,
-                                onUserClick = onOpenUser,
-                            )
-                            TopLevelTab.INBOX -> InboxScreen(
-                                onOpenPr = onOpenPr,
-                                onOpenRepo = onOpenRepo,
-                                onIssueClick = onOpenIssue,
-                            )
-                            TopLevelTab.EXPLORE -> SearchScreen(
-                                onOpenRepo = onOpenRepo,
-                                onOpenPr = onOpenPr,
-                                onUserClick = onOpenUser,
-                                onIssueClick = onOpenIssue,
-                                onOpenCommit = onOpenCommit,
-                            )
-                            TopLevelTab.PROFILE -> ProfileScreen(
-                                onOpenUserProfile = onOpenUserProfile,
-                                onOpenRepo = onOpenRepo,
-                                onOpenUrl = onOpenUrl,
-                                onAddAccount = onAddAccount,
-                            )
-                        }
+                    when (tab) {
+                        TopLevelTab.TODAY -> TodayScreen(
+                            onOpenRepo = onOpenRepo,
+                            onOpenPr = onOpenPr,
+                            onOpenSearch = onOpenSearch,
+                            onUserClick = onOpenUser,
+                        )
+                        TopLevelTab.INBOX -> InboxScreen(
+                            onOpenPr = onOpenPr,
+                            onOpenRepo = onOpenRepo,
+                            onIssueClick = onOpenIssue,
+                        )
+                        TopLevelTab.EXPLORE -> SearchScreen(
+                            onOpenRepo = onOpenRepo,
+                            onOpenPr = onOpenPr,
+                            onUserClick = onOpenUser,
+                            onIssueClick = onOpenIssue,
+                            onOpenCommit = onOpenCommit,
+                        )
+                        TopLevelTab.PROFILE -> ProfileScreen(
+                            onOpenUserProfile = onOpenUserProfile,
+                            onOpenRepo = onOpenRepo,
+                            onOpenUrl = onOpenUrl,
+                            onAddAccount = onAddAccount,
+                        )
                     }
                 }
             }
@@ -1353,6 +1357,89 @@ private fun LitHubAppShell(
         }
         }
     }
+    }
+}
+
+@Composable
+private fun KeepAliveTopLevelTabs(
+    selectedTab: TopLevelTab,
+    saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
+    content: @Composable (TopLevelTab) -> Unit,
+) {
+    val mountedTabs = remember { LinkedHashSet<TopLevelTab>() }
+    mountedTabs.add(selectedTab)
+    val parentLifecycleOwner = LocalLifecycleOwner.current
+    val backgroundColor = MaterialTheme.colorScheme.background
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        mountedTabs.forEach { tab ->
+            key(tab) {
+                val isSelected = tab == selectedTab
+                val tabLifecycleOwner = remember { TabLifecycleOwner() }
+
+                DisposableEffect(parentLifecycleOwner, isSelected) {
+                    val parentLifecycle = parentLifecycleOwner.lifecycle
+                    tabLifecycleOwner.syncState(parentLifecycle.currentState, isSelected)
+                    val observer = LifecycleEventObserver { _, _ ->
+                        tabLifecycleOwner.syncState(parentLifecycle.currentState, isSelected)
+                    }
+                    parentLifecycle.addObserver(observer)
+                    onDispose {
+                        parentLifecycle.removeObserver(observer)
+                    }
+                }
+
+                DisposableEffect(tabLifecycleOwner) {
+                    onDispose {
+                        tabLifecycleOwner.syncState(Lifecycle.State.DESTROYED, isActive = false)
+                    }
+                }
+
+                val tabAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = LitHubMotion.FastFloatEffectsSpec,
+                    label = "top-level-tab-alpha",
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(if (isSelected) 1f else 0f)
+                        .graphicsLayer { alpha = tabAlpha }
+                        .background(backgroundColor)
+                        .semantics {
+                            if (!isSelected) {
+                                hideFromAccessibility()
+                            }
+                        },
+                ) {
+                    CompositionLocalProvider(LocalLifecycleOwner provides tabLifecycleOwner) {
+                        saveableStateHolder.SaveableStateProvider(key = tab.name) {
+                            content(tab)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class TabLifecycleOwner : LifecycleOwner {
+    private val registry = LifecycleRegistry(this)
+
+    override val lifecycle: Lifecycle
+        get() = registry
+
+    fun syncState(parentState: Lifecycle.State, isActive: Boolean) {
+        val target = when {
+            parentState == Lifecycle.State.DESTROYED -> Lifecycle.State.DESTROYED
+            isActive -> parentState
+            parentState.isAtLeast(Lifecycle.State.CREATED) -> Lifecycle.State.CREATED
+            else -> parentState
+        }
+        if (registry.currentState != target) {
+            registry.currentState = target
+        }
     }
 }
 
