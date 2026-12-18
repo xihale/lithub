@@ -2,12 +2,12 @@ package com.lithub.android.profile
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +59,9 @@ import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.RepoSummary
@@ -254,8 +254,8 @@ private fun IdentityHeroCard(
                     )
                     Text(
                         text = "@${user.login}",
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LitHubTheme.extendedColors.textTertiary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -385,16 +385,22 @@ private fun HeroStatColumn(
     ) {
         Text(
             text = value,
-            style = LitHubNumericTextStyle.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
             ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.sp,
+            ),
             color = LitHubTheme.extendedColors.textTertiary,
             maxLines = 1,
         )
@@ -406,7 +412,7 @@ private fun VerticalStatHairline() {
     Box(
         modifier = Modifier
             .width(0.5.dp)
-            .height(26.dp)
+            .height(20.dp)
             .background(LitHubTheme.extendedColors.hairline),
     )
 }
@@ -540,7 +546,7 @@ private fun SyncAndCacheCard(
             )
             Text(
                 text = "$cachedRepoCount repos · $unreadNotificationCount unread",
-                style = LitHubMonoMetaTextStyle,
+                style = LitHubMetaTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -565,16 +571,17 @@ private fun ThemeSegmentedControl(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(extended.surfaceInset)
+            .background(extended.segmentedTrack)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { (mode, label) ->
             val isSelected = selected == mode
+            val segmentShape = RoundedCornerShape(8.dp)
             val pillBackground by animateColorAsState(
                 targetValue = if (isSelected) {
-                    extended.cardSurface
+                    extended.segmentedActive
                 } else {
                     Color.Transparent
                 },
@@ -582,13 +589,18 @@ private fun ThemeSegmentedControl(
                 label = "theme-segment-bg",
             )
             val pillBorder by animateColorAsState(
-                targetValue = if (isSelected) {
+                targetValue = if (isSelected && extended.isDark) {
                     extended.cardBorder
                 } else {
                     Color.Transparent
                 },
                 animationSpec = colorAnimSpec,
                 label = "theme-segment-border",
+            )
+            val pillElevation by animateDpAsState(
+                targetValue = if (isSelected && !extended.isDark) 1.5.dp else 0.dp,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "theme-segment-elevation",
             )
             val labelColor by animateColorAsState(
                 targetValue = if (isSelected) {
@@ -599,24 +611,28 @@ private fun ThemeSegmentedControl(
                 animationSpec = colorAnimSpec,
                 label = "theme-segment-text",
             )
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(pillBackground)
-                    .border(0.5.dp, pillBorder, RoundedCornerShape(7.dp))
-                    .clickable(role = Role.RadioButton) { onSelect(mode) }
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
+            Surface(
+                shape = segmentShape,
+                color = pillBackground,
+                shadowElevation = pillElevation,
+                border = if (extended.isDark) BorderStroke(0.5.dp, pillBorder) else null,
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    color = labelColor,
-                    maxLines = 1,
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .clickable(role = Role.RadioButton) { onSelect(mode) }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

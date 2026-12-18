@@ -205,6 +205,7 @@ private fun MarkdownBlockView(
     block: MarkdownBlock,
     onLinkClick: ((String) -> Unit)?,
     onUserClick: ((String) -> Unit)?,
+    bodyColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val extended = LitHubTheme.extendedColors
     when (block) {
@@ -222,10 +223,16 @@ private fun MarkdownBlockView(
             } else {
                 MaterialTheme.colorScheme.onSurface
             }
+            val topPadding = when (block.level) {
+                1 -> 20.dp
+                2 -> 16.dp
+                3 -> 12.dp
+                else -> 8.dp
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = if (block.level <= 2) 6.dp else 2.dp),
+                    .padding(top = topPadding),
                 horizontalAlignment = block.alignment.toHorizontalAlignment(),
             ) {
                 RichInlineNodesText(
@@ -237,8 +244,8 @@ private fun MarkdownBlockView(
                     onUserClick = onUserClick,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (block.level <= 2) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                if (block.level == 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 }
             }
@@ -248,7 +255,7 @@ private fun MarkdownBlockView(
             RichInlineNodesText(
                 inlines = block.inlines,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = bodyColor,
                 textAlign = block.alignment.toTextAlign(),
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
@@ -262,19 +269,21 @@ private fun MarkdownBlockView(
 
         is MarkdownBlock.BlockQuote -> {
             val shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp, topStart = 3.dp, bottomStart = 3.dp)
-            val accentColor = MaterialTheme.colorScheme.primary
+            val quoteBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)
+            val barColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            val quoteTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(extended.surfaceInset)
+                    .background(quoteBg)
                     .drawBehind {
                         drawRect(
-                            color = accentColor,
-                            size = Size(width = 3.dp.toPx(), height = size.height),
+                            color = barColor,
+                            size = Size(width = 2.5.dp.toPx(), height = size.height),
                         )
                     }
-                    .padding(start = 15.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 block.children.forEach { child ->
@@ -283,6 +292,7 @@ private fun MarkdownBlockView(
                             block = child,
                             onLinkClick = onLinkClick,
                             onUserClick = onUserClick,
+                            bodyColor = quoteTextColor,
                         )
                     }
                 }
@@ -304,6 +314,7 @@ private fun MarkdownBlockView(
                 kind = ListKind.BULLET,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
+                bodyColor = bodyColor,
             )
         }
 
@@ -313,6 +324,7 @@ private fun MarkdownBlockView(
                 kind = ListKind.NUMBERED,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
+                bodyColor = bodyColor,
             )
         }
 
@@ -322,6 +334,7 @@ private fun MarkdownBlockView(
                 kind = ListKind.TASK,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
+                bodyColor = bodyColor,
             )
         }
 
@@ -376,9 +389,10 @@ private fun MarkdownListView(
     kind: ListKind,
     onLinkClick: ((String) -> Unit)?,
     onUserClick: ((String) -> Unit)?,
+    bodyColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val extended = LitHubTheme.extendedColors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEachIndexed { idx, item ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -392,8 +406,8 @@ private fun MarkdownListView(
                         ListKind.BULLET -> {
                             Text(
                                 text = "•",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = extended.textTertiary,
                                 modifier = Modifier.padding(start = 4.dp, end = 10.dp),
                             )
                         }
@@ -443,7 +457,7 @@ private fun MarkdownListView(
                             color = if (isCheckedTask) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
-                                MaterialTheme.colorScheme.onSurface
+                                bodyColor
                             },
                             onLinkClick = onLinkClick,
                             onUserClick = onUserClick,
@@ -465,6 +479,7 @@ private fun MarkdownListView(
                                     block = nested,
                                     onLinkClick = onLinkClick,
                                     onUserClick = onUserClick,
+                                    bodyColor = bodyColor,
                                 )
                             }
                         }
@@ -659,30 +674,32 @@ private fun MarkdownCodeBlockView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    if (extended.isDark) Color(0xFF1A2029) else Color(0xFFE1E7F0),
-                )
+                .height(34.dp)
                 .padding(start = 12.dp, end = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = language.ifBlank { "code" }.lowercase(),
-                style = LitHubMonoMetaTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (language.isNotBlank()) {
+                Text(
+                    text = language.trim().lowercase(),
+                    style = LitHubMonoMetaTextStyle,
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(1.dp))
+            }
             Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 34.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(role = Role.Button) {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText("code", code))
                         copied = true
                     }
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -690,7 +707,7 @@ private fun MarkdownCodeBlockView(
                     imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
                     contentDescription = "Copy code",
                     tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = if (copied) "Copied" else "Copy",
@@ -699,6 +716,7 @@ private fun MarkdownCodeBlockView(
                 )
             }
         }
+        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
 
         Box(
             modifier = Modifier
@@ -1071,16 +1089,20 @@ private fun RichInlineNodesText(
 ) {
     val extended = LitHubTheme.extendedColors
     val linkColor = MaterialTheme.colorScheme.primary
-    val codeBg = extended.surfaceInset.copy(alpha = 0.75f)
+    val codeBg = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = if (extended.isDark) 0.075f else 0.06f,
+    )
+    val codeInk = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
     val kbdBg = extended.subtlePill
     val kbdInk = MaterialTheme.colorScheme.onSurface
 
-    val annotated = remember(inlines, linkColor, codeBg, kbdBg, kbdInk, onLinkClick, onUserClick) {
+    val annotated = remember(inlines, linkColor, codeBg, codeInk, kbdBg, kbdInk, onLinkClick, onUserClick) {
         buildAnnotatedString {
             appendInlineNodes(
                 nodes = inlines,
                 linkColor = linkColor,
                 inlineCodeBg = codeBg,
+                inlineCodeInk = codeInk,
                 kbdBg = kbdBg,
                 kbdInk = kbdInk,
                 onLinkClick = onLinkClick,
@@ -1102,6 +1124,7 @@ private fun AnnotatedString.Builder.appendInlineNodes(
     nodes: List<InlineNode>,
     linkColor: Color,
     inlineCodeBg: Color,
+    inlineCodeInk: Color,
     kbdBg: Color,
     kbdInk: Color,
     onLinkClick: ((String) -> Unit)?,
@@ -1115,19 +1138,19 @@ private fun AnnotatedString.Builder.appendInlineNodes(
 
             is InlineNode.Strong -> {
                 pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 
             is InlineNode.Emphasis -> {
                 pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 
             is InlineNode.Strikethrough -> {
                 pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough))
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 
@@ -1135,7 +1158,8 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                 pushStyle(
                     SpanStyle(
                         fontFamily = LitHubMonoFamily,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
+                        color = inlineCodeInk,
                         background = inlineCodeBg,
                     ),
                 )
@@ -1164,7 +1188,7 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                         baselineShift = BaselineShift.Subscript,
                     ),
                 )
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 
@@ -1175,7 +1199,7 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                         baselineShift = BaselineShift.Superscript,
                     ),
                 )
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 
@@ -1193,7 +1217,7 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                         linkInteractionListener = { onLinkClick?.invoke(node.url) },
                     ),
                 )
-                appendInlineNodes(node.children, linkColor, inlineCodeBg, kbdBg, kbdInk, onLinkClick, onUserClick)
+                appendInlineNodes(node.children, linkColor, inlineCodeBg, inlineCodeInk, kbdBg, kbdInk, onLinkClick, onUserClick)
                 pop()
             }
 

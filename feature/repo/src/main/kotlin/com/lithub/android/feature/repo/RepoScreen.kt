@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,6 +69,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -87,10 +87,9 @@ import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoSummary
@@ -754,24 +753,24 @@ private fun RepoHeroCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onUserClick)
                         .padding(vertical = 2.dp, horizontal = 2.dp),
                 ) {
                     LitHubAvatar(
                         avatarUrl = repo.ownerAvatarUrl,
                         fallbackName = repo.owner,
-                        size = 24.dp,
+                        size = 20.dp,
                     )
                     Text(
                         text = repo.owner,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -779,12 +778,15 @@ private fun RepoHeroCard(
                 }
                 Text(
                     text = "/",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = extended.textTertiary,
                 )
                 Text(
                     text = repo.name,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -833,22 +835,24 @@ private fun RepoHeroCard(
                 }
             }
 
-            // Crisp Metadata Row: Language dot, License pill, Branch switcher pill, updated time
+            // Crisp Metadata Row: Language dot, License chip, Branch switcher chip, updated time
+            val chipShape = RoundedCornerShape(7.dp)
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)) {
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(chipShape)
                             .background(extended.surfaceInset)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .border(0.5.dp, extended.cardBorder, chipShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        LitHubLanguageDot(language = repo.primaryLanguage, size = 9.dp)
+                        LitHubLanguageDot(language = repo.primaryLanguage, size = 8.dp)
                         Text(
                             text = repo.primaryLanguage,
                             style = MaterialTheme.typography.labelMedium,
@@ -860,9 +864,10 @@ private fun RepoHeroCard(
                 if (!licenseName.isNullOrBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(chipShape)
                             .background(extended.surfaceInset)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .border(0.5.dp, extended.cardBorder, chipShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = licenseName,
@@ -873,13 +878,14 @@ private fun RepoHeroCard(
                     }
                 }
 
-                // Tappable Branch/Tag Switcher Pill
+                // Tappable Branch/Tag Switcher Chip
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                        .clip(chipShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                        .border(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), chipShape)
                         .clickable(onClick = onOpenBranchSwitcher)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -900,41 +906,62 @@ private fun RepoHeroCard(
                         imageVector = LitHubIcons.KeyboardArrowDown,
                         contentDescription = "Switch branch or tag",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
 
                 if (updatedRelative.isNotBlank()) {
                     Text(
                         text = updatedRelative,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }
 
-            // Sleek borderless tonal 3-action row: Star / Watch / Fork
+            // Unified 3-segment bordered action bar: Star | Watch | Fork
+            val barShape = RoundedCornerShape(10.dp)
+            val starSegmentBg by animateColorAsState(
+                targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.10f) else Color.Transparent,
+                label = "starBg",
+            )
+            val starContent by animateColorAsState(
+                targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
+                label = "starFg",
+            )
+            val watchSegmentBg by animateColorAsState(
+                targetValue = if (isWatching) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+                label = "watchBg",
+            )
+            val watchContent by animateColorAsState(
+                targetValue = if (isWatching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                label = "watchFg",
+            )
+            val forkSegmentBg by animateColorAsState(
+                targetValue = if (hasForked) extended.emerald.copy(alpha = 0.10f) else Color.Transparent,
+                label = "forkBg",
+            )
+            val forkContent by animateColorAsState(
+                targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
+                label = "forkFg",
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(top = 2.dp)
+                    .height(38.dp)
+                    .clip(barShape)
+                    .background(extended.surfaceInset)
+                    .border(0.5.dp, extended.cardBorder, barShape),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 1. Star / Starred
-                val starContainer by animateColorAsState(
-                    targetValue = if (repo.isStarred) extended.amberContainer else extended.surfaceInset,
-                    label = "starBg",
-                )
-                val starContent by animateColorAsState(
-                    targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
-                    label = "starFg",
-                )
-                RepoActionPill(
+                RepoActionSegment(
                     icon = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
                     label = if (repo.isStarred) "Starred" else "Star",
                     countText = formatCompactCount(repo.starsCount),
-                    containerColor = starContainer,
+                    segmentColor = starSegmentBg,
                     contentColor = starContent,
                     iconModifier = Modifier.graphicsLayer {
                         scaleX = starScale
@@ -946,41 +973,33 @@ private fun RepoHeroCard(
                     },
                     modifier = Modifier.weight(1.15f),
                 )
-
-                // 2. Watch / Watching
-                val watchContainer by animateColorAsState(
-                    targetValue = if (isWatching) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
-                    label = "watchBg",
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(extended.cardBorder),
                 )
-                val watchContent by animateColorAsState(
-                    targetValue = if (isWatching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    label = "watchFg",
-                )
-                RepoActionPill(
+                RepoActionSegment(
                     icon = LitHubIcons.Visibility,
                     label = if (isWatching) "Watching" else "Watch",
                     countText = null,
-                    containerColor = watchContainer,
+                    segmentColor = watchSegmentBg,
                     contentColor = watchContent,
                     enabled = !isTogglingWatch,
                     onClick = onToggleWatch,
                     modifier = Modifier.weight(1f),
                 )
-
-                // 3. Fork
-                val forkContainer by animateColorAsState(
-                    targetValue = if (hasForked) extended.emeraldContainer else extended.surfaceInset,
-                    label = "forkBg",
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(extended.cardBorder),
                 )
-                val forkContent by animateColorAsState(
-                    targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
-                    label = "forkFg",
-                )
-                RepoActionPill(
+                RepoActionSegment(
                     icon = LitHubIcons.CallSplit,
                     label = if (isForking) "Forking" else "Fork",
                     countText = formatCompactCount(effectiveForksCount),
-                    containerColor = forkContainer,
+                    segmentColor = forkSegmentBg,
                     contentColor = forkContent,
                     enabled = !isForking,
                     onClick = onForkClick,
@@ -992,26 +1011,26 @@ private fun RepoHeroCard(
 }
 
 @Composable
-private fun RepoActionPill(
+private fun RepoActionSegment(
     icon: ImageVector,
     label: String,
     countText: String?,
-    containerColor: Color,
+    segmentColor: Color,
     contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     iconModifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(38.dp),
-        shape = CircleShape,
-        color = containerColor,
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(segmentColor)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
@@ -1019,11 +1038,11 @@ private fun RepoActionPill(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = iconModifier.size(16.dp),
+                modifier = iconModifier.size(15.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1031,8 +1050,8 @@ private fun RepoActionPill(
             if (!countText.isNullOrBlank()) {
                 Text(
                     text = countText,
-                    style = LitHubNumericTextStyle,
-                    color = contentColor.copy(alpha = 0.85f),
+                    style = LitHubMetaTextStyle,
+                    color = contentColor.copy(alpha = 0.78f),
                     maxLines = 1,
                 )
             }
@@ -1056,17 +1075,19 @@ private fun RepoNavigationCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val latestWorkflow = workflowRuns.firstOrNull()
+    val isCiFailing = latestWorkflow?.status == CheckStatus.FAILING
 
     LitHubGroupedCard {
         RepoNavRow(
             icon = LitHubIcons.Code,
-            iconTint = MaterialTheme.colorScheme.primary,
             title = "Code",
             trailing = {
+                val badgeShape = RoundedCornerShape(6.dp)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(badgeShape)
                         .background(extended.surfaceInset)
+                        .border(0.5.dp, extended.cardBorder, badgeShape)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
@@ -1080,37 +1101,35 @@ private fun RepoNavigationCard(
             },
             onClick = onCodeClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.IssueOpened,
-            iconTint = extended.emerald,
             title = "Issues",
             countText = if (repo.openIssuesCount > 0) formatCompactCount(repo.openIssuesCount) else null,
             onClick = onIssuesClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.GitPullRequest,
-            iconTint = extended.purple,
             title = "Pull Requests",
             countText = if (openPrsCount > 0) formatCompactCount(openPrsCount) else null,
             onClick = onPullRequestsClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Commit,
-            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             title = "Commits",
             onClick = onCommitsClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.PlayCircle,
-            iconTint = extended.amber,
+            iconTint = if (isCiFailing) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
+            iconContainerColor = if (isCiFailing) extended.coralContainer else extended.surfaceInset,
             title = "Actions",
             trailing = latestWorkflow?.let { run ->
                 {
@@ -1125,19 +1144,17 @@ private fun RepoNavigationCard(
             },
             onClick = onActionsClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.LocalOffer,
-            iconTint = MaterialTheme.colorScheme.primary,
             title = "Releases",
             onClick = onReleasesClick,
         )
-        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 16.dp)
+        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Group,
-            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             title = "Contributors & Stargazers",
             onClick = onPeopleClick,
         )
@@ -1147,9 +1164,10 @@ private fun RepoNavigationCard(
 @Composable
 private fun RepoNavRow(
     icon: ImageVector,
-    iconTint: Color,
     title: String,
     onClick: () -> Unit,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconContainerColor: Color = LitHubTheme.extendedColors.surfaceInset,
     countText: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -1157,16 +1175,24 @@ private fun RepoNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(iconContainerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -1180,7 +1206,7 @@ private fun RepoNavRow(
         } else if (!countText.isNullOrBlank()) {
             Text(
                 text = countText,
-                style = LitHubNumericTextStyle,
+                style = LitHubMetaTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -1201,12 +1227,13 @@ private fun RepoReadmeHeader(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val badgeShape = RoundedCornerShape(6.dp)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1231,8 +1258,9 @@ private fun RepoReadmeHeader(
             } else {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(badgeShape)
                         .background(extended.surfaceInset)
+                        .border(0.5.dp, extended.cardBorder, badgeShape)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(

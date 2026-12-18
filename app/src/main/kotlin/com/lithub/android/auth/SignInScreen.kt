@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -140,8 +141,11 @@ fun SignInScreen(
 
                 Text(
                     text = "LitHub",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -150,9 +154,10 @@ fun SignInScreen(
                     text = "A quiet GitHub client",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
 
-                Spacer(modifier = Modifier.height(40.dp))
+                Spacer(modifier = Modifier.height(36.dp))
 
                 AnimatedContent(
                     targetState = uiState.authState,
@@ -193,7 +198,7 @@ fun SignInScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp),
+                                    .height(48.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -285,7 +290,7 @@ fun SignInScreen(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp),
+                                        .height(48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
@@ -294,7 +299,9 @@ fun SignInScreen(
                                 ) {
                                     Text(
                                         text = "Sign in with GitHub",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        ),
                                     )
                                 }
                             }
@@ -391,7 +398,8 @@ private fun LitHubMark(modifier: Modifier = Modifier) {
         modifier = modifier
             .size(56.dp)
             .clip(shape)
-            .background(extended.cardSurface),
+            .background(extended.cardSurface)
+            .border(0.5.dp, extended.cardBorder, shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(28.dp)) {
@@ -510,6 +518,7 @@ private fun DeviceApprovalCard(
                     letterSpacing = 4.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -542,7 +551,7 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, copyButtonBorderColor),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.codeWell,
@@ -569,7 +578,9 @@ private fun DeviceApprovalCard(
                         )
                         Text(
                             text = if (isCopied) "Copied" else "Copy",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                             maxLines = 1,
                         )
                     }
@@ -581,7 +592,7 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = primary,
                     contentColor = onPrimary,
@@ -596,7 +607,9 @@ private fun DeviceApprovalCard(
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
                     text = "Open GitHub",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     maxLines = 1,
                 )
             }
@@ -737,7 +750,7 @@ private fun ClientIdBottomSheet(
                 placeholder = { Text("Ov23li...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
             )
             Button(
                 onClick = { onSaveAndContinue(clientId.trim()) },
@@ -745,13 +758,18 @@ private fun ClientIdBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Text(text = "Continue")
+                Text(
+                    text = "Continue",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -802,7 +820,7 @@ private fun PersonalAccessTokenBottomSheet(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
             )
             Button(
                 onClick = { onSubmit(token.trim()) },
@@ -810,13 +828,18 @@ private fun PersonalAccessTokenBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Text(text = "Sign in")
+                Text(
+                    text = "Sign in",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
         }

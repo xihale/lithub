@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,9 +83,9 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserSummary
@@ -280,9 +281,9 @@ private fun SearchInputBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = extended.surfaceInset,
-        border = null,
+        border = BorderStroke(0.5.dp, extended.cardBorder),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -603,10 +604,10 @@ private fun ExploreDiscoveryFeed(
                 items(EXPLORE_TOPICS, key = { "topic:${it.label}" }) { topic ->
                     Surface(
                         onClick = { onSelectTopic(topic.label) },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(8.dp),
                         color = extended.surfaceInset,
-                        border = null,
-                        modifier = Modifier.height(32.dp),
+                        border = BorderStroke(0.5.dp, extended.cardBorder),
+                        modifier = Modifier.height(30.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -671,17 +672,28 @@ private fun ExploreDiscoveryFeed(
                 }
             }
             else -> {
-                items(
-                    items = trendingRepos,
-                    key = { repo -> "trending:${repo.id}" },
-                    contentType = { "repo-card" },
-                ) { repo ->
-                    RepoResultCard(
-                        repo = repo,
-                        onClick = { onOpenRepo(repo.owner, repo.name) },
-                        onOwnerClick = { onUserClick(repo.owner) },
+                item(key = "trending-repos-card", contentType = "repo-group-card") {
+                    LitHubGroupedCard(
                         modifier = Modifier.animateItem(),
-                    )
+                    ) {
+                        trendingRepos.forEachIndexed { index, repo ->
+                            LitHubRepoRow(
+                                owner = repo.owner,
+                                name = repo.name,
+                                ownerAvatarUrl = repo.ownerAvatarUrl,
+                                description = repo.description,
+                                language = repo.primaryLanguage,
+                                starsCount = repo.starsCount,
+                                forksCount = repo.forksCount,
+                                updatedAt = repo.updatedAtRelative,
+                                onClick = { onOpenRepo(repo.owner, repo.name) },
+                                onOwnerClick = { onUserClick(repo.owner) },
+                            )
+                            if (index < trendingRepos.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 16.dp)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1013,7 +1025,7 @@ private fun IssueResultCard(
                 ) {
                     Text(
                         text = repoMeta,
-                        style = LitHubMonoMetaTextStyle,
+                        style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1023,7 +1035,7 @@ private fun IssueResultCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = relativeTime,
-                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                            style = LitHubMetaTextStyle,
                             color = extended.textTertiary,
                             maxLines = 1,
                             softWrap = false,
@@ -1103,7 +1115,7 @@ private fun PrResultCard(
                 ) {
                     Text(
                         text = repoMeta,
-                        style = LitHubMonoMetaTextStyle,
+                        style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1113,7 +1125,7 @@ private fun PrResultCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = relativeTime,
-                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                            style = LitHubMetaTextStyle,
                             color = extended.textTertiary,
                             maxLines = 1,
                             softWrap = false,

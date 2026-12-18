@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -21,23 +22,29 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,14 +56,19 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -66,8 +78,9 @@ import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.feature.inbox.InboxScreen
@@ -281,14 +294,8 @@ private fun LitHubAppShell() {
     val motionScheme = MaterialTheme.motionScheme
     val defaultSpatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
     val fastEffectsSpec = motionScheme.fastEffectsSpec<Float>()
-
-    val navItemColors = ShortNavigationBarItemDefaults.colors(
-        selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        selectedIconColor = MaterialTheme.colorScheme.primary,
-        selectedTextColor = MaterialTheme.colorScheme.primary,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val fastEffectsColorSpec = motionScheme.fastEffectsSpec<Color>()
+    val extended = LitHubTheme.extendedColors
 
     val selectTab: (LitHubRoute) -> Unit = { route ->
         val index = topLevelTabs.indexOfFirst { it.route == route }
@@ -323,43 +330,78 @@ private fun LitHubAppShell() {
                 enter = slideInVertically(defaultSpatialSpec) { it } + fadeIn(fastEffectsSpec),
                 exit = slideOutVertically(defaultSpatialSpec) { it } + fadeOut(fastEffectsSpec),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(LitHubTheme.extendedColors.cardSurface)
-                        .navigationBarsPadding(),
+                Surface(
+                    color = extended.cardSurface,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = LitHubTheme.extendedColors.cardBorder,
-                    )
-                    ShortNavigationBar(
-                        containerColor = LitHubTheme.extendedColors.cardSurface,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
                     ) {
-                        topLevelTabs.forEachIndexed { index, tab ->
-                            val selected = activeTabIndex == index
-                            ShortNavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (!selected) {
-                                        selectTab(tab.route)
-                                    }
-                                },
-                                colors = navItemColors,
-                                icon = {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extended.cardBorder,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            topLevelTabs.forEachIndexed { index, tab ->
+                                val selected = activeTabIndex == index
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val itemColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.textTertiary
+                                    },
+                                    animationSpec = fastEffectsColorSpec,
+                                    label = "bottom-nav-item-color",
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .lithubPressScale(interactionSource, pressedScale = 0.94f)
+                                        .selectable(
+                                            selected = selected,
+                                            onClick = {
+                                                if (!selected) {
+                                                    selectTab(tab.route)
+                                                }
+                                            },
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.Tab,
+                                        ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
                                     Icon(
                                         imageVector = tab.icon,
-                                        contentDescription = tab.label,
+                                        contentDescription = null,
+                                        tint = itemColor,
+                                        modifier = Modifier.size(22.dp),
                                     )
-                                },
-                                label = {
+                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.5.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            letterSpacing = 0.sp,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        ),
+                                        color = itemColor,
+                                        maxLines = 1,
                                     )
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }

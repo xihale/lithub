@@ -56,10 +56,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -162,8 +163,8 @@ fun LitHubGroupedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(16.dp)
-    val border = if (extended.isDark) BorderStroke(0.5.dp, Color(0x0DFFFFFF)) else null
+    val shape = RoundedCornerShape(14.dp)
+    val border = BorderStroke(0.5.dp, extended.cardBorder)
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -208,7 +209,7 @@ fun LitHubScreenHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -218,7 +219,7 @@ fun LitHubScreenHeader(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -266,17 +267,38 @@ fun LitHubRepoRow(
     val extended = LitHubTheme.extendedColors
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val textTertiary = extended.textTertiary
     val showLanguage = !language.isNullOrBlank() && !language.equals("Unknown", ignoreCase = true)
     val formattedUpdatedAt = remember(updatedAt) {
         updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
     }
-    val titleText = remember(owner, name, onSurface, onSurfaceVariant) {
+    val titleText = remember(owner, name, onSurface, onSurfaceVariant, textTertiary) {
         buildAnnotatedString {
-            withStyle(SpanStyle(color = onSurfaceVariant, fontWeight = FontWeight.Normal)) {
+            withStyle(
+                SpanStyle(
+                    color = onSurfaceVariant,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+            ) {
                 append(owner)
-                append(" / ")
             }
-            withStyle(SpanStyle(color = onSurface, fontWeight = FontWeight.SemiBold)) {
+            withStyle(
+                SpanStyle(
+                    color = textTertiary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+            ) {
+                append("/")
+            }
+            withStyle(
+                SpanStyle(
+                    color = onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            ) {
                 append(name)
             }
         }
@@ -297,7 +319,7 @@ fun LitHubRepoRow(
             LitHubAvatar(
                 avatarUrl = ownerAvatarUrl,
                 fallbackName = owner,
-                size = 20.dp,
+                size = 18.dp,
                 onClick = onOwnerClick,
             )
             Text(
@@ -334,7 +356,7 @@ fun LitHubRepoRow(
                     LitHubLanguageDot(language = language!!, size = 8.dp)
                     Text(
                         text = language,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = LitHubMetaTextStyle,
                         color = onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -354,7 +376,7 @@ fun LitHubRepoRow(
                 )
                 Text(
                     text = formatCompactCount(starsCount),
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    style = LitHubMetaTextStyle,
                     color = onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -373,7 +395,7 @@ fun LitHubRepoRow(
                     )
                     Text(
                         text = formatCompactCount(forksCount),
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        style = LitHubMetaTextStyle,
                         color = onSurfaceVariant,
                         maxLines = 1,
                     )
@@ -385,7 +407,7 @@ fun LitHubRepoRow(
             if (formattedUpdatedAt.isNotEmpty()) {
                 Text(
                     text = formattedUpdatedAt,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
                 )
@@ -416,14 +438,14 @@ fun LitHubSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = LitHubTheme.extendedColors.textTertiary,
         )
         if (trailing != null) {
             trailing()
@@ -449,11 +471,14 @@ fun LitHubStatusPill(
         LitHubStatusTone.NEUTRAL -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
+    val shape = RoundedCornerShape(7.dp)
+
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(shape)
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .border(0.5.dp, content.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

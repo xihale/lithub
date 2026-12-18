@@ -58,8 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -76,7 +79,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.IssueDetail
@@ -330,38 +333,46 @@ private fun IssueDetailTopBar(
                 )
             }
 
-            Column(
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    ) {
+                        append("$owner/$repo")
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ) {
+                        append(" #$issueNumber")
+                    }
+                },
+                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onRepoClick)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "$owner/$repo",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "#$issueNumber",
-                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            )
 
             if (hasIssue) {
                 LitHubStatusPill(
                     label = if (isOpen) "Open" else "Closed",
                     tone = if (isOpen) LitHubStatusTone.OPEN else LitHubStatusTone.CLOSED,
+                    modifier = Modifier.height(26.dp),
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.IssueOpened,
                             contentDescription = null,
                             tint = if (isOpen) extended.emerald else extended.coral,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(13.dp),
                         )
                     },
                 )
@@ -473,7 +484,7 @@ private fun IssueHeaderCard(
                 ).joinToString(" ")
                 Text(
                     text = openedText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                 )
             }
@@ -686,7 +697,7 @@ private fun IssueCommentCard(
                     if (comment.authorRole.isNotBlank()) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(extended.surfaceInset)
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         ) {
@@ -702,7 +713,7 @@ private fun IssueCommentCard(
                 if (relativeTime.isNotBlank()) {
                     Text(
                         text = relativeTime,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                     )
                 }

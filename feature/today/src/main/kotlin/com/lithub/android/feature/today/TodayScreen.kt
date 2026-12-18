@@ -85,10 +85,9 @@ import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
-import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubEventItem
@@ -246,7 +245,7 @@ fun TodayScreen(
                             trailing = {
                                 Text(
                                     text = "${uiState.openPrCount} open",
-                                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                                    style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                 )
                             },
@@ -264,7 +263,7 @@ fun TodayScreen(
                                     onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                 )
                                 if (index < visiblePrs.lastIndex || uiState.openPrCount > 4) {
-                                    LitHubHairlineDivider(startIndent = 54.dp, endIndent = 14.dp)
+                                    LitHubHairlineDivider(startIndent = 44.dp, endIndent = 14.dp)
                                 }
                             }
                             if (uiState.openPrCount > 4) {
@@ -518,11 +517,11 @@ private fun ActivePrRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val density = LocalDensity.current
-    val (iconBg, iconTint) = when (pr.state) {
-        PrState.OPEN -> extended.emeraldContainer to extended.emerald
-        PrState.DRAFT -> extended.subtlePill to MaterialTheme.colorScheme.onSurfaceVariant
-        PrState.MERGED -> extended.purpleContainer to extended.purple
-        PrState.CLOSED -> extended.coralContainer to extended.coral
+    val iconTint = when (pr.state) {
+        PrState.OPEN -> extended.emerald
+        PrState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
+        PrState.MERGED -> extended.purple
+        PrState.CLOSED -> extended.coral
     }
 
     Row(
@@ -532,25 +531,18 @@ private fun ActivePrRow(
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(
+        Icon(
+            imageVector = if (pr.state == PrState.MERGED) {
+                LitHubIcons.GitMerge
+            } else {
+                LitHubIcons.GitPullRequest
+            },
+            contentDescription = null,
+            tint = iconTint,
             modifier = Modifier
                 .padding(top = 2.dp)
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (pr.state == PrState.MERGED) {
-                    LitHubIcons.GitMerge
-                } else {
-                    LitHubIcons.GitPullRequest
-                },
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+                .size(18.dp),
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -577,7 +569,7 @@ private fun ActivePrRow(
                 )
                 Text(
                     text = formatRelativeTime(pr.createdAtRelative).removeSuffix(" ago"),
-                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                    style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
                 )
@@ -589,15 +581,23 @@ private fun ActivePrRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch) {
-                    listOfNotNull(
-                        pr.repoFullName.takeIf { it.isNotBlank() },
-                        "#${pr.number}",
-                        pr.sourceBranch.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
+                    buildAnnotatedString {
+                        val base = listOfNotNull(
+                            pr.repoFullName.takeIf { it.isNotBlank() },
+                            "#${pr.number}",
+                        ).joinToString(" · ")
+                        append(base)
+                        if (pr.sourceBranch.isNotBlank()) {
+                            if (base.isNotEmpty()) append(" · ")
+                            withStyle(SpanStyle(fontFamily = LitHubMonoFamily)) {
+                                append(pr.sourceBranch)
+                            }
+                        }
+                    }
                 }
                 Text(
                     text = metaSubtitle,
-                    style = LitHubMonoMetaTextStyle,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -651,7 +651,7 @@ private fun ActivePrRow(
                     )
                     Text(
                         text = "${pr.checks.passed}/${pr.checks.total}",
-                        style = LitHubMonoMetaTextStyle,
+                        style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -717,7 +717,7 @@ private fun FollowingEventRow(
             )
             Text(
                 text = event.repoFullName,
-                style = LitHubMonoMetaTextStyle,
+                style = MaterialTheme.typography.bodySmall,
                 color = extended.textTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -727,7 +727,7 @@ private fun FollowingEventRow(
         if (relativeTime.isNotBlank()) {
             Text(
                 text = relativeTime,
-                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                style = LitHubMetaTextStyle,
                 color = extended.textTertiary,
                 maxLines = 1,
             )
@@ -817,7 +817,7 @@ private fun ActivityEventRow(
             )
             Text(
                 text = event.repoFullName,
-                style = LitHubMonoMetaTextStyle,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -826,7 +826,7 @@ private fun ActivityEventRow(
 
         Text(
             text = event.timestampRelative.removeSuffix(" ago"),
-            style = LitHubMonoMetaTextStyle,
+            style = LitHubMetaTextStyle,
             color = MaterialTheme.colorScheme.outline,
             maxLines = 1,
         )
@@ -994,7 +994,7 @@ private fun NewIssueSheetContent(
                         label = {
                             Text(
                                 text = repo.fullName,
-                                style = LitHubMonoMetaTextStyle,
+                                style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

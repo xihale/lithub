@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -61,13 +63,10 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
-import com.lithub.android.core.designsystem.component.LitHubStatusPill
-import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import kotlinx.collections.immutable.ImmutableList
@@ -275,12 +274,14 @@ private fun InboxFilterSegmentedBar(
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
+    val trackShape = RoundedCornerShape(10.dp)
+    val segmentShape = RoundedCornerShape(8.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
-            .clip(CircleShape)
-            .background(extended.surfaceInset)
+            .height(38.dp)
+            .clip(trackShape)
+            .background(extended.segmentedTrack)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +289,7 @@ private fun InboxFilterSegmentedBar(
         InboxFilter.entries.forEach { filter ->
             val selected = filter == selectedFilter
             val containerColor by animateColorAsState(
-                targetValue = if (selected) extended.cardSurface else Color.Transparent,
+                targetValue = if (selected) extended.segmentedActive else Color.Transparent,
                 animationSpec = motionScheme.fastEffectsSpec(),
                 label = "filterBgColor",
             )
@@ -307,10 +308,14 @@ private fun InboxFilterSegmentedBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                shape = CircleShape,
+                shape = segmentShape,
                 color = containerColor,
-                border = null,
-                shadowElevation = if (selected) 2.dp else 0.dp,
+                border = if (selected && extended.isDark) {
+                    BorderStroke(0.5.dp, extended.cardBorder)
+                } else {
+                    null
+                },
+                shadowElevation = if (selected && !extended.isDark) 1.dp else 0.dp,
                 tonalElevation = 0.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -349,7 +354,7 @@ private fun LazyListScope.notificationGroupSection(
                 {
                     Text(
                         text = "$sectionUnread unread",
-                        style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                        style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -540,36 +545,19 @@ private fun NotificationRowContent(
                 .padding(end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (isRelease) {
-                    LitHubStatusPill(
-                        label = "Release",
-                        tone = LitHubStatusTone.INFO,
-                    )
-                } else if (isDiscussion) {
-                    LitHubStatusPill(
-                        label = "Discussion",
-                        tone = LitHubStatusTone.MERGED,
-                    )
-                }
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    color = if (item.isUnread) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = if (item.isUnread) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
 
             Text(
                 text = subtitle,
@@ -593,7 +581,7 @@ private fun NotificationRowContent(
             if (compactTime.isNotBlank()) {
                 Text(
                     text = compactTime,
-                    style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                    style = LitHubMetaTextStyle,
                     color = if (item.isUnread) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
@@ -610,7 +598,7 @@ private fun NotificationRowContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                 )

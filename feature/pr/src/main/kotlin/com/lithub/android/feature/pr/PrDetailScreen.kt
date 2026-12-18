@@ -103,6 +103,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -452,31 +453,32 @@ private fun PrDetailTopBar(
             )
         }
 
-        Surface(
+        Text(
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                ) {
+                    append(repoFullName)
+                }
+                withStyle(
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                ) {
+                    append(" #$prNumber")
+                }
+            },
+            style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f, fill = false)
-                .padding(horizontal = 4.dp),
-            shape = CircleShape,
-            color = extended.surfaceInset,
-            border = BorderStroke(0.5.dp, extended.cardBorder),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
-                        append(repoFullName)
-                    }
-                    withStyle(SpanStyle(color = extended.textTertiary)) {
-                        append(" #$prNumber")
-                    }
-                },
-                style = LitHubMonoMetaTextStyle.copy(fontSize = 13.sp).tabularNumbers(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-        }
+                .padding(horizontal = 8.dp),
+        )
 
         Box {
             IconButton(onClick = { menuExpanded = true }) {
@@ -628,7 +630,7 @@ private fun PrHeaderBlock(
             LitHubStatusPill(
                 label = statusLabel,
                 tone = statusTone,
-                modifier = Modifier.height(28.dp),
+                modifier = Modifier.height(26.dp),
                 leadingIcon = {
                     Icon(
                         imageVector = if (effectiveState == PrState.MERGED) {
@@ -638,7 +640,7 @@ private fun PrHeaderBlock(
                         },
                         contentDescription = null,
                         tint = dotColor,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 },
             )
@@ -646,13 +648,13 @@ private fun PrHeaderBlock(
             if (branchLabel.isNotEmpty()) {
                 Surface(
                     onClick = onOpenCommits,
-                    modifier = Modifier.height(28.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(26.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = extended.surfaceInset,
                     border = BorderStroke(0.5.dp, extended.cardBorder),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -670,13 +672,13 @@ private fun PrHeaderBlock(
                 LitHubStatusPill(
                     label = "Approved",
                     tone = LitHubStatusTone.OPEN,
-                    modifier = Modifier.height(28.dp),
+                    modifier = Modifier.height(26.dp),
                 )
             } else if (reviewDecision == PrReviewAction.REQUEST_CHANGES) {
                 LitHubStatusPill(
                     label = "Changes requested",
                     tone = LitHubStatusTone.WARNING,
-                    modifier = Modifier.height(28.dp),
+                    modifier = Modifier.height(26.dp),
                 )
             }
         }
@@ -691,7 +693,7 @@ private fun PrHeaderBlock(
             LitHubAvatar(
                 avatarUrl = prAvatarUrl,
                 fallbackName = pr.authorLogin,
-                size = 24.dp,
+                size = 22.dp,
                 onClick = { onUserClick(pr.authorLogin) },
             )
             Text(
@@ -708,7 +710,7 @@ private fun PrHeaderBlock(
                         append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
                     }
                 },
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                style = LitHubMetaTextStyle,
                 modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
             )
         }
@@ -887,7 +889,7 @@ private fun CheckRunRow(item: PrCheckRunItem) {
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = item.duration,
-            style = LitHubMonoMetaTextStyle.copy(fontSize = 11.5.sp),
+            style = LitHubMetaTextStyle,
             color = if (item.status == CheckStatus.RUNNING) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -948,7 +950,7 @@ private fun PrDescriptionCard(
             val metaText = listOfNotNull("Author", relativeCreatedAt.takeIf { it.isNotBlank() }).joinToString(" · ")
             Text(
                 text = metaText,
-                style = MaterialTheme.typography.bodySmall,
+                style = LitHubMetaTextStyle,
                 color = extended.textTertiary,
                 maxLines = 1,
             )
@@ -1058,7 +1060,7 @@ private fun TimelineCommentCard(
             if (metaText.isNotBlank()) {
                 Text(
                     text = metaText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
                 )
@@ -1191,7 +1193,7 @@ private fun ReactionBar(
                         )
                         Text(
                             text = count.toString(),
-                            style = LitHubMonoMetaTextStyle,
+                            style = LitHubMetaTextStyle,
                             color = chipTextColor,
                         )
                     }
@@ -1319,14 +1321,14 @@ private fun PrActionFloatingDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Comment button
                 Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 42.dp)
-                        .clip(CircleShape)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button, onClick = onCommentClick)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1336,7 +1338,7 @@ private fun PrActionFloatingDock(
                         imageVector = LitHubIcons.Chat,
                         contentDescription = "Comment",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                     Text(
                         text = "Comment",
@@ -1346,11 +1348,14 @@ private fun PrActionFloatingDock(
                     )
                 }
 
-                // Files button — hide +0 -0 when both are zero
+                // Files button — subtle architectural surfaceInset container
+                val filesShape = RoundedCornerShape(8.dp)
                 Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 42.dp)
-                        .clip(CircleShape)
+                        .height(38.dp)
+                        .clip(filesShape)
+                        .background(extended.surfaceInset)
+                        .border(0.5.dp, extended.cardBorder, filesShape)
                         .clickable(role = Role.Button, onClick = onFilesClick)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1385,7 +1390,7 @@ private fun PrActionFloatingDock(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // MD3E SplitButton: 42dp height, comfortable padding away from edge
+                // Refined SplitButton: 38dp height, 10dp outer corners
                 Box {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1394,14 +1399,14 @@ private fun PrActionFloatingDock(
                         Surface(
                             onClick = { onReviewAction(PrReviewAction.APPROVE) },
                             shape = RoundedCornerShape(
-                                topStart = 21.dp,
-                                bottomStart = 21.dp,
-                                topEnd = 6.dp,
-                                bottomEnd = 6.dp,
+                                topStart = 10.dp,
+                                bottomStart = 10.dp,
+                                topEnd = 4.dp,
+                                bottomEnd = 4.dp,
                             ),
                             color = primaryContainerColor,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.height(42.dp),
+                            modifier = Modifier.height(38.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 14.dp),
@@ -1426,20 +1431,20 @@ private fun PrActionFloatingDock(
                         Surface(
                             onClick = { splitMenuExpanded = true },
                             shape = RoundedCornerShape(
-                                topStart = 6.dp,
-                                bottomStart = 6.dp,
-                                topEnd = 21.dp,
-                                bottomEnd = 21.dp,
+                                topStart = 4.dp,
+                                bottomStart = 4.dp,
+                                topEnd = 10.dp,
+                                bottomEnd = 10.dp,
                             ),
                             color = primaryContainerColor,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(width = 38.dp, height = 42.dp),
+                            modifier = Modifier.size(width = 34.dp, height = 38.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = LitHubIcons.KeyboardArrowDown,
                                     contentDescription = "More review actions",
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }

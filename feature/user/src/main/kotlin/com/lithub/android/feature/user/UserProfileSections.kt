@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -154,12 +155,13 @@ internal fun UserProfileHeroCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isOrganization) {
+                        val orgBadgeShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(orgBadgeShape)
                                 .background(extended.surfaceInset)
-                                .border(0.5.dp, extended.cardBorder, CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .border(0.5.dp, extended.cardBorder, orgBadgeShape)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
                             Text(
                                 text = "Organization",
@@ -457,7 +459,11 @@ private fun StatStripCell(
     ) {
         Text(
             text = formatCompactCount(count),
-            style = LitHubNumericTextStyle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+            style = LitHubNumericTextStyle.copy(
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = valueColor,
             maxLines = 1,
         )
@@ -475,7 +481,7 @@ private fun VerticalStatHairline() {
     Box(
         modifier = Modifier
             .width(0.5.dp)
-            .height(26.dp)
+            .height(20.dp)
             .background(LitHubTheme.extendedColors.hairline),
     )
 }
@@ -1043,19 +1049,22 @@ internal fun SocialTabContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "social_segment_toggle", contentType = "segment_toggle") {
+            val trackShape = RoundedCornerShape(10.dp)
+            val segmentShape = RoundedCornerShape(8.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(extended.surfaceInset)
-                    .border(0.5.dp, extended.cardBorder, CircleShape)
+                    .height(38.dp)
+                    .clip(trackShape)
+                    .background(extended.segmentedTrack)
+                    .border(0.5.dp, extended.cardBorder, trackShape)
                     .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 UserSocialSegment.entries.forEach { option ->
                     val isSelected = option == segment
                     val bg by animateColorAsState(
-                        targetValue = if (isSelected) extended.cardSurface else Color.Transparent,
+                        targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "socialBg_${option.name}",
                     )
@@ -1069,21 +1078,22 @@ internal fun SocialTabContent(
                         label = "socialFg_${option.name}",
                     )
                     val borderColor by animateColorAsState(
-                        targetValue = if (isSelected) extended.cardBorder else Color.Transparent,
+                        targetValue = if (isSelected && extended.isDark) extended.cardBorder else Color.Transparent,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "socialBorder_${option.name}",
                     )
 
                     Surface(
                         onClick = { onSelectSegment(option) },
-                        shape = CircleShape,
+                        shape = segmentShape,
                         color = bg,
                         border = BorderStroke(0.5.dp, borderColor),
-                        shadowElevation = if (isSelected) 1.dp else 0.dp,
-                        modifier = Modifier.weight(1f),
+                        shadowElevation = if (isSelected && !extended.isDark) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                     ) {
                         Box(
-                            modifier = Modifier.padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1191,7 +1201,7 @@ private fun UserSummaryCard(
                     if (user.type.equals("Organization", ignoreCase = true)) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(extended.surfaceInset)
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         ) {
