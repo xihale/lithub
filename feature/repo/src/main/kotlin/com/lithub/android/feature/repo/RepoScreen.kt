@@ -692,8 +692,18 @@ fun RepoOverviewScreen(
                             repoFullName = "$resolvedOwner/$resolvedName",
                             state = uiState.actionsSheet,
                             onRetry = viewModel::loadWorkflowRuns,
+                            onOpenRun = viewModel::openWorkflowRun,
+                            onOpenJobLogs = viewModel::openWorkflowJobLogs,
+                            onRetryJobs = viewModel::retryJobs,
+                            onRetryJobLogs = viewModel::retryJobLogs,
+                            onCopyLogs = { logs ->
+                                clipboardManager.setText(AnnotatedString(logs))
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Copied job logs")
+                                }
+                            },
                             onOpenUrl = openUrl,
-                            onDismiss = viewModel::dismissActionsSheet,
+                            onNavigateUp = viewModel::navigateUpInActions,
                         )
                     }
                 }

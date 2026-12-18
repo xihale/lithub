@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -100,7 +101,9 @@ import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
+import com.lithub.android.core.model.WorkflowStepItem
 import java.util.Locale
 
 @Composable
@@ -2151,58 +2154,214 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
 
 // --- 6. Actions / Workflow Runs Sheet ---
 
+private const val LOG_VIEWER_INITIAL_MAX_LINES = 1000
+private const val LOG_VIEWER_CHUNK_SIZE = 120
+private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[;\\d]*[ -/]*[@-~]")
+private val LOG_TIMESTAMP_REGEX = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)(\\s+|$)")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoActionsScreen(
     repoFullName: String,
     state: RepoActionsSheetState,
     onRetry: () -> Unit,
+    onOpenRun: (WorkflowRunItem) -> Unit,
+    onOpenJobLogs: (WorkflowJobItem) -> Unit,
+    onRetryJobs: () -> Unit,
+    onRetryJobLogs: () -> Unit,
+    onCopyLogs: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit,
+    onNavigateUp: () -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var wrapLogs by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(onBack = onDismiss)
+    BackHandler(onBack = onNavigateUp)
+
+    val selectedRun = state.selectedRun
+    val selectedJob = state.selectedJob
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = "Actions",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = repoFullName,
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
+            when {
+                selectedJob != null -> {
+                    val jobSubtitle = listOfNotNull(
+                        formatWorkflowDuration(selectedJob.durationSeconds),
+                        selectedJob.runnerName?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateUp) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = selectedJob.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (jobSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = jobSubtitle,
+                                        style = LitHubMetaTextStyle.tabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { wrapLogs = !wrapLogs },
+                                colors = if (wrapLogs) {
+                                    IconButtonDefaults.iconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    IconButtonDefaults.iconButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.WrapText,
+                                    contentDescription = if (wrapLogs) "Disable line wrap" else "Wrap lines",
+                                )
+                            }
+                            if (!state.jobLogs.isNullOrEmpty()) {
+                                IconButton(
+                                    onClick = { onCopyLogs(state.jobLogs) },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ContentCopy,
+                                        contentDescription = "Copy logs",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (browserUrl.isNotBlank()) {
+                                IconButton(
+                                    onClick = { onOpenUrl(browserUrl) },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.OpenInNew,
+                                        contentDescription = "Open in browser",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                }
+
+                selectedRun != null -> {
+                    val runTitle = selectedRun.displayTitle.ifBlank { selectedRun.name }
+                    val runSubtitle = listOfNotNull(
+                        selectedRun.name.takeIf { it.isNotBlank() },
+                        selectedRun.runNumber.takeIf { it > 0 }?.let { "#$it" },
+                    ).joinToString(" ")
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateUp) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = runTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (runSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = runSubtitle,
+                                        style = LitHubMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            if (selectedRun.htmlUrl.isNotBlank()) {
+                                IconButton(onClick = { onOpenUrl(selectedRun.htmlUrl) }) {
+                                    Icon(
+                                        imageVector = LitHubIcons.OpenInNew,
+                                        contentDescription = "Open in browser",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                }
+
+                else -> {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateUp) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = "Actions",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = repoFullName,
+                                    style = LitHubMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                }
+            }
         },
     ) { innerPadding ->
-        val extended = LitHubTheme.extendedColors
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2210,49 +2369,120 @@ internal fun RepoActionsScreen(
         ) {
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             when {
-                state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && state.runs.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubErrorState(
-                        message = state.errorMessage,
-                        onRetry = onRetry,
-                    )
+                selectedJob != null -> {
+                    val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
+                    when {
+                        state.isLoadingLogs && state.jobLogs == null -> LitHubListSkeleton(itemCount = 8)
+                        state.logsError != null && state.jobLogs == null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                LitHubErrorState(
+                                    message = state.logsError,
+                                    onRetry = onRetryJobLogs,
+                                )
+                                if (browserUrl.isNotBlank()) {
+                                    TextButton(onClick = { onOpenUrl(browserUrl) }) {
+                                        Icon(
+                                            imageVector = LitHubIcons.OpenInNew,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Open in browser",
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        state.jobLogs.isNullOrBlank() -> Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            LitHubEmptyState(
+                                title = "No logs available",
+                                subtitle = "This job has no log output to display.",
+                                icon = LitHubIcons.Description,
+                            )
+                        }
+                        else -> {
+                            WorkflowJobLogsViewer(
+                                logs = state.jobLogs,
+                                wrapLines = wrapLogs,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            )
+                        }
+                    }
                 }
-                state.runs.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = "No workflow runs",
-                        subtitle = "GitHub Actions workflow runs for this repository will appear here.",
-                        icon = LitHubIcons.PlayCircle,
-                    )
-                }
-                else -> {
-                    LazyColumn(
+
+                selectedRun != null -> {
+                    WorkflowRunDetailContent(
+                        run = selectedRun,
+                        jobs = state.jobs,
+                        isLoading = state.isLoadingJobs,
+                        errorMessage = state.jobsError,
+                        navBarBottom = navBarBottom,
+                        onRetry = onRetryJobs,
+                        onOpenJobLogs = onOpenJobLogs,
+                        onOpenUrl = onOpenUrl,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                    ) {
-                        itemsIndexed(
-                            items = state.runs,
-                            key = { index, run -> "${run.id}_$index" },
-                        ) { index, run ->
-                            WorkflowRunRow(
-                                run = run,
-                                onClick = {
-                                    if (run.htmlUrl.isNotBlank()) {
-                                        onOpenUrl(run.htmlUrl)
-                                    }
-                                },
+                    )
+                }
+
+                else -> {
+                    when {
+                        state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                        state.errorMessage != null && state.runs.isEmpty() -> Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            LitHubErrorState(
+                                message = state.errorMessage,
+                                onRetry = onRetry,
                             )
-                            if (index < state.runs.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                        }
+                        state.runs.isEmpty() -> Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            LitHubEmptyState(
+                                title = "No workflow runs",
+                                subtitle = "GitHub Actions workflow runs for this repository will appear here.",
+                                icon = LitHubIcons.PlayCircle,
+                            )
+                        }
+                        else -> {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = state.runs,
+                                    key = { index, run -> "${run.id}_$index" },
+                                ) { index, run ->
+                                    WorkflowRunRow(
+                                        run = run,
+                                        onClick = { onOpenRun(run) },
+                                    )
+                                    if (index < state.runs.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                                    }
+                                }
                             }
                         }
                     }
@@ -2263,12 +2493,618 @@ internal fun RepoActionsScreen(
 }
 
 @Composable
-private fun WorkflowRunRow(
+private fun WorkflowRunDetailContent(
     run: WorkflowRunItem,
+    jobs: List<WorkflowJobItem>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    navBarBottom: androidx.compose.ui.unit.Dp,
+    onRetry: () -> Unit,
+    onOpenJobLogs: (WorkflowJobItem) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val (runStatusDesc, runStatusIcon, runStatusTint) = workflowRunStatusVisual(run)
+    val metaStrip = remember(run) {
+        buildList {
+            if (run.branch.isNotBlank()) add(run.branch)
+            if (run.event.isNotBlank()) add(run.event.replace('_', ' '))
+            if (run.actorLogin.isNotBlank()) add(run.actorLogin)
+            if (run.updatedAt.isNotBlank()) add(run.updatedAt)
+        }.joinToString(" · ")
+    }
+
+    var expandedJobIds by remember(run.id, jobs) {
+        mutableStateOf(
+            if (jobs.size <= 2) {
+                jobs.map { it.id }.toSet()
+            } else {
+                jobs.filter { isWorkflowFailure(it.status, it.conclusion) }
+                    .map { it.id }
+                    .toSet()
+            },
+        )
+    }
+
+    Column(modifier = modifier) {
+        if (metaStrip.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = runStatusIcon,
+                    contentDescription = runStatusDesc,
+                    tint = runStatusTint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = metaStrip,
+                    style = LitHubMonoMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+
+        when {
+            isLoading && jobs.isEmpty() -> LitHubListSkeleton(itemCount = 6)
+            errorMessage != null && jobs.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LitHubErrorState(
+                    message = errorMessage,
+                    onRetry = onRetry,
+                )
+                if (run.htmlUrl.isNotBlank()) {
+                    TextButton(onClick = { onOpenUrl(run.htmlUrl) }) {
+                        Icon(
+                            imageVector = LitHubIcons.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Open in browser",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+            jobs.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            ) {
+                LitHubEmptyState(
+                    title = "No jobs found",
+                    subtitle = "This workflow run has no jobs yet.",
+                    icon = LitHubIcons.PlayCircle,
+                )
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                ) {
+                    itemsIndexed(
+                        items = jobs,
+                        key = { index, job -> "${job.id}_$index" },
+                    ) { index, job ->
+                        val isExpanded = job.id in expandedJobIds
+                        WorkflowJobSection(
+                            job = job,
+                            isExpanded = isExpanded,
+                            onToggleExpand = {
+                                expandedJobIds = if (isExpanded) {
+                                    expandedJobIds - job.id
+                                } else {
+                                    expandedJobIds + job.id
+                                }
+                            },
+                            onOpenLogs = { onOpenJobLogs(job) },
+                        )
+                        if (index < jobs.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowJobSection(
+    job: WorkflowJobItem,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onOpenLogs: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val (statusDesc, statusIcon, statusTint) = workflowJobStatusVisual(job.status, job.conclusion)
+    val durationText = formatWorkflowDuration(job.durationSeconds)
+    val hasSteps = job.steps.isNotEmpty()
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(
+                    onClick = if (hasSteps) onToggleExpand else onOpenLogs,
+                )
+                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = statusIcon,
+                contentDescription = statusDesc,
+                tint = statusTint,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = job.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (durationText != null) {
+                Text(
+                    text = durationText,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = "Logs",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onOpenLogs)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            if (hasSteps) {
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowDown,
+                    contentDescription = if (isExpanded) "Collapse steps" else "Expand steps",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(if (isExpanded) 180f else 0f),
+                )
+            }
+        }
+
+        if (isExpanded && hasSteps) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                job.steps.forEach { step ->
+                    WorkflowStepRow(
+                        step = step,
+                        onClick = onOpenLogs,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowStepRow(
+    step: WorkflowStepItem,
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (statusDescription, icon, iconTint) = when {
+    val (statusDesc, statusIcon, statusTint) = workflowJobStatusVisual(step.status, step.conclusion)
+    val durationText = formatWorkflowDuration(step.durationSeconds)
+    val isMuted = step.conclusion.equals("skipped", ignoreCase = true) ||
+        step.conclusion.equals("cancelled", ignoreCase = true)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 40.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = statusIcon,
+            contentDescription = statusDesc,
+            tint = statusTint,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = step.name,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (durationText != null) {
+            Text(
+                text = durationText,
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                color = extended.textTertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkflowJobLogsViewer(
+    logs: String,
+    wrapLines: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val allLines = remember(logs) {
+        val raw = logs.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        if (raw.size > 1 && raw.last().isEmpty()) raw.dropLast(1) else raw
+    }
+    var showAllLines by remember(logs) { mutableStateOf(false) }
+
+    val totalLines = allLines.size
+    val hasMoreLines = !showAllLines && totalLines > LOG_VIEWER_INITIAL_MAX_LINES
+    val visibleLines = remember(allLines, showAllLines) {
+        if (showAllLines || totalLines <= LOG_VIEWER_INITIAL_MAX_LINES) {
+            allLines
+        } else {
+            allLines.take(LOG_VIEWER_INITIAL_MAX_LINES)
+        }
+    }
+
+    val gutterWidth = remember(totalLines) {
+        when {
+            totalLines >= 10000 -> 60.dp
+            totalLines >= 1000 -> 52.dp
+            totalLines >= 100 -> 44.dp
+            else -> 36.dp
+        }
+    }
+
+    val defaultColor = MaterialTheme.colorScheme.onSurface
+    val timestampColor = extended.textTertiary
+    val errorColor = extended.coral
+    val errorBgColor = extended.coralContainer.copy(alpha = 0.45f)
+    val warningColor = extended.amber
+    val warningBgColor = extended.amberContainer.copy(alpha = 0.4f)
+    val groupColor = MaterialTheme.colorScheme.primary
+    val hairlineColor = extended.hairline
+
+    if (!wrapLines) {
+        val vScrollState = rememberScrollState()
+        val hScrollState = rememberScrollState()
+
+        val lineChunks = remember(visibleLines) {
+            visibleLines.chunked(LOG_VIEWER_CHUNK_SIZE)
+        }
+        val gutterChunks = remember(lineChunks) {
+            var lineNumber = 1
+            lineChunks.map { chunk ->
+                val start = lineNumber
+                lineNumber += chunk.size
+                (start until lineNumber).joinToString(separator = "\n")
+            }
+        }
+        val styledChunks = remember(
+            lineChunks,
+            defaultColor,
+            timestampColor,
+            errorColor,
+            errorBgColor,
+            warningColor,
+            warningBgColor,
+            groupColor,
+        ) {
+            lineChunks.map { chunk ->
+                styleLogChunk(
+                    lines = chunk,
+                    defaultColor = defaultColor,
+                    timestampColor = timestampColor,
+                    errorColor = errorColor,
+                    errorBgColor = errorBgColor,
+                    warningColor = warningColor,
+                    warningBgColor = warningBgColor,
+                    groupColor = groupColor,
+                )
+            }
+        }
+
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(extended.codeWell)
+                .verticalScroll(vScrollState)
+                .padding(bottom = navBarBottom + 16.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                // Pinned left line-number gutter
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = gutterWidth)
+                        .drawBehind {
+                            drawLine(
+                                color = hairlineColor,
+                                start = Offset(size.width, 0f),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 0.5.dp.toPx(),
+                            )
+                        }
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    gutterChunks.forEach { gutterText ->
+                        Text(
+                            text = gutterText,
+                            style = LitHubCodeTextStyle,
+                            color = extended.textTertiary,
+                            textAlign = TextAlign.End,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                // Single unified horizontal-scroll log viewport
+                SelectionContainer(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(hScrollState)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        Column {
+                            styledChunks.forEach { chunkText ->
+                                Text(
+                                    text = chunkText,
+                                    style = LitHubCodeTextStyle,
+                                    color = defaultColor,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hasMoreLines) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FilledTonalButton(
+                        onClick = { showAllLines = true },
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(
+                            text = "Show all $totalLines lines",
+                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        SelectionContainer(
+            modifier = modifier
+                .fillMaxSize()
+                .background(extended.codeWell),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = navBarBottom + 24.dp),
+            ) {
+                itemsIndexed(
+                    items = visibleLines,
+                    key = { index, _ -> index },
+                ) { index, line ->
+                    val styledLine = remember(
+                        line,
+                        defaultColor,
+                        timestampColor,
+                        errorColor,
+                        errorBgColor,
+                        warningColor,
+                        warningBgColor,
+                        groupColor,
+                    ) {
+                        styleLogLine(
+                            rawLine = line,
+                            defaultColor = defaultColor,
+                            timestampColor = timestampColor,
+                            errorColor = errorColor,
+                            errorBgColor = errorBgColor,
+                            warningColor = warningColor,
+                            warningBgColor = warningBgColor,
+                            groupColor = groupColor,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = (index + 1).toString(),
+                            style = LitHubCodeTextStyle,
+                            color = extended.textTertiary,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .widthIn(min = gutterWidth)
+                                .padding(horizontal = 10.dp),
+                        )
+                        Text(
+                            text = styledLine,
+                            style = LitHubCodeTextStyle,
+                            color = defaultColor,
+                            softWrap = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 10.dp, end = 12.dp),
+                        )
+                    }
+                }
+
+                if (hasMoreLines) {
+                    item(key = "show_all_log_lines") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showAllLines = true },
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    text = "Show all $totalLines lines",
+                                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun styleLogChunk(
+    lines: List<String>,
+    defaultColor: Color,
+    timestampColor: Color,
+    errorColor: Color,
+    errorBgColor: Color,
+    warningColor: Color,
+    warningBgColor: Color,
+    groupColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    lines.forEachIndexed { index, rawLine ->
+        append(
+            styleLogLine(
+                rawLine = rawLine,
+                defaultColor = defaultColor,
+                timestampColor = timestampColor,
+                errorColor = errorColor,
+                errorBgColor = errorBgColor,
+                warningColor = warningColor,
+                warningBgColor = warningBgColor,
+                groupColor = groupColor,
+            ),
+        )
+        if (index < lines.lastIndex) append('\n')
+    }
+}
+
+private fun styleLogLine(
+    rawLine: String,
+    defaultColor: Color,
+    timestampColor: Color,
+    errorColor: Color,
+    errorBgColor: Color,
+    warningColor: Color,
+    warningBgColor: Color,
+    groupColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    val cleanLine = ANSI_ESCAPE_REGEX.replace(rawLine, "").replace("\t", "    ")
+    val tsMatch = LOG_TIMESTAMP_REGEX.find(cleanLine)
+    val content = if (tsMatch != null) {
+        val tsEnd = tsMatch.range.last + 1
+        pushStyle(SpanStyle(color = timestampColor))
+        append(cleanLine.substring(0, tsEnd))
+        pop()
+        cleanLine.substring(tsEnd)
+    } else {
+        cleanLine
+    }
+
+    val isError = content.contains("##[error]", ignoreCase = true) ||
+        content.contains("Error:", ignoreCase = true) ||
+        content.contains("FAILED") ||
+        content.contains("FAILURE:", ignoreCase = true)
+    val isWarning = !isError && (
+        content.contains("##[warning]", ignoreCase = true) ||
+            content.contains("Warning:", ignoreCase = true) ||
+            content.contains("WARN:", ignoreCase = true)
+        )
+    val isGroup = !isError && !isWarning && (
+        content.startsWith("##[group]") || content.startsWith("##[endgroup]")
+        )
+
+    when {
+        isError -> {
+            pushStyle(SpanStyle(color = errorColor, background = errorBgColor))
+            append(content)
+            pop()
+        }
+        isWarning -> {
+            pushStyle(SpanStyle(color = warningColor, background = warningBgColor))
+            append(content)
+            pop()
+        }
+        isGroup -> {
+            pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.Medium))
+            append(content)
+            pop()
+        }
+        else -> {
+            pushStyle(SpanStyle(color = defaultColor))
+            append(content)
+            pop()
+        }
+    }
+}
+
+private fun isWorkflowFailure(status: String, conclusion: String?): Boolean =
+    conclusion.equals("failure", ignoreCase = true) ||
+        conclusion.equals("timed_out", ignoreCase = true) ||
+        conclusion.equals("action_required", ignoreCase = true)
+
+private fun formatWorkflowDuration(seconds: Long?): String? {
+    if (seconds == null || seconds < 0L) return null
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val secs = seconds % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${secs}s"
+        else -> "${secs}s"
+    }
+}
+
+@Composable
+private fun workflowRunStatusVisual(
+    run: WorkflowRunItem,
+): Triple<String, androidx.compose.ui.graphics.vector.ImageVector, Color> {
+    val extended = LitHubTheme.extendedColors
+    return when {
         run.conclusion == "cancelled" -> Triple(
             "Cancelled",
             LitHubIcons.Schedule,
@@ -2300,6 +3136,53 @@ private fun WorkflowRunRow(
             extended.amber,
         )
     }
+}
+
+@Composable
+private fun workflowJobStatusVisual(
+    status: String,
+    conclusion: String?,
+): Triple<String, androidx.compose.ui.graphics.vector.ImageVector, Color> {
+    val extended = LitHubTheme.extendedColors
+    return when {
+        conclusion.equals("success", ignoreCase = true) -> Triple(
+            "Success",
+            LitHubIcons.CheckCircle,
+            extended.emerald,
+        )
+        isWorkflowFailure(status, conclusion) -> Triple(
+            "Failed",
+            LitHubIcons.ErrorOutline,
+            extended.coral,
+        )
+        conclusion.equals("cancelled", ignoreCase = true) ||
+            conclusion.equals("skipped", ignoreCase = true) ||
+            conclusion.equals("neutral", ignoreCase = true) ||
+            conclusion.equals("stale", ignoreCase = true) -> Triple(
+            conclusion.orEmpty().replaceFirstChar { it.titlecase(Locale.getDefault()) },
+            LitHubIcons.Schedule,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        status.equals("in_progress", ignoreCase = true) -> Triple(
+            "In progress",
+            LitHubIcons.Sync,
+            MaterialTheme.colorScheme.primary,
+        )
+        else -> Triple(
+            "Pending",
+            LitHubIcons.Schedule,
+            extended.amber,
+        )
+    }
+}
+
+@Composable
+private fun WorkflowRunRow(
+    run: WorkflowRunItem,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val (statusDescription, icon, iconTint) = workflowRunStatusVisual(run)
 
     val primaryTitle = run.displayTitle.ifBlank { run.name }
     val metaLine = buildList {
@@ -2314,7 +3197,7 @@ private fun WorkflowRunRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = run.htmlUrl.isNotBlank(), onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

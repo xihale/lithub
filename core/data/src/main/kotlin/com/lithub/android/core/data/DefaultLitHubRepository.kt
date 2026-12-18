@@ -40,7 +40,9 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
+import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubBranchDto
 import com.lithub.android.core.network.GitHubCheckRunDto
@@ -62,7 +64,9 @@ import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubWorkflowJobDto
 import com.lithub.android.core.network.GitHubWorkflowRunDto
+import com.lithub.android.core.network.GitHubWorkflowStepDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
@@ -72,9 +76,12 @@ import com.lithub.android.core.network.GitHubUpdateIssueRequestDto
 import com.lithub.android.core.network.GitHubUpdatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.RepoPermissionsDto
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -85,6 +92,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import retrofit2.HttpException
 import timber.log.Timber
+import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
@@ -1034,6 +1042,34 @@ class DefaultLitHubRepository @Inject constructor(
         Timber.w(error, "Failed to fetch workflow runs for %s/%s", owner, repo)
     }
 
+    override suspend fun getWorkflowRunJobs(
+        owner: String,
+        name: String,
+        runId: Long,
+    ): Result<List<WorkflowJobItem>> = runCatching {
+        apiService.getWorkflowRunJobs(owner = owner, repo = name, runId = runId, perPage = 50)
+            .jobs
+            .map { it.toWorkflowJobItem() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch workflow run jobs for %s/%s run %d", owner, name, runId)
+    }
+
+    override suspend fun getWorkflowJobLogs(
+        owner: String,
+        name: String,
+        jobId: Long,
+    ): Result<String> = runCatching {
+        withContext(Dispatchers.IO) {
+            apiService.getWorkflowJobLogs(owner = owner, repo = name, jobId = jobId).use { body ->
+                readWorkflowJobLogs(body.byteStream())
+            }
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch workflow job logs for %s/%s job %d", owner, name, jobId)
+    }
+
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> = runCatching {
         apiService.getRepoContributors(owner = owner, repo = repo, perPage = 30)
             .map { it.toUserSummary() }
@@ -1950,6 +1986,87 @@ internal fun GitHubWorkflowRunDto.toWorkflowRunItem(): WorkflowRunItem {
         updatedAt = formatRelativeIsoTime(rawTimestamp).ifBlank { rawTimestamp },
         htmlUrl = htmlUrl.orEmpty(),
     )
+}
+
+internal fun computeIsoDurationSeconds(startedAt: String?, completedAt: String?): Long? {
+    val startStr = startedAt?.takeIf { it.isNotBlank() } ?: return null
+    val endStr = completedAt?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching {
+        val start = Instant.parse(startStr)
+        val end = Instant.parse(endStr)
+        Duration.between(start, end).seconds.coerceAtLeast(0L)
+    }.getOrNull()
+}
+
+internal fun GitHubWorkflowStepDto.toWorkflowStepItem(): WorkflowStepItem = WorkflowStepItem(
+    number = number,
+    name = name?.takeIf { it.isNotBlank() } ?: "Step $number",
+    status = status?.lowercase().orEmpty().ifBlank { "queued" },
+    conclusion = conclusion?.lowercase(),
+    durationSeconds = computeIsoDurationSeconds(startedAt, completedAt),
+)
+
+internal fun GitHubWorkflowJobDto.toWorkflowJobItem(): WorkflowJobItem = WorkflowJobItem(
+    id = id,
+    name = name?.takeIf { it.isNotBlank() } ?: "Job #$id",
+    status = status?.lowercase().orEmpty().ifBlank { "queued" },
+    conclusion = conclusion?.lowercase(),
+    runnerName = runnerName?.takeIf { it.isNotBlank() },
+    durationSeconds = computeIsoDurationSeconds(startedAt, completedAt),
+    htmlUrl = htmlUrl.orEmpty(),
+    steps = steps.orEmpty()
+        .sortedBy { it.number }
+        .map { it.toWorkflowStepItem() }
+        .toImmutableList(),
+)
+
+private const val MAX_WORKFLOW_LOG_BYTES = 512 * 1024
+private const val WORKFLOW_LOG_TRUNCATED_PREFIX = "... (showing last 512 KB of logs) ...\n"
+private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[0-9;]*[A-Za-z]")
+
+internal fun stripAnsiEscapeSequences(raw: String): String =
+    ANSI_ESCAPE_REGEX.replace(raw, "")
+
+internal fun readWorkflowJobLogs(
+    input: InputStream,
+    maxBytes: Int = MAX_WORKFLOW_LOG_BYTES,
+): String {
+    require(maxBytes > 0) { "maxBytes must be positive" }
+    val ring = ByteArray(maxBytes)
+    var writePos = 0
+    var totalRead = 0L
+    val chunk = ByteArray(minOf(8192, maxBytes))
+    while (true) {
+        val count = input.read(chunk)
+        if (count <= 0) break
+        totalRead += count
+        if (count >= maxBytes) {
+            System.arraycopy(chunk, count - maxBytes, ring, 0, maxBytes)
+            writePos = 0
+        } else {
+            val firstPart = minOf(count, maxBytes - writePos)
+            System.arraycopy(chunk, 0, ring, writePos, firstPart)
+            val remaining = count - firstPart
+            if (remaining > 0) {
+                System.arraycopy(chunk, firstPart, ring, 0, remaining)
+            }
+            writePos = (writePos + count) % maxBytes
+        }
+    }
+    val truncated = totalRead > maxBytes
+    val tailBytes = if (!truncated) {
+        ring.copyOf(totalRead.toInt())
+    } else {
+        ByteArray(maxBytes).also { out ->
+            val tailLen = maxBytes - writePos
+            System.arraycopy(ring, writePos, out, 0, tailLen)
+            if (writePos > 0) {
+                System.arraycopy(ring, 0, out, tailLen, writePos)
+            }
+        }
+    }
+    val decoded = stripAnsiEscapeSequences(String(tailBytes, StandardCharsets.UTF_8))
+    return if (truncated) WORKFLOW_LOG_TRUNCATED_PREFIX + decoded else decoded
 }
 
 internal fun GitHubReactionsDto?.toReactionMap(): Map<String, Int> {

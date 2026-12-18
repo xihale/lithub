@@ -20,6 +20,7 @@ import com.lithub.android.core.network.GitHubReleaseAssetDto
 import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.GitHubWorkflowJobsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.RepoPermissionsDto
 import com.lithub.android.core.model.CheckStatus
@@ -423,5 +424,124 @@ class GitHubMappersTest {
         assertEquals(CheckStatus.PENDING, mapped[3].status)
         assertEquals("cancelled", mapped[3].conclusion)
         assertEquals("", mapped[3].htmlUrl)
+    }
+
+    @Test
+    fun `deserializes real github actions jobs and steps json with duration calculation and nulls`() {
+        val json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+        }
+        val rawPayload = """
+            {
+              "total_count": 2,
+              "jobs": [
+                {
+                  "id": 9001001,
+                  "run_id": 50111826291,
+                  "name": "Build & Test",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "started_at": "2026-12-17T10:00:00Z",
+                  "completed_at": "2026-12-17T10:02:14Z",
+                  "runner_name": "GitHub Actions 4",
+                  "html_url": "https://github.com/xihale/lithub/actions/runs/50111826291/job/9001001",
+                  "steps": [
+                    {
+                      "name": "Run tests",
+                      "status": "completed",
+                      "conclusion": "failure",
+                      "number": 2,
+                      "started_at": "2026-12-17T10:00:15Z",
+                      "completed_at": "2026-12-17T10:02:14Z"
+                    },
+                    {
+                      "name": "Checkout",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 1,
+                      "started_at": "2026-12-17T10:00:00Z",
+                      "completed_at": "2026-12-17T10:00:12Z"
+                    }
+                  ]
+                },
+                {
+                  "id": 9001002,
+                  "run_id": 50111826291,
+                  "name": "Deploy",
+                  "status": "in_progress",
+                  "conclusion": null,
+                  "started_at": "2026-12-17T10:03:00Z",
+                  "completed_at": null,
+                  "runner_name": null,
+                  "html_url": null,
+                  "steps": [
+                    {
+                      "name": "Upload artifact",
+                      "status": "in_progress",
+                      "conclusion": null,
+                      "number": 1,
+                      "started_at": "2026-12-17T10:03:01Z",
+                      "completed_at": null
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<GitHubWorkflowJobsResponseDto>(rawPayload)
+        assertEquals(2, decoded.totalCount)
+        assertEquals(2, decoded.jobs.size)
+
+        val mapped = decoded.jobs.map { it.toWorkflowJobItem() }
+
+        val first = mapped[0]
+        assertEquals(9001001L, first.id)
+        assertEquals("Build & Test", first.name)
+        assertEquals("completed", first.status)
+        assertEquals("failure", first.conclusion)
+        assertEquals("GitHub Actions 4", first.runnerName)
+        assertEquals(134L, first.durationSeconds)
+        assertEquals("https://github.com/xihale/lithub/actions/runs/50111826291/job/9001001", first.htmlUrl)
+        assertEquals(2, first.steps.size)
+        // Sorted by step number
+        assertEquals(1, first.steps[0].number)
+        assertEquals("Checkout", first.steps[0].name)
+        assertEquals("success", first.steps[0].conclusion)
+        assertEquals(12L, first.steps[0].durationSeconds)
+        assertEquals(2, first.steps[1].number)
+        assertEquals("Run tests", first.steps[1].name)
+        assertEquals("failure", first.steps[1].conclusion)
+        assertEquals(119L, first.steps[1].durationSeconds)
+
+        val second = mapped[1]
+        assertEquals(9001002L, second.id)
+        assertEquals("in_progress", second.status)
+        assertEquals(null, second.conclusion)
+        assertEquals(null, second.runnerName)
+        assertEquals(null, second.durationSeconds)
+        assertEquals("", second.htmlUrl)
+        assertEquals(1, second.steps.size)
+        assertEquals(null, second.steps[0].conclusion)
+        assertEquals(null, second.steps[0].durationSeconds)
+    }
+
+    @Test
+    fun `strips ansi escape sequences and keeps tail when job logs exceed byte cap`() {
+        val rawLog = "2026-12-17T10:01:00Z \u001B[31;1m##[error]Test failed\u001B[0m\n" +
+            "2026-12-17T10:01:01Z \u001B[32mDone\u001B[0m"
+        val cleaned = stripAnsiEscapeSequences(rawLog)
+        assertEquals(
+            "2026-12-17T10:01:00Z ##[error]Test failed\n2026-12-17T10:01:01Z Done",
+            cleaned,
+        )
+
+        val oversized = "A".repeat(40) + "\u001B[31mTAIL_FAILURE\u001B[0m"
+        val capped = readWorkflowJobLogs(oversized.byteInputStream(), maxBytes = 25)
+        assertTrue(capped.startsWith("... (showing last 512 KB of logs) ...\n"))
+        assertTrue(capped.endsWith("TAIL_FAILURE"))
+        assertFalse(capped.contains("\u001B["))
     }
 }

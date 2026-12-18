@@ -3,6 +3,7 @@ package com.lithub.android.core.network
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -13,6 +14,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 @Serializable
 data class GitHubUserDto(
@@ -418,6 +420,36 @@ data class GitHubWorkflowRunDto(
 data class GitHubWorkflowRunsResponseDto(
     @SerialName("total_count") val totalCount: Int = 0,
     @SerialName("workflow_runs") val workflowRuns: List<GitHubWorkflowRunDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubWorkflowStepDto(
+    val name: String? = null,
+    val status: String? = null,
+    val conclusion: String? = null,
+    val number: Int = 0,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+)
+
+@Serializable
+data class GitHubWorkflowJobDto(
+    val id: Long = 0,
+    @SerialName("run_id") val runId: Long = 0,
+    val name: String? = null,
+    val status: String? = null,
+    val conclusion: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("runner_name") val runnerName: String? = null,
+    @SerialName("html_url") val htmlUrl: String? = null,
+    val steps: List<GitHubWorkflowStepDto>? = null,
+)
+
+@Serializable
+data class GitHubWorkflowJobsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val jobs: List<GitHubWorkflowJobDto> = emptyList(),
 )
 
 @Serializable
@@ -838,6 +870,22 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 25,
     ): GitHubWorkflowRunsResponseDto
+
+    @GET("repos/{owner}/{repo}/actions/runs/{runId}/jobs")
+    suspend fun getWorkflowRunJobs(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("runId") runId: Long,
+        @Query("per_page") perPage: Int = 50,
+    ): GitHubWorkflowJobsResponseDto
+
+    @Streaming
+    @GET("repos/{owner}/{repo}/actions/jobs/{jobId}/logs")
+    suspend fun getWorkflowJobLogs(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("jobId") jobId: Long,
+    ): ResponseBody
 
     @GET("repos/{owner}/{repo}/contributors")
     suspend fun getRepoContributors(

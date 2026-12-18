@@ -15,6 +15,7 @@ import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -40,6 +41,14 @@ data class RepoActionsSheetState(
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
+    val selectedRun: WorkflowRunItem? = null,
+    val jobs: ImmutableList<WorkflowJobItem> = persistentListOf(),
+    val isLoadingJobs: Boolean = false,
+    val jobsError: String? = null,
+    val selectedJob: WorkflowJobItem? = null,
+    val jobLogs: String? = null,
+    val isLoadingLogs: Boolean = false,
+    val logsError: String? = null,
 )
 
 data class RepoCodeBrowserState(
@@ -877,7 +886,176 @@ class RepoViewModel @Inject constructor(
     }
 
     fun dismissActionsSheet() {
-        sheetStates.update { it.copy(actionsSheet = it.actionsSheet.copy(isOpen = false)) }
+        sheetStates.update {
+            it.copy(
+                actionsSheet = it.actionsSheet.copy(
+                    isOpen = false,
+                    selectedRun = null,
+                    jobs = persistentListOf(),
+                    isLoadingJobs = false,
+                    jobsError = null,
+                    selectedJob = null,
+                    jobLogs = null,
+                    isLoadingLogs = false,
+                    logsError = null,
+                ),
+            )
+        }
+    }
+
+    fun navigateUpInActions() {
+        val current = sheetStates.value.actionsSheet
+        when {
+            current.selectedJob != null -> {
+                sheetStates.update {
+                    it.copy(
+                        actionsSheet = it.actionsSheet.copy(
+                            selectedJob = null,
+                            jobLogs = null,
+                            isLoadingLogs = false,
+                            logsError = null,
+                        ),
+                    )
+                }
+            }
+            current.selectedRun != null -> {
+                sheetStates.update {
+                    it.copy(
+                        actionsSheet = it.actionsSheet.copy(
+                            selectedRun = null,
+                            jobs = persistentListOf(),
+                            isLoadingJobs = false,
+                            jobsError = null,
+                            selectedJob = null,
+                            jobLogs = null,
+                            isLoadingLogs = false,
+                            logsError = null,
+                        ),
+                    )
+                }
+            }
+            else -> dismissActionsSheet()
+        }
+    }
+
+    fun openWorkflowRun(run: WorkflowRunItem) {
+        val key = repoKey.value ?: return
+        val runId = run.id.toLongOrNull()
+        if (runId == null) {
+            sheetStates.update {
+                it.copy(
+                    actionsSheet = it.actionsSheet.copy(
+                        selectedRun = run,
+                        jobs = persistentListOf(),
+                        isLoadingJobs = false,
+                        jobsError = "Unable to load jobs for this workflow run.",
+                        selectedJob = null,
+                        jobLogs = null,
+                        isLoadingLogs = false,
+                        logsError = null,
+                    ),
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    actionsSheet = it.actionsSheet.copy(
+                        selectedRun = run,
+                        jobs = persistentListOf(),
+                        isLoadingJobs = true,
+                        jobsError = null,
+                        selectedJob = null,
+                        jobLogs = null,
+                        isLoadingLogs = false,
+                        logsError = null,
+                    ),
+                )
+            }
+            repository.getWorkflowRunJobs(key.owner, key.name, runId)
+                .onSuccess { jobs ->
+                    if (repoKey.value != key || sheetStates.value.actionsSheet.selectedRun?.id != run.id) {
+                        return@onSuccess
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                jobs = jobs.toImmutableList(),
+                                isLoadingJobs = false,
+                                jobsError = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key || sheetStates.value.actionsSheet.selectedRun?.id != run.id) {
+                        return@onFailure
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                isLoadingJobs = false,
+                                jobsError = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun retryJobs() {
+        val run = sheetStates.value.actionsSheet.selectedRun ?: return
+        openWorkflowRun(run)
+    }
+
+    fun openWorkflowJobLogs(job: WorkflowJobItem) {
+        val key = repoKey.value ?: return
+        viewModelScope.launch {
+            sheetStates.update {
+                it.copy(
+                    actionsSheet = it.actionsSheet.copy(
+                        selectedJob = job,
+                        jobLogs = null,
+                        isLoadingLogs = true,
+                        logsError = null,
+                    ),
+                )
+            }
+            repository.getWorkflowJobLogs(key.owner, key.name, job.id)
+                .onSuccess { logs ->
+                    if (repoKey.value != key || sheetStates.value.actionsSheet.selectedJob?.id != job.id) {
+                        return@onSuccess
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                jobLogs = logs,
+                                isLoadingLogs = false,
+                                logsError = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key || sheetStates.value.actionsSheet.selectedJob?.id != job.id) {
+                        return@onFailure
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            actionsSheet = it.actionsSheet.copy(
+                                isLoadingLogs = false,
+                                logsError = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun retryJobLogs() {
+        val job = sheetStates.value.actionsSheet.selectedJob ?: return
+        openWorkflowJobLogs(job)
     }
 
     fun loadWorkflowRuns() {

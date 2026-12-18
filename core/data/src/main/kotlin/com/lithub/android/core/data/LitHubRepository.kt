@@ -24,6 +24,7 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.flow.Flow
 
@@ -115,6 +116,8 @@ interface LitHubRepository {
     suspend fun getCommitDetail(owner: String, repo: String, sha: String): Result<CommitDetail>
     suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>>
     suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>>
+    suspend fun getWorkflowRunJobs(owner: String, name: String, runId: Long): Result<List<WorkflowJobItem>>
+    suspend fun getWorkflowJobLogs(owner: String, name: String, jobId: Long): Result<String>
     suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>>
     suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>>
     suspend fun setRepoWatching(owner: String, repo: String, watch: Boolean): Result<Boolean>

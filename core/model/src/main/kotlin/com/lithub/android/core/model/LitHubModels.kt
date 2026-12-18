@@ -1,5 +1,7 @@
 package com.lithub.android.core.model
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -349,6 +351,25 @@ data class WorkflowRunItem(
     val actorLogin: String = "",
     val updatedAt: String = "",
     val htmlUrl: String = "",
+)
+
+data class WorkflowStepItem(
+    val number: Int,
+    val name: String,
+    val status: String,
+    val conclusion: String? = null,
+    val durationSeconds: Long? = null,
+)
+
+data class WorkflowJobItem(
+    val id: Long,
+    val name: String,
+    val status: String,
+    val conclusion: String? = null,
+    val runnerName: String? = null,
+    val durationSeconds: Long? = null,
+    val htmlUrl: String = "",
+    val steps: ImmutableList<WorkflowStepItem> = persistentListOf(),
 )
 
 @Serializable
