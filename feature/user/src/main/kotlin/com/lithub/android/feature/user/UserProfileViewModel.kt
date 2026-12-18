@@ -85,6 +85,7 @@ data class UserProfileUiState(
     val starredPage: Int = 1,
     val hasMoreStarred: Boolean = false,
     val isLoadingMoreStarred: Boolean = false,
+    val starredLoadMoreError: String? = null,
 
     // Social
     val socialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
@@ -174,6 +175,8 @@ class UserProfileViewModel @Inject constructor(
 
     private var activeUsername: String = ""
     private var initialLoadJob: Job? = null
+    private var refreshJob: Job? = null
+    private var profileJob: Job? = null
     private var reposJob: Job? = null
     private var eventsJob: Job? = null
     private var starredJob: Job? = null
@@ -273,7 +276,8 @@ class UserProfileViewModel @Inject constructor(
         val username = activeUsername
         if (username.isEmpty() || _uiState.value.isRefreshing) return
 
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
             try {
                 repository.withForceRefresh {
@@ -327,7 +331,9 @@ class UserProfileViewModel @Inject constructor(
                     }
                 }
             } finally {
-                _uiState.update { it.copy(isRefreshing = false) }
+                if (activeUsername.equals(username, ignoreCase = true)) {
+                    _uiState.update { it.copy(isRefreshing = false) }
+                }
             }
         }
     }
@@ -523,6 +529,7 @@ class UserProfileViewModel @Inject constructor(
             )
         }
 
+        val username = activeUsername
         statusJob?.cancel()
         statusJob = viewModelScope.launch {
             repository.updateUserStatus(
@@ -531,6 +538,7 @@ class UserProfileViewModel @Inject constructor(
                 busy = busy,
             ).fold(
                 onSuccess = { updated ->
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     val resolvedStatus = if (
                         isClearing ||
                         (updated.emoji.isNullOrBlank() &&
@@ -553,6 +561,7 @@ class UserProfileViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             isUpdatingStatus = false,
@@ -637,10 +646,12 @@ class UserProfileViewModel @Inject constructor(
         val trimmed = body.trim()
         if (trimmed.isEmpty() || _uiState.value.isPostingGistComment) return
 
+        val username = activeUsername
         _uiState.update { it.copy(isPostingGistComment = true) }
         viewModelScope.launch {
             repository.addGistComment(gist.id, trimmed).fold(
                 onSuccess = { created ->
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update { current ->
                         if (current.selectedGist?.id != gist.id) {
                             current.copy(isPostingGistComment = false)
@@ -667,6 +678,7 @@ class UserProfileViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             isPostingGistComment = false,
@@ -715,6 +727,7 @@ class UserProfileViewModel @Inject constructor(
             return
         }
 
+        val username = activeUsername
         _uiState.update { it.copy(isCreatingGist = true, createGistError = null) }
         viewModelScope.launch {
             repository.createGist(
@@ -723,6 +736,7 @@ class UserProfileViewModel @Inject constructor(
                 isPublic = isPublic,
             ).fold(
                 onSuccess = { created ->
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update { current ->
                         val updatedList = (listOf(created) + current.gists.filterNot { it.id == created.id })
                             .toImmutableList()
@@ -738,6 +752,7 @@ class UserProfileViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             isCreatingGist = false,
@@ -794,6 +809,7 @@ class UserProfileViewModel @Inject constructor(
             put(cleanFilename, content)
         }
 
+        val username = activeUsername
         _uiState.update { it.copy(isUpdatingGist = true, updateGistError = null) }
         viewModelScope.launch {
             repository.updateGist(
@@ -802,6 +818,7 @@ class UserProfileViewModel @Inject constructor(
                 files = filesPayload,
             ).fold(
                 onSuccess = { updated ->
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update { current ->
                         val updatedList = current.gists.map { item ->
                             if (item.id == updated.id) updated else item
@@ -818,6 +835,7 @@ class UserProfileViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             isUpdatingGist = false,
@@ -842,10 +860,12 @@ class UserProfileViewModel @Inject constructor(
     fun confirmDeleteGist() {
         val target = _uiState.value.deletingGist ?: return
         if (_uiState.value.isDeletingGist) return
+        val username = activeUsername
         _uiState.update { it.copy(isDeletingGist = true) }
         viewModelScope.launch {
             repository.deleteGist(target.id).fold(
                 onSuccess = {
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     gistDetailJob?.cancel()
                     gistCommentsJob?.cancel()
                     _uiState.update { current ->
@@ -861,6 +881,7 @@ class UserProfileViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             deletingGist = null,
@@ -892,7 +913,8 @@ class UserProfileViewModel @Inject constructor(
     fun retryProfile() {
         val username = activeUsername
         if (username.isEmpty()) return
-        viewModelScope.launch {
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingProfile = true, profileError = null) }
             fetchProfile(username)
         }
@@ -1047,7 +1069,7 @@ class UserProfileViewModel @Inject constructor(
         if (username.isEmpty() || !state.hasMoreStarred || state.isLoadingMoreStarred || state.isLoadingStarred) return
         val nextPage = state.starredPage + 1
         val useAuthenticated = state.profile?.isCurrentUser == true
-        _uiState.update { it.copy(isLoadingMoreStarred = true) }
+        _uiState.update { it.copy(isLoadingMoreStarred = true, starredLoadMoreError = null) }
         viewModelScope.launch {
             val result = if (useAuthenticated) {
                 repository.getAuthenticatedUserStarredReposPaged(page = nextPage)
@@ -1065,16 +1087,19 @@ class UserProfileViewModel @Inject constructor(
                             starredPage = paged.page,
                             hasMoreStarred = paged.hasNextPage,
                             isLoadingMoreStarred = false,
+                            starredLoadMoreError = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    val message = GitHubErrorFormatter.format(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreStarred = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            starredLoadMoreError = message,
+                            snackbarMessage = message,
                         )
                     }
                 },
@@ -1311,7 +1336,7 @@ class UserProfileViewModel @Inject constructor(
     private suspend fun fetchContributionCalendar(username: String) {
         repository.getUserContributionCalendar(username)
             .onSuccess { calendar ->
-                if (activeUsername == username) {
+                if (activeUsername.equals(username, ignoreCase = true)) {
                     _uiState.update { it.copy(contributionCalendar = calendar) }
                 }
             }
@@ -1351,7 +1376,14 @@ class UserProfileViewModel @Inject constructor(
 
     private suspend fun fetchStarredRepos(username: String, force: Boolean) {
         if (!force && _uiState.value.starredLoaded) return
-        _uiState.update { it.copy(isLoadingStarred = true, starredError = null, isLoadingMoreStarred = false) }
+        _uiState.update {
+            it.copy(
+                isLoadingStarred = true,
+                starredError = null,
+                isLoadingMoreStarred = false,
+                starredLoadMoreError = null,
+            )
+        }
         val useAuthenticated = _uiState.value.profile?.isCurrentUser == true
         val result = if (useAuthenticated) {
             repository.getAuthenticatedUserStarredReposPaged(page = 1)
@@ -1370,6 +1402,7 @@ class UserProfileViewModel @Inject constructor(
                         starredPage = paged.page,
                         hasMoreStarred = paged.hasNextPage,
                         isLoadingMoreStarred = false,
+                        starredLoadMoreError = null,
                     )
                 }
             },
@@ -1382,6 +1415,7 @@ class UserProfileViewModel @Inject constructor(
                         starredError = GitHubErrorFormatter.format(error),
                         hasMoreStarred = false,
                         isLoadingMoreStarred = false,
+                        starredLoadMoreError = null,
                     )
                 }
             },
@@ -1624,6 +1658,8 @@ class UserProfileViewModel @Inject constructor(
 
     private fun cancelAllJobs() {
         initialLoadJob?.cancel()
+        refreshJob?.cancel()
+        profileJob?.cancel()
         reposJob?.cancel()
         eventsJob?.cancel()
         starredJob?.cancel()

@@ -14,16 +14,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -31,15 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,10 +64,11 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -81,6 +80,7 @@ import androidx.compose.runtime.Immutable
 import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
+import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -513,7 +513,6 @@ private fun formatDiscussionError(error: Throwable, actionVerb: String): Pair<St
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RepoDiscussionsSheet(
     owner: String,
@@ -522,7 +521,6 @@ fun RepoDiscussionsSheet(
 ) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val uriHandler = LocalUriHandler.current
     var showCreateDialog by remember { mutableStateOf(false) }
 
@@ -530,71 +528,90 @@ fun RepoDiscussionsSheet(
         viewModel.bind(owner, repo)
     }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    val onBack: () -> Unit = {
+        if (uiState.activeDiscussionNumber != null) {
+            viewModel.closeDetail()
+        } else {
+            onDismiss()
+        }
+    }
+
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onBack,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-        ) {
-            DiscussionsSheetHeader(
-                owner = owner,
-                repo = repo,
-                uiState = uiState,
-                onBackToList = viewModel::closeDetail,
-                onNewDiscussion = {
-                    viewModel.dismissActionBanner()
-                    showCreateDialog = true
-                },
-                onOpenExternal = { url ->
-                    runCatching { uriHandler.openUri(url) }
-                },
-                onDismiss = onDismiss,
-            )
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    DiscussionsSheetHeader(
+                        owner = owner,
+                        repo = repo,
+                        uiState = uiState,
+                        onBack = onBack,
+                        onNewDiscussion = {
+                            viewModel.dismissActionBanner()
+                            showCreateDialog = true
+                        },
+                        onOpenExternal = { url ->
+                            runCatching { uriHandler.openUri(url) }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                if (!uiState.actionBannerError.isNullOrBlank() && !showCreateDialog) {
+                    DiscussionErrorBanner(
+                        message = uiState.actionBannerError.orEmpty(),
+                        isScopeError = uiState.actionBannerIsScopeError,
+                        onDismiss = viewModel::dismissActionBanner,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
 
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            if (!uiState.actionBannerError.isNullOrBlank() && !showCreateDialog) {
-                DiscussionErrorBanner(
-                    message = uiState.actionBannerError.orEmpty(),
-                    isScopeError = uiState.actionBannerIsScopeError,
-                    onDismiss = viewModel::dismissActionBanner,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            }
-
-            if (uiState.activeDiscussionNumber == null) {
-                DiscussionsListBody(
-                    uiState = uiState,
-                    onSelectCategory = viewModel::selectCategory,
-                    onOpenDiscussion = viewModel::openDiscussion,
-                    onRetry = viewModel::refreshList,
-                    onNewDiscussion = {
-                        viewModel.dismissActionBanner()
-                        showCreateDialog = true
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
-            } else {
-                DiscussionDetailBody(
-                    owner = owner,
-                    repo = repo,
-                    uiState = uiState,
-                    onRetry = viewModel::refreshDetail,
-                    onReplyTo = viewModel::setReplyingTo,
-                    onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
-                    onSubmitComment = viewModel::submitComment,
-                    onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
+                if (uiState.activeDiscussionNumber == null) {
+                    DiscussionsListBody(
+                        uiState = uiState,
+                        onSelectCategory = viewModel::selectCategory,
+                        onOpenDiscussion = viewModel::openDiscussion,
+                        onRetry = viewModel::refreshList,
+                        onNewDiscussion = {
+                            viewModel.dismissActionBanner()
+                            showCreateDialog = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                } else {
+                    DiscussionDetailBody(
+                        owner = owner,
+                        repo = repo,
+                        uiState = uiState,
+                        onRetry = viewModel::refreshDetail,
+                        onReplyTo = viewModel::setReplyingTo,
+                        onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
+                        onSubmitComment = viewModel::submitComment,
+                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
             }
         }
     }
@@ -629,99 +646,79 @@ private fun DiscussionsSheetHeader(
     owner: String,
     repo: String,
     uiState: RepoDiscussionsUiState,
-    onBackToList: () -> Unit,
+    onBack: () -> Unit,
     onNewDiscussion: () -> Unit,
     onOpenExternal: (String) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val activeNumber = uiState.activeDiscussionNumber
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (activeNumber != null) {
-            IconButton(onClick = onBackToList) {
+    LitHubTopAppBar(
+        modifier = Modifier.statusBarsPadding(),
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        navigationIcon = {
+            IconButton(onClick = onBack) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
-                    contentDescription = "Back to discussions",
+                    contentDescription = if (activeNumber != null) "Back to discussions" else "Back",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-        } else {
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = LitHubIcons.Chat,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = if (activeNumber != null) "Discussion #$activeNumber" else "Discussions",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (activeNumber != null) {
-                    uiState.activeDetail?.summary?.categoryName?.takeIf { it.isNotBlank() }
-                        ?: "$owner/$repo"
-                } else {
-                    "$owner/$repo"
-                },
-                style = LitHubMetaTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        if (activeNumber == null) {
-            TextButton(
-                onClick = onNewDiscussion,
-                enabled = !uiState.isCreatingDiscussion,
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+        },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = "New",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = if (activeNumber != null) "Discussion #$activeNumber" else "Discussions",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (activeNumber != null) {
+                        uiState.activeDetail?.summary?.categoryName?.takeIf { it.isNotBlank() }
+                            ?: "$owner/$repo"
+                    } else {
+                        "$owner/$repo"
+                    },
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        } else {
-            val externalUrl = uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
-                ?: "https://github.com/$owner/$repo/discussions/$activeNumber"
-            IconButton(onClick = { onOpenExternal(externalUrl) }) {
-                Icon(
-                    imageVector = LitHubIcons.OpenInNew,
-                    contentDescription = "Open in GitHub",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+        },
+        actions = {
+            if (activeNumber == null) {
+                TextButton(
+                    onClick = onNewDiscussion,
+                    enabled = !uiState.isCreatingDiscussion,
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "New",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            } else {
+                val externalUrl = uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
+                    ?: "https://github.com/$owner/$repo/discussions/$activeNumber"
+                IconButton(onClick = { onOpenExternal(externalUrl) }) {
+                    Icon(
+                        imageVector = LitHubIcons.OpenInNew,
+                        contentDescription = "Open in GitHub",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-        }
-
-        IconButton(onClick = onDismiss) {
-            Icon(
-                imageVector = LitHubIcons.Close,
-                contentDescription = "Close discussions",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -751,7 +748,7 @@ private fun DiscussionsListBody(
                 uiState.categories.forEach { category ->
                     val label = buildString {
                         if (category.emoji.isNotBlank()) {
-                            append(category.emoji.trim())
+                            append(GitHubEmoji.resolveShortcode(category.emoji))
                             append(' ')
                         }
                         append(category.name)
@@ -864,7 +861,7 @@ private fun DiscussionListRow(
             if (discussion.categoryName.isNotBlank()) {
                 val categoryText = buildString {
                     if (discussion.categoryEmoji.isNotBlank()) {
-                        append(discussion.categoryEmoji.trim())
+                        append(GitHubEmoji.resolveShortcode(discussion.categoryEmoji))
                         append(' ')
                     }
                     append(discussion.categoryName)
@@ -1126,7 +1123,7 @@ private fun DiscussionDetailHeader(
             if (summary.categoryName.isNotBlank()) {
                 val categoryText = buildString {
                     if (summary.categoryEmoji.isNotBlank()) {
-                        append(summary.categoryEmoji.trim())
+                        append(GitHubEmoji.resolveShortcode(summary.categoryEmoji))
                         append(' ')
                     }
                     append(summary.categoryName)
@@ -1560,7 +1557,7 @@ private fun CreateDiscussionDialog(
                             categories.forEach { category ->
                                 val label = buildString {
                                     if (category.emoji.isNotBlank()) {
-                                        append(category.emoji.trim())
+                                        append(GitHubEmoji.resolveShortcode(category.emoji))
                                         append(' ')
                                     }
                                     append(category.name)

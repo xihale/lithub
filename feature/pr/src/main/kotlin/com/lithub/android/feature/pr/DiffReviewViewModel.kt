@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -141,6 +142,8 @@ private data class DiffLocalState(
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
+    val loadedFilesKey: DiffKey? = null,
+    val loadedFiles: List<DiffFile> = emptyList(),
     val filesPage: Int = 1,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
@@ -163,13 +166,17 @@ class DiffReviewViewModel @Inject constructor(
         .filterNotNull()
         .flatMapLatest { key ->
             repository.observeDiffFiles(key.repoFullName, key.prNumber)
+                .onStart { emit(emptyList()) }
         }
 
     private val mergedDomainState = combine(
         diffKey,
         observedFiles,
         localState,
-    ) { key, files, local ->
+    ) { key, observed, local ->
+        val files = observed.ifEmpty {
+            if (key != null && local.loadedFilesKey == key) local.loadedFiles else emptyList()
+        }
         val threadsByPathFromGraphQl = local.reviewThreads
             .map { thread ->
                 val resolvedOverride = local.threadResolvedOverrides[thread.threadId]
@@ -305,7 +312,12 @@ class DiffReviewViewModel @Inject constructor(
             draftState.value = DiffDraftState()
             localState.update {
                 it.copy(
+                    selectedFileIndex = 0,
                     isLoading = true,
+                    loadedFilesKey = null,
+                    loadedFiles = emptyList(),
+                    addedInlineComments = emptyMap(),
+                    snackbarMessage = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -349,6 +361,8 @@ class DiffReviewViewModel @Inject constructor(
                     if (diffKey.value != expectedKey) return@launch
                     localState.update {
                         it.copy(
+                            loadedFilesKey = expectedKey,
+                            loadedFiles = paged.items,
                             isLoading = false,
                             filesPage = paged.page,
                             hasMoreFiles = paged.hasNextPage,
@@ -358,10 +372,12 @@ class DiffReviewViewModel @Inject constructor(
                 }
                 .onFailure {
                     if (diffKey.value != expectedKey) return@launch
-                    repository.getDiffFiles(repoFullName, prNumber)
+                    val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
                     if (diffKey.value != expectedKey) return@launch
                     localState.update {
                         it.copy(
+                            loadedFilesKey = expectedKey,
+                            loadedFiles = fallbackFiles,
                             isLoading = false,
                             filesPage = 1,
                             hasMoreFiles = false,
@@ -440,6 +456,7 @@ class DiffReviewViewModel @Inject constructor(
                 prNumber = key.prNumber,
                 page = nextPage,
             ).onSuccess { paged ->
+                if (diffKey.value != key) return@launch
                 localState.update { current ->
                     val nextSelectedIndex = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
                         previousLastIndex + 1
@@ -462,6 +479,7 @@ class DiffReviewViewModel @Inject constructor(
                     )
                 }
             }.onFailure { error ->
+                if (diffKey.value != key) return@launch
                 localState.update {
                     it.copy(
                         isLoadingMoreFiles = false,

@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -87,6 +89,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -611,7 +614,6 @@ private fun StarListOptionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ForkRepoSheet(
     repoFullName: String,
@@ -621,119 +623,76 @@ internal fun ForkRepoSheet(
     onConfirmFork: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
-    LitHubModalBottomSheet(
+    LitHubAlertDialog(
         onDismissRequest = { if (!isForking) onDismiss() },
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Fork $repoName",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = repoFullName,
-                    style = LitHubMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.size(12.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.CallSplit,
-                    contentDescription = null,
-                    tint = if (hasForked) extended.emerald else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(18.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+        icon = {
+            Icon(
+                imageVector = LitHubIcons.CallSplit,
+                contentDescription = null,
+                tint = if (hasForked) extended.emerald else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        },
+        title = {
+            Text(
+                text = "Fork $repoName",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Create a personal fork",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (hasForked) {
-                            RepoMicroTag(
-                                label = "Forked",
-                                containerColor = extended.emerald.copy(alpha = 0.14f),
-                                contentColor = extended.emerald,
-                            )
-                        }
-                    }
                     Text(
-                        text = "Create a copy of $repoFullName under your GitHub account so you can experiment freely or open pull requests.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Create a personal fork",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                }
-            }
-
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !isForking,
-                ) {
-                    Text("Cancel")
-                }
-                Button(
-                    onClick = onConfirmFork,
-                    enabled = !isForking,
-                    shape = LitHubControlShape,
-                ) {
-                    if (isForking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                    if (hasForked) {
+                        RepoMicroTag(
+                            label = "Forked",
+                            containerColor = extended.emerald.copy(alpha = 0.14f),
+                            contentColor = extended.emerald,
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(if (isForking) "Forking…" else "Fork")
                 }
+                Text(
+                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment freely or open pull requests.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-    }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmFork,
+                enabled = !isForking,
+                shape = LitHubControlShape,
+            ) {
+                if (isForking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(if (isForking) "Forking…" else "Fork")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isForking,
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1868,26 +1827,20 @@ internal fun RepoIssuesScreen(
     }
 
     if (state.isComposerOpen) {
-        val composerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        LitHubModalBottomSheet(
-            onDismissRequest = { if (!state.isCreatingIssue) onDismissComposer() },
-            sheetState = composerSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        LitHubPredictiveBackContainer(
+            enabled = true,
+            onBack = { if (!state.isCreatingIssue) onDismissComposer() },
+            showScrim = false,
+            maxScaleDelta = 0.06f,
+            maxShiftDp = 18.dp,
+            maxCornerRadius = 24.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                NewIssueComposerContent(
-                    repoFullName = "$owner/$repoName",
-                    isSubmitting = state.isCreatingIssue,
-                    onCancel = onDismissComposer,
-                    onSubmit = onCreateIssue,
-                )
-            }
+            NewIssueComposerContent(
+                repoFullName = "$owner/$repoName",
+                isSubmitting = state.isCreatingIssue,
+                onCancel = onDismissComposer,
+                onSubmit = onCreateIssue,
+            )
         }
     }
 }
@@ -2020,6 +1973,7 @@ private fun RepoIssueRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewIssueComposerContent(
     repoFullName: String,
@@ -2030,81 +1984,103 @@ private fun NewIssueComposerContent(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "New Issue",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (!isSubmitting) onCancel() },
+                            enabled = !isSubmitting,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "New Issue",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = repoFullName,
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
                 )
-                Text(
-                    text = repoFullName,
-                    style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
-            TextButton(
-                onClick = onCancel,
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LitHubOutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                placeholder = { Text("Concise summary of the issue") },
+                singleLine = true,
                 enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LitHubOutlinedTextField(
+                value = body,
+                onValueChange = { body = it },
+                label = { Text("Description (Markdown)") },
+                placeholder = { Text("Steps to reproduce, context, or expected behavior...") },
+                minLines = 6,
+                maxLines = 16,
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Cancel")
-            }
-        }
-
-        LitHubOutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text("Title") },
-            placeholder = { Text("Concise summary of the issue") },
-            singleLine = true,
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        LitHubOutlinedTextField(
-            value = body,
-            onValueChange = { body = it },
-            label = { Text("Description (Markdown)") },
-            placeholder = { Text("Steps to reproduce, context, or expected behavior...") },
-            minLines = 4,
-            maxLines = 8,
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = { onSubmit(title, body) },
-                enabled = title.isNotBlank() && !isSubmitting,
-                shape = LitHubControlShape,
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { onSubmit(title, body) },
+                    enabled = title.isNotBlank() && !isSubmitting,
+                    shape = LitHubControlShape,
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Create Issue")
                 }
-                Text("Create Issue")
             }
         }
     }
@@ -2324,36 +2300,31 @@ internal fun RepoPullRequestsScreen(
     }
 
     if (state.isComposerOpen) {
-        val composerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        LitHubModalBottomSheet(
-            onDismissRequest = { if (!state.isCreatingPr) onDismissComposer() },
-            sheetState = composerSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        LitHubPredictiveBackContainer(
+            enabled = true,
+            onBack = { if (!state.isCreatingPr) onDismissComposer() },
+            showScrim = false,
+            maxScaleDelta = 0.06f,
+            maxShiftDp = 18.dp,
+            maxCornerRadius = 24.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                CreatePullRequestSheetContent(
-                    repoFullName = "$owner/$repoName",
-                    defaultBranch = defaultBranch.ifBlank { "main" },
-                    activeBranch = activeBranch,
-                    branches = state.branches,
-                    isLoadingBranches = state.isLoadingBranches,
-                    branchesError = state.branchesError,
-                    isSubmitting = state.isCreatingPr,
-                    onRetryBranches = onRetryBranches,
-                    onCancel = onDismissComposer,
-                    onSubmit = onCreatePullRequest,
-                )
-            }
+            CreatePullRequestSheetContent(
+                repoFullName = "$owner/$repoName",
+                defaultBranch = defaultBranch.ifBlank { "main" },
+                activeBranch = activeBranch,
+                branches = state.branches,
+                isLoadingBranches = state.isLoadingBranches,
+                branchesError = state.branchesError,
+                isSubmitting = state.isCreatingPr,
+                onRetryBranches = onRetryBranches,
+                onCancel = onDismissComposer,
+                onSubmit = onCreatePullRequest,
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreatePullRequestSheetContent(
     repoFullName: String,
@@ -2405,178 +2376,200 @@ private fun CreatePullRequestSheetContent(
         !sameBranchError &&
         !isSubmitting
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "New Pull Request",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = repoFullName,
-                    style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSubmitting,
-            ) {
-                Text("Cancel")
-            }
-        }
-
-        // Branch pickers: Base <- Head
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FlatBranchPickerField(
-                    label = "Base",
-                    selectedBranch = baseBranch,
-                    branches = branchNames,
-                    isLoading = isLoadingBranches,
-                    enabled = !isSubmitting,
-                    onSelect = { baseBranch = it },
-                    modifier = Modifier.weight(1f),
-                )
-                FlatBranchPickerField(
-                    label = "Compare (head)",
-                    selectedBranch = headBranch.ifBlank { "Select branch" },
-                    branches = branchNames,
-                    isLoading = isLoadingBranches,
-                    enabled = !isSubmitting,
-                    onSelect = {
-                        hasUserPickedHead = true
-                        headBranch = it
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (!isSubmitting) onCancel() },
+                            enabled = !isSubmitting,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     },
-                    modifier = Modifier.weight(1f),
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "New Pull Request",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = repoFullName,
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
                 )
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
-
-            if (branchesError != null) {
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Branch pickers: Base <- Head
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = branchesError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    FlatBranchPickerField(
+                        label = "Base",
+                        selectedBranch = baseBranch,
+                        branches = branchNames,
+                        isLoading = isLoadingBranches,
+                        enabled = !isSubmitting,
+                        onSelect = { baseBranch = it },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onRetryBranches, enabled = !isSubmitting) {
-                        Text("Retry")
-                    }
-                }
-            } else if (sameBranchError) {
-                Text(
-                    text = "Head and base branches must be different.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else if (!isLoadingBranches && branchNames.size <= 1) {
-                Text(
-                    text = "Only one branch found. Push another branch to open a pull request.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
-                )
-            }
-        }
-
-        LitHubOutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text("Title") },
-            placeholder = { Text("Concise summary of the pull request") },
-            singleLine = true,
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        LitHubOutlinedTextField(
-            value = body,
-            onValueChange = { body = it },
-            label = { Text("Description (Markdown)") },
-            placeholder = { Text("Explain what changed and why...") },
-            minLines = 4,
-            maxLines = 8,
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Create as draft",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Cannot be merged until marked ready for review.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = isDraft,
-                onCheckedChange = { isDraft = it },
-                enabled = !isSubmitting,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = { onSubmit(title, body, headBranch, baseBranch, isDraft) },
-                enabled = canSubmit,
-                shape = LitHubControlShape,
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                    FlatBranchPickerField(
+                        label = "Compare (head)",
+                        selectedBranch = headBranch.ifBlank { "Select branch" },
+                        branches = branchNames,
+                        isLoading = isLoadingBranches,
+                        enabled = !isSubmitting,
+                        onSelect = {
+                            hasUserPickedHead = true
+                            headBranch = it
+                        },
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
+
+                if (branchesError != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = branchesError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onRetryBranches, enabled = !isSubmitting) {
+                            Text("Retry")
+                        }
+                    }
+                } else if (sameBranchError) {
+                    Text(
+                        text = "Head and base branches must be different.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (!isLoadingBranches && branchNames.size <= 1) {
+                    Text(
+                        text = "Only one branch found. Push another branch to open a pull request.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+
+            LitHubOutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                placeholder = { Text("Concise summary of the pull request") },
+                singleLine = true,
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LitHubOutlinedTextField(
+                value = body,
+                onValueChange = { body = it },
+                label = { Text("Description (Markdown)") },
+                placeholder = { Text("Explain what changed and why...") },
+                minLines = 5,
+                maxLines = 14,
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Create as draft",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Cannot be merged until marked ready for review.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = isDraft,
+                    onCheckedChange = { isDraft = it },
+                    enabled = !isSubmitting,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { onSubmit(title, body, headBranch, baseBranch, isDraft) },
+                    enabled = canSubmit,
+                    shape = LitHubControlShape,
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
+                }
             }
         }
     }
@@ -3441,33 +3434,125 @@ private fun ReleaseDetailSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val publishedRelative = remember(release.publishedAt) { formatRelativeTime(release.publishedAt) }
+    val releaseTitle = release.name.ifBlank { release.tagName }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = { if (!isDeleting) onDismiss() },
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = { if (!isDeleting) onDismiss() },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { if (!isDeleting) onDismiss() },
+                                enabled = !isDeleting,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = releaseTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (release.name.isNotBlank() && release.tagName.isNotBlank() && release.name != release.tagName) {
+                                    Text(
+                                        text = release.tagName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            if (canManageReleases) {
+                                IconButton(
+                                    onClick = onEdit,
+                                    enabled = !isDeleting,
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.Edit,
+                                        contentDescription = "Edit release",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { confirmDelete = true },
+                                    enabled = !isDeleting,
+                                ) {
+                                    if (isDeleting) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = LitHubIcons.DeleteOutline,
+                                            contentDescription = "Delete release",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (release.htmlUrl.isNotBlank()) {
+                                val externalUrlOpener = LocalExternalUrlOpener.current
+                                IconButton(
+                                    onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.OpenInNew,
+                                        contentDescription = "Open release in browser",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -3505,126 +3590,63 @@ private fun ReleaseDetailSheet(
                         )
                     }
                 }
-                if (release.htmlUrl.isNotBlank()) {
-                    val externalUrlOpener = LocalExternalUrlOpener.current
-                    IconButton(
-                        onClick = { externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl) },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.OpenInNew,
-                            contentDescription = "Open release in browser",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+
+                val metaLine = listOf(release.authorLogin, publishedRelative)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (metaLine.isNotBlank()) {
+                    Text(
+                        text = metaLine,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
 
-            Text(
-                text = release.name.ifBlank { release.tagName },
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            val metaLine = listOf(release.authorLogin, publishedRelative)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (canManageReleases) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilledTonalButton(
-                        onClick = onEdit,
-                        enabled = !isDeleting,
-                        shape = LitHubControlShape,
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit")
-                    }
-                    TextButton(
-                        onClick = { confirmDelete = true },
-                        enabled = !isDeleting,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        if (isDeleting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = LitHubIcons.DeleteOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete")
-                    }
-                }
-            }
-
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            if (release.body.isNotBlank()) {
-                LitHubMarkdown(
-                    markdown = release.body,
-                    baseRawImageUrl = baseRawImageUrl,
-                    baseWebUrl = baseWebUrl,
-                    onLinkClick = onOpenUrl,
-                    onUserClick = onUserClick,
-                )
-            } else {
-                Text(
-                    text = "No release notes provided.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (release.assets.isNotEmpty()) {
                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                Text(
-                    text = "ASSETS (${release.assets.size})",
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .background(extended.surfaceInset),
-                ) {
-                    release.assets.forEachIndexed { index, asset ->
-                        ReleaseAssetRow(
-                            asset = asset,
-                            downloadTask = downloadsByUrl[asset.downloadUrl],
-                            onDownloadAsset = onDownloadAsset,
-                            onPauseDownload = onPauseDownload,
-                            onResumeDownload = onResumeDownload,
-                            onRetryDownload = onRetryDownload,
-                            onCancelDownload = onCancelDownload,
-                            onOpenUrl = onOpenUrl,
-                        )
-                        if (index < release.assets.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
+
+                if (release.body.isNotBlank()) {
+                    LitHubMarkdown(
+                        markdown = release.body,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                        onLinkClick = onOpenUrl,
+                        onUserClick = onUserClick,
+                    )
+                } else {
+                    Text(
+                        text = "No release notes provided.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (release.assets.isNotEmpty()) {
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    Text(
+                        text = "ASSETS (${release.assets.size})",
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(LitHubControlShape)
+                            .background(extended.surfaceInset),
+                    ) {
+                        release.assets.forEachIndexed { index, asset ->
+                            ReleaseAssetRow(
+                                asset = asset,
+                                downloadTask = downloadsByUrl[asset.downloadUrl],
+                                onDownloadAsset = onDownloadAsset,
+                                onPauseDownload = onPauseDownload,
+                                onResumeDownload = onResumeDownload,
+                                onRetryDownload = onRetryDownload,
+                                onCancelDownload = onCancelDownload,
+                                onOpenUrl = onOpenUrl,
+                            )
+                            if (index < release.assets.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
+                            }
                         }
                     }
                 }
@@ -3669,7 +3691,6 @@ private fun ReleaseComposerSheet(
     onSave: (tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var tagName by remember(editingRelease) { mutableStateOf(editingRelease?.tagName.orEmpty()) }
     var releaseName by remember(editingRelease) { mutableStateOf(editingRelease?.name.orEmpty()) }
     var releaseBody by remember(editingRelease) { mutableStateOf(editingRelease?.body.orEmpty()) }
@@ -3677,168 +3698,192 @@ private fun ReleaseComposerSheet(
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
 
-    LitHubModalBottomSheet(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = { if (!isSaving) onDismiss() },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (isEditing) "Edit release" else "New release",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !isSaving,
-                ) {
-                    Text("Cancel")
-                }
-            }
-
-            LitHubOutlinedTextField(
-                value = tagName,
-                onValueChange = { tagName = it },
-                label = { Text("Tag name") },
-                placeholder = { Text("v1.0.0") },
-                singleLine = true,
-                enabled = !isSaving,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            LitHubOutlinedTextField(
-                value = releaseName,
-                onValueChange = { releaseName = it },
-                label = { Text("Release title") },
-                placeholder = { Text("Optional title (defaults to tag)") },
-                singleLine = true,
-                enabled = !isSaving,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "RELEASE NOTES",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = {
-                        onGenerateNotes(tagName.trim()) { generated ->
-                            releaseBody = if (releaseBody.isBlank()) {
-                                generated
-                            } else {
-                                "${releaseBody.trimEnd()}\n\n$generated"
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { if (!isSaving) onDismiss() },
+                                enabled = !isSaving,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
-                        }
-                    },
-                    enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
-                ) {
-                    if (isGeneratingNotes) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    } else {
-                        Icon(
-                            imageVector = LitHubIcons.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    Text("Auto-generate notes")
+                        },
+                        title = {
+                            Text(
+                                text = if (isEditing) "Edit release" else "New release",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
-            }
-
-            LitHubOutlinedTextField(
-                value = releaseBody,
-                onValueChange = { releaseBody = it },
-                placeholder = { Text("Describe changes in this release (Markdown supported)") },
-                minLines = 5,
-                maxLines = 12,
-                enabled = !isSaving,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Save as draft",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Switch(
-                    checked = isDraft,
-                    onCheckedChange = { isDraft = it },
+                LitHubOutlinedTextField(
+                    value = tagName,
+                    onValueChange = { tagName = it },
+                    label = { Text("Tag name") },
+                    placeholder = { Text("v1.0.0") },
+                    singleLine = true,
                     enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Mark as pre-release",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Switch(
-                    checked = isPrerelease,
-                    onCheckedChange = { isPrerelease = it },
+                LitHubOutlinedTextField(
+                    value = releaseName,
+                    onValueChange = { releaseName = it },
+                    label = { Text("Release title") },
+                    placeholder = { Text("Optional title (defaults to tag)") },
+                    singleLine = true,
                     enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                Button(
-                    onClick = {
-                        onSave(
-                            tagName.trim(),
-                            releaseName.trim(),
-                            releaseBody.trim(),
-                            isDraft,
-                            isPrerelease,
-                        )
-                    },
-                    enabled = tagName.isNotBlank() && !isSaving,
-                    shape = LitHubControlShape,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "RELEASE NOTES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = {
+                            onGenerateNotes(tagName.trim()) { generated ->
+                                releaseBody = if (releaseBody.isBlank()) {
+                                    generated
+                                } else {
+                                    "${releaseBody.trimEnd()}\n\n$generated"
+                                }
+                            }
+                        },
+                        enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
+                    ) {
+                        if (isGeneratingNotes) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        } else {
+                            Icon(
+                                imageVector = LitHubIcons.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text("Auto-generate notes")
                     }
-                    Text(if (isEditing) "Save changes" else if (isDraft) "Save draft" else "Publish release")
+                }
+
+                LitHubOutlinedTextField(
+                    value = releaseBody,
+                    onValueChange = { releaseBody = it },
+                    placeholder = { Text("Describe changes in this release (Markdown supported)") },
+                    minLines = 5,
+                    maxLines = 14,
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Save as draft",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Switch(
+                        checked = isDraft,
+                        onCheckedChange = { isDraft = it },
+                        enabled = !isSaving,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Mark as pre-release",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Switch(
+                        checked = isPrerelease,
+                        onCheckedChange = { isPrerelease = it },
+                        enabled = !isSaving,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Button(
+                        onClick = {
+                            onSave(
+                                tagName.trim(),
+                                releaseName.trim(),
+                                releaseBody.trim(),
+                                isDraft,
+                                isPrerelease,
+                            )
+                        },
+                        enabled = tagName.isNotBlank() && !isSaving,
+                        shape = LitHubControlShape,
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (isEditing) "Save changes" else if (isDraft) "Save draft" else "Publish release")
+                    }
                 }
             }
         }

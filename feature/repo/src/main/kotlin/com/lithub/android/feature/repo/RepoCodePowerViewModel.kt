@@ -195,9 +195,11 @@ class RepoCodePowerViewModel @Inject constructor(
     internal fun searchCodeInRepo(owner: String, repo: String) {
         val query = _uiState.value.codeQuery.trim()
         if (query.isBlank()) {
+            codeSearchJob?.cancel()
             _uiState.update {
                 it.copy(
                     codeMatches = persistentListOf(),
+                    isSearchingCode = false,
                     hasSearchedCode = false,
                     codeSearchError = null,
                 )
@@ -735,6 +737,7 @@ class RepoCodePowerViewModel @Inject constructor(
         if (body.isBlank() || _uiState.value.isPostingCommitComment) return
         if (owner.isBlank() || repo.isBlank() || sha.isBlank()) return
 
+        val key = "$owner/$repo@$sha"
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -748,6 +751,7 @@ class RepoCodePowerViewModel @Inject constructor(
                 sha = sha,
                 body = body,
             ).onSuccess { created ->
+                if (_uiState.value.commitCommentsKey != key) return@onSuccess
                 _uiState.update { state ->
                     state.copy(
                         commitComments = (state.commitComments + created).toImmutableList(),
@@ -757,6 +761,7 @@ class RepoCodePowerViewModel @Inject constructor(
                     )
                 }
             }.onFailure { error ->
+                if (_uiState.value.commitCommentsKey != key) return@onFailure
                 _uiState.update {
                     it.copy(
                         isPostingCommitComment = false,

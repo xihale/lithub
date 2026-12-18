@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -61,9 +59,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -764,7 +764,7 @@ fun RepoSettingsScreen(
     }
 
     if (showBranchPickerDialog && settings != null) {
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { showBranchPickerDialog = false },
             title = { Text("Default branch") },
             text = {
@@ -823,7 +823,7 @@ fun RepoSettingsScreen(
     }
 
     pendingDefaultBranch?.let { targetBranch ->
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { pendingDefaultBranch = null },
             title = { Text("Switch default branch?") },
             text = {
@@ -855,7 +855,7 @@ fun RepoSettingsScreen(
 
     if (showVisibilityConfirmDialog && settings != null) {
         val nextPrivate = !settings.isPrivate
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { showVisibilityConfirmDialog = false },
             title = {
                 Text(if (nextPrivate) "Make repository private?" else "Make repository public?")
@@ -897,7 +897,7 @@ fun RepoSettingsScreen(
 
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
-        AlertDialog(
+        LitHubAlertDialog(
             onDismissRequest = { showArchiveConfirmDialog = false },
             title = {
                 Text(if (nextArchived) "Archive repository?" else "Unarchive repository?")
@@ -1245,11 +1245,11 @@ private fun RepoSettingsTextEditDialog(
     onSave: (String) -> Unit,
 ) {
     var text by remember(initialValue) { mutableStateOf(initialValue) }
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = { Text(placeholder) },

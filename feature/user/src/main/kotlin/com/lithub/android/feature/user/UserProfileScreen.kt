@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -26,12 +27,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -81,6 +84,39 @@ fun UserProfileScreen(
         viewModel.clearSnackbar()
     }
 
+    LaunchedEffect(
+        listState,
+        uiState.selectedTab,
+        uiState.starredRepos.size,
+        uiState.hasMoreStarred,
+        uiState.isLoadingStarred,
+        uiState.isLoadingMoreStarred,
+        uiState.starredLoadMoreError,
+    ) {
+        if (
+            uiState.selectedTab != UserProfileTab.STARRED ||
+            !uiState.hasMoreStarred ||
+            uiState.isLoadingStarred ||
+            uiState.isLoadingMoreStarred ||
+            uiState.starredLoadMoreError != null ||
+            uiState.starredRepos.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    viewModel.loadMoreStarred()
+                }
+            }
+    }
+
     val showTopBarTitle by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= 120
@@ -99,16 +135,20 @@ fun UserProfileScreen(
         }
     }
 
-    LitHubPredictiveBackContainer(
-        enabled = canReturnFromSocial && uiState.selectedGist == null,
-        onBack = { viewModel.closeSocialSubview() },
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
+    val isOwnProfile = profile?.isCurrentUser == true
+    val selectedGist = uiState.selectedGist
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LitHubPredictiveBackContainer(
+            enabled = canReturnFromSocial && selectedGist == null,
+            onBack = { viewModel.closeSocialSubview() },
+            showScrim = false,
+            maxScaleDelta = 0.06f,
+            maxShiftDp = 18.dp,
+            maxCornerRadius = 24.dp,
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
@@ -170,6 +210,16 @@ fun UserProfileScreen(
                     }
                 },
                 actions = {
+                    if (!isSocialSubview && uiState.selectedTab == UserProfileTab.GISTS && isOwnProfile) {
+                        IconButton(onClick = viewModel::openCreateGistDialog) {
+                            Icon(
+                                imageVector = LitHubIcons.Add,
+                                contentDescription = "New gist",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                     if (!isSocialSubview && activeLogin.isNotBlank()) {
                         IconButton(
                             onClick = { shareUserProfile(context, activeLogin) },
@@ -200,7 +250,7 @@ fun UserProfileScreen(
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier
@@ -339,6 +389,7 @@ fun UserProfileScreen(
                                 onRepoClick = onRepoClick,
                                 hasMore = uiState.hasMoreStarred,
                                 isLoadingMore = uiState.isLoadingMoreStarred,
+                                loadMoreError = uiState.starredLoadMoreError,
                                 onLoadMore = viewModel::loadMoreStarred,
                             )
 
@@ -348,8 +399,6 @@ fun UserProfileScreen(
                                 errorMessage = uiState.gistsError,
                                 onRetry = viewModel::retryGists,
                                 onGistClick = viewModel::openGist,
-                                isOwnProfile = profile.isCurrentUser,
-                                onCreateGist = viewModel::openCreateGistDialog,
                             )
 
                             UserProfileTab.MEMBERS -> orgMembersTabItems(
@@ -380,26 +429,34 @@ fun UserProfileScreen(
         }
     }
 
-    val isOwnProfile = profile?.isCurrentUser == true
-    val selectedGist = uiState.selectedGist
-    if (selectedGist != null) {
-        GistDetailBottomSheet(
-            gist = selectedGist,
-            isLoading = uiState.isLoadingGistDetail,
-            errorMessage = uiState.gistDetailError,
-            onRetry = viewModel::retryGistDetail,
-            onOpenUrl = onOpenUrl,
-            onDismiss = viewModel::dismissGist,
-            isOwnProfile = isOwnProfile,
-            comments = uiState.gistComments,
-            isLoadingComments = uiState.isLoadingGistComments,
-            commentsError = uiState.gistCommentsError,
-            isPostingComment = uiState.isPostingGistComment,
-            onRetryComments = viewModel::retryGistComments,
-            onPostComment = viewModel::postGistComment,
-            onEditGist = { viewModel.openEditGistDialog(selectedGist) },
-            onDeleteGist = { viewModel.requestDeleteGist(selectedGist) },
-        )
+        if (selectedGist != null) {
+            LitHubPredictiveBackContainer(
+                enabled = true,
+                onBack = viewModel::dismissGist,
+                showScrim = false,
+                maxScaleDelta = 0.06f,
+                maxShiftDp = 18.dp,
+                maxCornerRadius = 24.dp,
+            ) {
+                GistDetailScreen(
+                    gist = selectedGist,
+                    isLoading = uiState.isLoadingGistDetail,
+                    errorMessage = uiState.gistDetailError,
+                    onRetry = viewModel::retryGistDetail,
+                    onOpenUrl = onOpenUrl,
+                    onBack = viewModel::dismissGist,
+                    isOwnProfile = isOwnProfile,
+                    comments = uiState.gistComments,
+                    isLoadingComments = uiState.isLoadingGistComments,
+                    commentsError = uiState.gistCommentsError,
+                    isPostingComment = uiState.isPostingGistComment,
+                    onRetryComments = viewModel::retryGistComments,
+                    onPostComment = viewModel::postGistComment,
+                    onEditGist = { viewModel.openEditGistDialog(selectedGist) },
+                    onDeleteGist = { viewModel.requestDeleteGist(selectedGist) },
+                )
+            }
+        }
     }
 
     if (uiState.isStatusDialogVisible) {

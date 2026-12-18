@@ -339,6 +339,7 @@ class RepoViewModel @Inject constructor(
         val activeBranch: String? = null,
         val readmeOverride: String? = null,
         val isLoadingReadme: Boolean = false,
+        val loadedRepo: RepoSummary? = null,
         val fetchedMetadata: FetchedRepoMetadata? = null,
         val watchStateOverride: RepoWatchState? = null,
         val watchersCountOverride: Int? = null,
@@ -410,7 +411,11 @@ class RepoViewModel @Inject constructor(
         isFetching,
         sheetStates,
     ) { repoEntry, pullRequests, overrides, fetching, sheets ->
-        val (_, repo) = repoEntry
+        val (key, dbRepo) = repoEntry
+        val repo = dbRepo ?: overrides.loadedRepo?.takeIf {
+            it.owner.equals(key.owner, ignoreCase = true) &&
+                it.name.equals(key.name, ignoreCase = true)
+        }
         val repoPrs = if (repo != null) {
             pullRequests
                 .filter { it.repoFullName.equals(repo.fullName, ignoreCase = true) }
@@ -535,9 +540,13 @@ class RepoViewModel @Inject constructor(
                     )
                     localOverrides.update { current ->
                         if (current.isTogglingWatch) {
-                            current.copy(fetchedMetadata = metadata)
+                            current.copy(
+                                loadedRepo = loaded,
+                                fetchedMetadata = metadata,
+                            )
                         } else {
                             current.copy(
+                                loadedRepo = loaded,
                                 fetchedMetadata = metadata,
                                 watchStateOverride = loaded.watchState,
                                 watchersCountOverride = loaded.watchersCount,
@@ -618,6 +627,7 @@ class RepoViewModel @Inject constructor(
             localOverrides.update { current ->
                 current.copy(
                     isRefreshing = false,
+                    loadedRepo = loaded ?: current.loadedRepo,
                     fetchedMetadata = if (loaded != null) {
                         FetchedRepoMetadata(
                             ownerAvatarUrl = loaded.ownerAvatarUrl,
@@ -675,6 +685,7 @@ class RepoViewModel @Inject constructor(
     // --- Hero Actions ---
 
     fun toggleStar() {
+        val key = repoKey.value ?: return
         val repo = uiState.value.repo ?: return
         if (localOverrides.value.isTogglingStar) return
         localOverrides.update { it.copy(isTogglingStar = true) }
@@ -682,7 +693,9 @@ class RepoViewModel @Inject constructor(
             try {
                 repository.toggleStar(repo.owner, repo.name)
             } finally {
-                localOverrides.update { it.copy(isTogglingStar = false) }
+                if (repoKey.value == key) {
+                    localOverrides.update { it.copy(isTogglingStar = false) }
+                }
             }
         }
     }
@@ -708,7 +721,9 @@ class RepoViewModel @Inject constructor(
                 val starResult = try {
                     repository.setRepoStarred(key.owner, key.name, starred = true)
                 } finally {
-                    localOverrides.update { it.copy(isTogglingStar = false) }
+                    if (repoKey.value == key) {
+                        localOverrides.update { it.copy(isTogglingStar = false) }
+                    }
                 }
                 if (repoKey.value != key) return@launch
                 onStarred(starResult)
@@ -960,7 +975,9 @@ class RepoViewModel @Inject constructor(
             val result = try {
                 repository.setRepoStarred(key.owner, key.name, starred = false)
             } finally {
-                localOverrides.update { it.copy(isTogglingStar = false) }
+                if (repoKey.value == key) {
+                    localOverrides.update { it.copy(isTogglingStar = false) }
+                }
             }
             if (repoKey.value != key) return@launch
             onResult(result)
@@ -1127,6 +1144,7 @@ class RepoViewModel @Inject constructor(
                 readmeOverride = if (trimmed == defaultBranch) null else it.readmeOverride,
             )
         }
+        slotJobs.remove("commits")?.cancel()
         sheetStates.update {
             it.copy(
                 branchSheet = it.branchSheet.copy(isOpen = false),
@@ -1140,9 +1158,12 @@ class RepoViewModel @Inject constructor(
             )
         }
         if (trimmed != defaultBranch || uiState.value.repo?.readmePreview.isNullOrBlank()) {
-            viewModelScope.launch {
+            launchLatest("readme") {
                 refreshReadmeForBranch(key.owner, key.name, trimmed)
             }
+        } else {
+            slotJobs.remove("readme")?.cancel()
+            localOverrides.update { it.copy(isLoadingReadme = false) }
         }
     }
 
@@ -1239,11 +1260,14 @@ class RepoViewModel @Inject constructor(
     }
 
     private suspend fun refreshReadmeForBranch(owner: String, repo: String, branch: String) {
+        val key = repoKey.value ?: return
         localOverrides.update { it.copy(isLoadingReadme = true) }
         val result = repository.getRepoFileContent(owner, repo, "README.md", ref = branch)
             .recoverCatching {
                 repository.getRepoFileContent(owner, repo, "readme.md", ref = branch).getOrThrow()
             }
+        val currentBranch = localOverrides.value.activeBranch ?: uiState.value.activeBranch
+        if (repoKey.value != key || currentBranch != branch) return
         result.onSuccess { codeFile ->
             localOverrides.update {
                 it.copy(
@@ -1726,7 +1750,14 @@ class RepoViewModel @Inject constructor(
                     )
                 }
             }.onFailure {
-                if (repoKey.value != key) return@onFailure
+                val latest = sheetStates.value.issuesSheet
+                if (repoKey.value != key ||
+                    latest.filterState != state ||
+                    latest.searchQuery != query ||
+                    latest.labelFilter != label ||
+                    latest.authorFilter != author ||
+                    latest.sortOption != sort
+                ) return@onFailure
                 sheetStates.update {
                     it.copy(issuesSheet = it.issuesSheet.copy(isLoadingMore = false))
                 }
@@ -1758,6 +1789,7 @@ class RepoViewModel @Inject constructor(
                 title = cleanTitle,
                 body = body.trim(),
             )
+            if (repoKey.value != key) return@launch
             result.onSuccess { created ->
                 sheetStates.update {
                     it.copy(
@@ -1897,6 +1929,7 @@ class RepoViewModel @Inject constructor(
                 base = cleanBase,
                 draft = draft,
             )
+            if (repoKey.value != key) return@launch
             result.onSuccess { createdPr ->
                 sheetStates.update {
                     it.copy(
@@ -2120,7 +2153,14 @@ class RepoViewModel @Inject constructor(
                         )
                     }
                 }.onFailure {
-                    if (repoKey.value != key) return@onFailure
+                    val latest = sheetStates.value.pullRequestsSheet
+                    if (repoKey.value != key ||
+                        latest.filterState != state ||
+                        latest.searchQuery != query ||
+                        latest.labelFilter != label ||
+                        latest.authorFilter != author ||
+                        latest.sortOption != sort
+                    ) return@onFailure
                     sheetStates.update {
                         it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
                     }
@@ -2150,7 +2190,11 @@ class RepoViewModel @Inject constructor(
                         )
                     }
                 }.onFailure {
-                    if (repoKey.value != key) return@onFailure
+                    val latest = sheetStates.value.pullRequestsSheet
+                    if (repoKey.value != key ||
+                        latest.filterState != state ||
+                        latest.hasActiveFilters
+                    ) return@onFailure
                     sheetStates.update {
                         it.copy(pullRequestsSheet = it.pullRequestsSheet.copy(isLoadingMore = false))
                     }
@@ -2289,7 +2333,7 @@ class RepoViewModel @Inject constructor(
                 branch = branch.ifBlank { null },
                 page = nextPage,
             ).onSuccess { paged ->
-                if (repoKey.value != key) return@onSuccess
+                if (repoKey.value != key || sheetStates.value.commitsSheet.loadedBranch != branch) return@onSuccess
                 sheetStates.update { sheet ->
                     val existingShas = sheet.commitsSheet.commits.mapTo(HashSet()) { it.sha }
                     val appended = paged.items.filterNot { it.sha in existingShas }
@@ -2303,7 +2347,7 @@ class RepoViewModel @Inject constructor(
                     )
                 }
             }.onFailure {
-                if (repoKey.value != key) return@onFailure
+                if (repoKey.value != key || sheetStates.value.commitsSheet.loadedBranch != branch) return@onFailure
                 sheetStates.update {
                     it.copy(commitsSheet = it.commitsSheet.copy(isLoadingMore = false))
                 }
@@ -2812,6 +2856,7 @@ class RepoViewModel @Inject constructor(
                 )
             }
             val result = action(key.owner, key.name, runId)
+            if (repoKey.value != key) return@launch
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
@@ -2948,6 +2993,7 @@ class RepoViewModel @Inject constructor(
                 workflowId = workflowId,
                 ref = cleanRef,
             )
+            if (repoKey.value != key) return@launch
             result.onSuccess {
                 sheetStates.update {
                     it.copy(

@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -34,11 +34,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,8 +55,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
@@ -95,6 +97,10 @@ class WidgetConfigActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val dynamicColor by userPreferencesDataStore.dynamicColor
                 .collectAsStateWithLifecycle(initialValue = false)
+            val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
+                .collectAsStateWithLifecycle(initialValue = false)
+            val themeContrast by userPreferencesDataStore.themeContrast
+                .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
             val pinnedRepos by repository.observePinnedRepos()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val allRepos by repository.observeAllRepos()
@@ -123,7 +129,12 @@ class WidgetConfigActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
-            LitHubTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
+            LitHubTheme(
+                darkTheme = darkTheme,
+                dynamicColor = dynamicColor,
+                pureBlackDarkMode = pureBlackDarkMode,
+                themeContrast = ThemeContrast.fromStorageValue(themeContrast),
+            ) {
                 WidgetConfigScreen(
                     currentConfiguredRepo = currentConfiguredRepo,
                     repos = displayRepos,
@@ -171,12 +182,14 @@ private fun WidgetConfigScreen(
     var manualInput by remember(currentConfiguredRepo) {
         mutableStateOf(currentConfiguredRepo.orEmpty())
     }
+    val extended = LitHubTheme.extendedColors
     val trimmedInput = manualInput.trim()
     val isManualValid = remember(trimmedInput) { isValidOwnerRepo(trimmedInput) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            LitHubTopAppBar(
                 title = {
                     Text(
                         text = "Configure Spotlight Widget",
@@ -225,8 +238,10 @@ private fun WidgetConfigScreen(
 
             item(key = "manual_input") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    tonalElevation = 1.dp,
+                    shape = LitHubCardShape,
+                    color = extended.cardSurface,
+                    tonalElevation = 0.dp,
+                    border = BorderStroke(1.dp, extended.cardBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -241,7 +256,7 @@ private fun WidgetConfigScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedTextField(
+                            LitHubOutlinedTextField(
                                 value = manualInput,
                                 onValueChange = { manualInput = it },
                                 modifier = Modifier.weight(1f),
@@ -310,17 +325,20 @@ private fun ConfigOptionCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val extended = LitHubTheme.extendedColors
     val containerColor = if (isSelected) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        extended.cardSurface
     }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = LitHubCardShape,
         color = containerColor,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, extended.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(LitHubCardShape)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
@@ -359,17 +377,20 @@ private fun RepoOptionCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val extended = LitHubTheme.extendedColors
     val containerColor = if (isSelected) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        extended.cardSurface
     }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = LitHubCardShape,
         color = containerColor,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, extended.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(LitHubCardShape)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(

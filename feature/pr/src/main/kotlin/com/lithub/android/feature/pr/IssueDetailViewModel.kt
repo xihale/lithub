@@ -121,9 +121,12 @@ class IssueDetailViewModel @Inject constructor(
                     isRefreshing = false,
                     errorMessage = null,
                     commentDraft = "",
+                    isPostingComment = false,
                     isEditSheetOpen = false,
                     editTitleDraft = "",
                     editBodyDraft = "",
+                    isSavingEdit = false,
+                    isUpdatingState = false,
                     reactionCounts = persistentMapOf(),
                     userReactedContents = persistentSetOf(),
                     activeTriagePicker = null,
@@ -138,8 +141,11 @@ class IssueDetailViewModel @Inject constructor(
                     triageSelectedMilestoneNumber = null,
                     editingCommentId = null,
                     editCommentDraft = "",
+                    isSavingCommentEdit = false,
                     deletingCommentId = null,
+                    isDeletingComment = false,
                     isLockDialogOpen = false,
+                    isUpdatingLock = false,
                 )
             }
         } else {
@@ -287,6 +293,9 @@ class IssueDetailViewModel @Inject constructor(
             repository.updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
                     _uiState.update { current ->
+                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                            return@update current
+                        }
                         val updatedIssue = current.issue?.let { existing ->
                             existing.copy(
                                 comments = existing.comments.map { item ->
@@ -348,6 +357,9 @@ class IssueDetailViewModel @Inject constructor(
             repository.deleteIssueComment(state.owner, state.repo, commentId)
                 .onSuccess {
                     _uiState.update { current ->
+                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                            return@update current
+                        }
                         val updatedIssue = current.issue?.let { existing ->
                             existing.copy(
                                 comments = existing.comments.filterNot { it.databaseId == commentId },
@@ -705,6 +717,9 @@ class IssueDetailViewModel @Inject constructor(
             repository.postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
                     _uiState.update { current ->
+                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                            return@update current
+                        }
                         val updatedIssue = current.issue?.let { existing ->
                             existing.copy(comments = existing.comments + newComment)
                         }
@@ -892,6 +907,10 @@ class IssueDetailViewModel @Inject constructor(
             _uiState.update { it.copy(isUpdatingLock = true) }
             repository.lockIssue(state.owner, state.repo, state.issueNumber, lockReason = reason)
                 .onSuccess {
+                    val isSameIssue = _uiState.value.let {
+                        it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                    }
+                    if (!isSameIssue) return@onSuccess
                     _uiState.update { current ->
                         current.copy(
                             issue = current.issue?.copy(locked = true, activeLockReason = reason),
@@ -922,6 +941,10 @@ class IssueDetailViewModel @Inject constructor(
             _uiState.update { it.copy(isUpdatingLock = true) }
             repository.unlockIssue(state.owner, state.repo, state.issueNumber)
                 .onSuccess {
+                    val isSameIssue = _uiState.value.let {
+                        it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                    }
+                    if (!isSameIssue) return@onSuccess
                     _uiState.update { current ->
                         current.copy(
                             issue = current.issue?.copy(locked = false, activeLockReason = null),

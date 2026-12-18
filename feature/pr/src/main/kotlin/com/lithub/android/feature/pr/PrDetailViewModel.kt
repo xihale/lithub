@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -153,6 +154,7 @@ private data class CommentReactionOverride(
 )
 
 private data class PrLocalOverrides(
+    val loadedPr: PullRequestDetail? = null,
     val stateOverride: PrState? = null,
     val isDraftOverride: Boolean? = null,
     val lockedOverride: Pair<Boolean, String?>? = null,
@@ -225,6 +227,7 @@ class PrDetailViewModel @Inject constructor(
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
     private var reviewsJob: Job? = null
+    private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
 
@@ -232,15 +235,28 @@ class PrDetailViewModel @Inject constructor(
         .filterNotNull()
         .flatMapLatest { key ->
             repository.observePullRequest(key.repoFullName, key.prNumber)
+                .onStart { emit(null) }
         }
 
     val uiState: StateFlow<PrDetailUiState> = combine(
+        prKey,
         observedPr,
         localState,
         authRepository.authState,
-    ) { pr, local, auth ->
+    ) { key, pr, local, auth ->
         val currentLogin = (auth as? AuthState.SignedIn)?.user?.login
-        val mergedPr = pr?.let { loaded ->
+        val matchingObservedPr = pr?.takeIf {
+            key != null &&
+                it.repoFullName.equals(key.repoFullName, ignoreCase = true) &&
+                it.number == key.prNumber
+        }
+        val matchingLoadedPr = local.loadedPr?.takeIf {
+            key != null &&
+                it.repoFullName.equals(key.repoFullName, ignoreCase = true) &&
+                it.number == key.prNumber
+        }
+        val basePr = matchingObservedPr ?: matchingLoadedPr
+        val mergedPr = basePr?.let { loaded ->
             val mergedComments = loaded.comments
                 .filterNot { it.databaseId > 0L && it.databaseId in local.deletedCommentIds }
                 .map { comment ->
@@ -343,6 +359,7 @@ class PrDetailViewModel @Inject constructor(
             detailJob?.cancel()
             timelineJob?.cancel()
             reviewsJob?.cancel()
+            triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
             prKey.value = next
@@ -354,6 +371,7 @@ class PrDetailViewModel @Inject constructor(
                 if (prKey.value != next) return@launch
                 localState.update {
                     it.copy(
+                        loadedPr = loaded ?: it.loadedPr,
                         isLoading = false,
                         errorMessage = if (loaded == null) "Could not load PR #$prNumber" else null,
                     )
@@ -375,6 +393,7 @@ class PrDetailViewModel @Inject constructor(
             if (prKey.value != key) return@launch
             localState.update {
                 it.copy(
+                    loadedPr = loaded ?: it.loadedPr,
                     isRefreshing = false,
                     isLoading = false,
                     stateOverride = null,
@@ -514,6 +533,8 @@ class PrDetailViewModel @Inject constructor(
     }
 
     fun dismissCheckRunDetail() {
+        checkAnnotationsJob?.cancel()
+        checkLogsJob?.cancel()
         localState.update {
             it.copy(
                 selectedCheckRun = null,
@@ -899,16 +920,20 @@ class PrDetailViewModel @Inject constructor(
             TriagePickerKind.MILESTONE -> local.repoMilestones.isNotEmpty()
         }
         if (alreadyLoaded && !force) return
+        val expectedKey = prKey.value ?: return
 
-        viewModelScope.launch {
+        triageLoadJob?.cancel()
+        triageLoadJob = viewModelScope.launch {
             localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
             when (kind) {
                 TriagePickerKind.LABELS -> {
                     repository.getRepoLabels(owner, repo)
                         .onSuccess { labels ->
+                            if (prKey.value != expectedKey) return@onSuccess
                             localState.update { it.copy(repoLabels = labels, isLoadingTriageOptions = false) }
                         }
                         .onFailure { error ->
+                            if (prKey.value != expectedKey) return@onFailure
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,
@@ -921,9 +946,11 @@ class PrDetailViewModel @Inject constructor(
                 TriagePickerKind.ASSIGNEES, TriagePickerKind.REVIEWERS -> {
                     repository.getRepoAssignees(owner, repo)
                         .onSuccess { users ->
+                            if (prKey.value != expectedKey) return@onSuccess
                             localState.update { it.copy(repoAssignees = users, isLoadingTriageOptions = false) }
                         }
                         .onFailure { error ->
+                            if (prKey.value != expectedKey) return@onFailure
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,
@@ -936,9 +963,11 @@ class PrDetailViewModel @Inject constructor(
                 TriagePickerKind.MILESTONE -> {
                     repository.getRepoMilestones(owner, repo)
                         .onSuccess { milestones ->
+                            if (prKey.value != expectedKey) return@onSuccess
                             localState.update { it.copy(repoMilestones = milestones, isLoadingTriageOptions = false) }
                         }
                         .onFailure { error ->
+                            if (prKey.value != expectedKey) return@onFailure
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,

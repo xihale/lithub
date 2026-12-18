@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +65,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -123,7 +121,8 @@ internal fun RepoActionsScreen(
     val selectedRun = state.selectedRun
     val selectedJob = state.selectedJob
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -548,36 +547,22 @@ internal fun RepoActionsScreen(
     }
 
     if (state.isDispatchSheetOpen) {
-        val dispatchSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        LitHubModalBottomSheet(
-            onDismissRequest = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
-            sheetState = dispatchSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                DispatchWorkflowSheetContent(
-                    repoFullName = repoFullName,
-                    defaultBranch = defaultBranch.ifBlank { "main" },
-                    activeBranch = activeBranch,
-                    workflows = state.workflows,
-                    isLoadingWorkflows = state.isLoadingWorkflows,
-                    workflowsError = state.workflowsError,
-                    branches = state.dispatchBranches,
-                    isLoadingBranches = state.isLoadingDispatchBranches,
-                    isSubmitting = state.isDispatchingWorkflow,
-                    onRetryWorkflows = onRetryWorkflows,
-                    onViewWorkflowYaml = onViewWorkflowYaml,
-                    onCancel = onDismissDispatchSheet,
-                    onSubmit = onDispatchWorkflow,
-                )
-            }
-        }
+        DispatchWorkflowSheetContent(
+            repoFullName = repoFullName,
+            defaultBranch = defaultBranch.ifBlank { "main" },
+            activeBranch = activeBranch,
+            workflows = state.workflows,
+            isLoadingWorkflows = state.isLoadingWorkflows,
+            workflowsError = state.workflowsError,
+            branches = state.dispatchBranches,
+            isLoadingBranches = state.isLoadingDispatchBranches,
+            isSubmitting = state.isDispatchingWorkflow,
+            onRetryWorkflows = onRetryWorkflows,
+            onViewWorkflowYaml = onViewWorkflowYaml,
+            onCancel = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
+            onSubmit = onDispatchWorkflow,
+        )
+    }
     }
 }
 
@@ -1503,6 +1488,7 @@ private fun WorkflowRunActionMenuButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DispatchWorkflowSheetContent(
     repoFullName: String,
@@ -1541,40 +1527,72 @@ private fun DispatchWorkflowSheetContent(
 
     val canSubmit = selectedWorkflowId != null && selectedBranch.isNotBlank() && !isSubmitting
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    LitHubPredictiveBackContainer(
+        enabled = !isSubmitting,
+        onBack = {
+            if (!isSubmitting) onCancel()
+        },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Run workflow",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = repoFullName,
-                    style = LitHubMonoMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSubmitting,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onCancel,
+                                enabled = !isSubmitting,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = "Run workflow",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = repoFullName,
+                                    style = LitHubMonoMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Cancel")
-            }
-        }
 
         FlatBranchPickerField(
             label = "Use workflow from branch",
@@ -1616,14 +1634,12 @@ private fun DispatchWorkflowSheetContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
                         .clip(LitHubControlShape)
                         .border(
                             width = 1.dp,
                             color = extended.cardBorder,
                             shape = LitHubControlShape,
-                        )
-                        .verticalScroll(rememberScrollState()),
+                        ),
                 ) {
                     workflows.forEachIndexed { index, workflow ->
                         val isSelected = workflow.id == selectedWorkflowId
@@ -1714,6 +1730,8 @@ private fun DispatchWorkflowSheetContent(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text("Run workflow")
+            }
+        }
             }
         }
     }

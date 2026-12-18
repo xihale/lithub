@@ -29,12 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -85,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -549,7 +545,7 @@ fun SignInScreen(
 
     val pendingIntent = clientIdSheetIntent
     if (pendingIntent != null) {
-        ClientIdBottomSheet(
+        ClientIdDialog(
             initialClientId = uiState.configuredClientId,
             onDismiss = { clientIdSheetIntent = null },
             onSaveAndContinue = { enteredId ->
@@ -569,7 +565,7 @@ fun SignInScreen(
     }
 
     if (showPatSheet) {
-        PersonalAccessTokenBottomSheet(
+        PersonalAccessTokenDialog(
             onDismiss = { showPatSheet = false },
             onSubmit = { token ->
                 showPatSheet = false
@@ -914,32 +910,20 @@ private fun OptionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClientIdBottomSheet(
+private fun ClientIdDialog(
     initialClientId: String,
     onDismiss: () -> Unit,
     onSaveAndContinue: (String) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var clientId by rememberSaveable(initialClientId) { mutableStateOf(initialClientId) }
 
-    LitHubModalBottomSheet(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = "GitHub Client ID",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        title = {
+            Text(text = "GitHub Client ID")
+        },
+        text = {
             LitHubOutlinedTextField(
                 value = clientId,
                 onValueChange = { clientId = it },
@@ -948,56 +932,37 @@ private fun ClientIdBottomSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            TextButton(
                 onClick = { onSaveAndContinue(clientId.trim()) },
                 enabled = clientId.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
             ) {
-                Text(
-                    text = "Continue",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
+                Text("Save")
             }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
+        },
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonalAccessTokenBottomSheet(
+private fun PersonalAccessTokenDialog(
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var token by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
 
-    LitHubModalBottomSheet(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = "Personal Access Token",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        title = {
+            Text(text = "Personal Access Token")
+        },
+        text = {
             LitHubOutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
@@ -1019,28 +984,21 @@ private fun PersonalAccessTokenBottomSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            TextButton(
                 onClick = { onSubmit(token.trim()) },
                 enabled = token.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
             ) {
-                Text(
-                    text = "Sign in",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
+                Text("Sign in")
             }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
+        },
+    )
 }
 
 private fun copyToClipboard(context: Context, text: String) {

@@ -425,15 +425,15 @@ class SearchViewModel private constructor(
     fun selectScope(scope: SearchScope) {
         if (_uiState.value.activeScope == scope) return
         loadMoreJob?.cancel()
-        val hasQuery = _uiState.value.query.isNotBlank()
+        val hasSearchableQuery = isSearchableQuery(_uiState.value.query.trim())
         _uiState.update {
             it.copy(
                 activeScope = scope,
                 errorMessage = null,
-                isLoading = if (hasQuery) true else it.isLoading,
+                isLoading = if (hasSearchableQuery) true else false,
             )
         }
-        if (hasQuery) {
+        if (hasSearchableQuery) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -511,6 +511,7 @@ class SearchViewModel private constructor(
     }
 
     fun retryTopics() {
+        loadMoreTopicsJob?.cancel()
         val trimmed = _uiState.value.topicSearchQuery.trim()
         if (trimmed.isEmpty()) {
             loadFeaturedTopics()
@@ -557,6 +558,7 @@ class SearchViewModel private constructor(
 
     private fun loadFeaturedTopics() {
         topicSearchJob?.cancel()
+        loadMoreTopicsJob?.cancel()
         topicSearchJob = vmScope.launch {
             fetchTopicsPage(
                 query = FEATURED_TOPICS_QUERY,
@@ -832,14 +834,16 @@ class SearchViewModel private constructor(
         }
     }
 
+    private fun isSearchableQuery(trimmed: String): Boolean =
+        trimmed.isNotEmpty() && !(trimmed.endsWith(":") && !trimmed.contains(" "))
+
     private fun scheduleSearch(debounceMs: Long) {
         searchJob?.cancel()
         loadMoreJob?.cancel()
         val snapshot = _uiState.value
         val trimmed = snapshot.query.trim()
-        if (trimmed.isEmpty()) return
-        // Avoid firing an incomplete lone qualifier like "repo:" before the user picks or types a value
-        if (trimmed.endsWith(":") && !trimmed.contains(" ")) return
+        // Avoid firing an empty query or incomplete lone qualifier like "repo:" before a value is entered
+        if (!isSearchableQuery(trimmed)) return
 
         searchJob = vmScope.launch {
             if (debounceMs > 0L) {
@@ -847,7 +851,7 @@ class SearchViewModel private constructor(
             }
             val current = _uiState.value
             val activeQuery = current.query.trim()
-            if (activeQuery.isEmpty() || (activeQuery.endsWith(":") && !activeQuery.contains(" "))) return@launch
+            if (!isSearchableQuery(activeQuery)) return@launch
             val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
 
             val scope = current.activeScope
