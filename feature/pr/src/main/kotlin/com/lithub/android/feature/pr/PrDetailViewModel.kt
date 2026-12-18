@@ -299,6 +299,8 @@ class PrDetailViewModel @Inject constructor(
     }
 
     fun openMergeSheet() {
+        val state = uiState.value
+        if (state.pr?.viewerCanMerge != true || state.effectivePrState != PrState.OPEN) return
         localState.update { it.copy(isMergeSheetOpen = true) }
     }
 
@@ -313,9 +315,11 @@ class PrDetailViewModel @Inject constructor(
     fun confirmMerge() {
         val key = prKey.value ?: return
         if (localState.value.isMerging) return
-        val pr = uiState.value.pr
-        val repoName = pr?.repoFullName ?: key.repoFullName
-        val number = pr?.number ?: key.prNumber
+        val state = uiState.value
+        val pr = state.pr
+        if (pr?.viewerCanMerge != true || state.effectivePrState != PrState.OPEN) return
+        val repoName = pr.repoFullName
+        val number = pr.number
         val method = localState.value.selectedMergeMethod
 
         viewModelScope.launch {
@@ -348,7 +352,9 @@ class PrDetailViewModel @Inject constructor(
     fun togglePullRequestState() {
         val key = prKey.value ?: return
         if (localState.value.isUpdatingState) return
-        val currentState = uiState.value.effectivePrState
+        val state = uiState.value
+        if (state.pr?.viewerCanClose != true) return
+        val currentState = state.effectivePrState
         if (currentState == PrState.MERGED) return
 
         val repoName = uiState.value.pr?.repoFullName ?: key.repoFullName
@@ -424,7 +430,8 @@ class PrDetailViewModel @Inject constructor(
 
     fun performReviewAction(action: PrReviewAction) {
         val key = prKey.value ?: return
-        val pr = uiState.value.pr
+        val state = uiState.value
+        val pr = state.pr
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
 
@@ -434,6 +441,7 @@ class PrDetailViewModel @Inject constructor(
                 return
             }
             PrReviewAction.APPROVE -> {
+                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
                 viewModelScope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,
@@ -455,6 +463,7 @@ class PrDetailViewModel @Inject constructor(
                 }
             }
             PrReviewAction.REQUEST_CHANGES -> {
+                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
                 viewModelScope.launch {
                     repository.submitPullRequestReview(
                         repoFullName = repoName,

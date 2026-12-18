@@ -20,6 +20,7 @@ import com.lithub.android.core.network.GitHubReleaseAssetDto
 import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.RepoPermissionsDto
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.PrCheckSummary
 import kotlinx.serialization.json.JsonObject
@@ -173,5 +174,110 @@ class GitHubMappersTest {
         assertEquals("v2.0.0", release.name)
         assertTrue(release.isPrerelease)
         assertEquals("app.apk", release.assets.single().name)
+    }
+
+    @Test
+    fun `computes PR detail permissions from repo permissions and viewer login`() {
+        val openPr = GitHubPullRequestDto(
+            id = 200,
+            number = 42,
+            title = "Refactor parser",
+            state = "open",
+            user = GitHubOwnerDto(login = "alice"),
+        )
+        val checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+
+        val maintainerView = openPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(push = true, pull = true),
+            viewerLogin = "bob",
+        )
+        assertTrue(maintainerView.viewerCanMerge)
+        assertTrue(maintainerView.viewerCanClose)
+        assertTrue(maintainerView.viewerCanReview)
+        assertFalse(maintainerView.isViewerAuthor)
+
+        val authorReadOnlyView = openPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(pull = true),
+            viewerLogin = "ALICE",
+        )
+        assertFalse(authorReadOnlyView.viewerCanMerge)
+        assertTrue(authorReadOnlyView.viewerCanClose)
+        assertFalse(authorReadOnlyView.viewerCanReview)
+        assertTrue(authorReadOnlyView.isViewerAuthor)
+
+        val closedPr = openPr.copy(state = "closed")
+        val closedMaintainerView = closedPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(admin = true),
+            viewerLogin = "bob",
+        )
+        assertFalse(closedMaintainerView.viewerCanMerge)
+        assertTrue(closedMaintainerView.viewerCanClose)
+        assertFalse(closedMaintainerView.viewerCanReview)
+        assertFalse(closedMaintainerView.isViewerAuthor)
+
+        val signedOutView = openPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = null,
+            viewerLogin = null,
+        )
+        assertFalse(signedOutView.viewerCanMerge)
+        assertFalse(signedOutView.viewerCanClose)
+        assertFalse(signedOutView.viewerCanReview)
+        assertFalse(signedOutView.isViewerAuthor)
+    }
+
+    @Test
+    fun `computes issue detail viewerCanEdit from author or triage-write permissions`() {
+        val issue = GitHubIssueDto(
+            id = 300,
+            number = 99,
+            title = "Crash on launch",
+            state = "open",
+            user = GitHubOwnerDto(login = "alice"),
+        )
+
+        assertTrue(
+            issue.toIssueDetail(
+                owner = "org",
+                repo = "repo",
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "alice",
+            ).viewerCanEdit,
+        )
+        assertTrue(
+            issue.toIssueDetail(
+                owner = "org",
+                repo = "repo",
+                repoPermissions = RepoPermissionsDto(triage = true, pull = true),
+                viewerLogin = "bob",
+            ).viewerCanEdit,
+        )
+        assertFalse(
+            issue.toIssueDetail(
+                owner = "org",
+                repo = "repo",
+                repoPermissions = RepoPermissionsDto(pull = true),
+                viewerLogin = "bob",
+            ).viewerCanEdit,
+        )
+        assertFalse(
+            issue.toIssueDetail(
+                owner = "org",
+                repo = "repo",
+                repoPermissions = null,
+                viewerLogin = null,
+            ).viewerCanEdit,
+        )
     }
 }

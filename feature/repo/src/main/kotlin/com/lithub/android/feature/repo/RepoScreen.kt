@@ -2,8 +2,13 @@ package com.lithub.android.feature.repo
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -97,6 +102,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DefaultOpenUrl: (String) -> Unit = {}
+
+private enum class RepoActiveSubpage {
+    NONE,
+    CODE,
+    ISSUES,
+    PULL_REQUESTS,
+    COMMITS,
+    ACTIONS,
+    RELEASES,
+    PEOPLE,
+}
 
 @Composable
 fun RepoScreen(
@@ -196,20 +212,23 @@ fun RepoOverviewScreen(
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val activeSubpage = when {
+        uiState.codeBrowser.isOpen && repo != null -> RepoActiveSubpage.CODE
+        uiState.issuesSheet.isOpen && repo != null -> RepoActiveSubpage.ISSUES
+        uiState.pullRequestsSheet.isOpen && repo != null -> RepoActiveSubpage.PULL_REQUESTS
+        uiState.commitsSheet.isOpen -> RepoActiveSubpage.COMMITS
+        showActionsSheet -> RepoActiveSubpage.ACTIONS
+        uiState.releasesSheet.isOpen -> RepoActiveSubpage.RELEASES
+        uiState.peopleSheet.isOpen -> RepoActiveSubpage.PEOPLE
+        else -> RepoActiveSubpage.NONE
+    }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            ) { data ->
-                LitHubSnackbar(snackbarData = data)
-            }
-        },
-        topBar = {
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
             TopAppBar(
                 title = {
                     Text(
@@ -559,153 +578,213 @@ fun RepoOverviewScreen(
         )
     }
 
-    // --- Modal Bottom Sheets ---
-
-    if (uiState.branchSheet.isOpen && repo != null) {
-        BranchTagSwitcherSheet(
-            state = uiState.branchSheet,
-            activeBranch = uiState.activeBranch,
-            defaultBranch = repo.defaultBranch.ifBlank { "main" },
-            onSelectTab = viewModel::selectBranchSheetTab,
-            onSelectRef = { ref ->
-                viewModel.selectBranch(ref)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Switched to $ref")
-                }
+        // --- Full-Screen Subpages (preserved above Repo Overview) ---
+        AnimatedContent(
+            targetState = activeSubpage,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(150))
             },
-            onRetry = viewModel::loadBranchesAndTags,
-            onDismiss = viewModel::dismissBranchSheet,
-        )
-    }
+            label = "repo_subpage_transition",
+        ) { subpage ->
+            when (subpage) {
+                RepoActiveSubpage.NONE -> Unit
 
-    if (uiState.codeBrowser.isOpen && repo != null) {
-        CodeBrowserSheet(
-            owner = repo.owner,
-            repoName = repo.name,
-            branch = uiState.activeBranch,
-            browserState = uiState.codeBrowser,
-            onNavigateUp = viewModel::navigateUpInCodeBrowser,
-            onNavigateToPath = viewModel::loadDirectory,
-            onOpenItem = viewModel::openContentItem,
-            onRetry = viewModel::retryCodeBrowser,
-            onCopyFile = { content ->
-                clipboardManager.setText(AnnotatedString(content))
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Copied file contents")
-                }
-            },
-            onOpenInBrowser = openUrl,
-            onDismiss = viewModel::dismissCodeBrowser,
-        )
-    }
-
-    if (uiState.issuesSheet.isOpen && repo != null) {
-        RepoIssuesSheet(
-            owner = repo.owner,
-            repoName = repo.name,
-            state = uiState.issuesSheet,
-            onSelectFilter = viewModel::setIssuesFilter,
-            onRetry = { viewModel.loadIssues() },
-            onOpenIssue = { issueNumber ->
-                viewModel.dismissIssuesSheet()
-                onIssueClick(repo.owner, repo.name, issueNumber)
-            },
-            onOpenComposer = viewModel::openIssueComposer,
-            onDismissComposer = viewModel::dismissIssueComposer,
-            onCreateIssue = { title, body ->
-                viewModel.createIssue(title, body) { result ->
-                    coroutineScope.launch {
-                        result.onSuccess { number ->
-                            snackbarHostState.showSnackbar("Created issue #$number")
-                        }.onFailure { error ->
-                            snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
-                        }
+                RepoActiveSubpage.CODE -> if (repo != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        CodeBrowserScreen(
+                            owner = repo.owner,
+                            repoName = repo.name,
+                            branch = uiState.activeBranch,
+                            browserState = uiState.codeBrowser,
+                            onNavigateUp = viewModel::navigateUpInCodeBrowser,
+                            onNavigateToPath = viewModel::loadDirectory,
+                            onOpenItem = viewModel::openContentItem,
+                            onRetry = viewModel::retryCodeBrowser,
+                            onCopyFile = { content ->
+                                clipboardManager.setText(AnnotatedString(content))
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Copied file contents")
+                                }
+                            },
+                            onOpenInBrowser = openUrl,
+                            onDismiss = viewModel::dismissCodeBrowser,
+                        )
                     }
                 }
-            },
-            onDismiss = viewModel::dismissIssuesSheet,
-        )
-    }
 
-    if (uiState.pullRequestsSheet.isOpen && repo != null) {
-        RepoPullRequestsSheet(
-            owner = repo.owner,
-            repoName = repo.name,
-            state = uiState.pullRequestsSheet,
-            onSelectFilter = viewModel::setPullRequestsFilter,
-            onRetry = { viewModel.loadPullRequests() },
-            onOpenPr = { repoFullName, prNumber ->
-                viewModel.dismissPullRequestsSheet()
-                onOpenPr(repoFullName, prNumber)
-            },
-            onDismiss = viewModel::dismissPullRequestsSheet,
-        )
-    }
-
-    if (uiState.commitsSheet.isOpen) {
-        RepoCommitsSheet(
-            activeBranch = uiState.activeBranch,
-            state = uiState.commitsSheet,
-            onRetryCommits = { viewModel.loadCommits() },
-            onSelectCommit = viewModel::openCommitDetail,
-            onCloseCommitDetail = viewModel::closeCommitDetail,
-            onRetryCommitDetail = {
-                uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
-            },
-            onCopySha = { sha ->
-                clipboardManager.setText(AnnotatedString(sha))
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                RepoActiveSubpage.ISSUES -> if (repo != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoIssuesScreen(
+                            owner = repo.owner,
+                            repoName = repo.name,
+                            state = uiState.issuesSheet,
+                            onSelectFilter = viewModel::setIssuesFilter,
+                            onRetry = { viewModel.loadIssues() },
+                            onOpenIssue = { issueNumber ->
+                                viewModel.dismissIssuesSheet()
+                                onIssueClick(repo.owner, repo.name, issueNumber)
+                            },
+                            onOpenComposer = viewModel::openIssueComposer,
+                            onDismissComposer = viewModel::dismissIssueComposer,
+                            onCreateIssue = { title, body ->
+                                viewModel.createIssue(title, body) { result ->
+                                    coroutineScope.launch {
+                                        result.onSuccess { number ->
+                                            snackbarHostState.showSnackbar("Created issue #$number")
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                        }
+                                    }
+                                }
+                            },
+                            onDismiss = viewModel::dismissIssuesSheet,
+                        )
+                    }
                 }
-            },
-            onUserClick = { login ->
-                viewModel.dismissCommitsSheet()
-                onUserClick(login)
-            },
-            onDismiss = viewModel::dismissCommitsSheet,
-        )
-    }
 
-    if (showActionsSheet) {
-        RepoActionsSheet(
-            runs = uiState.workflowRuns,
-            onDismiss = { showActionsSheet = false },
-        )
-    }
-
-    if (uiState.releasesSheet.isOpen) {
-        RepoReleasesSheet(
-            owner = resolvedOwner,
-            repoName = resolvedName,
-            branch = uiState.activeBranch,
-            state = uiState.releasesSheet,
-            onRetry = viewModel::loadReleases,
-            onOpenUrl = openUrl,
-            onUserClick = { login ->
-                viewModel.dismissReleasesSheet()
-                onUserClick(login)
-            },
-            onDismiss = viewModel::dismissReleasesSheet,
-        )
-    }
-
-    if (uiState.peopleSheet.isOpen) {
-        RepoPeopleSheet(
-            state = uiState.peopleSheet,
-            onSelectTab = viewModel::selectPeopleTab,
-            onRetry = {
-                if (uiState.peopleSheet.selectedTab == 0) {
-                    viewModel.loadContributors()
-                } else {
-                    viewModel.loadStargazers()
+                RepoActiveSubpage.PULL_REQUESTS -> if (repo != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoPullRequestsScreen(
+                            owner = repo.owner,
+                            repoName = repo.name,
+                            state = uiState.pullRequestsSheet,
+                            onSelectFilter = viewModel::setPullRequestsFilter,
+                            onRetry = { viewModel.loadPullRequests() },
+                            onOpenPr = { repoFullName, prNumber ->
+                                viewModel.dismissPullRequestsSheet()
+                                onOpenPr(repoFullName, prNumber)
+                            },
+                            onDismiss = viewModel::dismissPullRequestsSheet,
+                        )
+                    }
                 }
-            },
-            onUserClick = { login ->
-                viewModel.dismissPeopleSheet()
-                onUserClick(login)
-            },
-            onDismiss = viewModel::dismissPeopleSheet,
-        )
+
+                RepoActiveSubpage.COMMITS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoCommitsScreen(
+                            activeBranch = uiState.activeBranch,
+                            state = uiState.commitsSheet,
+                            onRetryCommits = { viewModel.loadCommits() },
+                            onSelectCommit = viewModel::openCommitDetail,
+                            onCloseCommitDetail = viewModel::closeCommitDetail,
+                            onRetryCommitDetail = {
+                                uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
+                            },
+                            onCopySha = { sha ->
+                                clipboardManager.setText(AnnotatedString(sha))
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                                }
+                            },
+                            onUserClick = { login ->
+                                viewModel.dismissCommitsSheet()
+                                onUserClick(login)
+                            },
+                            onDismiss = viewModel::dismissCommitsSheet,
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.ACTIONS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoActionsScreen(
+                            repoFullName = "$resolvedOwner/$resolvedName",
+                            runs = uiState.workflowRuns,
+                            onDismiss = { showActionsSheet = false },
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.RELEASES -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoReleasesScreen(
+                            owner = resolvedOwner,
+                            repoName = resolvedName,
+                            branch = uiState.activeBranch,
+                            state = uiState.releasesSheet,
+                            onRetry = viewModel::loadReleases,
+                            onOpenUrl = openUrl,
+                            onUserClick = { login ->
+                                viewModel.dismissReleasesSheet()
+                                onUserClick(login)
+                            },
+                            onDismiss = viewModel::dismissReleasesSheet,
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.PEOPLE -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoPeopleScreen(
+                            repoFullName = "$resolvedOwner/$resolvedName",
+                            state = uiState.peopleSheet,
+                            onSelectTab = viewModel::selectPeopleTab,
+                            onRetry = {
+                                if (uiState.peopleSheet.selectedTab == 0) {
+                                    viewModel.loadContributors()
+                                } else {
+                                    viewModel.loadStargazers()
+                                }
+                            },
+                            onUserClick = { login ->
+                                viewModel.dismissPeopleSheet()
+                                onUserClick(login)
+                            },
+                            onDismiss = viewModel::dismissPeopleSheet,
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- Shared SnackbarHost above Overview and Full-Screen Subpages ---
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        ) { data ->
+            LitHubSnackbar(snackbarData = data)
+        }
+
+        // --- Genuine Quick-Picker ModalBottomSheet ---
+        if (uiState.branchSheet.isOpen && repo != null) {
+            BranchTagSwitcherSheet(
+                state = uiState.branchSheet,
+                activeBranch = uiState.activeBranch,
+                defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                onSelectTab = viewModel::selectBranchSheetTab,
+                onSelectRef = { ref ->
+                    viewModel.selectBranch(ref)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Switched to $ref")
+                    }
+                },
+                onRetry = viewModel::loadBranchesAndTags,
+                onDismiss = viewModel::dismissBranchSheet,
+            )
+        }
     }
 }
 

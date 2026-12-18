@@ -46,6 +46,7 @@ data class RepoCodeBrowserState(
     val currentPath: String = "",
     val entries: ImmutableList<RepoContentItem> = persistentListOf(),
     val selectedFile: CodeFile? = null,
+    val selectedFileSize: Long = 0L,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -432,6 +433,7 @@ class RepoViewModel @Inject constructor(
                 codeBrowser = it.codeBrowser.copy(
                     isOpen = true,
                     selectedFile = null,
+                    selectedFileSize = 0L,
                     errorMessage = null,
                 ),
             )
@@ -453,6 +455,7 @@ class RepoViewModel @Inject constructor(
                     codeBrowser = it.codeBrowser.copy(
                         currentPath = cleanPath,
                         selectedFile = null,
+                        selectedFileSize = 0L,
                         isLoading = true,
                         errorMessage = null,
                     ),
@@ -512,6 +515,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
                             selectedFile = codeFile,
+                            selectedFileSize = item.size,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -534,14 +538,22 @@ class RepoViewModel @Inject constructor(
         val browser = sheetStates.value.codeBrowser
         if (browser.selectedFile != null) {
             sheetStates.update {
-                it.copy(codeBrowser = it.codeBrowser.copy(selectedFile = null, errorMessage = null))
+                it.copy(
+                    codeBrowser = it.codeBrowser.copy(
+                        selectedFile = null,
+                        selectedFileSize = 0L,
+                        errorMessage = null,
+                    ),
+                )
             }
             return
         }
         if (browser.currentPath.isNotEmpty()) {
             val parent = browser.currentPath.substringBeforeLast('/', missingDelimiterValue = "")
             loadDirectory(parent)
+            return
         }
+        dismissCodeBrowser()
     }
 
     fun retryCodeBrowser() {

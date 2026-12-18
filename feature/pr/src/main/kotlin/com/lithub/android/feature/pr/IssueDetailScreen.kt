@@ -136,6 +136,7 @@ fun IssueDetailScreen(
                     issueNumber = issueNumber,
                     isOpen = uiState.isOpen,
                     hasIssue = uiState.issue != null,
+                    viewerCanEdit = uiState.issue?.viewerCanEdit == true,
                     isUpdatingState = uiState.isUpdatingState,
                     onBack = onBack,
                     onRepoClick = { onRepoClick(owner, repo) },
@@ -304,6 +305,7 @@ private fun IssueDetailTopBar(
     issueNumber: Int,
     isOpen: Boolean,
     hasIssue: Boolean,
+    viewerCanEdit: Boolean,
     isUpdatingState: Boolean,
     onBack: () -> Unit,
     onRepoClick: () -> Unit,
@@ -377,55 +379,60 @@ private fun IssueDetailTopBar(
                     },
                 )
 
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = LitHubIcons.MoreVert,
-                            contentDescription = "Issue actions",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                if (viewerCanEdit) {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = LitHubIcons.MoreVert,
+                                contentDescription = "Issue actions",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = extended.cardSurface,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit Issue") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onEditClick()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = if (isOpen) "Close Issue" else "Reopen Issue",
-                                    color = if (isOpen) extended.coral else extended.emerald,
-                                )
-                            },
-                            enabled = !isUpdatingState,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                                    contentDescription = null,
-                                    tint = if (isOpen) extended.coral else extended.emerald,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleStateClick()
-                            },
-                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            shape = RoundedCornerShape(12.dp),
+                            containerColor = extended.cardSurface,
+                            border = BorderStroke(0.5.dp, extended.cardBorder),
+                            shadowElevation = 8.dp,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit Issue") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditClick()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isOpen) "Close Issue" else "Reopen Issue",
+                                        color = if (isOpen) extended.coral else extended.emerald,
+                                    )
+                                },
+                                enabled = !isUpdatingState,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                                        contentDescription = null,
+                                        tint = if (isOpen) extended.coral else extended.emerald,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleStateClick()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -751,11 +758,11 @@ private fun IssueFloatingCommentBar(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val controlShape = RoundedCornerShape(10.dp)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = extended.cardSurface,
-        tonalElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier
@@ -764,14 +771,14 @@ private fun IssueFloatingCommentBar(
         ) {
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = extended.hairline,
+                color = extended.cardBorder,
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(
                     value = draft,
@@ -785,20 +792,22 @@ private fun IssueFloatingCommentBar(
                         )
                     },
                     maxLines = 4,
+                    shape = controlShape,
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = extended.cardBorder,
+                        focusedContainerColor = extended.surfaceInset,
+                        unfocusedContainerColor = extended.surfaceInset,
                     ),
                 )
 
                 Button(
                     onClick = onSend,
                     enabled = draft.isNotBlank() && !isPosting,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    shape = controlShape,
+                    modifier = Modifier.height(38.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,

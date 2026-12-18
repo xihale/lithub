@@ -447,18 +447,11 @@ private fun MarkdownListView(
                         }
                     }
 
-                    val isCheckedTask = kind == ListKind.TASK && item.checked == true
                     if (item.inlines.isNotEmpty()) {
                         RichInlineNodesText(
                             inlines = item.inlines,
-                            style = MaterialTheme.typography.bodyLarge.let { base ->
-                                if (isCheckedTask) base.copy(textDecoration = TextDecoration.LineThrough) else base
-                            },
-                            color = if (isCheckedTask) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                bodyColor
-                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = bodyColor,
                             onLinkClick = onLinkClick,
                             onUserClick = onUserClick,
                             modifier = Modifier.weight(1f),

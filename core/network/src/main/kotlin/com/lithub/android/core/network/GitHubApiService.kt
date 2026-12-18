@@ -49,6 +49,15 @@ data class GitHubLicenseDto(
 )
 
 @Serializable
+data class RepoPermissionsDto(
+    val admin: Boolean = false,
+    val maintain: Boolean = false,
+    val push: Boolean = false,
+    val triage: Boolean = false,
+    val pull: Boolean = false,
+)
+
+@Serializable
 data class GitHubRepoDto(
     val id: Long = 0,
     val name: String = "",
@@ -65,6 +74,7 @@ data class GitHubRepoDto(
     val homepage: String? = null,
     val license: GitHubLicenseDto? = null,
     @SerialName("html_url") val htmlUrl: String = "",
+    val permissions: RepoPermissionsDto? = null,
 )
 
 @Serializable

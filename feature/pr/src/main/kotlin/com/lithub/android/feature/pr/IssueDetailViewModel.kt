@@ -201,6 +201,7 @@ class IssueDetailViewModel @Inject constructor(
 
     fun openEditSheet() {
         val issue = _uiState.value.issue ?: return
+        if (!issue.viewerCanEdit) return
         _uiState.update {
             it.copy(
                 isEditSheetOpen = true,
@@ -224,6 +225,8 @@ class IssueDetailViewModel @Inject constructor(
 
     fun saveIssueEdit() {
         val state = _uiState.value
+        val issue = state.issue ?: return
+        if (!issue.viewerCanEdit) return
         val title = state.editTitleDraft.trim()
         val body = state.editBodyDraft
         if (title.isEmpty() || state.isSavingEdit || state.owner.isBlank()) return
@@ -241,6 +244,7 @@ class IssueDetailViewModel @Inject constructor(
                     val merged = updated.copy(
                         comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
                         reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
                     )
                     current.copy(
                         issue = merged,
@@ -263,7 +267,7 @@ class IssueDetailViewModel @Inject constructor(
     fun toggleIssueState() {
         val state = _uiState.value
         val issue = state.issue ?: return
-        if (state.isUpdatingState) return
+        if (!issue.viewerCanEdit || state.isUpdatingState) return
 
         val nextState = if (state.isOpen) "closed" else "open"
         viewModelScope.launch {
@@ -278,6 +282,7 @@ class IssueDetailViewModel @Inject constructor(
                     val merged = updated.copy(
                         comments = updated.comments.ifEmpty { issue.comments },
                         reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
                     )
                     current.copy(
                         issue = merged,

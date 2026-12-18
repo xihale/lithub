@@ -160,11 +160,15 @@ fun PrDetailScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Box(modifier = Modifier.statusBarsPadding()) {
+                val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
+                val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
                 PrDetailTopBar(
                     repoFullName = effectiveRepo,
                     prNumber = effectiveNumber,
                     effectiveState = uiState.effectivePrState,
                     hasChecks = (pr?.checks?.total ?: 0) > 0,
+                    viewerCanMerge = canMerge,
+                    viewerCanClose = canClose,
                     isUpdatingState = uiState.isUpdatingState,
                     onBack = onBack,
                     onOpenDiff = { onOpenDiff(effectiveRepo, effectiveNumber) },
@@ -188,11 +192,14 @@ fun PrDetailScreen(
             ) {
                 val dockPr = pr ?: lastNonNullPr
                 if (dockPr != null) {
+                    val isOpen = uiState.effectivePrState == PrState.OPEN
                     PrActionFloatingDock(
                         additions = dockPr.additions,
                         deletions = dockPr.deletions,
                         changedFilesCount = dockPr.changedFilesCount,
-                        effectiveState = uiState.effectivePrState,
+                        viewerCanMerge = dockPr.viewerCanMerge && isOpen,
+                        viewerCanReview = dockPr.viewerCanReview && isOpen,
+                        isViewerAuthor = dockPr.isViewerAuthor,
                         reviewDecision = uiState.reviewDecision,
                         onCommentClick = { viewModel.openCommentSheet() },
                         onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
@@ -427,6 +434,8 @@ private fun PrDetailTopBar(
     prNumber: Int,
     effectiveState: PrState,
     hasChecks: Boolean,
+    viewerCanMerge: Boolean,
+    viewerCanClose: Boolean,
     isUpdatingState: Boolean,
     onBack: () -> Unit,
     onOpenDiff: () -> Unit,
@@ -491,7 +500,10 @@ private fun PrDetailTopBar(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
+                shape = RoundedCornerShape(12.dp),
                 containerColor = extended.cardSurface,
+                border = BorderStroke(0.5.dp, extended.cardBorder),
+                shadowElevation = 8.dp,
             ) {
                 DropdownMenuItem(
                     text = { Text("Open diff review") },
@@ -537,7 +549,14 @@ private fun PrDetailTopBar(
                         },
                     )
                 }
-                if (effectiveState != PrState.MERGED) {
+                if (viewerCanMerge || viewerCanClose) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = extended.hairline,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+                if (viewerCanMerge) {
                     DropdownMenuItem(
                         text = { Text("Merge pull request…") },
                         leadingIcon = {
@@ -553,6 +572,8 @@ private fun PrDetailTopBar(
                             onOpenMerge()
                         },
                     )
+                }
+                if (viewerCanClose) {
                     DropdownMenuItem(
                         text = {
                             val closing = effectiveState != PrState.CLOSED
@@ -1226,7 +1247,10 @@ private fun ReactionBar(
             DropdownMenu(
                 expanded = pickerExpanded,
                 onDismissRequest = { pickerExpanded = false },
+                shape = RoundedCornerShape(12.dp),
                 containerColor = extended.cardSurface,
+                border = BorderStroke(0.5.dp, extended.cardBorder),
+                shadowElevation = 8.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1274,7 +1298,9 @@ private fun PrActionFloatingDock(
     additions: Int,
     deletions: Int,
     changedFilesCount: Int,
-    effectiveState: PrState,
+    viewerCanMerge: Boolean,
+    viewerCanReview: Boolean,
+    isViewerAuthor: Boolean,
     reviewDecision: PrReviewAction?,
     onCommentClick: () -> Unit,
     onFilesClick: () -> Unit,
@@ -1283,30 +1309,14 @@ private fun PrActionFloatingDock(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    var splitMenuExpanded by remember { mutableStateOf(false) }
+    var actionMenuExpanded by remember { mutableStateOf(false) }
     val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-
-    val primaryActionLabel = when {
-        effectiveState == PrState.MERGED -> "Merged"
-        reviewDecision == PrReviewAction.APPROVE -> "Approved"
-        else -> "Approve"
-    }
-    val targetPrimaryContainerColor = when {
-        effectiveState == PrState.MERGED -> extended.purple
-        reviewDecision == PrReviewAction.APPROVE -> extended.emerald
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val primaryContainerColor by animateColorAsState(
-        targetValue = targetPrimaryContainerColor,
-        animationSpec = fastEffectsColorSpec,
-        label = "prDockPrimaryColor",
-    )
+    val buttonShape = RoundedCornerShape(10.dp)
+    val showActionMenu = viewerCanMerge || viewerCanReview
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = extended.cardSurface,
-        tonalElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier
@@ -1315,30 +1325,34 @@ private fun PrActionFloatingDock(
         ) {
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = extended.hairline,
+                color = extended.cardBorder,
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .height(56.dp)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Comment button
+                // Left: Comment action button — visually balanced inset surface
                 Row(
                     modifier = Modifier
+                        .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(buttonShape)
+                        .background(extended.surfaceInset)
+                        .border(0.5.dp, extended.cardBorder, buttonShape)
                         .clickable(role = Role.Button, onClick = onCommentClick)
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Chat,
                         contentDescription = "Comment",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = "Comment",
@@ -1348,16 +1362,15 @@ private fun PrActionFloatingDock(
                     )
                 }
 
-                // Files button — subtle architectural surfaceInset container
-                val filesShape = RoundedCornerShape(8.dp)
+                // Middle: Files diff stats button
                 Row(
                     modifier = Modifier
                         .height(38.dp)
-                        .clip(filesShape)
+                        .clip(buttonShape)
                         .background(extended.surfaceInset)
-                        .border(0.5.dp, extended.cardBorder, filesShape)
+                        .border(0.5.dp, extended.cardBorder, buttonShape)
                         .clickable(role = Role.Button, onClick = onFilesClick)
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -1388,119 +1401,147 @@ private fun PrActionFloatingDock(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Refined SplitButton: 38dp height, 10dp outer corners
-                Box {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
-                    ) {
-                        Surface(
-                            onClick = { onReviewAction(PrReviewAction.APPROVE) },
-                            shape = RoundedCornerShape(
-                                topStart = 10.dp,
-                                bottomStart = 10.dp,
-                                topEnd = 4.dp,
-                                bottomEnd = 4.dp,
-                            ),
-                            color = primaryContainerColor,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.height(38.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center,
+                // Right: Permission-gated Review / Merge action button
+                if (showActionMenu) {
+                    Box {
+                        if (viewerCanMerge) {
+                            val primaryLabel = when {
+                                isViewerAuthor || !viewerCanReview -> "Merge"
+                                reviewDecision == PrReviewAction.APPROVE -> "Approved"
+                                else -> "Review"
+                            }
+                            val targetPrimaryColor = if (reviewDecision == PrReviewAction.APPROVE && !isViewerAuthor) {
+                                extended.emerald
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                            val primaryContainerColor by animateColorAsState(
+                                targetValue = targetPrimaryColor,
+                                animationSpec = fastEffectsColorSpec,
+                                label = "prDockPrimaryColor",
+                            )
+                            Surface(
+                                onClick = { actionMenuExpanded = true },
+                                shape = buttonShape,
+                                color = primaryContainerColor,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.height(38.dp),
                             ) {
-                                AnimatedContent(
-                                    targetState = primaryActionLabel,
-                                    transitionSpec = {
-                                        fadeIn(fastEffectsFloatSpec) togetherWith fadeOut(fastEffectsFloatSpec)
-                                    },
-                                    label = "prDockPrimaryLabel",
-                                ) { label ->
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     Text(
-                                        text = label,
+                                        text = primaryLabel,
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                         maxLines = 1,
                                     )
+                                    Icon(
+                                        imageVector = LitHubIcons.KeyboardArrowDown,
+                                        contentDescription = "Review and merge actions",
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                 }
                             }
-                        }
-
-                        Surface(
-                            onClick = { splitMenuExpanded = true },
-                            shape = RoundedCornerShape(
-                                topStart = 4.dp,
-                                bottomStart = 4.dp,
-                                topEnd = 10.dp,
-                                bottomEnd = 10.dp,
-                            ),
-                            color = primaryContainerColor,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(width = 34.dp, height = 38.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
+                        } else {
+                            // Restrained secondary Review button for non-maintainers on open PRs
+                            val reviewLabel = if (reviewDecision == PrReviewAction.APPROVE) "Approved" else "Review"
+                            val reviewTint = if (reviewDecision == PrReviewAction.APPROVE) {
+                                extended.emerald
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .clip(buttonShape)
+                                    .background(extended.surfaceInset)
+                                    .border(0.5.dp, extended.cardBorder, buttonShape)
+                                    .clickable(role = Role.Button, onClick = { actionMenuExpanded = true })
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = reviewLabel,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = reviewTint,
+                                    maxLines = 1,
+                                )
                                 Icon(
                                     imageVector = LitHubIcons.KeyboardArrowDown,
-                                    contentDescription = "More review actions",
-                                    modifier = Modifier.size(18.dp),
+                                    contentDescription = "Review actions",
+                                    tint = reviewTint,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
-                    }
 
-                    DropdownMenu(
-                        expanded = splitMenuExpanded,
-                        onDismissRequest = { splitMenuExpanded = false },
-                        containerColor = extended.cardSurface,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Approve") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.CheckCircle,
-                                    contentDescription = null,
-                                    tint = extended.emerald,
-                                    modifier = Modifier.size(18.dp),
+                        DropdownMenu(
+                            expanded = actionMenuExpanded,
+                            onDismissRequest = { actionMenuExpanded = false },
+                            shape = RoundedCornerShape(12.dp),
+                            containerColor = extended.cardSurface,
+                            border = BorderStroke(0.5.dp, extended.cardBorder),
+                            shadowElevation = 8.dp,
+                        ) {
+                            if (viewerCanReview) {
+                                DropdownMenuItem(
+                                    text = { Text("Approve") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LitHubIcons.CheckCircle,
+                                            contentDescription = null,
+                                            tint = extended.emerald,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        actionMenuExpanded = false
+                                        onReviewAction(PrReviewAction.APPROVE)
+                                    },
                                 )
-                            },
-                            onClick = {
-                                splitMenuExpanded = false
-                                onReviewAction(PrReviewAction.APPROVE)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Request Changes") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.EditNote,
-                                    contentDescription = null,
-                                    tint = extended.amber,
-                                    modifier = Modifier.size(18.dp),
+                                DropdownMenuItem(
+                                    text = { Text("Request Changes") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LitHubIcons.EditNote,
+                                            contentDescription = null,
+                                            tint = extended.amber,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        actionMenuExpanded = false
+                                        onReviewAction(PrReviewAction.REQUEST_CHANGES)
+                                    },
                                 )
-                            },
-                            onClick = {
-                                splitMenuExpanded = false
-                                onReviewAction(PrReviewAction.REQUEST_CHANGES)
-                            },
-                        )
-                        if (effectiveState != PrState.MERGED) {
-                            DropdownMenuItem(
-                                text = { Text("Merge / Squash / Rebase…") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.GitMerge,
-                                        contentDescription = null,
-                                        tint = extended.purple,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    splitMenuExpanded = false
-                                    onOpenMergeSheet()
-                                },
-                            )
+                            }
+                            if (viewerCanReview && viewerCanMerge) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = extended.hairline,
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                            }
+                            if (viewerCanMerge) {
+                                DropdownMenuItem(
+                                    text = { Text("Merge / Squash / Rebase…") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LitHubIcons.GitMerge,
+                                            contentDescription = null,
+                                            tint = extended.purple,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        actionMenuExpanded = false
+                                        onOpenMergeSheet()
+                                    },
+                                )
+                            }
                         }
                     }
                 }

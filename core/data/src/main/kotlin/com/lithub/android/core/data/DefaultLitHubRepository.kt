@@ -69,6 +69,7 @@ import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueRequestDto
 import com.lithub.android.core.network.GitHubUpdatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -290,10 +291,27 @@ class DefaultLitHubRepository @Inject constructor(
                     Timber.w(error, "Failed to fetch comments for %s#%d", repoFullName, number)
                 }.getOrDefault(emptyList())
             }
+            val repoDeferred = async {
+                runCatching { apiService.getRepo(owner, repo) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch repo permissions for %s/%s", owner, repo)
+                    }
+                    .getOrNull()
+            }
+            val viewerLoginDeferred = async {
+                runCatching { preferences.cachedUserFlow.first()?.login }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                    }
+                    .getOrNull()
+            }
 
             val prDto = prDeferred.await()
             if (prDto == null) {
                 commentsDeferred.cancel()
+                repoDeferred.cancel()
+                viewerLoginDeferred.cancel()
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
@@ -313,11 +331,15 @@ class DefaultLitHubRepository @Inject constructor(
 
             val comments = commentsDeferred.await()
             val checkSummary = checkSummaryDeferred.await()
+            val repoPermissions = repoDeferred.await()?.permissions
+            val viewerLogin = viewerLoginDeferred.await()
 
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
                 comments = comments,
                 checks = checkSummary,
+                repoPermissions = repoPermissions,
+                viewerLogin = viewerLogin,
             )
             val key = prCacheKey("$owner/$repo", number)
             prDetailsCache.update { it + (key to detail) }
@@ -1102,9 +1124,32 @@ class DefaultLitHubRepository @Inject constructor(
                     Timber.w(error, "Failed to fetch comments for issue %s/%s#%d", owner, repo, number)
                 }.getOrDefault(emptyList())
             }
+            val repoDeferred = async {
+                runCatching { apiService.getRepo(owner = owner, repo = repo) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to fetch repo permissions for %s/%s", owner, repo)
+                    }
+                    .getOrNull()
+            }
+            val viewerLoginDeferred = async {
+                runCatching { preferences.cachedUserFlow.first()?.login }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                    }
+                    .getOrNull()
+            }
             val issueDto = issueDeferred.await()
             val comments = commentsDeferred.await()
-            issueDto.toIssueDetail(owner = owner, repo = repo, comments = comments)
+            val repoPermissions = repoDeferred.await()?.permissions
+            val viewerLogin = viewerLoginDeferred.await()
+            issueDto.toIssueDetail(
+                owner = owner,
+                repo = repo,
+                comments = comments,
+                repoPermissions = repoPermissions,
+                viewerLogin = viewerLogin,
+            )
         }
     }.onFailure { error ->
         if (error is CancellationException) throw error
@@ -1136,7 +1181,12 @@ class DefaultLitHubRepository @Inject constructor(
                 .map { it.toTimelineComment() }
         }.onFailure { if (it is CancellationException) throw it }
             .getOrDefault(emptyList())
-        updatedDto.toIssueDetail(owner = owner, repo = repo, comments = comments)
+        updatedDto.toIssueDetail(
+            owner = owner,
+            repo = repo,
+            comments = comments,
+            viewerCanEditOverride = true,
+        )
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to update issue %s/%s#%d", owner, repo, number)
@@ -1208,10 +1258,18 @@ class DefaultLitHubRepository @Inject constructor(
         )
         val key = prCacheKey("$owner/$repo", prNumber)
         val cached = prDetailsCache.value[key]
+        val repoPermissions = runCatching { apiService.getRepo(owner, repo).permissions }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        val viewerLogin = runCatching { preferences.cachedUserFlow.first()?.login }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
         val detail = updatedDto.toPullRequestDetail(
             repoFullName = "$owner/$repo",
             comments = cached?.comments.orEmpty(),
             checks = cached?.checks ?: PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+            repoPermissions = repoPermissions,
+            viewerLogin = viewerLogin,
         )
         prDetailsCache.update { it + (key to detail) }
         pullRequestsFlow.update { list ->
@@ -1479,6 +1537,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
     repoFullName: String,
     comments: List<TimelineComment>,
     checks: PrCheckSummary,
+    repoPermissions: RepoPermissionsDto? = null,
+    viewerLogin: String? = null,
 ): PullRequestDetail {
     val prState = when {
         merged -> PrState.MERGED
@@ -1486,6 +1546,12 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         state.equals("closed", ignoreCase = true) -> PrState.CLOSED
         else -> PrState.OPEN
     }
+    val hasWriteAccess = repoPermissions != null && (
+        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push
+    )
+    val isSignedIn = !viewerLogin.isNullOrBlank()
+    val isAuthor = isSignedIn && user.login.equals(viewerLogin, ignoreCase = true)
+    val isOpen = prState == PrState.OPEN
     return PullRequestDetail(
         id = id.toString(),
         repoFullName = repoFullName,
@@ -1505,6 +1571,10 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         comments = comments,
         isReviewRequested = false,
         authorAvatarUrl = user.avatarUrl,
+        viewerCanMerge = hasWriteAccess && isOpen,
+        viewerCanClose = hasWriteAccess || isAuthor,
+        viewerCanReview = isSignedIn && !isAuthor && isOpen,
+        isViewerAuthor = isAuthor,
     )
 }
 
@@ -1867,20 +1937,31 @@ internal fun GitHubIssueDto.toIssueDetail(
     owner: String,
     repo: String,
     comments: List<TimelineComment> = emptyList(),
-): IssueDetail = IssueDetail(
-    owner = owner,
-    repo = repo,
-    number = number,
-    title = title,
-    body = body.orEmpty(),
-    state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
-    author = user.login,
-    authorAvatarUrl = user.avatarUrl,
-    labels = labels.map { it.name },
-    assignees = assignees.map { it.login },
-    milestone = milestone?.title?.takeIf { it.isNotBlank() },
-    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
-    updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
-    comments = comments,
-    reactions = reactions.toReactionMap(),
-)
+    repoPermissions: RepoPermissionsDto? = null,
+    viewerLogin: String? = null,
+    viewerCanEditOverride: Boolean? = null,
+): IssueDetail {
+    val isAuthor = !viewerLogin.isNullOrBlank() && user.login.equals(viewerLogin, ignoreCase = true)
+    val canTriageOrWrite = repoPermissions != null && (
+        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
+    )
+    val viewerCanEdit = viewerCanEditOverride ?: (isAuthor || canTriageOrWrite)
+    return IssueDetail(
+        owner = owner,
+        repo = repo,
+        number = number,
+        title = title,
+        body = body.orEmpty(),
+        state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
+        author = user.login,
+        authorAvatarUrl = user.avatarUrl,
+        labels = labels.map { it.name },
+        assignees = assignees.map { it.login },
+        milestone = milestone?.title?.takeIf { it.isNotBlank() },
+        createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+        updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+        comments = comments,
+        reactions = reactions.toReactionMap(),
+        viewerCanEdit = viewerCanEdit,
+    )
+}

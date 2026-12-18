@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,11 +13,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,20 +42,27 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -73,6 +86,7 @@ import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -315,7 +329,7 @@ private fun BranchTagRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CodeBrowserSheet(
+internal fun CodeBrowserScreen(
     owner: String,
     repoName: String,
     branch: String,
@@ -328,29 +342,19 @@ internal fun CodeBrowserSheet(
     onOpenInBrowser: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val selectedFile = browserState.selectedFile
+    var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(onBack = onNavigateUp)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        val selectedFile = browserState.selectedFile
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (selectedFile != null) Modifier.fillMaxHeight(0.88f) else Modifier)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (selectedFile != null || browserState.currentPath.isNotEmpty()) {
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
@@ -358,72 +362,155 @@ internal fun CodeBrowserSheet(
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selectedFile?.path?.substringAfterLast('/') ?: repoName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = branch,
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (selectedFile != null) {
-                    IconButton(
-                        onClick = { onCopyFile(selectedFile.lines.joinToString("\n")) },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.ContentCopy,
-                            contentDescription = "Copy file",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                },
+                title = {
+                    if (selectedFile != null) {
+                        val fileName = selectedFile.path.substringAfterLast('/')
+                        val metaDetail = if (browserState.selectedFileSize > 0L) {
+                            "${selectedFile.path} · ${formatByteSize(browserState.selectedFileSize)}"
+                        } else {
+                            val count = selectedFile.lines.size
+                            "${selectedFile.path} · $count ${if (count == 1) "line" else "lines"}"
+                        }
+                        Column {
+                            Text(
+                                text = fileName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = metaDetail,
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        val dirTitle = browserState.currentPath
+                            .substringAfterLast('/', missingDelimiterValue = "")
+                            .ifBlank { repoName }
+                        Column {
+                            Text(
+                                text = dirTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = branch,
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    IconButton(
-                        onClick = {
-                            val url = "https://github.com/$owner/$repoName/blob/$branch/${selectedFile.path}"
-                            onOpenInBrowser(url)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.OpenInNew,
-                            contentDescription = "Open in browser",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                },
+                actions = {
+                    if (selectedFile != null) {
+                        IconButton(
+                            onClick = { wrapLines = !wrapLines },
+                            colors = if (wrapLines) {
+                                IconButtonDefaults.iconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                IconButtonDefaults.iconButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.WrapText,
+                                contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
+                            )
+                        }
+                        IconButton(
+                            onClick = { onCopyFile(selectedFile.lines.joinToString("\n")) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.ContentCopy,
+                                contentDescription = "Copy file",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val url = "https://github.com/$owner/$repoName/blob/$branch/${selectedFile.path}"
+                                onOpenInBrowser(url)
+                            },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.OpenInNew,
+                                contentDescription = "Open in browser",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else if (browserState.currentPath.isNotEmpty()) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Close code browser",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            }
-
-            // Interactive Breadcrumb Bar
-            CodeBreadcrumbBar(
-                repoName = repoName,
-                currentPath = selectedFile?.path ?: browserState.currentPath,
-                isFile = selectedFile != null,
-                onSelectPath = onNavigateToPath,
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
             )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            if (selectedFile == null) {
+                CodeBreadcrumbBar(
+                    repoName = repoName,
+                    currentPath = browserState.currentPath,
+                    isFile = false,
+                    onSelectPath = onNavigateToPath,
+                )
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             when {
                 browserState.isLoading -> {
-                    LitHubListSkeleton(itemCount = 5)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    ) {
+                        LitHubListSkeleton(itemCount = 8)
+                    }
                 }
 
                 browserState.errorMessage != null -> {
-                    LitHubErrorState(
-                        message = browserState.errorMessage,
-                        onRetry = onRetry,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    ) {
+                        LitHubErrorState(
+                            message = browserState.errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
                 }
 
                 selectedFile != null -> {
-                    CodeFileViewerCard(
+                    CodeFileViewer(
                         codeFile = selectedFile,
-                        onCopyFile = { onCopyFile(selectedFile.lines.joinToString("\n")) },
+                        wrapLines = wrapLines,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -431,31 +518,36 @@ internal fun CodeBrowserSheet(
                 }
 
                 browserState.entries.isEmpty() -> {
-                    LitHubEmptyState(
-                        title = "Empty directory",
-                        subtitle = "No files found at this path on $branch.",
-                        icon = LitHubIcons.FolderOpen,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    ) {
+                        LitHubEmptyState(
+                            title = "Empty directory",
+                            subtitle = "No files found at this path on $branch.",
+                            icon = LitHubIcons.FolderOpen,
+                        )
+                    }
                 }
 
                 else -> {
-                    LitHubGroupedCard {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 460.dp),
-                        ) {
-                            itemsIndexed(
-                                items = browserState.entries,
-                                key = { _, item -> "${item.type}:${item.path}" },
-                            ) { index, item ->
-                                CodeDirectoryRow(
-                                    item = item,
-                                    onClick = { onOpenItem(item) },
-                                )
-                                if (index < browserState.entries.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 48.dp, endIndent = 16.dp)
-                                }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 16.dp),
+                    ) {
+                        itemsIndexed(
+                            items = browserState.entries,
+                            key = { _, item -> "${item.type}:${item.path}" },
+                        ) { index, item ->
+                            CodeDirectoryRow(
+                                item = item,
+                                onClick = { onOpenItem(item) },
+                            )
+                            if (index < browserState.entries.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 52.dp, endIndent = 0.dp)
                             }
                         }
                     }
@@ -479,10 +571,9 @@ private fun CodeBreadcrumbBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(extended.surfaceInset)
+            .background(extended.surfaceInset.copy(alpha = 0.6f))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -495,7 +586,7 @@ private fun CodeBreadcrumbBar(
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .clickable { onSelectPath("") }
-                .padding(horizontal = 2.dp, vertical = 1.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
         )
         segments.forEachIndexed { index, segment ->
             Text(
@@ -524,7 +615,7 @@ private fun CodeBreadcrumbBar(
                             Modifier
                         },
                     )
-                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
     }
@@ -541,7 +632,7 @@ private fun CodeDirectoryRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(
             imageVector = if (item.isDirectory) LitHubIcons.Folder else LitHubIcons.Description,
@@ -564,7 +655,7 @@ private fun CodeDirectoryRow(
         if (!item.isDirectory && item.size > 0L) {
             Text(
                 text = formatByteSize(item.size),
-                style = LitHubMonoMetaTextStyle,
+                style = LitHubMetaTextStyle,
                 color = LitHubTheme.extendedColors.textTertiary,
             )
         }
@@ -577,27 +668,51 @@ private fun CodeDirectoryRow(
     }
 }
 
+private const val CODE_VIEWER_CHUNK_SIZE = 120
+private const val CODE_VIEWER_INITIAL_MAX_LINES = 2000
+
 @Composable
-private fun CodeFileViewerCard(
+private fun CodeFileViewer(
     codeFile: CodeFile,
-    onCopyFile: () -> Unit,
+    wrapLines: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val shape = RoundedCornerShape(14.dp)
-    val horizontalScrollState = rememberScrollState()
-    val languageLabel = remember(codeFile.path, codeFile.language) {
-        codeFile.language
-            .takeIf { it.isNotBlank() && !it.equals("text", ignoreCase = true) }
-            ?: codeFile.path.substringAfterLast('.', missingDelimiterValue = "").ifBlank { "text" }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var showAllLines by remember(codeFile.path) { mutableStateOf(false) }
+
+    if (codeFile.lines.isEmpty()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(extended.codeWell)
+                .padding(16.dp),
+        ) {
+            LitHubEmptyState(
+                title = "Empty file",
+                subtitle = "This file contains no text.",
+                icon = LitHubIcons.Description,
+            )
+        }
+        return
     }
-    val lineCount = codeFile.lines.size
-    val gutterWidth = remember(lineCount) {
+
+    val totalLines = codeFile.lines.size
+    val hasMoreLines = !showAllLines && totalLines > CODE_VIEWER_INITIAL_MAX_LINES
+    val visibleLines = remember(codeFile.lines, showAllLines) {
+        if (showAllLines || totalLines <= CODE_VIEWER_INITIAL_MAX_LINES) {
+            codeFile.lines
+        } else {
+            codeFile.lines.take(CODE_VIEWER_INITIAL_MAX_LINES)
+        }
+    }
+
+    val gutterWidth = remember(totalLines) {
         when {
-            lineCount >= 10000 -> 52.dp
-            lineCount >= 1000 -> 44.dp
-            lineCount >= 100 -> 36.dp
-            else -> 28.dp
+            totalLines >= 10000 -> 60.dp
+            totalLines >= 1000 -> 52.dp
+            totalLines >= 100 -> 44.dp
+            else -> 36.dp
         }
     }
 
@@ -607,107 +722,197 @@ private fun CodeFileViewerCard(
     val numberColor = extended.amber
     val annotationColor = extended.purple
     val defaultColor = MaterialTheme.colorScheme.onSurface
+    val hairlineColor = extended.hairline
 
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(extended.codeWell)
-            .border(0.5.dp, extended.hairline, shape),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(extended.surfaceInset)
-                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    if (!wrapLines) {
+        val vScrollState = rememberScrollState()
+        val hScrollState = rememberScrollState()
+
+        val lineChunks = remember(visibleLines) {
+            visibleLines.chunked(CODE_VIEWER_CHUNK_SIZE)
+        }
+        val gutterChunks = remember(lineChunks) {
+            var lineNumber = 1
+            lineChunks.map { chunk ->
+                val start = lineNumber
+                lineNumber += chunk.size
+                (start until lineNumber).joinToString(separator = "\n")
+            }
+        }
+        val highlightedChunks = remember(
+            lineChunks,
+            keywordColor,
+            stringColor,
+            commentColor,
+            numberColor,
+            annotationColor,
+            defaultColor,
         ) {
-            Text(
-                text = "${languageLabel.uppercase(Locale.US)} · $lineCount ${if (lineCount == 1) "line" else "lines"}",
-                style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onCopyFile,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Copy",
-                    style = MaterialTheme.typography.labelLarge,
+            lineChunks.map { chunk ->
+                highlightCodeChunk(
+                    lines = chunk,
+                    keywordColor = keywordColor,
+                    stringColor = stringColor,
+                    commentColor = commentColor,
+                    numberColor = numberColor,
+                    annotationColor = annotationColor,
+                    defaultColor = defaultColor,
                 )
             }
         }
 
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(vertical = 8.dp),
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(extended.codeWell)
+                .verticalScroll(vScrollState)
+                .padding(bottom = navBarBottom + 16.dp),
         ) {
-            itemsIndexed(
-                items = codeFile.lines,
-                key = { index, _ -> index },
-            ) { index, line ->
-                val highlighted = remember(
-                    line,
-                    languageLabel,
-                    keywordColor,
-                    stringColor,
-                    commentColor,
-                    numberColor,
-                    annotationColor,
-                    defaultColor,
-                ) {
-                    highlightCodeLine(
-                        line = line,
-                        keywordColor = keywordColor,
-                        stringColor = stringColor,
-                        commentColor = commentColor,
-                        numberColor = numberColor,
-                        annotationColor = annotationColor,
-                        defaultColor = defaultColor,
-                    )
-                }
-                Row(
+            Row(modifier = Modifier.fillMaxWidth()) {
+                // Pinned left line-number gutter
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 1.dp),
-                    verticalAlignment = Alignment.Top,
+                        .widthIn(min = gutterWidth)
+                        .drawBehind {
+                            drawLine(
+                                color = hairlineColor,
+                                start = Offset(size.width, 0f),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 0.5.dp.toPx(),
+                            )
+                        }
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.End,
                 ) {
-                    Text(
-                        text = (index + 1).toString(),
-                        style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                        color = extended.textTertiary,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .widthIn(min = gutterWidth)
-                            .padding(start = 10.dp, end = 10.dp, top = 1.dp),
-                    )
+                    gutterChunks.forEach { gutterText ->
+                        Text(
+                            text = gutterText,
+                            style = LitHubCodeTextStyle,
+                            color = extended.textTertiary,
+                            textAlign = TextAlign.End,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                // Single unified horizontal-scroll code viewport
+                SelectionContainer(modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(horizontalScrollState)
-                            .padding(end = 14.dp),
+                            .fillMaxWidth()
+                            .horizontalScroll(hScrollState)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
+                        Column {
+                            highlightedChunks.forEach { chunkText ->
+                                Text(
+                                    text = chunkText,
+                                    style = LitHubCodeTextStyle,
+                                    color = defaultColor,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hasMoreLines) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FilledTonalButton(
+                        onClick = { showAllLines = true },
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(
+                            text = "Show all $totalLines lines",
+                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        SelectionContainer(
+            modifier = modifier
+                .fillMaxSize()
+                .background(extended.codeWell),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = navBarBottom + 24.dp),
+            ) {
+                itemsIndexed(
+                    items = visibleLines,
+                    key = { index, _ -> index },
+                ) { index, line ->
+                    val highlighted = remember(
+                        line,
+                        keywordColor,
+                        stringColor,
+                        commentColor,
+                        numberColor,
+                        annotationColor,
+                        defaultColor,
+                    ) {
+                        highlightCodeLine(
+                            line = line.replace("\t", "    "),
+                            keywordColor = keywordColor,
+                            stringColor = stringColor,
+                            commentColor = commentColor,
+                            numberColor = numberColor,
+                            annotationColor = annotationColor,
+                            defaultColor = defaultColor,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = (index + 1).toString(),
+                            style = LitHubCodeTextStyle,
+                            color = extended.textTertiary,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .widthIn(min = gutterWidth)
+                                .padding(horizontal = 10.dp),
+                        )
                         Text(
                             text = highlighted,
                             style = LitHubCodeTextStyle,
                             color = defaultColor,
-                            softWrap = false,
+                            softWrap = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 10.dp, end = 12.dp),
                         )
+                    }
+                }
+
+                if (hasMoreLines) {
+                    item(key = "show_all_lines") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showAllLines = true },
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    text = "Show all $totalLines lines",
+                                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -729,6 +934,48 @@ private val CodeKeywords = setOf(
 private val CodeTokenRegex = Regex(
     """(//.*$|#.*$|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[A-Za-z_][A-Za-z0-9_]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)""",
 )
+
+private fun highlightCodeChunk(
+    lines: List<String>,
+    keywordColor: Color,
+    stringColor: Color,
+    commentColor: Color,
+    numberColor: Color,
+    annotationColor: Color,
+    defaultColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    lines.forEachIndexed { idx, rawLine ->
+        if (idx > 0) append('\n')
+        val line = if (rawLine.contains('\t')) rawLine.replace("\t", "    ") else rawLine
+        if (line.isNotEmpty()) {
+            val lineStart = length
+            append(line)
+            addStyle(SpanStyle(color = defaultColor), lineStart, lineStart + line.length)
+            CodeTokenRegex.findAll(line).forEach { match ->
+                val token = match.value
+                val range = match.range
+                val color = when {
+                    token.startsWith("//") || token.startsWith("#") || token.startsWith("/*") -> commentColor
+                    token.startsWith("\"") || token.startsWith("'") -> stringColor
+                    token.startsWith("@") -> annotationColor
+                    token.first().isDigit() -> numberColor
+                    token in CodeKeywords -> keywordColor
+                    else -> null
+                }
+                if (color != null) {
+                    addStyle(
+                        style = SpanStyle(
+                            color = color,
+                            fontWeight = if (color == keywordColor) FontWeight.Medium else null,
+                        ),
+                        start = lineStart + range.first,
+                        end = lineStart + range.last + 1,
+                    )
+                }
+            }
+        }
+    }
+}
 
 private fun highlightCodeLine(
     line: String,
@@ -770,7 +1017,7 @@ private fun highlightCodeLine(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoIssuesSheet(
+internal fun RepoIssuesScreen(
     owner: String,
     repoName: String,
     state: RepoIssuesSheetState,
@@ -782,39 +1029,44 @@ internal fun RepoIssuesSheet(
     onCreateIssue: (title: String, body: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(enabled = !state.isComposerOpen, onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (state.isComposerOpen) {
-                NewIssueComposerContent(
-                    repoFullName = "$owner/$repoName",
-                    isSubmitting = state.isCreatingIssue,
-                    onCancel = onDismissComposer,
-                    onSubmit = onCreateIssue,
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Issues",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = "Issues",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$owner/$repoName",
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                actions = {
                     FilledTonalButton(
                         onClick = onOpenComposer,
                         shape = RoundedCornerShape(10.dp),
@@ -823,6 +1075,7 @@ internal fun RepoIssuesSheet(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.primary,
                         ),
+                        modifier = Modifier.padding(end = 12.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Add,
@@ -831,42 +1084,54 @@ internal fun RepoIssuesSheet(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "New Issue",
+                            text = "New",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RepoSegmentedControl(
+                options = listOf("Open", "Closed"),
+                selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
+                onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
+            )
 
-                RepoSegmentedControl(
-                    options = listOf("Open", "Closed"),
-                    selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
-                    onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
+            when {
+                state.isLoading -> LitHubListSkeleton(itemCount = 7)
+                state.errorMessage != null -> LitHubErrorState(
+                    message = state.errorMessage,
+                    onRetry = onRetry,
                 )
-
-                when {
-                    state.isLoading -> LitHubListSkeleton(itemCount = 5)
-                    state.errorMessage != null -> LitHubErrorState(
-                        message = state.errorMessage,
-                        onRetry = onRetry,
-                    )
-                    state.issues.isEmpty() -> LitHubEmptyState(
-                        title = "No ${state.filterState} issues",
-                        subtitle = "Issues for $owner/$repoName will appear here.",
-                        icon = LitHubIcons.IssueOpened,
-                        actionLabel = if (state.filterState == "open") "New Issue" else null,
-                        onAction = if (state.filterState == "open") onOpenComposer else null,
-                    )
-                    else -> {
-                        LitHubGroupedCard {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 460.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = state.issues,
-                                    key = { _, issue -> issue.id },
-                                ) { index, issue ->
+                state.issues.isEmpty() -> LitHubEmptyState(
+                    title = "No ${state.filterState} issues",
+                    subtitle = "Issues for $owner/$repoName will appear here.",
+                    icon = LitHubIcons.IssueOpened,
+                    actionLabel = if (state.filterState == "open") "New Issue" else null,
+                    onAction = if (state.filterState == "open") onOpenComposer else null,
+                )
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                    ) {
+                        item(key = "issues_card") {
+                            LitHubGroupedCard {
+                                state.issues.forEachIndexed { index, issue ->
                                     RepoIssueRow(
                                         issue = issue,
                                         onClick = { onOpenIssue(issue.number) },
@@ -879,6 +1144,30 @@ internal fun RepoIssuesSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (state.isComposerOpen) {
+        val composerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { if (!state.isCreatingIssue) onDismissComposer() },
+            sheetState = composerSheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                NewIssueComposerContent(
+                    repoFullName = "$owner/$repoName",
+                    isSubmitting = state.isCreatingIssue,
+                    onCancel = onDismissComposer,
+                    onSubmit = onCreateIssue,
+                )
             }
         }
     }
@@ -1083,7 +1372,7 @@ private fun NewIssueComposerContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoPullRequestsSheet(
+internal fun RepoPullRequestsScreen(
     owner: String,
     repoName: String,
     state: RepoPullRequestsSheetState,
@@ -1092,27 +1381,57 @@ internal fun RepoPullRequestsSheet(
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = "Pull Requests",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$owner/$repoName",
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Pull Requests",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-
             RepoSegmentedControl(
                 options = listOf("Open", "Closed"),
                 selectedIndex = if (state.filterState.equals("closed", ignoreCase = true)) 1 else 0,
@@ -1120,7 +1439,7 @@ internal fun RepoPullRequestsSheet(
             )
 
             when {
-                state.isLoading -> LitHubListSkeleton(itemCount = 5)
+                state.isLoading -> LitHubListSkeleton(itemCount = 7)
                 state.errorMessage != null -> LitHubErrorState(
                     message = state.errorMessage,
                     onRetry = onRetry,
@@ -1131,25 +1450,25 @@ internal fun RepoPullRequestsSheet(
                     icon = LitHubIcons.GitPullRequest,
                 )
                 else -> {
-                    LitHubGroupedCard {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 460.dp),
-                        ) {
-                            itemsIndexed(
-                                items = state.pullRequests,
-                                key = { _, pr -> pr.id },
-                            ) { index, pr ->
-                                RepoPullRequestRow(
-                                    pr = pr,
-                                    onClick = {
-                                        val targetRepo = pr.repoFullName.ifBlank { "$owner/$repoName" }
-                                        onOpenPr(targetRepo, pr.number)
-                                    },
-                                )
-                                if (index < state.pullRequests.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                    ) {
+                        item(key = "prs_card") {
+                            LitHubGroupedCard {
+                                state.pullRequests.forEachIndexed { index, pr ->
+                                    RepoPullRequestRow(
+                                        pr = pr,
+                                        onClick = {
+                                            val targetRepo = pr.repoFullName.ifBlank { "$owner/$repoName" }
+                                            onOpenPr(targetRepo, pr.number)
+                                        },
+                                    )
+                                    if (index < state.pullRequests.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
+                                    }
                                 }
                             }
                         }
@@ -1251,7 +1570,7 @@ private fun RepoPullRequestRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoCommitsSheet(
+internal fun RepoCommitsScreen(
     activeBranch: String,
     state: RepoCommitsSheetState,
     onRetryCommits: () -> Unit,
@@ -1262,60 +1581,112 @@ internal fun RepoCommitsSheet(
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val selectedSha = state.selectedCommitSha
+    val handleBack: () -> Unit = {
+        if (selectedSha != null) onCloseCommitDetail() else onDismiss()
+    }
+
+    BackHandler(onBack = handleBack)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = handleBack) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = if (selectedSha != null) "Back to commits" else "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    if (selectedSha != null) {
+                        Column {
+                            Text(
+                                text = "Commit ${selectedSha.take(7)}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val detail = state.commitDetail
+                            if (detail != null) {
+                                Text(
+                                    text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
+                                    style = LitHubMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Commits",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                actions = {
+                    if (selectedSha != null) {
+                        IconButton(onClick = { onCopySha(selectedSha) }) {
+                            Icon(
+                                imageVector = LitHubIcons.ContentCopy,
+                                contentDescription = "Copy SHA",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.padding(end = 12.dp)) {
+                            LitHubStatusPill(
+                                label = activeBranch,
+                                tone = LitHubStatusTone.NEUTRAL,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.selectedCommitSha != null) {
+            if (selectedSha != null) {
                 CommitDetailDiffView(
-                    sha = state.selectedCommitSha,
+                    sha = selectedSha,
                     detail = state.commitDetail,
                     isLoading = state.isLoadingDetail,
                     errorMessage = state.detailErrorMessage,
-                    onBack = onCloseCommitDetail,
                     onRetry = onRetryCommitDetail,
-                    onCopySha = onCopySha,
                     onUserClick = onUserClick,
-                )
-            } else {
-                Row(
+                    bottomPadding = navBarBottom + 20.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Commits",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    LitHubStatusPill(
-                        label = activeBranch,
-                        tone = LitHubStatusTone.NEUTRAL,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.AccountTree,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        },
-                    )
-                }
-
+                        .weight(1f),
+                )
+            } else {
                 when {
-                    state.isLoading -> LitHubListSkeleton(itemCount = 5)
+                    state.isLoading -> LitHubListSkeleton(itemCount = 7)
                     state.errorMessage != null -> LitHubErrorState(
                         message = state.errorMessage,
                         onRetry = onRetryCommits,
@@ -1326,26 +1697,26 @@ internal fun RepoCommitsSheet(
                         icon = LitHubIcons.Commit,
                     )
                     else -> {
-                        LitHubGroupedCard {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 460.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = state.commits,
-                                    key = { _, commit -> commit.sha },
-                                ) { index, commit ->
-                                    CommitHistoryRow(
-                                        commit = commit,
-                                        onClick = { onSelectCommit(commit.sha) },
-                                        onAuthorClick = {
-                                            val login = commit.authorLogin.ifBlank { commit.authorName }
-                                            if (login.isNotBlank()) onUserClick(login)
-                                        },
-                                    )
-                                    if (index < state.commits.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 58.dp, endIndent = 16.dp)
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                        ) {
+                            item(key = "commits_card") {
+                                LitHubGroupedCard {
+                                    state.commits.forEachIndexed { index, commit ->
+                                        CommitHistoryRow(
+                                            commit = commit,
+                                            onClick = { onSelectCommit(commit.sha) },
+                                            onAuthorClick = {
+                                                val login = commit.authorLogin.ifBlank { commit.authorName }
+                                                if (login.isNotBlank()) onUserClick(login)
+                                            },
+                                        )
+                                        if (index < state.commits.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 58.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                             }
@@ -1454,49 +1825,15 @@ private fun CommitDetailDiffView(
     detail: CommitDetail?,
     isLoading: Boolean,
     errorMessage: String?,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
-    onCopySha: (String) -> Unit,
     onUserClick: (String) -> Unit,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = LitHubIcons.ArrowBack,
-                contentDescription = "Back to commits",
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Commit ${sha.take(7)}",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (detail != null) {
-                Text(
-                    text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        IconButton(onClick = { onCopySha(sha) }) {
-            Icon(
-                imageVector = LitHubIcons.ContentCopy,
-                contentDescription = "Copy SHA",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 
     when {
-        isLoading -> LitHubListSkeleton(itemCount = 4)
+        isLoading -> LitHubListSkeleton(itemCount = 6)
         errorMessage != null -> LitHubErrorState(message = errorMessage, onRetry = onRetry)
         detail == null -> LitHubEmptyState(
             title = "Commit unavailable",
@@ -1505,9 +1842,8 @@ private fun CommitDetailDiffView(
         )
         else -> {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 500.dp),
+                modifier = modifier,
+                contentPadding = PaddingValues(bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "commit_header") {
@@ -1733,30 +2069,59 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoActionsSheet(
+internal fun RepoActionsScreen(
+    repoFullName: String,
     runs: List<RepoWorkflowRun>,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Actions",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = "Actions",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = repoFullName,
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
             )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
+        ) {
             if (runs.isEmpty()) {
                 LitHubEmptyState(
                     title = "No workflow runs",
@@ -1764,46 +2129,53 @@ internal fun RepoActionsSheet(
                     icon = LitHubIcons.PlayCircle,
                 )
             } else {
-                LitHubGroupedCard {
-                    runs.forEachIndexed { index, run ->
-                        val (label, tone) = when (run.status) {
-                            CheckStatus.PASSING -> "Passing" to LitHubStatusTone.OPEN
-                            CheckStatus.RUNNING -> "Running" to LitHubStatusTone.INFO
-                            CheckStatus.FAILING -> "Failing" to LitHubStatusTone.CLOSED
-                            CheckStatus.PENDING -> "Pending" to LitHubStatusTone.WARNING
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = run.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = listOf(run.branch, run.duration)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                    style = LitHubMonoMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 20.dp),
+                ) {
+                    item(key = "actions_card") {
+                        LitHubGroupedCard {
+                            runs.forEachIndexed { index, run ->
+                                val (label, tone) = when (run.status) {
+                                    CheckStatus.PASSING -> "Passing" to LitHubStatusTone.OPEN
+                                    CheckStatus.RUNNING -> "Running" to LitHubStatusTone.INFO
+                                    CheckStatus.FAILING -> "Failing" to LitHubStatusTone.CLOSED
+                                    CheckStatus.PENDING -> "Pending" to LitHubStatusTone.WARNING
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            text = run.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = listOf(run.branch, run.duration)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" · "),
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    LitHubStatusPill(label = label, tone = tone)
+                                }
+                                if (index < runs.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                }
                             }
-                            LitHubStatusPill(label = label, tone = tone)
-                        }
-                        if (index < runs.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
                     }
                 }
@@ -1812,11 +2184,11 @@ internal fun RepoActionsSheet(
     }
 }
 
-// --- 7. Releases Sheet ---
+// --- 7. Releases Screen ---
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoReleasesSheet(
+internal fun RepoReleasesScreen(
     owner: String,
     repoName: String,
     branch: String,
@@ -1826,7 +2198,7 @@ internal fun RepoReleasesSheet(
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val baseRawImageUrl = remember(owner, repoName, branch) {
         val ref = branch.ifBlank { "HEAD" }
         "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
@@ -1835,28 +2207,55 @@ internal fun RepoReleasesSheet(
         val ref = branch.ifBlank { "HEAD" }
         "https://github.com/$owner/$repoName/blob/$ref/"
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Releases",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
 
+    BackHandler(onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = "Releases",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "$owner/$repoName",
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
+        ) {
             when {
-                state.isLoading -> LitHubListSkeleton(itemCount = 4)
+                state.isLoading -> LitHubListSkeleton(itemCount = 6)
                 state.errorMessage != null -> LitHubErrorState(
                     message = state.errorMessage,
                     onRetry = onRetry,
@@ -1871,9 +2270,8 @@ internal fun RepoReleasesSheet(
                         state.releases.firstOrNull { !it.isPrerelease && !it.isDraft }?.id
                     }
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 500.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(
@@ -2045,34 +2443,63 @@ private fun ReleaseCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RepoPeopleSheet(
+internal fun RepoPeopleScreen(
+    repoFullName: String,
     state: RepoPeopleSheetState,
     onSelectTab: (Int) -> Unit,
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = "People",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = repoFullName,
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "People",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-
             RepoSegmentedControl(
                 options = listOf("Contributors", "Stargazers"),
                 selectedIndex = state.selectedTab,
@@ -2083,7 +2510,7 @@ internal fun RepoPeopleSheet(
             val users = if (state.selectedTab == 0) state.contributors else state.stargazers
 
             when {
-                isLoading && users.isEmpty() -> LitHubListSkeleton(itemCount = 5)
+                isLoading && users.isEmpty() -> LitHubListSkeleton(itemCount = 7)
                 state.errorMessage != null && users.isEmpty() -> LitHubErrorState(
                     message = state.errorMessage,
                     onRetry = onRetry,
@@ -2098,22 +2525,22 @@ internal fun RepoPeopleSheet(
                     icon = LitHubIcons.Group,
                 )
                 else -> {
-                    LitHubGroupedCard {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 440.dp),
-                        ) {
-                            itemsIndexed(
-                                items = users,
-                                key = { _, user -> "${state.selectedTab}_${user.login}" },
-                            ) { index, user ->
-                                RepoUserRow(
-                                    user = user,
-                                    onClick = { onUserClick(user.login) },
-                                )
-                                if (index < users.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 64.dp, endIndent = 16.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                    ) {
+                        item(key = "people_card_${state.selectedTab}") {
+                            LitHubGroupedCard {
+                                users.forEachIndexed { index, user ->
+                                    RepoUserRow(
+                                        user = user,
+                                        onClick = { onUserClick(user.login) },
+                                    )
+                                    if (index < users.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 64.dp, endIndent = 16.dp)
+                                    }
                                 }
                             }
                         }

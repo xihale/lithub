@@ -119,6 +119,10 @@ data class PullRequestDetail(
     val comments: List<TimelineComment> = emptyList(),
     val isReviewRequested: Boolean = false,
     val authorAvatarUrl: String = "",
+    val viewerCanMerge: Boolean = false,
+    val viewerCanClose: Boolean = false,
+    val viewerCanReview: Boolean = false,
+    val isViewerAuthor: Boolean = false,
 )
 
 @Serializable
@@ -365,6 +369,7 @@ data class IssueDetail(
     val updatedAt: String = "",
     val comments: List<TimelineComment> = emptyList(),
     val reactions: Map<String, Int> = emptyMap(),
+    val viewerCanEdit: Boolean = false,
 )
 
 @Serializable
