@@ -2218,32 +2218,60 @@ class DefaultLitHubRepository private constructor(
 
     // --- Triage Metadata & PR Draft / Review Threads ---
 
-    override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = runCatching {
-        apiService.getRepoLabels(owner = owner, repo = repo, perPage = 100)
-            .map { it.toRepoLabel() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch labels")
+    override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_labels",
+            cache = memoryCache.repoLabels,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getRepoLabels(owner = cleanOwner, repo = cleanRepo, perPage = 100)
+                .map { it.toRepoLabel() }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch labels")
+        }
     }
 
-    override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = runCatching {
-        apiService.getRepoAssignees(owner = owner, repo = repo, perPage = 100)
-            .map { it.toSimpleUser() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch assignees")
+    override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_assignees",
+            cache = memoryCache.repoAssignees,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getRepoAssignees(owner = cleanOwner, repo = cleanRepo, perPage = 100)
+                .map { it.toSimpleUser() }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch assignees")
+        }
     }
 
     override suspend fun getRepoMilestones(
         owner: String,
         repo: String,
         state: String,
-    ): Result<List<RepoMilestone>> = runCatching {
-        apiService.getRepoMilestones(owner = owner, repo = repo, state = state, perPage = 100)
-            .map { it.toRepoMilestone() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch milestones")
+    ): Result<List<RepoMilestone>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val cleanState = state.trim().lowercase()
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_milestones",
+            cache = memoryCache.repoMilestones,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}:$cleanState",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getRepoMilestones(owner = cleanOwner, repo = cleanRepo, state = state, perPage = 100)
+                .map { it.toRepoMilestone() }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch milestones")
+        }
     }
 
     override suspend fun setIssueLabels(
@@ -3631,23 +3659,32 @@ class DefaultLitHubRepository private constructor(
     override suspend fun getRepoDiscussionCategories(
         owner: String,
         repo: String,
-    ): Result<List<DiscussionCategory>> = runCatching {
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_DISCUSSION_CATEGORIES,
-            variables = buildJsonObject {
-                put("owner", owner.trim())
-                put("repo", repo.trim())
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
-        val nodes = (repoObj["discussionCategories"] as? JsonObject)?.get("nodes") as? JsonArray
-        nodes.orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.parseDiscussionCategoryNode()
+    ): Result<List<DiscussionCategory>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "discussion_categories",
+            cache = memoryCache.repoDiscussionCategories,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_DISCUSSION_CATEGORIES,
+                variables = buildJsonObject {
+                    put("owner", cleanOwner)
+                    put("repo", cleanRepo)
+                },
+            )
+            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val nodes = (repoObj["discussionCategories"] as? JsonObject)?.get("nodes") as? JsonArray
+            nodes.orEmpty().mapNotNull { el ->
+                (el as? JsonObject)?.parseDiscussionCategoryNode()
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch discussion categories for %s/%s", owner, repo)
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch discussion categories for %s/%s", owner, repo)
     }
 
     override suspend fun getRepoDiscussions(
@@ -3655,51 +3692,69 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         categoryId: String?,
         pageSize: Int,
-    ): Result<List<DiscussionSummary>> = runCatching {
+    ): Result<List<DiscussionSummary>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val cleanCategoryId = categoryId?.trim()?.takeIf { it.isNotEmpty() }
         val safePageSize = pageSize.coerceIn(1, 100)
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_DISCUSSIONS,
-            variables = buildJsonObject {
-                put("owner", owner.trim())
-                put("repo", repo.trim())
-                put("first", safePageSize)
-                val cleanCategoryId = categoryId?.trim()?.takeIf { it.isNotEmpty() }
-                if (cleanCategoryId != null) {
-                    put("categoryId", cleanCategoryId)
-                }
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
-        val nodes = (repoObj["discussions"] as? JsonObject)?.get("nodes") as? JsonArray
-        nodes.orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.parseDiscussionSummaryNode()
+        return memoryCache.getOrFetchResult(
+            namespace = "discussions",
+            cache = memoryCache.repoDiscussions,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}:${cleanCategoryId.orEmpty()}:$safePageSize",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_DISCUSSIONS,
+                variables = buildJsonObject {
+                    put("owner", cleanOwner)
+                    put("repo", cleanRepo)
+                    put("first", safePageSize)
+                    if (cleanCategoryId != null) {
+                        put("categoryId", cleanCategoryId)
+                    }
+                },
+            )
+            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val nodes = (repoObj["discussions"] as? JsonObject)?.get("nodes") as? JsonArray
+            nodes.orEmpty().mapNotNull { el ->
+                (el as? JsonObject)?.parseDiscussionSummaryNode()
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch discussions for %s/%s", owner, repo)
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch discussions for %s/%s", owner, repo)
     }
 
     override suspend fun getDiscussionDetail(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<DiscussionDetail> = runCatching {
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_DISCUSSION_DETAIL,
-            variables = buildJsonObject {
-                put("owner", owner.trim())
-                put("repo", repo.trim())
-                put("number", number)
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
-        val discussionObj = repoObj["discussion"] as? JsonObject ?: error("Discussion #$number not found")
-        discussionObj.parseDiscussionDetailNode() ?: error("Unable to parse discussion #$number")
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch discussion %s/%s#%d", owner, repo, number)
+    ): Result<DiscussionDetail> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "discussion_detail",
+            cache = memoryCache.discussionDetails,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}#$number",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_DISCUSSION_DETAIL,
+                variables = buildJsonObject {
+                    put("owner", cleanOwner)
+                    put("repo", cleanRepo)
+                    put("number", number)
+                },
+            )
+            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
+            val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
+            val discussionObj = repoObj["discussion"] as? JsonObject ?: error("Discussion #$number not found")
+            discussionObj.parseDiscussionDetailNode() ?: error("Unable to parse discussion #$number")
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch discussion %s/%s#%d", owner, repo, number)
+        }
     }
 
     override suspend fun createDiscussion(
@@ -3725,7 +3780,10 @@ class DefaultLitHubRepository private constructor(
         val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
         val payload = data["createDiscussion"] as? JsonObject ?: error("Missing createDiscussion payload")
         val discussionObj = payload["discussion"] as? JsonObject ?: error("Missing created discussion")
-        discussionObj.parseDiscussionSummaryNode() ?: error("Unable to parse created discussion")
+        val created = discussionObj.parseDiscussionSummaryNode() ?: error("Unable to parse created discussion")
+        val repoPrefix = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
+        memoryCache.repoDiscussions.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
+        created
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to create discussion in %s/%s", owner, repo)
@@ -3782,22 +3840,32 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         ref: String,
-    ): Result<List<String>> = runCatching {
-        val response = apiService.getRepoGitTree(
-            owner = owner.trim(),
-            repo = repo.trim(),
-            treeSha = ref.trim(),
-            recursive = 1,
-        )
-        response.tree
-            .asSequence()
-            .filter { it.type == "blob" && it.path.isNotBlank() }
-            .map { it.path }
-            .sorted()
-            .toList()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
+    ): Result<List<String>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        val cleanRef = ref.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_file_tree",
+            cache = memoryCache.repoFileTrees,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}:$cleanRef",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = apiService.getRepoGitTree(
+                owner = cleanOwner,
+                repo = cleanRepo,
+                treeSha = cleanRef,
+                recursive = 1,
+            )
+            response.tree
+                .asSequence()
+                .filter { it.type == "blob" && it.path.isNotBlank() }
+                .map { it.path }
+                .sorted()
+                .toList()
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
+        }
     }
 
     override suspend fun upsertRepoFile(
@@ -4075,16 +4143,24 @@ class DefaultLitHubRepository private constructor(
     // --- Phase 3: User Status, Star Lists Write, Org Members & Teams (B6, B7, B8) ---
 
     override suspend fun getUserStatus(login: String): Result<UserStatus?> = runCatching {
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_FETCH_USER_STATUS,
-            variables = buildJsonObject {
-                put("login", login.trim())
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val userObj = data["user"] as? JsonObject ?: return@runCatching null
-        val statusObj = userObj["status"] as? JsonObject ?: return@runCatching null
-        statusObj.parseUserStatusNode()
+        val cleanLogin = login.trim()
+        memoryCache.getOrFetchNullable(
+            namespace = "user_status",
+            cache = memoryCache.userStatuses,
+            key = cleanLogin.lowercase(),
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_USER_STATUS,
+                variables = buildJsonObject {
+                    put("login", cleanLogin)
+                },
+            )
+            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
+            val userObj = data["user"] as? JsonObject ?: return@getOrFetchNullable null
+            val statusObj = userObj["status"] as? JsonObject ?: return@getOrFetchNullable null
+            statusObj.parseUserStatusNode()
+        }
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch user status for %s", login)
@@ -4109,12 +4185,16 @@ class DefaultLitHubRepository private constructor(
         val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
         val payload = data["changeUserStatus"] as? JsonObject ?: error("Missing changeUserStatus payload")
         val statusObj = payload["status"] as? JsonObject
-        statusObj?.parseUserStatusNode() ?: UserStatus(
+        val updated = statusObj?.parseUserStatusNode() ?: UserStatus(
             emoji = emoji?.trim()?.takeIf { it.isNotEmpty() },
             message = message?.trim()?.takeIf { it.isNotEmpty() },
             indicatesLimitedAvailability = busy,
             expiresAt = expiresAt?.trim()?.takeIf { it.isNotEmpty() },
         )
+        preferences.activeAccountLogin.value?.trim()?.takeIf { it.isNotEmpty() }?.let { activeLogin ->
+            memoryCache.userStatuses.put(activeLogin.lowercase(), updated)
+        }
+        updated
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to update user status")
@@ -4194,12 +4274,20 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to fetch members for org %s", org)
     }
 
-    override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> = runCatching {
-        apiService.getOrgTeams(org = org.trim(), perPage = 100)
-            .map { it.toOrgTeamSummary() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch teams for org %s", org)
+    override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> {
+        val cleanOrg = org.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "org_teams",
+            cache = memoryCache.orgTeams,
+            key = cleanOrg.lowercase(),
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getOrgTeams(org = cleanOrg, perPage = 100)
+                .map { it.toOrgTeamSummary() }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch teams for org %s", org)
+        }
     }
 
     // --- Phase 3: Repo Governance, Actions Artifacts & Security Alerts (B9, B10, B12) ---
@@ -4207,15 +4295,24 @@ class DefaultLitHubRepository private constructor(
     override suspend fun getRepoContributorStats(
         owner: String,
         repo: String,
-    ): Result<List<RepoContributor>> = runCatching {
-        apiService.getRepoContributorStats(
-            owner = owner.trim(),
-            repo = repo.trim(),
-            perPage = 50,
-        ).map { it.toRepoContributor() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch contributors for %s/%s", owner, repo)
+    ): Result<List<RepoContributor>> {
+        val cleanOwner = owner.trim()
+        val cleanRepo = repo.trim()
+        return memoryCache.getOrFetchResult(
+            namespace = "repo_contributor_stats",
+            cache = memoryCache.repoContributorStats,
+            key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}",
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            apiService.getRepoContributorStats(
+                owner = cleanOwner,
+                repo = cleanRepo,
+                perPage = 50,
+            ).map { it.toRepoContributor() }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch contributors for %s/%s", owner, repo)
+        }
     }
 
     override suspend fun updateRepoTopics(

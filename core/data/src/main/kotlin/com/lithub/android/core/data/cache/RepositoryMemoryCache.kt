@@ -5,17 +5,26 @@ import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.DiscussionCategory
+import com.lithub.android.core.model.DiscussionDetail
+import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
+import com.lithub.android.core.model.RepoContributor
+import com.lithub.android.core.model.RepoLabel
+import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CancellationException
@@ -108,6 +117,16 @@ class RepositoryMemoryCache internal constructor(
     val searchUsers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val viewerStarLists = TtlLruCache<String, List<CachedUserStarList>>(maxSize = 2, ttlMs = 6 * HOUR_MS, clock = clock)
     val repoNodeIds = TtlLruCache<String, String>(maxSize = 200, ttlMs = 7 * DAY_MS, clock = clock)
+    val repoFileTrees = TtlLruCache<String, List<String>>(maxSize = 30, ttlMs = 15 * MINUTE_MS, clock = clock)
+    val repoDiscussionCategories = TtlLruCache<String, List<DiscussionCategory>>(maxSize = 40, ttlMs = 6 * HOUR_MS, clock = clock)
+    val repoDiscussions = TtlLruCache<String, List<DiscussionSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val discussionDetails = TtlLruCache<String, DiscussionDetail>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val repoLabels = TtlLruCache<String, List<RepoLabel>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val repoAssignees = TtlLruCache<String, List<SimpleUser>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val repoMilestones = TtlLruCache<String, List<RepoMilestone>>(maxSize = 40, ttlMs = 15 * MINUTE_MS, clock = clock)
+    val orgTeams = TtlLruCache<String, List<OrgTeamSummary>>(maxSize = 30, ttlMs = 6 * HOUR_MS, clock = clock)
+    val repoContributorStats = TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val userStatuses = TtlLruCache<String, UserStatus>(maxSize = 50, ttlMs = 10 * MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
@@ -140,6 +159,16 @@ class RepositoryMemoryCache internal constructor(
         searchUsers,
         viewerStarLists,
         repoNodeIds,
+        repoFileTrees,
+        repoDiscussionCategories,
+        repoDiscussions,
+        discussionDetails,
+        repoLabels,
+        repoAssignees,
+        repoMilestones,
+        orgTeams,
+        repoContributorStats,
+        userStatuses,
     )
 
     /**
@@ -225,6 +254,7 @@ class RepositoryMemoryCache internal constructor(
         repoStargazers.invalidateIf(matcher)
         repoWatchers.invalidateIf(matcher)
         repoForks.invalidateIf(matcher)
+        repoDiscussions.invalidateIf(matcher)
     }
 
     fun invalidateIssue(owner: String, name: String, number: Int) {
