@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -98,10 +100,13 @@ import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubFloatingBarContainerColor
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -238,80 +243,81 @@ fun InboxScreen(
         baseHeaderSubtitle
     }
 
+    val listState = rememberLazyListState()
+    val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
+    SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
+
+    val showFilterToggleInBar = zenMode.isMinimalistUiActive
+    val showSecondaryFilterRow = !zenMode.isMinimalistUiActive ||
+        uiState.hasSecondaryFilters ||
+        showSecondaryFilters
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LitHubPullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(zenChromeState.nestedScrollConnection),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = 4.dp,
-                    bottom = listBottomPadding,
-                ),
+            ZenAutoHideHeader(
+                state = zenChromeState,
+                forceVisible = uiState.isSelectionMode || uiState.hasSecondaryFilters,
             ) {
-                item(key = "inbox-header", contentType = "header") {
-                    if (uiState.isSelectionMode) {
-                        InboxSelectionHeader(
-                            selectedCount = uiState.selectedCount,
-                            visibleCount = uiState.visibleCount,
-                            onSelectAll = viewModel::selectAllVisible,
-                            onClearSelection = viewModel::clearSelection,
-                        )
-                    } else {
-                        LitHubScreenHeader(
-                            title = "Inbox",
-                            subtitle = headerSubtitle,
-                            trailing = if (uiState.visibleCount > 0 || uiState.unreadCount > 0) {
-                                {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        if (uiState.visibleCount > 0) {
-                                            TextButton(
-                                                onClick = { viewModel.enterSelectionMode() },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(
-                                                    text = "Select",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.padding(top = 4.dp)) {
+                        if (uiState.isSelectionMode) {
+                            InboxSelectionHeader(
+                                selectedCount = uiState.selectedCount,
+                                visibleCount = uiState.visibleCount,
+                                onSelectAll = viewModel::selectAllVisible,
+                                onClearSelection = viewModel::clearSelection,
+                            )
+                        } else {
+                            LitHubScreenHeader(
+                                title = "Inbox",
+                                subtitle = headerSubtitle,
+                                trailing = if (uiState.visibleCount > 0 || uiState.unreadCount > 0) {
+                                    {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            if (uiState.visibleCount > 0) {
+                                                TextButton(
+                                                    onClick = { viewModel.enterSelectionMode() },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Select",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
-                                        }
-                                        if (uiState.unreadCount > 0) {
-                                            TextButton(
-                                                onClick = viewModel::markAllRead,
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(
-                                                    text = "Mark all read",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
+                                            if (uiState.unreadCount > 0) {
+                                                TextButton(
+                                                    onClick = viewModel::markAllRead,
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Mark all read",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            } else {
-                                null
-                            },
-                        )
+                                } else {
+                                    null
+                                },
+                            )
+                        }
                     }
-                }
 
-                val showFilterToggleInBar = zenMode.isMinimalistUiActive
-                val showSecondaryFilterRow = !zenMode.isMinimalistUiActive ||
-                    uiState.hasSecondaryFilters ||
-                    showSecondaryFilters
-
-                item(key = "inbox-filter-bar", contentType = "filter-bar") {
                     InboxFilterSegmentedBar(
                         selectedFilter = uiState.selectedFilter,
                         onSelectFilter = { filter ->
@@ -326,10 +332,8 @@ fun InboxScreen(
                         onToggleFilter = { showSecondaryFilters = !showSecondaryFilters },
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                }
 
-                if (showSecondaryFilterRow) {
-                    item(key = "inbox-secondary-filters", contentType = "secondary-filters") {
+                    if (showSecondaryFilterRow) {
                         InboxSecondaryFilterRow(
                             availableRepos = uiState.availableRepos,
                             selectedRepo = uiState.selectedRepo,
@@ -341,6 +345,23 @@ fun InboxScreen(
                         )
                     }
                 }
+            }
+
+            LitHubPullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = 4.dp,
+                        bottom = listBottomPadding,
+                    ),
+                ) {
 
                 if (uiState.selectedFilter == InboxFilter.SAVED) {
                     item(key = "inbox-local-saved-notice", contentType = "notice") {
@@ -588,6 +609,7 @@ fun InboxScreen(
                     }
                 }
             }
+        }
         }
 
         AnimatedVisibility(

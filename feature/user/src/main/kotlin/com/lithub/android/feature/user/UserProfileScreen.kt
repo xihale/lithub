@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +47,12 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
+import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 
 @OptIn(
@@ -71,9 +76,12 @@ fun UserProfileScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val zenMode = LitHubTheme.zenMode
+    val chromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
     val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
@@ -148,7 +156,9 @@ fun UserProfileScreen(
             maxCornerRadius = 24.dp,
         ) {
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(chromeState.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
@@ -160,6 +170,7 @@ fun UserProfileScreen(
             }
         },
         topBar = {
+            ZenAutoHideHeader(state = chromeState) {
             LitHubTopAppBar(
                 modifier = Modifier.statusBarsPadding(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -248,6 +259,7 @@ fun UserProfileScreen(
                     }
                 },
             )
+            }
         },
     ) { innerPadding ->
         LitHubPullToRefreshBox(

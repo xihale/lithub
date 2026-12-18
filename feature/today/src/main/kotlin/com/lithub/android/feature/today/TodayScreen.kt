@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -90,7 +91,10 @@ import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -124,6 +128,9 @@ fun TodayScreen(
     var followingExpanded by rememberSaveable { mutableStateOf(false) }
     var recentActivityExpanded by rememberSaveable { mutableStateOf(false) }
     val collapseFollowing = zenMode.isFocusFilteringActive || zenMode.isHideSocialMetricsActive
+    val listState = rememberLazyListState()
+    val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
+    SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.quickFeedbackMessage) {
@@ -138,41 +145,50 @@ fun TodayScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val extended = LitHubTheme.extendedColors
-        LitHubPullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(zenChromeState.nestedScrollConnection),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = 4.dp,
-                    bottom = 24.dp,
-                ),
+            ZenAutoHideHeader(state = zenChromeState) {
+                LitHubScreenHeader(
+                    title = "Today",
+                    modifier = Modifier.padding(top = 4.dp),
+                    trailing = {
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(
+                                imageVector = LitHubIcons.Search,
+                                contentDescription = "Quick search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        IconButton(onClick = viewModel::openQuickActions) {
+                            Icon(
+                                imageVector = LitHubIcons.Add,
+                                contentDescription = "Quick actions",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    },
+                )
+            }
+            LitHubPullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             ) {
-                item(key = "today-header", contentType = "header") {
-                    LitHubScreenHeader(
-                        title = "Today",
-                        trailing = {
-                            IconButton(onClick = onOpenSearch) {
-                                Icon(
-                                    imageVector = LitHubIcons.Search,
-                                    contentDescription = "Quick search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            IconButton(onClick = viewModel::openQuickActions) {
-                                Icon(
-                                    imageVector = LitHubIcons.Add,
-                                    contentDescription = "Quick actions",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        },
-                    )
-                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = 4.dp,
+                        bottom = 24.dp,
+                    ),
+                ) {
 
                 if (uiState.errorMessage != null) {
                     item(key = "today-error-banner", contentType = "banner") {
@@ -693,6 +709,7 @@ fun TodayScreen(
                     }
                 }
             }
+        }
         }
 
         SnackbarHost(

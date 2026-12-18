@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -95,8 +96,11 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -133,18 +137,22 @@ fun DiffReviewScreen(
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
-    var isScrollChromeHidden by remember(repoFullName, prNumber) { mutableStateOf(false) }
     val interactionActive = uiState.isSelectingRange ||
         uiState.activeComposerLine != null ||
         uiState.activeReplyThreadId != null
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !interactionActive && isExplicitImmersive
-    val hideBottomChrome = zenMode.isImmersiveReadingActive && !interactionActive && (isExplicitImmersive || isScrollChromeHidden)
-    val compactHeader = zenMode.isImmersiveReadingActive && !interactionActive && (isExplicitImmersive || isScrollChromeHidden)
+    val scrollChromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isImmersiveReadingActive && !interactionActive,
+    )
+    val explicitImmersiveActive = zenMode.isImmersiveReadingActive && !interactionActive && isExplicitImmersive
+    val scrollHidden = zenMode.isImmersiveReadingActive && !interactionActive && !scrollChromeState.isChromeVisible
+    val hideTopChrome = explicitImmersiveActive || scrollHidden
+    val hideBottomChrome = hideTopChrome
+    val compactHeader = false
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
             isExplicitImmersive = false
-            isScrollChromeHidden = false
+            scrollChromeState.show()
         }
     }
 
@@ -157,7 +165,7 @@ fun DiffReviewScreen(
     }
 
     LitHubBackHandler(
-        enabled = hideTopChrome && !uiState.isSelectingRange,
+        enabled = explicitImmersiveActive && !uiState.isSelectingRange,
         onBack = { isExplicitImmersive = false },
     )
 
@@ -187,12 +195,13 @@ fun DiffReviewScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .imePadding(),
+                .imePadding()
+                .nestedScroll(scrollChromeState.nestedScrollConnection),
         ) {
-            AnimatedVisibility(
-                visible = !hideTopChrome,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                forceVisible = interactionActive,
+                forceHidden = explicitImmersiveActive,
             ) {
                 DiffStickyHeader(
                     file = uiState.currentFile,
@@ -294,17 +303,10 @@ fun DiffReviewScreen(
                             partitionThreadsForFile(targetFile.hunks, fileThreads)
                         }
                         val listState = rememberLazyListState()
-                        val fileScrollHidden = rememberZenScrollChromeHidden(
-                            listState = listState,
-                            enabled = zenMode.isImmersiveReadingActive && !interactionActive,
-                            resetKey = targetKey,
-                        )
-                        LaunchedEffect(fileScrollHidden) {
-                            isScrollChromeHidden = fileScrollHidden
-                        }
+                        SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
                         LaunchedEffect(targetKey) {
                             listState.scrollToItem(0)
-                            isScrollChromeHidden = false
+                            scrollChromeState.show()
                         }
                         LazyColumn(
                             state = listState,
@@ -461,7 +463,7 @@ fun DiffReviewScreen(
         }
 
         ZenImmersiveRevealPill(
-            visible = hideTopChrome,
+            visible = explicitImmersiveActive,
             onReveal = { isExplicitImmersive = false },
             modifier = Modifier.align(Alignment.BottomEnd),
         )

@@ -22,6 +22,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.os.LocaleListCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -36,16 +39,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -243,6 +251,7 @@ class MainActivity : AppCompatActivity() {
     private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
 
     private var appliedSystemBarDark: Boolean? = null
+    private var zenHideStatusBar: Boolean = true
 
     private var screenCaptureCallback: Any? = null
 
@@ -290,6 +299,25 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun applyZenStatusBar(hideStatusBar: Boolean) {
+        zenHideStatusBar = hideStatusBar
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hideStatusBar) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyZenStatusBar(zenHideStatusBar)
+        }
+    }
+
     private fun startSecondaryPreferenceObservers() {
         lifecycleScope.launch {
             val prefs = userPreferencesDataStore.get()
@@ -326,6 +354,18 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        applyZenStatusBar(zenHideStatusBar)
         handleIncomingIntent(intent)
 
         setContent {
@@ -375,6 +415,11 @@ class MainActivity : AppCompatActivity() {
 
             DisposableEffect(isDark) {
                 applyEdgeToEdge(isDark)
+                onDispose {}
+            }
+
+            DisposableEffect(themeState.zenMode.enabled) {
+                applyZenStatusBar(themeState.zenMode.enabled)
                 onDispose {}
             }
 
@@ -1359,13 +1404,17 @@ private fun LitHubAppShell(
             )
         }
 
+        val topSafeInsets = WindowInsets.statusBars
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top)
+
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
                 NavigationRail(
                     containerColor = extended.cardSurface,
                     modifier = Modifier
                         .fillMaxHeight()
-                        .statusBarsPadding()
+                        .windowInsetsPadding(topSafeInsets)
                         .navigationBarsPadding(),
                 ) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1411,7 +1460,7 @@ private fun LitHubAppShell(
                     Modifier
                         .weight(if (isShowingDetail) 0.42f else 1f)
                         .fillMaxHeight()
-                        .statusBarsPadding()
+                        .windowInsetsPadding(topSafeInsets)
                         .navigationBarsPadding(),
                 )
                 if (isShowingDetail) {
@@ -1431,7 +1480,7 @@ private fun LitHubAppShell(
                 tabsPaneContent(
                     Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        .windowInsetsPadding(topSafeInsets)
                         .padding(bottom = bottomBarPadding),
                 )
                 if (isPostFirstFrame || isShowingDetail) {

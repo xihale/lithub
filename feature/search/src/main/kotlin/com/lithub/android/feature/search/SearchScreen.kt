@@ -118,7 +118,9 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -204,6 +206,11 @@ fun SearchCodeScreen(
         onBack = exitSearchMode,
     )
 
+    val zenMode = LitHubTheme.zenMode
+    val chromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isMinimalistUiActive && !isSearchMode,
+    )
+
     val scrollDismissKeyboardConnection = remember(focusManager, keyboardController) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -222,12 +229,13 @@ fun SearchCodeScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(chromeState.nestedScrollConnection),
         ) {
-            AnimatedVisibility(
-                visible = !isSearchMode,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+            ZenAutoHideHeader(
+                state = chromeState,
+                forceHidden = isSearchMode,
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(4.dp))

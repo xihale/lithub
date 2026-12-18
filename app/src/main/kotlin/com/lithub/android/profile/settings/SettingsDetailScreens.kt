@@ -68,7 +68,7 @@ fun ZenModeSettingsScreen(
                 SettingsToggleRow(
                     icon = LitHubIcons.Zen,
                     title = "Zen Mode",
-                    subtitle = "Calm, low-noise GitHub workspace (enabled by default)",
+                    subtitle = "Calm, low-noise workspace that auto-hides the system status bar (swipe down to peek) and clears distractions",
                     checked = config.enabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -98,7 +98,7 @@ fun ZenModeSettingsScreen(
                 SettingsToggleRow(
                     icon = LitHubIcons.Description,
                     title = "Minimalist UI",
-                    subtitle = "Streamline secondary card metadata, soften chip colors, and spotlight Today, Inbox, and PRs",
+                    subtitle = "Auto-hide headers on scroll down, streamline card metadata, and soften chip colors",
                     checked = config.minimalistUi,
                     enabled = config.enabled,
                     onCheckedChange = { checked ->

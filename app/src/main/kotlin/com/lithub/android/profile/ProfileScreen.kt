@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +80,11 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -123,6 +128,12 @@ fun ProfileScreen(
     var showSavedRepliesSheet by rememberSaveable { mutableStateOf(false) }
 
     val signedInUser = uiState.signedInUser
+    val zenMode = LitHubTheme.zenMode
+    val listState = rememberLazyListState()
+    val chromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isMinimalistUiActive || zenMode.isImmersiveReadingActive,
+    )
+    SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -138,56 +149,65 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LitHubPullToRefreshBox(
-            isRefreshing = uiState.isSyncing,
-            onRefresh = viewModel::syncNow,
-            modifier = Modifier.fillMaxSize(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(chromeState.nestedScrollConnection),
         ) {
-            val detail = uiState.profileDetail
-            val publicRepos = detail?.publicRepos ?: signedInUser?.publicRepos ?: 0
-            val followers = detail?.followers ?: signedInUser?.followers ?: 0
-            val following = detail?.following ?: 0
-            val publicGists = detail?.publicGists ?: 0
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
-            ) {
-                item(key = "profile-header", contentType = "header") {
-                    LitHubScreenHeader(
-                        title = "Profile",
-                        trailing = {
-                            Row(
-                                modifier = Modifier.offset(x = 13.5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (!signedInUser?.login.isNullOrBlank()) {
-                                    IconButton(
-                                        onClick = {
-                                            shareGitHubProfile(context, signedInUser.login)
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Share,
-                                            contentDescription = "Share profile",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                                IconButton(onClick = { showSettings = true }) {
+            ZenAutoHideHeader(state = chromeState) {
+                LitHubScreenHeader(
+                    title = "Profile",
+                    trailing = {
+                        Row(
+                            modifier = Modifier.offset(x = 13.5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!signedInUser?.login.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        shareGitHubProfile(context, signedInUser.login)
+                                    },
+                                ) {
                                     Icon(
-                                        imageVector = LitHubIcons.Settings,
-                                        contentDescription = "Settings",
+                                        imageVector = LitHubIcons.Share,
+                                        contentDescription = "Share profile",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(21.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                        },
-                    )
-                }
+                            IconButton(onClick = { showSettings = true }) {
+                                Icon(
+                                    imageVector = LitHubIcons.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            LitHubPullToRefreshBox(
+                isRefreshing = uiState.isSyncing,
+                onRefresh = viewModel::syncNow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val detail = uiState.profileDetail
+                val publicRepos = detail?.publicRepos ?: signedInUser?.publicRepos ?: 0
+                val followers = detail?.followers ?: signedInUser?.followers ?: 0
+                val following = detail?.following ?: 0
+                val publicGists = detail?.publicGists ?: 0
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                ) {
 
                 if (signedInUser != null) {
                     item(key = "identity-header", contentType = "identity") {
@@ -294,6 +314,7 @@ fun ProfileScreen(
                     }
                 }
             }
+        }
         }
 
         LaunchedEffect(showSettings) {

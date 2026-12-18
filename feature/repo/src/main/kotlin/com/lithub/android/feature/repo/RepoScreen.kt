@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -97,7 +99,10 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -328,13 +333,21 @@ fun RepoOverviewScreen(
         }
     }
 
+    val zenMode = LitHubTheme.zenMode
+    val chromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
+    val repoListState = rememberLazyListState()
+    SyncZenChromeAtTop(listState = repoListState, chromeState = chromeState)
+
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(chromeState.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-            LitHubTopAppBar(
+                ZenAutoHideHeader(state = chromeState) {
+                    LitHubTopAppBar(
                 title = resolvedName.ifBlank { "Repository" },
                 onBack = onBack,
                 actions = {
@@ -399,6 +412,7 @@ fun RepoOverviewScreen(
                     }
                 },
             )
+                }
         },
     ) { innerPadding ->
         LitHubPullToRefreshBox(
@@ -455,6 +469,7 @@ fun RepoOverviewScreen(
                     )
 
                     LazyColumn(
+                        state = repoListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             bottom = navBarBottom + 24.dp,

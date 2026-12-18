@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -93,11 +94,13 @@ import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -143,16 +146,22 @@ internal fun CodeBrowserScreen(
     var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
     var isExplicitImmersive by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && isExplicitImmersive && selectedFile != null
+    val scrollChromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isImmersiveReadingActive && selectedFile != null,
+    )
+    val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive && selectedFile != null
+    val hideTopChrome = explicitImmersiveActive ||
+        (zenMode.isImmersiveReadingActive && selectedFile != null && !scrollChromeState.isChromeVisible)
 
     LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path) {
         if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
             isExplicitImmersive = false
         }
+        scrollChromeState.show()
     }
 
     LitHubBackHandler(
-        enabled = hideTopChrome,
+        enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
     )
 
@@ -168,7 +177,9 @@ internal fun CodeBrowserScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollChromeState.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
@@ -180,10 +191,10 @@ internal fun CodeBrowserScreen(
             }
         },
         topBar = {
-            AnimatedVisibility(
-                visible = !hideTopChrome,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                forceVisible = selectedFile == null,
+                forceHidden = explicitImmersiveActive,
             ) {
             LitHubTopAppBar(
                 navigationIcon = {
@@ -516,7 +527,7 @@ internal fun CodeBrowserScreen(
     }
 
     AnimatedVisibility(
-        visible = hideTopChrome,
+        visible = explicitImmersiveActive,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier

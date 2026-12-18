@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +84,10 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -129,24 +133,25 @@ fun IssueDetailScreen(
     val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
-    val isScrollChromeHidden = rememberZenScrollChromeHidden(
-        listState = listState,
+    val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
-        resetKey = "$owner/$repo#$issueNumber",
     )
-    val hideTopChrome = zenMode.isImmersiveReadingActive && isExplicitImmersive
+    SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
+    val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
+    val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
     val hideBottomChrome = zenMode.isImmersiveReadingActive &&
         uiState.commentDraft.isBlank() &&
-        (isExplicitImmersive || isScrollChromeHidden)
+        (isExplicitImmersive || !scrollChromeState.isChromeVisible)
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
             isExplicitImmersive = false
+            scrollChromeState.show()
         }
     }
 
     LitHubBackHandler(
-        enabled = hideTopChrome,
+        enabled = explicitImmersiveActive,
         onBack = { isExplicitImmersive = false },
     )
 
@@ -164,14 +169,15 @@ fun IssueDetailScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollChromeState.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            AnimatedVisibility(
-                visible = !hideTopChrome,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                forceHidden = explicitImmersiveActive,
             ) {
             Box(modifier = Modifier.statusBarsPadding()) {
                 IssueDetailTopBar(
@@ -364,7 +370,7 @@ fun IssueDetailScreen(
     }
 
     ZenImmersiveRevealPill(
-        visible = hideTopChrome,
+        visible = explicitImmersiveActive,
         onReveal = { isExplicitImmersive = false },
         modifier = Modifier.align(Alignment.BottomEnd),
     )
