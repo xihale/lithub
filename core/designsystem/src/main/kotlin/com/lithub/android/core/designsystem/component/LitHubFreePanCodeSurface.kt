@@ -1,6 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.rememberScrollable2DState
 import androidx.compose.foundation.gestures.scrollable2D
 import androidx.compose.foundation.layout.Box
@@ -8,18 +9,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -150,32 +150,49 @@ private fun FreePan2DCodeSurface(
     val horizontalPaddingPx = with(density) { 24.dp.toPx() }
     val dividerStrokePx = with(density) { 0.5.dp.toPx() }
 
-    // Measure only the longest line once to establish a finite bounded horizontal extent.
+    // Measure the widest line once (accounting for tabs & wide chars) for an accurate horizontal extent.
     val contentWidthPx = remember(lines, textMeasurer, horizontalPaddingPx) {
-        val longest = lines.maxByOrNull { it.length } ?: AnnotatedString("")
+        val widest = lines.maxByOrNull { line ->
+            var weight = 0
+            val text = line.text
+            for (i in text.indices) {
+                weight += when (val ch = text[i]) {
+                    '\t' -> 4
+                    else -> if (ch.code > 0x7F) 2 else 1
+                }
+            }
+            weight
+        } ?: AnnotatedString("")
         val measured = textMeasurer.measure(
-            text = longest,
+            text = widest,
             style = LitHubCodeTextStyle,
             softWrap = false,
             maxLines = 1,
         ).size.width
         measured + horizontalPaddingPx
     }
-    val contentWidthDp = with(density) { contentWidthPx.toDp() }
 
     val listState = rememberLazyListState()
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    var scrollX by remember { mutableFloatStateOf(0f) }
+    val viewportWidthPxState = remember { mutableIntStateOf(0) }
+    val scrollXState = remember { mutableFloatStateOf(0f) }
+    val flingBehavior = ScrollableDefaults.flingBehavior()
 
-    val maxScrollX = (contentWidthPx - (viewportWidthPx - gutterWidthPx)).coerceAtLeast(0f)
-    val clampedScrollX = scrollX.coerceIn(0f, maxScrollX)
+    fun currentMaxScrollX(): Float {
+        val codeViewportWidth = (viewportWidthPxState.intValue - gutterWidthPx).coerceAtLeast(0f)
+        return (contentWidthPx - codeViewportWidth).coerceAtLeast(0f)
+    }
+
+    SideEffect {
+        scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
+    }
 
     val scrollable2DState = rememberScrollable2DState { delta ->
-        val prevX = scrollX.coerceIn(0f, maxScrollX)
+        val maxScrollX = currentMaxScrollX()
+        val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
         val nextX = (prevX - delta.x).coerceIn(0f, maxScrollX)
-        scrollX = nextX
+        scrollXState.floatValue = nextX
         val consumedX = prevX - nextX
-        val consumedY = -listState.dispatchRawDelta(-delta.y)
+        val consumedY = if (delta.y != 0f) -listState.dispatchRawDelta(-delta.y) else 0f
         Offset(consumedX, consumedY)
     }
 
@@ -185,8 +202,14 @@ private fun FreePan2DCodeSurface(
         contentPadding = PaddingValues(vertical = 8.dp),
         modifier = modifier
             .clipToBounds()
-            .onSizeChanged { size -> viewportWidthPx = size.width }
-            .scrollable2D(state = scrollable2DState),
+            .onSizeChanged { size ->
+                viewportWidthPxState.intValue = size.width
+                scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
+            }
+            .scrollable2D(
+                state = scrollable2DState,
+                flingBehavior = flingBehavior,
+            ),
     ) {
         itemsIndexed(
             items = lines,
@@ -235,8 +258,8 @@ private fun FreePan2DCodeSurface(
                         maxLines = 1,
                         overflow = TextOverflow.Visible,
                         modifier = Modifier
-                            .requiredWidth(contentWidthDp)
-                            .graphicsLayer { translationX = -clampedScrollX }
+                            .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                            .graphicsLayer { translationX = -scrollXState.floatValue }
                             .padding(horizontal = 12.dp),
                     )
                 }
