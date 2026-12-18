@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,11 +35,13 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeTheme
 
-private val FlatTagShape = RoundedCornerShape(4.dp)
+private val FlatTagShape = LitHubControlShape
 
 internal fun highlightCodeSnippet(
     code: String,
@@ -136,21 +137,21 @@ internal fun FlatDetailSkeleton(
                     modifier = Modifier
                         .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
                         .height(if (index == 0) 20.dp else 14.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(blockColor),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(blockColor),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.64f)
                         .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(LitHubControlShape)
                         .background(blockColor),
                 )
             }
@@ -304,7 +305,7 @@ internal fun SuggestedChangeCard(
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
+        shape = LitHubCodeShape,
         color = extended.codeWell,
         border = BorderStroke(0.5.dp, extended.hairline),
     ) {

@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,10 +54,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -86,6 +82,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
@@ -93,6 +92,7 @@ import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboa
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -132,6 +132,11 @@ fun DiffReviewScreen(
             viewModel.clearSnackbar()
         }
     }
+
+    LitHubBackHandler(
+        enabled = uiState.isSelectingRange,
+        onBack = viewModel::cancelRangeSelection,
+    )
 
     val baseRawImageUrl = remember(repoFullName) {
         repoFullName.takeIf { it.contains("/") }?.let {
@@ -590,7 +595,7 @@ private fun DiffStickyHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = viewedContainerColor,
                     ) {
                         Row(
@@ -629,7 +634,7 @@ private fun DiffStickyHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     color = extended.subtlePill,
                 ) {
                     Row(
@@ -655,7 +660,7 @@ private fun DiffStickyHeader(
                             )
                             Surface(
                                 onClick = { onSelectDiffMode(mode) },
-                                shape = RoundedCornerShape(4.dp),
+                                shape = LitHubControlShape,
                                 color = segmentBg,
                                 shadowElevation = 0.dp,
                                 modifier = Modifier.heightIn(min = 34.dp),
@@ -701,7 +706,7 @@ private fun DiffStickyHeader(
                     )
                     Surface(
                         onClick = onToggleRangeSelect,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = LitHubControlShape,
                         color = rangeContainerColor,
                         modifier = Modifier.heightIn(min = 34.dp),
                     ) {
@@ -729,7 +734,7 @@ private fun DiffStickyHeader(
                     // Wrap toggle button
                     Surface(
                         onClick = onToggleWrap,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = LitHubControlShape,
                         color = wrapContainerColor,
                         modifier = Modifier.heightIn(min = 34.dp),
                     ) {
@@ -1548,7 +1553,7 @@ private fun ReviewThreadCard(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = replyDraft,
                     onValueChange = onReplyDraftChange,
                     placeholder = {
@@ -1560,13 +1565,6 @@ private fun ReviewThreadCard(
                     minLines = 2,
                     maxLines = 5,
                     enabled = !isSubmittingReply,
-                    shape = RoundedCornerShape(6.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = extended.hairline,
-                        focusedContainerColor = extended.codeWell,
-                        unfocusedContainerColor = extended.codeWell,
-                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -1584,7 +1582,7 @@ private fun ReviewThreadCard(
                     Button(
                         onClick = onSubmitReply,
                         enabled = replyDraft.isNotBlank() && !isSubmittingReply,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = LitHubControlShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1799,7 +1797,7 @@ private fun InlineCommentComposerCard(
                 Surface(
                     onClick = onInsertSuggestion,
                     enabled = !isSubmitting,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     color = extended.emeraldContainer.copy(alpha = 0.55f),
                     border = BorderStroke(0.5.dp, extended.emerald.copy(alpha = 0.35f)),
                 ) {
@@ -1830,7 +1828,7 @@ private fun InlineCommentComposerCard(
                     Surface(
                         onClick = onStartRangeSelection,
                         enabled = !isSubmitting,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = LitHubControlShape,
                         color = extended.subtlePill,
                         border = BorderStroke(0.5.dp, extended.hairline),
                     ) {
@@ -1849,7 +1847,7 @@ private fun InlineCommentComposerCard(
                 }
             }
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
                 placeholder = {
@@ -1861,13 +1859,6 @@ private fun InlineCommentComposerCard(
                 minLines = 2,
                 maxLines = 8,
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(6.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = extended.hairline,
-                    focusedContainerColor = extended.codeWell,
-                    unfocusedContainerColor = extended.codeWell,
-                ),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -1894,7 +1885,7 @@ private fun InlineCommentComposerCard(
                 Button(
                     onClick = onSubmit,
                     enabled = draft.isNotBlank() && !isSubmitting,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1976,7 +1967,7 @@ private fun DiffReviewFloatingDock(
 
                 Button(
                     onClick = onReviewClick,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -2017,7 +2008,7 @@ private fun DockCompactIconLabelButton(
     Column(
         modifier = Modifier
             .defaultMinSize(minWidth = 52.dp, minHeight = 44.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(LitHubControlShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2057,10 +2048,9 @@ private fun FileTreeBottomSheet(
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -2235,21 +2225,11 @@ private fun SubmitReviewBottomSheet(
         animationSpec = colorSpec,
         label = "submitReviewContainerColor",
     )
-    val submitContentColor by animateColorAsState(
-        targetValue = when (selectedOption) {
-            DiffReviewSubmitOption.REQUEST_CHANGES -> Color(0xFF181B20)
-            DiffReviewSubmitOption.APPROVE,
-            DiffReviewSubmitOption.COMMENT,
-            -> MaterialTheme.colorScheme.onPrimary
-        },
-        animationSpec = colorSpec,
-        label = "submitReviewContentColor",
-    )
+    val submitContentColor = MaterialTheme.colorScheme.onPrimary
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -2277,7 +2257,7 @@ private fun SubmitReviewBottomSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                shape = LitHubControlShape,
                 color = extended.subtlePill,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -2305,7 +2285,7 @@ private fun SubmitReviewBottomSheet(
                         )
                         Surface(
                             onClick = { onSelectOption(option) },
-                            shape = RoundedCornerShape(4.dp),
+                            shape = LitHubControlShape,
                             color = segmentBg,
                             modifier = Modifier.weight(1f),
                         ) {
@@ -2330,7 +2310,7 @@ private fun SubmitReviewBottomSheet(
                 }
             }
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = summaryDraft,
                 onValueChange = onSummaryChange,
                 placeholder = {
@@ -2341,13 +2321,6 @@ private fun SubmitReviewBottomSheet(
                 },
                 minLines = 3,
                 maxLines = 5,
-                shape = RoundedCornerShape(6.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = extended.hairline,
-                    focusedContainerColor = extended.codeWell,
-                    unfocusedContainerColor = extended.codeWell,
-                ),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -2362,7 +2335,7 @@ private fun SubmitReviewBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onSubmit,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = submitContainerColor,
                         contentColor = submitContentColor,
@@ -2387,7 +2360,7 @@ private fun DiffStatusBadge(status: String) {
     Box(
         modifier = Modifier
             .size(18.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(LitHubControlShape)
             .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {

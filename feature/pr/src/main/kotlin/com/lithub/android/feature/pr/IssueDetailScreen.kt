@@ -1,6 +1,5 @@
 package com.lithub.android.feature.pr
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,21 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,13 +63,18 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -419,7 +417,7 @@ private fun IssueDetailTopBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(LitHubControlShape)
                     .clickable(onClick = onRepoClick)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -470,62 +468,32 @@ private fun IssueDetailTopBar(
                             )
                         }
 
-                        DropdownMenu(
+                        LitHubDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(6.dp),
-                            containerColor = extended.cardSurface,
-                            border = BorderStroke(0.5.dp, extended.hairline),
-                            shadowElevation = 4.dp,
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Edit Issue") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
+                            LitHubDropdownMenuItem(
+                                text = "Edit Issue",
+                                leadingIcon = LitHubIcons.Edit,
                                 onClick = {
                                     menuExpanded = false
                                     onEditClick()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (isOpen) "Close Issue" else "Reopen Issue",
-                                        color = if (isOpen) extended.coral else extended.emerald,
-                                    )
-                                },
+                            LitHubDropdownMenuItem(
+                                text = if (isOpen) "Close Issue" else "Reopen Issue",
+                                leadingIcon = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                                destructive = isOpen,
                                 enabled = !isUpdatingState,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                                        contentDescription = null,
-                                        tint = if (isOpen) extended.coral else extended.emerald,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
                                 onClick = {
                                     menuExpanded = false
                                     onToggleStateClick()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(if (isLocked) "Unlock conversation" else "Lock conversation…")
-                                },
+                            LitHubDropdownMenuItem(
+                                text = if (isLocked) "Unlock conversation" else "Lock conversation…",
+                                leadingIcon = LitHubIcons.Key,
                                 enabled = !isUpdatingLock,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.Key,
-                                        contentDescription = null,
-                                        tint = if (isLocked) extended.emerald else extended.amber,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
                                 onClick = {
                                     menuExpanded = false
                                     if (isLocked) onUnlockClick() else onLockClick()
@@ -681,7 +649,7 @@ private fun IssueBodyCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
+                            shape = LitHubControlShape,
                             color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {
                             Row(
@@ -773,7 +741,7 @@ private fun IssueCommentCard(
                         if (comment.authorRole.isNotBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(LitHubControlShape)
                                     .background(extended.surfaceInset)
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) {
@@ -842,7 +810,7 @@ private fun IssueFloatingCommentBar(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val controlShape = RoundedCornerShape(6.dp)
+    val controlShape = LitHubControlShape
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -864,7 +832,7 @@ private fun IssueFloatingCommentBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = draft,
                     onValueChange = onDraftChange,
                     modifier = Modifier
@@ -880,12 +848,6 @@ private fun IssueFloatingCommentBar(
                     maxLines = 4,
                     shape = controlShape,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = extended.hairline,
-                        focusedContainerColor = extended.surfaceInset,
-                        unfocusedContainerColor = extended.surfaceInset,
-                    ),
                 )
 
                 Button(
@@ -928,13 +890,11 @@ private fun EditIssueBottomSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -950,23 +910,21 @@ private fun EditIssueBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = titleDraft,
                 onValueChange = onTitleChange,
                 label = { Text("Title") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(6.dp),
             )
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = bodyDraft,
                 onValueChange = onBodyChange,
                 label = { Text("Description (Markdown)") },
                 minLines = 5,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(6.dp),
             )
 
             Row(
@@ -981,7 +939,7 @@ private fun EditIssueBottomSheet(
                 Button(
                     onClick = onSave,
                     enabled = titleDraft.isNotBlank() && !isSaving,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(

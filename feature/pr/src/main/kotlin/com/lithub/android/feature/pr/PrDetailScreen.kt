@@ -44,23 +44,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -101,8 +95,14 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -725,147 +725,89 @@ private fun PrDetailTopBar(
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                DropdownMenu(
+                LitHubDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    shape = RoundedCornerShape(6.dp),
-                    containerColor = extended.cardSurface,
-                    border = BorderStroke(0.5.dp, extended.hairline),
-                    shadowElevation = 4.dp,
                 ) {
-                DropdownMenuItem(
-                    text = { Text("Open diff review") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Code,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                    LitHubDropdownMenuItem(
+                        text = "Open diff review",
+                        leadingIcon = LitHubIcons.Code,
+                        onClick = {
+                            menuExpanded = false
+                            onOpenDiff()
+                        },
+                    )
+                    LitHubDropdownMenuItem(
+                        text = "View commits",
+                        leadingIcon = LitHubIcons.Commit,
+                        onClick = {
+                            menuExpanded = false
+                            onOpenCommits()
+                        },
+                    )
+                    if (hasChecks) {
+                        LitHubDropdownMenuItem(
+                            text = "Toggle CI checks",
+                            leadingIcon = LitHubIcons.CheckCircleOutline,
+                            onClick = {
+                                menuExpanded = false
+                                onToggleChecks()
+                            },
                         )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onOpenDiff()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("View commits") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Commit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                    }
+                    if (viewerCanMerge || viewerCanClose || canToggleDraft || canLock) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extended.hairline,
+                            modifier = Modifier.padding(vertical = 4.dp),
                         )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onOpenCommits()
-                    },
-                )
-                if (hasChecks) {
-                    DropdownMenuItem(
-                        text = { Text("Toggle CI checks") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.CheckCircleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onToggleChecks()
-                        },
-                    )
+                    }
+                    if (canToggleDraft) {
+                        LitHubDropdownMenuItem(
+                            text = if (isDraft) "Mark ready for review" else "Convert to draft",
+                            leadingIcon = if (isDraft) LitHubIcons.CheckCircleOutline else LitHubIcons.EditNote,
+                            enabled = !isUpdatingDraft,
+                            onClick = {
+                                menuExpanded = false
+                                onToggleDraft()
+                            },
+                        )
+                    }
+                    if (viewerCanMerge) {
+                        LitHubDropdownMenuItem(
+                            text = "Merge pull request…",
+                            leadingIcon = LitHubIcons.GitMerge,
+                            onClick = {
+                                menuExpanded = false
+                                onOpenMerge()
+                            },
+                        )
+                    }
+                    if (viewerCanClose) {
+                        val closing = effectiveState != PrState.CLOSED
+                        LitHubDropdownMenuItem(
+                            text = if (closing) "Close pull request" else "Reopen pull request",
+                            leadingIcon = if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                            destructive = closing,
+                            enabled = !isUpdatingState,
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePrState()
+                            },
+                        )
+                    }
+                    if (canLock) {
+                        LitHubDropdownMenuItem(
+                            text = if (isLocked) "Unlock conversation" else "Lock conversation…",
+                            leadingIcon = LitHubIcons.Key,
+                            enabled = !isUpdatingLock,
+                            onClick = {
+                                menuExpanded = false
+                                if (isLocked) onUnlockClick() else onLockClick()
+                            },
+                        )
+                    }
                 }
-                if (viewerCanMerge || viewerCanClose || canToggleDraft || canLock) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = extended.hairline,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-                if (canToggleDraft) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(if (isDraft) "Mark ready for review" else "Convert to draft")
-                        },
-                        enabled = !isUpdatingDraft,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (isDraft) LitHubIcons.CheckCircleOutline else LitHubIcons.EditNote,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onToggleDraft()
-                        },
-                    )
-                }
-                if (viewerCanMerge) {
-                    DropdownMenuItem(
-                        text = { Text("Merge pull request…") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.GitMerge,
-                                contentDescription = null,
-                                tint = extended.purple,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onOpenMerge()
-                        },
-                    )
-                }
-                if (viewerCanClose) {
-                    DropdownMenuItem(
-                        text = {
-                            val closing = effectiveState != PrState.CLOSED
-                            Text(
-                                text = if (closing) "Close pull request" else "Reopen pull request",
-                                color = if (closing) extended.coral else extended.emerald,
-                            )
-                        },
-                        enabled = !isUpdatingState,
-                        leadingIcon = {
-                            val closing = effectiveState != PrState.CLOSED
-                            Icon(
-                                imageVector = if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                                contentDescription = null,
-                                tint = if (closing) extended.coral else extended.emerald,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onTogglePrState()
-                        },
-                    )
-                }
-                if (canLock) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(if (isLocked) "Unlock conversation" else "Lock conversation…")
-                        },
-                        enabled = !isUpdatingLock,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.Key,
-                                contentDescription = null,
-                                tint = if (isLocked) extended.emerald else extended.amber,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            if (isLocked) onUnlockClick() else onLockClick()
-                        },
-                    )
-                }
-            }
         }
         }
         HorizontalDivider(
@@ -939,7 +881,7 @@ private fun PrHeaderBlock(
                     Surface(
                         onClick = onOpenCommits,
                         modifier = Modifier.height(24.dp),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = extended.surfaceInset,
                     ) {
                         Row(
@@ -1471,7 +1413,7 @@ private fun PrActionFloatingDock(
     val extended = LitHubTheme.extendedColors
     var actionMenuExpanded by remember { mutableStateOf(false) }
     val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val buttonShape = RoundedCornerShape(6.dp)
+    val buttonShape = LitHubControlShape
     val showActionMenu = viewerCanMerge || viewerCanReview
 
     Surface(
@@ -1620,10 +1562,11 @@ private fun PrActionFloatingDock(
                                 properties = PopupProperties(focusable = true),
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = extended.cardSurface,
-                                    border = BorderStroke(0.5.dp, extended.hairline),
-                                    shadowElevation = 4.dp,
+                                    shape = LitHubMenuShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 2.dp,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -1631,31 +1574,17 @@ private fun PrActionFloatingDock(
                                             .padding(vertical = 8.dp),
                                     ) {
                                         if (viewerCanReview) {
-                                            DropdownMenuItem(
-                                                text = { Text("Approve") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = LitHubIcons.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = extended.emerald,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                },
+                                            LitHubDropdownMenuItem(
+                                                text = "Approve",
+                                                leadingIcon = LitHubIcons.CheckCircle,
                                                 onClick = {
                                                     actionMenuExpanded = false
                                                     onReviewAction(PrReviewAction.APPROVE)
                                                 },
                                             )
-                                            DropdownMenuItem(
-                                                text = { Text("Request Changes") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = LitHubIcons.EditNote,
-                                                        contentDescription = null,
-                                                        tint = extended.amber,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                },
+                                            LitHubDropdownMenuItem(
+                                                text = "Request Changes",
+                                                leadingIcon = LitHubIcons.EditNote,
                                                 onClick = {
                                                     actionMenuExpanded = false
                                                     onReviewAction(PrReviewAction.REQUEST_CHANGES)
@@ -1670,16 +1599,9 @@ private fun PrActionFloatingDock(
                                             )
                                         }
                                         if (viewerCanMerge) {
-                                            DropdownMenuItem(
-                                                text = { Text("Merge / Squash / Rebase…") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = LitHubIcons.GitMerge,
-                                                        contentDescription = null,
-                                                        tint = extended.purple,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                },
+                                            LitHubDropdownMenuItem(
+                                                text = "Merge / Squash / Rebase…",
+                                                leadingIcon = LitHubIcons.GitMerge,
                                                 onClick = {
                                                     actionMenuExpanded = false
                                                     onOpenMergeSheet()
@@ -1734,10 +1656,9 @@ private fun QuickCommentBottomSheet(
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -1754,7 +1675,7 @@ private fun QuickCommentBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
                 placeholder = {
@@ -1765,13 +1686,6 @@ private fun QuickCommentBottomSheet(
                 },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(6.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = extended.hairline,
-                    focusedContainerColor = extended.codeWell,
-                    unfocusedContainerColor = extended.codeWell,
-                ),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -1783,7 +1697,7 @@ private fun QuickCommentBottomSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
@@ -1800,7 +1714,7 @@ private fun QuickCommentBottomSheet(
                     }
                     Surface(
                         onClick = { onDraftChange("$draft`code`") },
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
@@ -1824,7 +1738,7 @@ private fun QuickCommentBottomSheet(
                     Button(
                         onClick = onSubmit,
                         enabled = draft.isNotBlank(),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = LitHubControlShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1851,10 +1765,9 @@ private fun PrMergeBottomSheet(
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -1921,7 +1834,7 @@ private fun PrMergeBottomSheet(
                 Button(
                     onClick = onConfirmMerge,
                     enabled = !isMerging,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary,
@@ -1955,10 +1868,9 @@ private fun PrCommitsBottomSheet(
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -2060,7 +1972,7 @@ private fun PrCommitsBottomSheet(
                                         }
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(4.dp),
+                                        shape = LitHubControlShape,
                                         color = extended.surfaceInset,
                                     ) {
                                         Text(

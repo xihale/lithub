@@ -31,22 +31,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,10 +63,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -167,58 +168,31 @@ internal fun CommentOverflowMenu(
                 modifier = Modifier.size(18.dp),
             )
         }
-        DropdownMenu(
+        LitHubDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(6.dp),
-            containerColor = extended.cardSurface,
-            border = BorderStroke(0.5.dp, extended.hairline),
-            shadowElevation = 4.dp,
         ) {
-            DropdownMenuItem(
-                text = { Text("Quote reply") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LitHubIcons.ChatBubbleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
+            LitHubDropdownMenuItem(
+                text = "Quote reply",
+                leadingIcon = LitHubIcons.ChatBubbleOutline,
                 onClick = {
                     expanded = false
                     onQuoteReply()
                 },
             )
             if (canEditOrDelete) {
-                DropdownMenuItem(
-                    text = { Text("Edit") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
+                LitHubDropdownMenuItem(
+                    text = "Edit",
+                    leadingIcon = LitHubIcons.Edit,
                     onClick = {
                         expanded = false
                         onEdit()
                     },
                 )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Delete",
-                            color = extended.coral,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.DeleteOutline,
-                            contentDescription = null,
-                            tint = extended.coral,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
+                LitHubDropdownMenuItem(
+                    text = "Delete",
+                    leadingIcon = LitHubIcons.DeleteOutline,
+                    destructive = true,
                     onClick = {
                         expanded = false
                         onDelete()
@@ -270,7 +244,7 @@ internal fun CommentReactionBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = LitHubControlShape,
                     color = if (selected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
@@ -307,7 +281,7 @@ internal fun CommentReactionBar(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = LitHubControlShape,
                 color = extended.surfaceInset,
             ) {
                 Icon(
@@ -319,13 +293,9 @@ internal fun CommentReactionBar(
                         .size(16.dp),
                 )
             }
-            DropdownMenu(
+            LitHubDropdownMenu(
                 expanded = pickerExpanded,
                 onDismissRequest = { pickerExpanded = false },
-                shape = RoundedCornerShape(6.dp),
-                containerColor = extended.cardSurface,
-                border = BorderStroke(0.5.dp, extended.hairline),
-                shadowElevation = 4.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -335,7 +305,7 @@ internal fun CommentReactionBar(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(LitHubControlShape)
                                 .clickable {
                                     pickerExpanded = false
                                     onToggleReaction(option.apiContent)
@@ -418,7 +388,7 @@ internal fun TriageMetadataSection(
                 assignees.forEach { assignee ->
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(LitHubControlShape)
                             .background(extended.surfaceInset)
                             .clickable { onUserClick(assignee) }
                             .padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
@@ -443,7 +413,7 @@ internal fun TriageMetadataSection(
                     reviewers.forEach { reviewer ->
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(LitHubControlShape)
                                 .background(extended.surfaceInset)
                                 .clickable { onUserClick(reviewer) }
                                 .padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
@@ -468,7 +438,7 @@ internal fun TriageMetadataSection(
                 milestone?.takeIf { it.isNotBlank() }?.let { ms ->
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(LitHubControlShape)
                             .background(extended.surfaceInset)
                             .then(
                                 if (canTriage) {
@@ -538,7 +508,7 @@ private fun TriageActionTrigger(
         style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
         color = extended.textTertiary,
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(LitHubControlShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     )
@@ -567,10 +537,9 @@ internal fun TriagePickerSheet(
     val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -592,7 +561,7 @@ internal fun TriagePickerSheet(
                 Button(
                     onClick = onSave,
                     enabled = !isLoading && !isSaving,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     if (isSaving) {
@@ -856,13 +825,11 @@ internal fun EditCommentBottomSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -878,14 +845,13 @@ internal fun EditCommentBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = bodyDraft,
                 onValueChange = onBodyChange,
                 label = { Text("Comment (Markdown)") },
                 minLines = 4,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(6.dp),
             )
 
             Row(
@@ -900,7 +866,7 @@ internal fun EditCommentBottomSheet(
                 Button(
                     onClick = onSave,
                     enabled = bodyDraft.isNotBlank() && !isSaving,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(
@@ -925,11 +891,8 @@ internal fun DeleteCommentConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
-        shape = RoundedCornerShape(6.dp),
-        containerColor = extended.cardSurface,
         title = {
             Text(
                 text = "Delete comment?",
@@ -948,17 +911,17 @@ internal fun DeleteCommentConfirmDialog(
             Button(
                 onClick = onConfirm,
                 enabled = !isDeleting,
-                shape = RoundedCornerShape(6.dp),
+                shape = LitHubControlShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = extended.coral,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) {
                 if (isDeleting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onError,
                     )
                 } else {
                     Text("Delete")
@@ -1038,10 +1001,8 @@ internal fun LockConversationDialog(
     val extended = LitHubTheme.extendedColors
     var selectedReason by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        shape = RoundedCornerShape(6.dp),
-        containerColor = extended.cardSurface,
         title = {
             Text(
                 text = "Lock conversation",
@@ -1065,7 +1026,7 @@ internal fun LockConversationDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(LitHubControlShape)
                             .clickable(enabled = !isSubmitting, role = Role.RadioButton) {
                                 selectedReason = option.apiValue
                             }
@@ -1102,7 +1063,7 @@ internal fun LockConversationDialog(
             Button(
                 onClick = { onConfirm(selectedReason) },
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(6.dp),
+                shape = LitHubControlShape,
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
@@ -1163,7 +1124,7 @@ internal fun PrReviewersSummaryStrip(
                     }
                     Surface(
                         onClick = { onUserClick(review.reviewerLogin) },
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = extended.surfaceInset,
                         border = BorderStroke(0.5.dp, extended.hairline),
                     ) {
@@ -1339,7 +1300,7 @@ internal fun PrTimelineEventRow(
 
                 if (shortSha != null && (type == "committed" || type == "merged" || type == "head_ref_force_pushed")) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = extended.surfaceInset,
                     ) {
                         Text(
@@ -1357,7 +1318,7 @@ internal fun PrTimelineEventRow(
                         fallback = MaterialTheme.colorScheme.primary,
                     )
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = LitHubControlShape,
                         color = labelTint.copy(alpha = 0.14f),
                         border = BorderStroke(0.5.dp, labelTint.copy(alpha = 0.4f)),
                     ) {
@@ -1384,7 +1345,7 @@ internal fun PrTimelineEventRow(
 
             if (type == "reviewed" && event.body.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = LitHubControlShape,
                     color = extended.surfaceInset,
                     border = BorderStroke(0.5.dp, extended.hairline),
                     modifier = Modifier
@@ -1437,10 +1398,9 @@ internal fun CheckRunDetailSheet(
         CheckStatus.PENDING -> Triple(LitHubIcons.Schedule, extended.amber, "Pending")
     }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -1574,7 +1534,7 @@ internal fun CheckRunDetailSheet(
                                 "${annotation.startLine}"
                             }
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = LitHubControlShape,
                                 color = extended.surfaceInset,
                                 border = BorderStroke(0.5.dp, extended.hairline),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1589,7 +1549,7 @@ internal fun CheckRunDetailSheet(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(4.dp),
+                                            shape = LitHubControlShape,
                                             color = levelColor.copy(alpha = 0.14f),
                                         ) {
                                             Text(
@@ -1705,7 +1665,7 @@ internal fun CheckRunDetailSheet(
                         }
                         else -> {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = LitHubCodeShape,
                                 color = extended.surfaceInset,
                                 border = BorderStroke(0.5.dp, extended.hairline),
                                 modifier = Modifier
