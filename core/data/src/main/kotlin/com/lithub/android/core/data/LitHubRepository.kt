@@ -76,6 +76,9 @@ interface LitHubRepository {
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
     fun observeRecentActivity(): Flow<List<ActivityEvent>> = observeActivityEvents()
     fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = flowOf(emptyList())
+    fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
+        flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
+    suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
     fun searchCode(query: String): Flow<List<CodeSearchMatch>>
     fun searchRepos(query: String): Flow<List<RepoSummary>>
     fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>>

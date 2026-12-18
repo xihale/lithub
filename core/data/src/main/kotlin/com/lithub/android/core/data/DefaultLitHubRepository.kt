@@ -637,6 +637,13 @@ class DefaultLitHubRepository private constructor(
         preferences.setDynamicColor(enabled)
     }
 
+    override fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
+        preferences.observeFollowingFeedPreferences()
+
+    override suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {
+        preferences.setFollowingFeedPreferences(prefs)
+    }
+
     override suspend fun getCacheStorageStats(): CacheStorageStats = CacheStorageStats(
         httpCacheBytes = httpCacheController.currentSizeBytes(),
         imageCacheBytes = imageCacheCleaner?.currentSizeBytes() ?: 0L,
