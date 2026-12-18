@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -28,13 +29,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +78,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +92,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
 import kotlinx.coroutines.delay
@@ -97,6 +105,8 @@ private enum class ClientIdSheetIntent {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignInScreen(
+    isAddingAccount: Boolean = false,
+    onCancelAddAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SignInViewModel = hiltViewModel(),
 ) {
@@ -107,9 +117,20 @@ fun SignInScreen(
 
     var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showPatSheet by rememberSaveable { mutableStateOf(false) }
+    var useEnterpriseServer by rememberSaveable { mutableStateOf(false) }
+    var enterpriseHost by rememberSaveable { mutableStateOf("") }
+    var enterpriseToken by remember { mutableStateOf("") }
+    var enterpriseTokenVisible by remember { mutableStateOf(false) }
     var clientIdSheetIntent by remember { mutableStateOf<ClientIdSheetIntent?>(null) }
 
     val effectiveClientId = uiState.configuredClientId.ifBlank { BuildConfig.GITHUB_CLIENT_ID }
+
+    if (isAddingAccount) {
+        BackHandler {
+            viewModel.cancelDeviceFlow()
+            onCancelAddAccount()
+        }
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -123,6 +144,35 @@ fun SignInScreen(
             .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding(),
     ) {
+        if (isAddingAccount) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        viewModel.cancelDeviceFlow()
+                        onCancelAddAccount()
+                    },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.ArrowBack,
+                        contentDescription = "Cancel",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = "Add account",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -162,7 +212,7 @@ fun SignInScreen(
                 AnimatedContent(
                     targetState = uiState.authState,
                     transitionSpec = {
-                        fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
+                        LitHubMotion.skeletonToContentTransform()
                     },
                     contentKey = { state ->
                         when (state) {
@@ -304,6 +354,144 @@ fun SignInScreen(
                                         ),
                                     )
                                 }
+
+                                OutlinedButton(
+                                    onClick = { useEnterpriseServer = !useEnterpriseServer },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(
+                                        width = 0.5.dp,
+                                        color = if (useEnterpriseServer) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            LitHubTheme.extendedColors.cardBorder
+                                        },
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.Business,
+                                        contentDescription = null,
+                                        tint = if (useEnterpriseServer) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text(
+                                        text = if (useEnterpriseServer) "Hide Enterprise Server" else "Enterprise Server",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        ),
+                                        color = if (useEnterpriseServer) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = useEnterpriseServer,
+                                    enter = LitHubMotion.expandEnter(),
+                                    exit = LitHubMotion.collapseExit(),
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = LitHubTheme.extendedColors.cardSurface,
+                                        border = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Text(
+                                                text = "GitHub Enterprise Server",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            OutlinedTextField(
+                                                value = enterpriseHost,
+                                                onValueChange = { enterpriseHost = it },
+                                                label = { Text("Server host") },
+                                                placeholder = { Text("github.company.com") },
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Uri,
+                                                    autoCorrectEnabled = false,
+                                                ),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                            )
+                                            OutlinedTextField(
+                                                value = enterpriseToken,
+                                                onValueChange = { enterpriseToken = it },
+                                                label = { Text("Personal Access Token") },
+                                                placeholder = { Text("ghp_... or github_pat_...") },
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Password,
+                                                    autoCorrectEnabled = false,
+                                                ),
+                                                visualTransformation = if (enterpriseTokenVisible) {
+                                                    VisualTransformation.None
+                                                } else {
+                                                    PasswordVisualTransformation()
+                                                },
+                                                trailingIcon = {
+                                                    IconButton(onClick = { enterpriseTokenVisible = !enterpriseTokenVisible }) {
+                                                        Icon(
+                                                            imageVector = if (enterpriseTokenVisible) {
+                                                                LitHubIcons.VisibilityOff
+                                                            } else {
+                                                                LitHubIcons.Visibility
+                                                            },
+                                                            contentDescription = if (enterpriseTokenVisible) {
+                                                                "Hide token"
+                                                            } else {
+                                                                "Show token"
+                                                            },
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    viewModel.signInWithEnterprisePat(
+                                                        host = enterpriseHost.trim(),
+                                                        token = enterpriseToken.trim(),
+                                                    )
+                                                },
+                                                enabled = enterpriseHost.isNotBlank() && enterpriseToken.isNotBlank(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(44.dp),
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                ),
+                                            ) {
+                                                Text(
+                                                    text = "Sign in to Enterprise",
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -353,6 +541,10 @@ fun SignInScreen(
             onPersonalAccessToken = {
                 showMoreOptionsSheet = false
                 showPatSheet = true
+            },
+            onEnterpriseServer = {
+                showMoreOptionsSheet = false
+                useEnterpriseServer = true
             },
         )
     }
@@ -527,8 +719,8 @@ private fun DeviceApprovalCard(
             )
             androidx.compose.animation.AnimatedVisibility(
                 visible = copied,
-                enter = fadeIn(fastEffectsFloatSpec),
-                exit = fadeOut(fastEffectsFloatSpec),
+                enter = fadeIn(LitHubMotion.FastFloatEffectsSpec),
+                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -563,8 +755,8 @@ private fun DeviceApprovalCard(
                 AnimatedContent(
                     targetState = copied,
                     transitionSpec = {
-                        (fadeIn(fastEffectsFloatSpec) + scaleIn(initialScale = 0.85f, animationSpec = fastSpatialFloatSpec)) togetherWith
-                            (fadeOut(fastEffectsFloatSpec) + scaleOut(targetScale = 0.85f, animationSpec = fastSpatialFloatSpec))
+                        (fadeIn(LitHubMotion.FastFloatEffectsSpec) + scaleIn(initialScale = 0.85f, animationSpec = LitHubMotion.FastFloatSpatialSpec)) togetherWith
+                            (fadeOut(LitHubMotion.ExitFloatEffectsSpec) + scaleOut(targetScale = 0.85f, animationSpec = LitHubMotion.FastFloatSpatialSpec))
                     },
                     label = "copy-button-content",
                 ) { isCopied ->
@@ -652,6 +844,7 @@ private fun MoreSignInOptionsSheet(
     onDismiss: () -> Unit,
     onBrowserPkce: () -> Unit,
     onPersonalAccessToken: () -> Unit,
+    onEnterpriseServer: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -684,6 +877,12 @@ private fun MoreSignInOptionsSheet(
                     icon = LitHubIcons.Key,
                     title = "Personal Access Token",
                     onClick = onPersonalAccessToken,
+                )
+                LitHubHairlineDivider(startIndent = 48.dp)
+                OptionRow(
+                    icon = LitHubIcons.Business,
+                    title = "Enterprise Server (GHES)",
+                    onClick = onEnterpriseServer,
                 )
             }
         }
@@ -736,8 +935,7 @@ private fun ClientIdBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -786,8 +984,8 @@ private fun PersonalAccessTokenBottomSheet(
     onSubmit: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var token by rememberSaveable { mutableStateOf("") }
-    var visible by rememberSaveable { mutableStateOf(false) }
+    var token by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -797,8 +995,7 @@ private fun PersonalAccessTokenBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -813,6 +1010,10 @@ private fun PersonalAccessTokenBottomSheet(
                 label = { Text("GitHub Token") },
                 placeholder = { Text("ghp_... or github_pat_...") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
@@ -856,9 +1057,13 @@ private fun copyToClipboard(context: Context, text: String) {
 
 private fun launchUrlInCustomTabs(context: Context, url: String): Boolean {
     val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtLeast(640)
     return runCatching {
         val customTabsIntent = CustomTabsIntent.Builder()
             .setShowTitle(true)
+            .setUrlBarHidingEnabled(true)
+            .setToolbarCornerRadiusDp(16)
+            .setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
             .build()
         customTabsIntent.launchUrl(context, uri)
         true

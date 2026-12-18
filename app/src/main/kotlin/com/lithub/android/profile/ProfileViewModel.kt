@@ -1,15 +1,30 @@
 package com.lithub.android.profile
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.notification.LitHubLiveUpdateManager
+import com.lithub.android.widget.LitHubWidgetUpdater
+import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,48 +38,163 @@ import javax.inject.Inject
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val dynamicColor: Boolean = false,
+    val cacheStorageStats: CacheStorageStats = CacheStorageStats(),
     val authState: AuthState = AuthState.Restoring,
+    val signedInUser: GitHubUser? = null,
+    val accounts: List<StoredAccount> = emptyList(),
+    val activeAccountLogin: String? = null,
     val profileDetail: UserProfileDetail? = null,
     val recentRepos: List<RepoSummary> = emptyList(),
+    val activePullRequests: List<PullRequestDetail> = emptyList(),
+    val recentEvents: List<GitHubEventItem> = emptyList(),
+    val contributionCalendar: ContributionCalendar = ContributionCalendar(),
+    val isLoadingActivity: Boolean = false,
     val cachedRepoCount: Int = 0,
     val cachedPrCount: Int = 0,
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
+    val isReplayingPending: Boolean = false,
     val statusMessage: String? = null,
+    val biometricLockEnabled: Boolean = false,
+    val biometricLockTimeoutSeconds: Int = 60,
+    val privacyScreenEnabled: Boolean = false,
+    val backgroundSyncEnabled: Boolean = true,
+    val backgroundSyncIntervalMinutes: Int = 30,
+    val pendingActionsCount: Int = 0,
+    val appLanguageTag: String = "",
+    val codeFontSizeSp: Int = 13,
+    val codeWordWrapDefault: Boolean = false,
+    val savedReplies: List<SavedReply> = emptyList(),
+    val dohEnabled: Boolean = true,
+    val sniDisguiseEnabled: Boolean = true,
+)
+
+private data class SecurityAndSyncBundle(
+    val biometricLockEnabled: Boolean,
+    val biometricLockTimeoutSeconds: Int,
+    val privacyScreenEnabled: Boolean,
+    val backgroundSyncEnabled: Boolean,
+    val backgroundSyncIntervalMinutes: Int,
+)
+
+private data class ReadingAndLocalBundle(
+    val appLanguageTag: String,
+    val codeFontSizeSp: Int,
+    val codeWordWrapDefault: Boolean,
+    val savedReplies: List<SavedReply>,
+    val pendingActionsCount: Int,
+)
+
+private data class SyncStatusBundle(
+    val isSyncing: Boolean,
+    val isReplayingPending: Boolean,
+    val statusMessage: String?,
+    val cacheStorageStats: CacheStorageStats,
 )
 
 private data class ProfileMetaBundle(
     val cachedRepoCount: Int,
     val cachedPrCount: Int,
+    val activePullRequests: List<PullRequestDetail>,
     val unreadNotificationCount: Int,
     val recentRepos: List<RepoSummary>,
+)
+
+private data class ProfileRemoteBundle(
     val profileDetail: UserProfileDetail?,
+    val recentEvents: List<GitHubEventItem>,
+    val contributionCalendar: ContributionCalendar,
+    val isLoadingActivity: Boolean,
+)
+
+private data class AccountBundle(
+    val authState: AuthState,
+    val signedInUser: GitHubUser?,
+    val accounts: List<StoredAccount>,
+    val activeAccountLogin: String?,
 )
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val userPreferences: UserPreferencesDataStore,
+    private val liveUpdateManager: LitHubLiveUpdateManager,
+    private val syncScheduler: LitHubSyncScheduler,
+    private val networkAccelerationController: NetworkAccelerationController,
 ) : ViewModel() {
 
     private val isSyncing = MutableStateFlow(false)
+    private val isReplayingPending = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val cacheStorageStats = MutableStateFlow(CacheStorageStats())
     private val profileDetail = MutableStateFlow<UserProfileDetail?>(null)
+    private val recentEvents = MutableStateFlow<List<GitHubEventItem>>(emptyList())
+    private val contributionCalendar = MutableStateFlow(ContributionCalendar())
+    private val isLoadingActivity = MutableStateFlow(false)
+
+    private val accountBundleFlow = combine(
+        authRepository.authState,
+        userPreferences.cachedUserFlow,
+        userPreferences.accounts,
+        userPreferences.activeAccountLogin,
+    ) { authState, cachedUser, accounts, activeLogin ->
+        val effectiveUser = if (authState is AuthState.SignedIn) {
+            cachedUser ?: authState.user
+        } else {
+            null
+        }
+        AccountBundle(
+            authState = authState,
+            signedInUser = effectiveUser,
+            accounts = accounts,
+            activeAccountLogin = activeLogin ?: effectiveUser?.login,
+        )
+    }
 
     init {
         viewModelScope.launch {
-            authRepository.authState
-                .map { state -> (state as? AuthState.SignedIn)?.user?.login }
+            userPreferences.getAccessToken()
+        }
+        viewModelScope.launch {
+            accountBundleFlow
+                .map { it.signedInUser?.login }
                 .distinctUntilChanged()
                 .collect { login ->
                     if (login.isNullOrBlank()) {
                         profileDetail.value = null
+                        recentEvents.value = emptyList()
+                        contributionCalendar.value = ContributionCalendar()
+                        isLoadingActivity.value = false
                     } else {
-                        repository.getUserProfile(login)
-                            .onSuccess { detail -> profileDetail.value = detail }
+                        fetchRemoteProfileData(login)
                     }
                 }
         }
+    }
+
+    private suspend fun fetchRemoteProfileData(login: String) {
+        isLoadingActivity.value = true
+        coroutineScope {
+            launch {
+                repository.getUserProfile(login)
+                    .onSuccess { detail -> profileDetail.value = detail }
+            }
+            launch {
+                repository.getUserContributionCalendar(login)
+                    .onSuccess { calendar ->
+                        contributionCalendar.value = calendar
+                        userPreferences.saveCachedContributionCalendar(login, calendar)
+                    }
+            }
+            launch {
+                repository.getUserPublicEvents(login)
+                    .onSuccess { events -> recentEvents.value = events.take(4) }
+            }
+        }
+        isLoadingActivity.value = false
     }
 
     private val recentReposFlow = combine(
@@ -77,53 +207,160 @@ class ProfileViewModel @Inject constructor(
 
     private val metaBundleFlow = combine(
         repository.observeAllRepos().map { it.size },
-        repository.observeActivePullRequests().map { it.size },
+        repository.observeActivePullRequests(),
         repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } },
         recentReposFlow,
-        profileDetail,
-    ) { repos, prs, unread, recent, detail ->
+    ) { repos, prs, unread, recent ->
         ProfileMetaBundle(
             cachedRepoCount = repos,
-            cachedPrCount = prs,
+            cachedPrCount = prs.size,
+            activePullRequests = prs.take(3),
             unreadNotificationCount = unread,
             recentRepos = recent,
+        )
+    }
+
+    private val remoteBundleFlow = combine(
+        profileDetail,
+        recentEvents,
+        contributionCalendar,
+        isLoadingActivity,
+    ) { detail, events, calendar, loadingActivity ->
+        ProfileRemoteBundle(
             profileDetail = detail,
+            recentEvents = events,
+            contributionCalendar = calendar,
+            isLoadingActivity = loadingActivity,
         )
     }
 
     private val themePrefsFlow = combine(
         repository.observeThemeMode(),
         repository.observeCodeTheme(),
-    ) { themeMode, codeTheme -> themeMode to codeTheme }
+        repository.observeDynamicColor(),
+    ) { themeMode, codeTheme, dynamicColor -> Triple(themeMode, codeTheme, dynamicColor) }
 
-    val uiState: StateFlow<ProfileUiState> = combine(
-        themePrefsFlow,
-        authRepository.authState,
-        metaBundleFlow,
+    private val securityAndSyncFlow = combine(
+        userPreferences.biometricLockEnabled,
+        userPreferences.biometricLockTimeoutSeconds,
+        userPreferences.privacyScreenEnabled,
+        userPreferences.backgroundSyncEnabled,
+        userPreferences.backgroundSyncIntervalMinutes,
+    ) { biometricEnabled, biometricTimeout, privacyScreen, bgSyncEnabled, bgSyncInterval ->
+        SecurityAndSyncBundle(
+            biometricLockEnabled = biometricEnabled,
+            biometricLockTimeoutSeconds = biometricTimeout,
+            privacyScreenEnabled = privacyScreen,
+            backgroundSyncEnabled = bgSyncEnabled,
+            backgroundSyncIntervalMinutes = bgSyncInterval,
+        )
+    }
+
+    private val readingAndLocalFlow = combine(
+        userPreferences.appLanguageTag,
+        userPreferences.codeFontSizeSp,
+        userPreferences.codeWordWrapDefault,
+        repository.observeSavedReplies(),
+        repository.observePendingActions().map { it.size },
+    ) { languageTag, codeFontSizeSp, wordWrap, savedReplies, pendingCount ->
+        ReadingAndLocalBundle(
+            appLanguageTag = languageTag,
+            codeFontSizeSp = codeFontSizeSp,
+            codeWordWrapDefault = wordWrap,
+            savedReplies = savedReplies,
+            pendingActionsCount = pendingCount,
+        )
+    }
+
+    private val syncStatusFlow = combine(
         isSyncing,
+        isReplayingPending,
         statusMessage,
-    ) { (themeMode, codeTheme), authState, meta, syncing, message ->
+        cacheStorageStats,
+    ) { syncing, replaying, message, stats ->
+        SyncStatusBundle(
+            isSyncing = syncing,
+            isReplayingPending = replaying,
+            statusMessage = message,
+            cacheStorageStats = stats,
+        )
+    }
+
+    private val networkAccelFlow = combine(
+        userPreferences.dohEnabled,
+        userPreferences.sniDisguiseEnabled,
+    ) { doh, sni -> doh to sni }
+
+    private val settingsBundleFlow = combine(
+        themePrefsFlow,
+        securityAndSyncFlow,
+        readingAndLocalFlow,
+        networkAccelFlow,
+    ) { themeTriple, securitySync, readingLocal, networkAccel ->
+        listOf(themeTriple, securitySync, readingLocal, networkAccel)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    val uiState: StateFlow<ProfileUiState> = combine(
+        settingsBundleFlow,
+        accountBundleFlow,
+        metaBundleFlow,
+        remoteBundleFlow,
+        syncStatusFlow,
+    ) { settingsList, accountBundle, meta, remote, syncStatus ->
+        val (themeMode, codeTheme, dynamicColor) = settingsList[0] as Triple<ThemeMode, CodeTheme, Boolean>
+        val securitySync = settingsList[1] as SecurityAndSyncBundle
+        val readingLocal = settingsList[2] as ReadingAndLocalBundle
+        val (dohEnabled, sniDisguiseEnabled) = settingsList[3] as Pair<Boolean, Boolean>
         ProfileUiState(
             themeMode = themeMode,
             codeTheme = codeTheme,
-            authState = authState,
-            profileDetail = meta.profileDetail,
+            dynamicColor = dynamicColor,
+            cacheStorageStats = syncStatus.cacheStorageStats,
+            authState = accountBundle.authState,
+            signedInUser = accountBundle.signedInUser,
+            accounts = accountBundle.accounts,
+            activeAccountLogin = accountBundle.activeAccountLogin,
+            profileDetail = remote.profileDetail,
             recentRepos = meta.recentRepos,
+            activePullRequests = meta.activePullRequests,
+            recentEvents = remote.recentEvents,
+            contributionCalendar = remote.contributionCalendar,
+            isLoadingActivity = remote.isLoadingActivity,
             cachedRepoCount = meta.cachedRepoCount,
             cachedPrCount = meta.cachedPrCount,
             unreadNotificationCount = meta.unreadNotificationCount,
-            isSyncing = syncing,
-            statusMessage = message,
+            isSyncing = syncStatus.isSyncing,
+            isReplayingPending = syncStatus.isReplayingPending,
+            statusMessage = syncStatus.statusMessage,
+            biometricLockEnabled = securitySync.biometricLockEnabled,
+            biometricLockTimeoutSeconds = securitySync.biometricLockTimeoutSeconds,
+            privacyScreenEnabled = securitySync.privacyScreenEnabled,
+            backgroundSyncEnabled = securitySync.backgroundSyncEnabled,
+            backgroundSyncIntervalMinutes = securitySync.backgroundSyncIntervalMinutes,
+            pendingActionsCount = readingLocal.pendingActionsCount,
+            appLanguageTag = readingLocal.appLanguageTag,
+            codeFontSizeSp = readingLocal.codeFontSizeSp,
+            codeWordWrapDefault = readingLocal.codeWordWrapDefault,
+            savedReplies = readingLocal.savedReplies,
+            dohEnabled = dohEnabled,
+            sniDisguiseEnabled = sniDisguiseEnabled,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ProfileUiState(authState = authRepository.authState.value),
+        initialValue = ProfileUiState(
+            authState = authRepository.authState.value,
+            signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
+            accounts = userPreferences.accounts.value,
+            activeAccountLogin = userPreferences.activeAccountLogin.value,
+        ),
     )
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
+            LitHubWidgetUpdater.updateAll(appContext)
         }
     }
 
@@ -133,35 +370,233 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDynamicColor(enabled)
+        }
+    }
+
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            cacheStorageStats.value = repository.getCacheStorageStats()
+        }
+    }
+
     fun syncNow() {
         if (isSyncing.value) return
         viewModelScope.launch {
             isSyncing.value = true
+            liveUpdateManager.showSyncProgress(
+                stepLabel = "Fetching notifications, PRs, and repos…",
+                progress = 25,
+            )
             val result = repository.refreshAll()
-            val login = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+            liveUpdateManager.showSyncProgress(
+                stepLabel = "Refreshing profile activity…",
+                progress = 75,
+            )
+            val login = uiState.value.signedInUser?.login
             if (!login.isNullOrBlank()) {
-                repository.getUserProfile(login)
-                    .onSuccess { detail -> profileDetail.value = detail }
+                fetchRemoteProfileData(login)
             }
+            LitHubWidgetUpdater.updateAll(appContext)
             isSyncing.value = false
+            liveUpdateManager.showSyncProgress(
+                stepLabel = if (result.isSuccess) "Everything is up to date" else "Sync encountered an error",
+                progress = 100,
+                isCompleted = true,
+                isSuccess = result.isSuccess,
+            )
             statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
+        }
+    }
+
+    fun switchAccount(login: String) {
+        if (login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)) return
+        viewModelScope.launch {
+            val switched = userPreferences.switchAccount(login)
+            if (!switched) return@launch
+            profileDetail.value = null
+            recentEvents.value = emptyList()
+            contributionCalendar.value = ContributionCalendar()
+            repository.clearLocalData()
+            isSyncing.value = true
+            repository.refreshAll()
+            fetchRemoteProfileData(login)
+            LitHubWidgetUpdater.updateAll(appContext)
+            isSyncing.value = false
+            statusMessage.value = "Switched to @$login"
+        }
+    }
+
+    fun removeAccount(login: String) {
+        viewModelScope.launch {
+            val wasActive = login.equals(userPreferences.activeAccountLogin.value, ignoreCase = true)
+            val nextActive = userPreferences.removeAccount(login)
+            when {
+                nextActive == null -> {
+                    authRepository.signOut()
+                }
+                wasActive -> {
+                    profileDetail.value = null
+                    recentEvents.value = emptyList()
+                    contributionCalendar.value = ContributionCalendar()
+                    repository.clearLocalData()
+                    isSyncing.value = true
+                    repository.refreshAll()
+                    fetchRemoteProfileData(nextActive.login)
+                    isSyncing.value = false
+                    statusMessage.value = "Switched to @${nextActive.login}"
+                }
+                else -> {
+                    statusMessage.value = "Removed @$login"
+                }
+            }
         }
     }
 
     fun clearLocalCache() {
         viewModelScope.launch {
             repository.clearLocalData()
+            cacheStorageStats.value = repository.getCacheStorageStats()
             statusMessage.value = "Local cache cleared"
         }
     }
 
     fun signOut() {
-        viewModelScope.launch {
-            authRepository.signOut()
+        val activeLogin = userPreferences.activeAccountLogin.value
+            ?: uiState.value.signedInUser?.login
+        if (!activeLogin.isNullOrBlank() && userPreferences.accounts.value.size > 1) {
+            removeAccount(activeLogin)
+        } else {
+            viewModelScope.launch {
+                if (!activeLogin.isNullOrBlank()) {
+                    userPreferences.removeAccount(activeLogin)
+                }
+                authRepository.signOut()
+            }
         }
     }
 
     fun clearStatusMessage() {
         statusMessage.value = null
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setBiometricLockEnabled(enabled)
+        }
+    }
+
+    fun setBiometricLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            userPreferences.setBiometricLockTimeoutSeconds(seconds)
+        }
+    }
+
+    fun setPrivacyScreenEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setPrivacyScreenEnabled(enabled)
+        }
+    }
+
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setBackgroundSyncEnabled(enabled)
+            if (enabled) {
+                val interval = userPreferences.getBackgroundSyncIntervalMinutes()
+                syncScheduler.schedulePeriodicSync(interval)
+            } else {
+                syncScheduler.cancelPeriodicSync()
+            }
+        }
+    }
+
+    fun setBackgroundSyncIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            val clamped = minutes.coerceAtLeast(15)
+            userPreferences.setBackgroundSyncIntervalMinutes(clamped)
+            if (userPreferences.getBackgroundSyncEnabled()) {
+                syncScheduler.schedulePeriodicSync(clamped)
+            }
+        }
+    }
+
+    fun replayPendingActions() {
+        if (isReplayingPending.value) return
+        viewModelScope.launch {
+            isReplayingPending.value = true
+            val result = repository.replayPendingActions()
+            isReplayingPending.value = false
+            statusMessage.value = result.fold(
+                onSuccess = { count ->
+                    when {
+                        count <= 0 -> "No pending actions to sync"
+                        count == 1 -> "Synced 1 pending action"
+                        else -> "Synced $count pending actions"
+                    }
+                },
+                onFailure = { "Failed to sync pending actions" },
+            )
+        }
+    }
+
+    fun setAppLanguageTag(tag: String) {
+        viewModelScope.launch {
+            userPreferences.setAppLanguageTag(tag)
+        }
+    }
+
+    fun setCodeFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch {
+            userPreferences.setCodeFontSizeSp(sizeSp.coerceIn(11, 18))
+        }
+    }
+
+    fun setCodeWordWrapDefault(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setCodeWordWrapDefault(enabled)
+        }
+    }
+
+    fun setDohEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setDohEnabled(enabled)
+            networkAccelerationController.onSettingsChanged()
+        }
+    }
+
+    fun setSniDisguiseEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setSniDisguiseEnabled(enabled)
+            networkAccelerationController.onSettingsChanged()
+        }
+    }
+
+    fun saveSavedReply(title: String, body: String, id: Long = 0L) {
+        val trimmedTitle = title.trim()
+        val trimmedBody = body.trim()
+        if (trimmedTitle.isEmpty() || trimmedBody.isEmpty()) return
+        viewModelScope.launch {
+            repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id)
+                .onSuccess {
+                    statusMessage.value = "Saved reply stored on this device"
+                }
+                .onFailure {
+                    statusMessage.value = "Could not save reply"
+                }
+        }
+    }
+
+    fun deleteSavedReply(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSavedReply(id)
+                .onSuccess {
+                    statusMessage.value = "Saved reply deleted"
+                }
+                .onFailure {
+                    statusMessage.value = "Could not delete reply"
+                }
+        }
     }
 }

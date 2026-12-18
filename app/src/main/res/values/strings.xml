@@ -1,4 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LitHub</string>
+    <string name="shortcut_today_short">Today</string>
+    <string name="shortcut_today_long">Open Today</string>
+    <string name="shortcut_inbox_short">Inbox</string>
+    <string name="shortcut_inbox_long">Open Notifications Inbox</string>
+    <string name="shortcut_explore_short">Explore</string>
+    <string name="shortcut_explore_long">Search GitHub</string>
+
+    <!-- Widget Picker Metadata -->
+    <string name="widget_summary_label">Today</string>
+    <string name="widget_summary_description">Things-inspired checklist of unread notifications and active PRs</string>
+    <string name="widget_heatmap_label">Contribution Grid</string>
+    <string name="widget_heatmap_description">Clean GitHub contribution heatmap</string>
+    <string name="widget_streak_label">Commit Streak</string>
+    <string name="widget_streak_description">Daily coding streak and 7-day commit rhythm</string>
+    <string name="widget_spotlight_label">Repo Star Tracker</string>
+    <string name="widget_spotlight_description">Track stars and activity of your favorite repository</string>
+
+    <!-- In-Widget Strings -->
+    <string name="widget_today_title">Today</string>
+    <string name="widget_contributions_suffix">contributions</string>
+    <string name="widget_today_plus">+%d today</string>
+    <string name="widget_today_commits">+%d commits today</string>
+    <string name="widget_today_none">No commits yet</string>
+    <string name="widget_streak_title">Streak</string>
+    <string name="widget_streak_unit">days</string>
+    <string name="widget_forks_short">%s forks</string>
+    <string name="widget_issues_short">%s issues</string>
+    <string name="widget_sign_in_title">LitHub</string>
+    <string name="widget_sign_in_subtitle">Tap to connect GitHub</string>
+    <string name="widget_all_clear">All clear</string>
+    <string name="widget_no_repos">No repositories yet</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_next_repo">Next repository</string>
+
+    <!-- Widget Picker Preview Strings -->
+    <string name="widget_preview_item1_title">Review PR #142: Glance widgets</string>
+    <string name="widget_preview_item1_sub">xihale/lithub · 12m</string>
+    <string name="widget_preview_item2_title">Mentioned in #98</string>
+    <string name="widget_preview_item2_sub">compose-multiplatform · 1h</string>
+    <string name="widget_preview_item3_title">Fix dark card border token</string>
+    <string name="widget_preview_item3_sub">xihale/goke · 3h</string>
+    <string name="widget_preview_heatmap_today">+6 today</string>
+    <string name="widget_preview_streak_today">+4 commits today</string>
+
+    <!-- File Download Notification -->
+    <string name="download_channel_name">File Downloads</string>
+    <string name="download_channel_description">Persistent progress and controls for multi-threaded resumable downloads</string>
+    <string name="download_action_pause">Pause</string>
+    <string name="download_action_resume">Resume</string>
+    <string name="download_action_retry">Retry</string>
+    <string name="download_action_cancel">Cancel</string>
+    <string name="download_action_open">Open</string>
+    <string name="download_status_queued">Preparing download…</string>
+    <string name="download_status_paused">Paused · %s</string>
+    <string name="download_status_completed">Completed · %s</string>
+    <string name="download_status_failed">Download failed</string>
+    <string name="download_status_failed_reason">Failed · %s</string>
+    <string name="download_threads_badge">%d threads</string>
 </resources>

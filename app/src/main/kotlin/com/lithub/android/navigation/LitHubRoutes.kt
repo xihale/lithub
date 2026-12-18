@@ -28,6 +28,45 @@ sealed interface LitHubRoute : NavKey {
 
     @Serializable
     data class DiffReview(val repoFullName: String, val number: Int) : LitHubRoute
+
+    @Serializable
+    data class CommitDetail(val owner: String, val repo: String, val sha: String) : LitHubRoute
+
+    @Serializable
+    data class CodeViewer(
+        val owner: String,
+        val repo: String,
+        val ref: String,
+        val path: String,
+    ) : LitHubRoute
+
+    @Serializable
+    data class CodeBrowser(
+        val owner: String,
+        val repo: String,
+        val ref: String,
+        val path: String = "",
+    ) : LitHubRoute
+
+    @Serializable
+    data class WorkflowRunDetail(
+        val owner: String,
+        val repo: String,
+        val runId: Long,
+    ) : LitHubRoute
+
+    @Serializable
+    data class RepoActions(val owner: String, val repo: String) : LitHubRoute
+
+    @Serializable
+    data class RepoReleases(
+        val owner: String,
+        val repo: String,
+        val tag: String? = null,
+    ) : LitHubRoute
+
+    @Serializable
+    data class Search(val query: String? = null) : LitHubRoute
 }
 
 @Serializable

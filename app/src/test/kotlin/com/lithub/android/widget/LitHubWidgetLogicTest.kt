@@ -1,0 +1,321 @@
+package com.lithub.android.widget
+
+import com.lithub.android.core.database.ContributionCalendarCacheCodec
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.RepoSummary
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LitHubWidgetLogicTest {
+
+    @Test
+    fun computeContributionStats_activeStreakEndingToday() {
+        val calendar = ContributionCalendar(
+            totalContributions = 42,
+            weeks = listOf(
+                listOf(
+                    ContributionDay("2026-04-10", count = 0, level = 0),
+                    ContributionDay("2026-04-11", count = 2, level = 1),
+                    ContributionDay("2026-04-12", count = 5, level = 2),
+                    ContributionDay("2026-04-13", count = 1, level = 1),
+                    ContributionDay("2026-04-14", count = 4, level = 2),
+                ),
+            ),
+        )
+
+        val stats = LitHubWidgetLogic.computeContributionStats(
+            calendar = calendar,
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(42, stats.totalContributions)
+        assertEquals(4, stats.currentStreak)
+        assertEquals(4, stats.todayCount)
+        assertEquals(1, stats.recentWeeks.size)
+    }
+
+    @Test
+    fun computeContributionStats_streakEndingYesterdayWhenTodayIsZero() {
+        val calendar = ContributionCalendar(
+            totalContributions = 18,
+            weeks = listOf(
+                listOf(
+                    ContributionDay("2026-04-10", count = 0, level = 0),
+                    ContributionDay("2026-04-11", count = 3, level = 1),
+                    ContributionDay("2026-04-12", count = 6, level = 2),
+                    ContributionDay("2026-04-13", count = 2, level = 1),
+                    ContributionDay("2026-04-14", count = 0, level = 0),
+                ),
+            ),
+        )
+
+        val stats = LitHubWidgetLogic.computeContributionStats(
+            calendar = calendar,
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(18, stats.totalContributions)
+        assertEquals(3, stats.currentStreak)
+        assertEquals(0, stats.todayCount)
+    }
+
+    @Test
+    fun computeContributionStats_brokenStreakReturnsZero() {
+        val calendar = ContributionCalendar(
+            totalContributions = 10,
+            weeks = listOf(
+                listOf(
+                    ContributionDay("2026-04-11", count = 4, level = 2),
+                    ContributionDay("2026-04-12", count = 6, level = 3),
+                    ContributionDay("2026-04-13", count = 0, level = 0),
+                    ContributionDay("2026-04-14", count = 0, level = 0),
+                ),
+            ),
+        )
+
+        val stats = LitHubWidgetLogic.computeContributionStats(
+            calendar = calendar,
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(0, stats.currentStreak)
+        assertEquals(0, stats.todayCount)
+    }
+
+    @Test
+    fun computeContributionStats_emptyCalendar() {
+        val stats = LitHubWidgetLogic.computeContributionStats(
+            calendar = ContributionCalendar(),
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(0, stats.totalContributions)
+        assertEquals(0, stats.currentStreak)
+        assertEquals(0, stats.todayCount)
+        assertTrue(stats.recentWeeks.isEmpty())
+    }
+
+    @Test
+    fun extractLastSevenDays_returnsExactSevenDaysEndingTodayWithPadding() {
+        val calendar = ContributionCalendar(
+            totalContributions = 25,
+            weeks = listOf(
+                listOf(
+                    ContributionDay("2026-04-09", count = 3, level = 1),
+                    ContributionDay("2026-04-11", count = 7, level = 3),
+                    ContributionDay("2026-04-14", count = 5, level = 2),
+                ),
+            ),
+        )
+
+        val days = LitHubWidgetLogic.extractLastSevenDays(
+            calendar = calendar,
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(7, days.size)
+        assertEquals(
+            listOf(
+                "2026-04-08",
+                "2026-04-09",
+                "2026-04-10",
+                "2026-04-11",
+                "2026-04-12",
+                "2026-04-13",
+                "2026-04-14",
+            ),
+            days.map { it.date },
+        )
+        assertEquals(listOf(0, 3, 0, 7, 0, 0, 5), days.map { it.count })
+        assertEquals(listOf(0, 1, 0, 3, 0, 0, 2), days.map { it.level })
+    }
+
+    @Test
+    fun extractLastSevenDays_emptyCalendarPadsZeros() {
+        val days = LitHubWidgetLogic.extractLastSevenDays(
+            calendar = ContributionCalendar(),
+            todayIsoDate = "2026-04-14",
+        )
+
+        assertEquals(7, days.size)
+        assertEquals("2026-04-08", days.first().date)
+        assertEquals("2026-04-14", days.last().date)
+        assertTrue(days.all { it.count == 0 && it.level == 0 })
+    }
+
+    @Test
+    fun selectDisplayRepos_prioritizesPinnedDeduplicatesAndFallsBackByStars() {
+        val pinnedA = fakeRepo(owner = "octo", name = "alpha", stars = 12, isPinned = true)
+        val pinnedB = fakeRepo(owner = "octo", name = "beta", stars = 5, isPinned = true)
+        val dupAlpha = fakeRepo(owner = "Octo", name = "Alpha", stars = 999, isPinned = false)
+        val highStar = fakeRepo(owner = "octo", name = "gamma", stars = 250)
+        val midStar = fakeRepo(owner = "octo", name = "delta", stars = 80)
+        val lowStar = fakeRepo(owner = "octo", name = "epsilon", stars = 3)
+
+        val selected = LitHubWidgetLogic.selectDisplayRepos(
+            pinned = listOf(pinnedA, pinnedB),
+            all = listOf(lowStar, dupAlpha, midStar, highStar),
+            limit = 4,
+        )
+
+        assertEquals(
+            listOf("octo/alpha", "octo/beta", "octo/gamma", "octo/delta"),
+            selected.map { it.fullName },
+        )
+    }
+
+    @Test
+    fun selectDisplayRepos_respectsZeroLimit() {
+        val selected = LitHubWidgetLogic.selectDisplayRepos(
+            pinned = listOf(fakeRepo("octo", "alpha", 10, isPinned = true)),
+            all = listOf(fakeRepo("octo", "beta", 50)),
+            limit = 0,
+        )
+        assertTrue(selected.isEmpty())
+    }
+
+    @Test
+    fun pickSpotlightRepos_wrapsIndexAndReturnsUpToTwoRunnerUps() {
+        val pinnedA = fakeRepo("octo", "alpha", stars = 10, isPinned = true)
+        val highStar = fakeRepo("octo", "gamma", stars = 250)
+        val midStar = fakeRepo("octo", "delta", stars = 80)
+        val lowStar = fakeRepo("octo", "epsilon", stars = 3)
+        val dupAlpha = fakeRepo("Octo", "Alpha", stars = 999)
+
+        // Ordered candidates: [alpha, gamma, delta, epsilon]
+        val (primary0, runners0) = LitHubWidgetLogic.pickSpotlightRepos(
+            pinned = listOf(pinnedA),
+            all = listOf(lowStar, dupAlpha, midStar, highStar),
+            selectedIndex = 0,
+        )
+        assertEquals("octo/alpha", primary0?.fullName)
+        assertEquals(listOf("octo/gamma", "octo/delta"), runners0.map { it.fullName })
+
+        // Wrapping index 6 mod 4 == 2 (delta)
+        val (primaryWrap, runnersWrap) = LitHubWidgetLogic.pickSpotlightRepos(
+            pinned = listOf(pinnedA),
+            all = listOf(lowStar, dupAlpha, midStar, highStar),
+            selectedIndex = 6,
+        )
+        assertEquals("octo/delta", primaryWrap?.fullName)
+        assertEquals(listOf("octo/epsilon", "octo/alpha"), runnersWrap.map { it.fullName })
+
+        // Negative index -1 mod 4 == 3 (epsilon)
+        val (primaryNeg, runnersNeg) = LitHubWidgetLogic.pickSpotlightRepos(
+            pinned = listOf(pinnedA),
+            all = listOf(lowStar, dupAlpha, midStar, highStar),
+            selectedIndex = -1,
+        )
+        assertEquals("octo/epsilon", primaryNeg?.fullName)
+        assertEquals(listOf("octo/alpha", "octo/gamma"), runnersNeg.map { it.fullName })
+    }
+
+    @Test
+    fun pickSpotlightRepos_handlesEmptyAndSingleRepo() {
+        val (emptyPrimary, emptyRunners) = LitHubWidgetLogic.pickSpotlightRepos(
+            pinned = emptyList(),
+            all = emptyList(),
+            selectedIndex = 3,
+        )
+        assertNull(emptyPrimary)
+        assertTrue(emptyRunners.isEmpty())
+
+        val solo = fakeRepo("octo", "solo", stars = 42, isPinned = true)
+        val (soloPrimary, soloRunners) = LitHubWidgetLogic.pickSpotlightRepos(
+            pinned = listOf(solo),
+            all = listOf(solo),
+            selectedIndex = 5,
+        )
+        assertEquals("octo/solo", soloPrimary?.fullName)
+        assertTrue(soloRunners.isEmpty())
+    }
+
+    @Test
+    fun contributionCacheCodec_roundTripsMultiWeekCalendar() {
+        val original = ContributionCalendar(
+            totalContributions = 128,
+            weeks = listOf(
+                listOf(
+                    ContributionDay("2026-04-05", count = 0, level = 0),
+                    ContributionDay("2026-04-06", count = 3, level = 1),
+                    ContributionDay("2026-04-07", count = 9, level = 3),
+                ),
+                listOf(
+                    ContributionDay("2026-04-12", count = 1, level = 1),
+                    ContributionDay("2026-04-13", count = 12, level = 4),
+                ),
+            ),
+        )
+
+        val encoded = ContributionCalendarCacheCodec.encode("octocat", original)
+        val decoded = ContributionCalendarCacheCodec.decode(encoded, "OctoCat")
+
+        assertNotNull(decoded)
+        assertEquals(original, decoded)
+        assertNull(ContributionCalendarCacheCodec.decode(encoded, "otheruser"))
+    }
+
+    @Test
+    fun contributionCacheCodec_handlesEmptyAndMalformedInputs() {
+        val empty = ContributionCalendar(totalContributions = 0, weeks = emptyList())
+        val encoded = ContributionCalendarCacheCodec.encode("octocat", empty)
+        assertEquals(empty, ContributionCalendarCacheCodec.decode(encoded, "octocat"))
+
+        assertNull(ContributionCalendarCacheCodec.decode(null, "octocat"))
+        assertNull(ContributionCalendarCacheCodec.decode("", "octocat"))
+        assertNull(ContributionCalendarCacheCodec.decode("corrupted_no_pipes", "octocat"))
+        assertNull(ContributionCalendarCacheCodec.decode("octocat|notanint|2026-04-14:1:1", "octocat"))
+    }
+
+    @Test
+    fun formatCompactCount_formatsRangesCleanly() {
+        assertEquals("0", LitHubWidgetLogic.formatCompactCount(0))
+        assertEquals("999", LitHubWidgetLogic.formatCompactCount(999))
+        assertEquals("1k", LitHubWidgetLogic.formatCompactCount(1_000))
+        assertEquals("1.5k", LitHubWidgetLogic.formatCompactCount(1_500))
+        assertEquals("12k", LitHubWidgetLogic.formatCompactCount(12_500))
+        assertEquals("1.2M", LitHubWidgetLogic.formatCompactCount(1_200_000))
+    }
+
+    @Test
+    fun formatNumberWithCommas_formatsThousandsCleanly() {
+        assertEquals("0", LitHubWidgetLogic.formatNumberWithCommas(-5))
+        assertEquals("0", LitHubWidgetLogic.formatNumberWithCommas(0))
+        assertEquals("42", LitHubWidgetLogic.formatNumberWithCommas(42))
+        assertEquals("1,284", LitHubWidgetLogic.formatNumberWithCommas(1_284))
+        assertEquals("12,345", LitHubWidgetLogic.formatNumberWithCommas(12_345))
+    }
+
+    @Test
+    fun formatRelativeTime_localizesEnglishToChineseCleanly() {
+        assertEquals("刚刚", LitHubWidgetLogic.formatRelativeTime("just now", isChinese = true))
+        assertEquals("12分钟前", LitHubWidgetLogic.formatRelativeTime("12m ago", isChinese = true))
+        assertEquals("1小时前", LitHubWidgetLogic.formatRelativeTime("1h ago", isChinese = true))
+        assertEquals("3天前", LitHubWidgetLogic.formatRelativeTime("3d ago", isChinese = true))
+        assertEquals("2周前", LitHubWidgetLogic.formatRelativeTime("2w", isChinese = true))
+        assertEquals("1h ago", LitHubWidgetLogic.formatRelativeTime("1h ago", isChinese = false))
+    }
+
+    private fun fakeRepo(
+        owner: String,
+        name: String,
+        stars: Int,
+        isPinned: Boolean = false,
+    ): RepoSummary = RepoSummary(
+        id = "$owner/$name",
+        owner = owner,
+        name = name,
+        description = "",
+        primaryLanguage = "Kotlin",
+        languageColorHex = 0xFF7F52FF,
+        starsCount = stars,
+        forksCount = 0,
+        openIssuesCount = 0,
+        openPrsCount = 0,
+        isPinned = isPinned,
+    )
+}

@@ -1,0 +1,235 @@
+package com.lithub.android.navigation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class GitHubDeepLinkParserTest {
+
+    @Test
+    fun `parses repo overview with https, http, www, trailing slash, query, and fragment`() {
+        val expected = LitHubRoute.Repo(owner = "square", name = "okhttp")
+        assertEquals(expected, GitHubDeepLinkParser.parse("https://github.com/square/okhttp"))
+        assertEquals(expected, GitHubDeepLinkParser.parse("http://github.com/square/okhttp/"))
+        assertEquals(expected, GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp?tab=readme-ov-file#readme"))
+        assertEquals(expected, GitHubDeepLinkParser.parse("  HTTPS://GITHUB.COM/square/okhttp/  "))
+    }
+
+    @Test
+    fun `parses issue detail`() {
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42/#issuecomment-999"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/not-a-number"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/0"))
+    }
+
+    @Test
+    fun `parses pull request detail and diff review`() {
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/#discussion_r55"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files?w=1#diff-abcd"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc"))
+    }
+
+    @Test
+    fun `parses commit detail`() {
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234"),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234"),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234?w=1#diff-0"),
+        )
+    }
+
+    @Test
+    fun `parses blob code viewer with nested and encoded paths`() {
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/main/kotlin/App.kt",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#L10-L20"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "v2.0",
+                path = "docs/C++ Guide.md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/v2.0/docs/C++%20Guide.md"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main"))
+    }
+
+    @Test
+    fun `parses tree code browser with and without subpath`() {
+        assertEquals(
+            LitHubRoute.CodeBrowser(owner = "owner", repo = "repo", ref = "main", path = "core/network"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/main/core/network/"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(owner = "owner", repo = "repo", ref = "develop", path = ""),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/tree/develop"),
+        )
+    }
+
+    @Test
+    fun `parses actions and workflow run detail`() {
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions"),
+        )
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/"),
+        )
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(owner = "owner", repo = "repo", runId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210"),
+        )
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(owner = "owner", repo = "repo", runId = 9876543210L),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/123"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/not-a-run"))
+    }
+
+    @Test
+    fun `parses releases and release tags`() {
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = null),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "v1.2.3"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/tag/v1.2.3"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "release/2026.01"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/releases/tag/release/2026.01"),
+        )
+    }
+
+    @Test
+    fun `parses user or org profile and rejects reserved top-level paths`() {
+        assertEquals(
+            UserProfileRoute(username = "octocat"),
+            GitHubDeepLinkParser.parse("https://github.com/octocat"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat"),
+            GitHubDeepLinkParser.parse("https://github.com/octocat/?tab=repositories"),
+        )
+
+        val reservedPaths = listOf(
+            "settings",
+            "explore",
+            "login",
+            "signup",
+            "marketplace",
+            "sponsors",
+            "orgs",
+            "topics",
+            "trending",
+            "features",
+            "pricing",
+        )
+        for (reserved in reservedPaths) {
+            assertNull("Expected null for /$reserved", GitHubDeepLinkParser.parse("https://github.com/$reserved"))
+            assertNull(
+                "Expected null for /$reserved/sub",
+                GitHubDeepLinkParser.parse("https://github.com/$reserved/sub"),
+            )
+        }
+    }
+
+    @Test
+    fun `parses notifications and search routes`() {
+        assertEquals(
+            LitHubRoute.Inbox,
+            GitHubDeepLinkParser.parse("https://github.com/notifications"),
+        )
+        assertEquals(
+            LitHubRoute.Inbox,
+            GitHubDeepLinkParser.parse("https://github.com/notifications?query=is%3Aunread"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "compose navigation3"),
+            GitHubDeepLinkParser.parse("https://github.com/search?q=compose+navigation3&type=repositories"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = null),
+            GitHubDeepLinkParser.parse("https://github.com/search"),
+        )
+    }
+
+    @Test
+    fun `rejects non-github hosts, unsupported schemes, root, and malformed urls`() {
+        assertNull(GitHubDeepLinkParser.parse(null))
+        assertNull(GitHubDeepLinkParser.parse(""))
+        assertNull(GitHubDeepLinkParser.parse("   "))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/"))
+        assertNull(GitHubDeepLinkParser.parse("https://gitlab.com/owner/repo"))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.github.com/octocat"))
+        assertNull(GitHubDeepLinkParser.parse("lithub://oauth/callback?code=123"))
+        assertNull(GitHubDeepLinkParser.parse("ftp://github.com/owner/repo"))
+        assertNull(GitHubDeepLinkParser.parse("not a url at all"))
+    }
+
+    @Test
+    fun `parses www github com sub-routes identically to github com`() {
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "abc1234"),
+            GitHubDeepLinkParser.parse("https://www.github.com/torvalds/linux/commit/abc1234"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(owner = "owner", repo = "repo", ref = "main", path = "README.md"),
+            GitHubDeepLinkParser.parse("https://www.github.com/owner/repo/blob/main/README.md"),
+        )
+        assertEquals(
+            LitHubRoute.CodeBrowser(owner = "owner", repo = "repo", ref = "main", path = "app/src"),
+            GitHubDeepLinkParser.parse("http://www.github.com/owner/repo/tree/main/app/src"),
+        )
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(owner = "owner", repo = "repo", runId = 555123L),
+            GitHubDeepLinkParser.parse("https://www.github.com/owner/repo/actions/runs/555123"),
+        )
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://www.github.com/owner/repo/actions"),
+        )
+        assertEquals(
+            LitHubRoute.RepoReleases(owner = "owner", repo = "repo", tag = "v2.1.0"),
+            GitHubDeepLinkParser.parse("https://www.github.com/owner/repo/releases/tag/v2.1.0"),
+        )
+        assertEquals(
+            LitHubRoute.Inbox,
+            GitHubDeepLinkParser.parse("https://www.github.com/notifications"),
+        )
+    }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lithub_window_background">#F5F6F8</color>
+
+    <!-- LitHub Widget Editorial Palette (Light) -->
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_border">#E5E9F0</color>
+    <color name="widget_ink_primary">#0F172A</color>
+    <color name="widget_ink_secondary">#475569</color>
+    <color name="widget_ink_muted">#8896A8</color>
+    <color name="widget_accent">#2574E8</color>
+    <color name="widget_emerald">#1A8754</color>
+    <color name="widget_amber">#D9820B</color>
+    <color name="widget_purple">#7552BF</color>
+
+    <!-- GitHub Contribution Heatmap Scale (Light) -->
+    <color name="widget_heat_0">#ECEFF4</color>
+    <color name="widget_heat_1">#9BE9A8</color>
+    <color name="widget_heat_2">#40C463</color>
+    <color name="widget_heat_3">#30A14E</color>
+    <color name="widget_heat_4">#216E39</color>
+</resources>

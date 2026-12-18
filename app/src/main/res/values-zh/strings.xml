@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LitHub</string>
+    <string name="shortcut_today_short">今日</string>
+    <string name="shortcut_today_long">打开今日视图</string>
+    <string name="shortcut_inbox_short">收件箱</string>
+    <string name="shortcut_inbox_long">打开通知收件箱</string>
+    <string name="shortcut_explore_short">探索</string>
+    <string name="shortcut_explore_long">搜索 GitHub</string>
+
+    <!-- Widget Picker Metadata -->
+    <string name="widget_summary_label">今日待办</string>
+    <string name="widget_summary_description">Things 3 风格的未读通知与活跃 PR 极简清单</string>
+    <string name="widget_heatmap_label">贡献热力图</string>
+    <string name="widget_heatmap_description">纯净大面积 GitHub 贡献绿格热力图</string>
+    <string name="widget_streak_label">连续提交</string>
+    <string name="widget_streak_description">连续提交天数与近 7 天提交节奏</string>
+    <string name="widget_spotlight_label">单仓库星标追踪</string>
+    <string name="widget_spotlight_description">实时追踪常用仓库的 Star 数与动态</string>
+
+    <!-- In-Widget Strings -->
+    <string name="widget_today_title">今日</string>
+    <string name="widget_contributions_suffix">次贡献</string>
+    <string name="widget_today_plus">今日 +%d</string>
+    <string name="widget_today_commits">今日 +%d 次提交</string>
+    <string name="widget_today_none">今日待提交</string>
+    <string name="widget_streak_title">连续提交</string>
+    <string name="widget_streak_unit">天</string>
+    <string name="widget_forks_short">%s 复刻</string>
+    <string name="widget_issues_short">%s 议题</string>
+    <string name="widget_sign_in_title">LitHub</string>
+    <string name="widget_sign_in_subtitle">点击连接 GitHub</string>
+    <string name="widget_all_clear">今日已清空</string>
+    <string name="widget_no_repos">暂无仓库数据</string>
+    <string name="widget_refresh">刷新</string>
+    <string name="widget_next_repo">切换仓库</string>
+
+    <!-- Widget Picker Preview Strings -->
+    <string name="widget_preview_item1_title">审查 PR #142：桌面微件改版</string>
+    <string name="widget_preview_item1_sub">xihale/lithub · 12分钟前</string>
+    <string name="widget_preview_item2_title">在 #98 讨论中提到了你</string>
+    <string name="widget_preview_item2_sub">compose-multiplatform · 1小时前</string>
+    <string name="widget_preview_item3_title">修复暗色卡片边框色值</string>
+    <string name="widget_preview_item3_sub">xihale/goke · 3小时前</string>
+    <string name="widget_preview_heatmap_today">今日 +6</string>
+    <string name="widget_preview_streak_today">今日 +4 次提交</string>
+
+    <!-- File Download Notification -->
+    <string name="download_channel_name">文件下载</string>
+    <string name="download_channel_description">多线程断点续传下载的持久进度与控制通知</string>
+    <string name="download_action_pause">暂停</string>
+    <string name="download_action_resume">继续</string>
+    <string name="download_action_retry">重试</string>
+    <string name="download_action_cancel">取消</string>
+    <string name="download_action_open">打开</string>
+    <string name="download_status_queued">正在准备下载…</string>
+    <string name="download_status_paused">已暂停 · %s</string>
+    <string name="download_status_completed">下载完成 · %s</string>
+    <string name="download_status_failed">下载失败</string>
+    <string name="download_status_failed_reason">下载失败 · %s</string>
+    <string name="download_threads_badge">%d线程</string>
+</resources>

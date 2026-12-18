@@ -1,26 +1,29 @@
 package com.lithub.android
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.BackEventCompat
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.os.LocaleListCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -44,27 +47,48 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -78,9 +102,15 @@ import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.lithubPressScale
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
@@ -88,71 +118,227 @@ import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
 import com.lithub.android.feature.pr.IssueDetailScreen
 import com.lithub.android.feature.pr.PrDetailScreen
+import com.lithub.android.feature.repo.RepoInitialDestination
 import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
 import com.lithub.android.feature.user.UserProfileScreen
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
+import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
+import com.lithub.android.security.AppLockOverlay
+import com.lithub.android.widget.LitHubWidgetUpdater
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+@Immutable
+private data class RootThemeState(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val dynamicColor: Boolean = false,
+)
+
+private data class SecondaryPrefsState(
+    val privacyScreenEnabled: Boolean,
+    val appLanguageTag: String,
+    val biometricLockEnabled: Boolean,
+    val biometricLockTimeoutSeconds: Int,
+)
+
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     @Inject
-    lateinit var repository: LitHubRepository
+    lateinit var repository: Lazy<LitHubRepository>
 
     @Inject
-    lateinit var authRepository: AuthRepository
+    lateinit var authRepository: Lazy<AuthRepository>
+
+    @Inject
+    lateinit var userPreferencesDataStore: Lazy<UserPreferencesDataStore>
+
+    private val _pendingDeepLinkRoute = MutableStateFlow<LitHubRoute?>(null)
+    private val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = _pendingDeepLinkRoute.asStateFlow()
+
+    private val _screenshotEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
+
+    private val _isAppLocked = MutableStateFlow(false)
+    private var biometricLockEnabledCached: Boolean = false
+    private var biometricLockTimeoutSecondsCached: Int = 60
+    private var lastBackgroundedElapsedMs: Long? = null
+    private var appliedSystemBarDark: Boolean? = null
+
+    private var screenCaptureCallback: Any? = null
+
+    override fun onStart() {
+        super.onStart()
+        val backgroundedAt = lastBackgroundedElapsedMs
+        lastBackgroundedElapsedMs = null
+        if (biometricLockEnabledCached && backgroundedAt != null) {
+            val elapsedSeconds = (SystemClock.elapsedRealtime() - backgroundedAt).coerceAtLeast(0L) / 1000L
+            if (elapsedSeconds >= biometricLockTimeoutSecondsCached.toLong()) {
+                _isAppLocked.value = true
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val callback = Activity.ScreenCaptureCallback {
+                _screenshotEvents.tryEmit(Unit)
+            }
+            screenCaptureCallback = callback
+            runCatching { registerScreenCaptureCallback(mainExecutor, callback) }
+        }
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations && biometricLockEnabledCached) {
+            lastBackgroundedElapsedMs = SystemClock.elapsedRealtime()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            (screenCaptureCallback as? Activity.ScreenCaptureCallback)?.let { callback ->
+                runCatching { unregisterScreenCaptureCallback(callback) }
+            }
+            screenCaptureCallback = null
+        }
+        super.onStop()
+    }
+
+    private fun applyEdgeToEdge(isDark: Boolean) {
+        if (appliedSystemBarDark == isDark) return
+        appliedSystemBarDark = isDark
+        enableEdgeToEdge(
+            statusBarStyle = if (isDark) {
+                SystemBarStyle.dark(Color.Transparent.toArgb())
+            } else {
+                SystemBarStyle.light(
+                    Color.Transparent.toArgb(),
+                    Color.Transparent.toArgb(),
+                )
+            },
+            navigationBarStyle = if (isDark) {
+                SystemBarStyle.dark(Color.Transparent.toArgb())
+            } else {
+                SystemBarStyle.light(
+                    Color.Transparent.toArgb(),
+                    Color.Transparent.toArgb(),
+                )
+            },
+        )
+    }
+
+    private fun startSecondaryPreferenceObservers() {
+        lifecycleScope.launch {
+            val prefs = userPreferencesDataStore.get()
+            combine(
+                prefs.privacyScreenEnabled,
+                prefs.appLanguageTag,
+                prefs.biometricLockEnabled,
+                prefs.biometricLockTimeoutSeconds,
+                ::SecondaryPrefsState,
+            ).distinctUntilChanged().collect { state ->
+                if (state.privacyScreenEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+
+                val targetLocales = if (state.appLanguageTag.isBlank()) {
+                    LocaleListCompat.getEmptyLocaleList()
+                } else {
+                    LocaleListCompat.forLanguageTags(state.appLanguageTag)
+                }
+                if (AppCompatDelegate.getApplicationLocales() != targetLocales) {
+                    AppCompatDelegate.setApplicationLocales(targetLocales)
+                }
+
+                biometricLockEnabledCached = state.biometricLockEnabled
+                biometricLockTimeoutSecondsCached = state.biometricLockTimeoutSeconds
+                if (!state.biometricLockEnabled) {
+                    _isAppLocked.value = false
+                    lastBackgroundedElapsedMs = null
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        handleOAuthCallbackIntent(intent)
+        val initialSystemDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        applyEdgeToEdge(initialSystemDark)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        handleIncomingIntent(intent)
 
         setContent {
-            val themeMode by repository.observeThemeMode()
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val codeTheme by repository.observeCodeTheme()
-                .collectAsStateWithLifecycle(initialValue = CodeTheme.VITESSE)
-            val isDark = when (themeMode) {
+            val themeStateFlow = remember {
+                val prefs = userPreferencesDataStore.get()
+                combine(
+                    prefs.themeMode,
+                    prefs.codeTheme,
+                    prefs.dynamicColor,
+                    ::RootThemeState,
+                ).distinctUntilChanged()
+            }
+            val themeState by themeStateFlow.collectAsStateWithLifecycle(
+                initialValue = RootThemeState(),
+            )
+            val isDark = when (themeState.themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
             DisposableEffect(isDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.Transparent.toArgb())
-                    } else {
-                        SystemBarStyle.light(
-                            Color.Transparent.toArgb(),
-                            Color.Transparent.toArgb(),
-                        )
-                    },
-                    navigationBarStyle = if (isDark) {
-                        SystemBarStyle.dark(Color.Transparent.toArgb())
-                    } else {
-                        SystemBarStyle.light(
-                            Color.Transparent.toArgb(),
-                            Color.Transparent.toArgb(),
-                        )
-                    },
-                )
+                applyEdgeToEdge(isDark)
                 onDispose {}
             }
 
-            LitHubTheme(darkTheme = isDark, codeTheme = codeTheme) {
-                LitHubApp(authRepository = authRepository)
+            LitHubTheme(
+                darkTheme = isDark,
+                dynamicColor = themeState.dynamicColor,
+                codeTheme = themeState.codeTheme,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LitHubApp(
+                        authRepository = authRepository,
+                        repository = repository,
+                        userPreferencesDataStore = userPreferencesDataStore,
+                        pendingDeepLinkRoute = pendingDeepLinkRoute,
+                        screenshotEvents = screenshotEvents,
+                        onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
+                    )
+                    AppLockOverlayHost(
+                        isAppLockedFlow = _isAppLocked,
+                        activity = this@MainActivity,
+                        onUnlocked = { _isAppLocked.value = false },
+                    )
+                }
+            }
+        }
+
+        window.decorView.post {
+            if (!isDestroyed && !isFinishing) {
+                startSecondaryPreferenceObservers()
             }
         }
     }
@@ -160,22 +346,41 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleOAuthCallbackIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun handleOAuthCallbackIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme != "lithub" || uri.host != "oauth" || uri.path?.startsWith("/callback") != true) {
+        if (uri.scheme == "lithub" && uri.host == "oauth" && uri.path?.startsWith("/callback") == true) {
+            val code = uri.getQueryParameter("code")
+            val state = uri.getQueryParameter("state")
+            intent.data = null
+            if (!code.isNullOrBlank() && !state.isNullOrBlank()) {
+                lifecycleScope.launch {
+                    if (userPreferencesDataStore.get().getPendingPkceSession() != null) {
+                        authRepository.get().completePkceCallback(code = code, state = state)
+                    }
+                }
+            }
             return
         }
-        val code = uri.getQueryParameter("code")
-        val state = uri.getQueryParameter("state")
-        intent.data = null
-        if (!code.isNullOrBlank() && !state.isNullOrBlank()) {
-            lifecycleScope.launch {
-                authRepository.completePkceCallback(code = code, state = state)
+        if (uri.scheme == "lithub" && uri.host == "tab") {
+            intent.data = null
+            val route = when (uri.path?.trim('/')) {
+                "today" -> LitHubRoute.Today
+                "inbox" -> LitHubRoute.Inbox
+                "explore" -> LitHubRoute.Explore
+                "profile" -> LitHubRoute.Profile
+                else -> null
             }
+            if (route != null) {
+                _pendingDeepLinkRoute.value = route
+            }
+            return
         }
+        val parsedRoute = GitHubDeepLinkParser.parse(uri.toString()) ?: return
+        intent.data = null
+        _pendingDeepLinkRoute.value = parsedRoute
     }
 }
 
@@ -194,33 +399,100 @@ private fun Scene<NavKey>.isTabsHost(): Boolean {
     return sceneKey == TabsHostKey || sceneKey == TabsHostKey.toString()
 }
 
+@Composable
+private fun AppLockOverlayHost(
+    isAppLockedFlow: StateFlow<Boolean>,
+    activity: AppCompatActivity,
+    onUnlocked: () -> Unit,
+) {
+    val isAppLocked by isAppLockedFlow.collectAsStateWithLifecycle()
+    AnimatedVisibility(
+        visible = isAppLocked,
+        enter = LitHubMotion.overlayEnter(),
+        exit = LitHubMotion.overlayExit(),
+    ) {
+        AppLockOverlay(
+            activity = activity,
+            onUnlocked = onUnlocked,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LitHubApp(authRepository: AuthRepository) {
-    val authState by authRepository.authState.collectAsStateWithLifecycle()
-    val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+private fun LitHubApp(
+    authRepository: Lazy<AuthRepository>,
+    repository: Lazy<LitHubRepository>,
+    userPreferencesDataStore: Lazy<UserPreferencesDataStore>,
+    pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
+    screenshotEvents: SharedFlow<Unit>,
+    onConsumeDeepLink: () -> Unit,
+) {
+    val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
+    val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+
+    ReportDrawnWhen { authState !is AuthState.Restoring }
+
+    var isAddingAccount by rememberSaveable { mutableStateOf(false) }
+    var previousAccountLogin by rememberSaveable { mutableStateOf<String?>(null) }
+    var sawAddAccountTransition by rememberSaveable { mutableStateOf(false) }
+    var previousAuthState by remember { mutableStateOf<AuthState?>(null) }
+    val appContext = LocalContext.current.applicationContext
+
+    LaunchedEffect(authState) {
+        val prev = previousAuthState
+        previousAuthState = authState
+        // Only trigger Glance widget IPC on real post-startup auth transitions, never during cold start.
+        if (prev != null && prev !is AuthState.Restoring && prev != authState) {
+            if (authState is AuthState.SignedIn || authState is AuthState.SignedOut) {
+                withContext(Dispatchers.IO) {
+                    LitHubWidgetUpdater.updateAll(appContext)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isAddingAccount, authState) {
+        if (!isAddingAccount) return@LaunchedEffect
+        when (val state = authState) {
+            AuthState.RequestingCode,
+            is AuthState.AwaitingDeviceApproval,
+            AuthState.SigningIn,
+            -> {
+                sawAddAccountTransition = true
+            }
+            is AuthState.SignedIn -> {
+                val switchedToNewAccount = !state.user.login.equals(previousAccountLogin, ignoreCase = true)
+                if (sawAddAccountTransition || switchedToNewAccount) {
+                    if (switchedToNewAccount) {
+                        val repo = repository.get()
+                        repo.clearLocalData()
+                        repo.refreshAll()
+                    }
+                    isAddingAccount = false
+                    sawAddAccountTransition = false
+                    previousAccountLogin = null
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    val screenKey = when {
+        isAddingAccount -> "add-account"
+        authState is AuthState.Restoring -> "restoring"
+        authState is AuthState.SignedIn -> "signed-in"
+        else -> "signed-out"
+    }
 
     AnimatedContent(
-        targetState = authState,
-        transitionSpec = {
-            fadeIn(defaultEffectsSpec) togetherWith fadeOut(defaultEffectsSpec)
-        },
-        contentKey = { state ->
-            when (state) {
-                AuthState.Restoring -> "restoring"
-                is AuthState.SignedIn -> "signed-in"
-                AuthState.SignedOut,
-                AuthState.RequestingCode,
-                is AuthState.AwaitingDeviceApproval,
-                AuthState.SigningIn,
-                is AuthState.Error,
-                -> "signed-out"
-            }
-        },
+        targetState = screenKey,
+        transitionSpec = { LitHubMotion.skeletonToContentTransform() },
         label = "auth-state",
-    ) { state ->
-        when (state) {
-            AuthState.Restoring -> {
+    ) { key ->
+        when (key) {
+            "restoring" -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -228,16 +500,45 @@ private fun LitHubApp(authRepository: AuthRepository) {
                 )
             }
 
-            is AuthState.SignedIn -> {
-                LitHubAppShell()
+            "signed-in" -> {
+                LitHubAppShell(
+                    pendingDeepLinkRoute = pendingDeepLinkRoute,
+                    screenshotEvents = screenshotEvents,
+                    onConsumeDeepLink = onConsumeDeepLink,
+                    onAddAccount = {
+                        previousAccountLogin = userPreferencesDataStore.get().activeAccountLogin.value
+                            ?: (resolvedAuthRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                        sawAddAccountTransition = false
+                        isAddingAccount = true
+                    },
+                )
             }
 
-            AuthState.SignedOut,
-            AuthState.RequestingCode,
-            is AuthState.AwaitingDeviceApproval,
-            AuthState.SigningIn,
-            is AuthState.Error,
-            -> {
+            "add-account" -> {
+                SignInScreen(
+                    isAddingAccount = true,
+                    onCancelAddAccount = {
+                        val prevLogin = previousAccountLogin
+                        isAddingAccount = false
+                        sawAddAccountTransition = false
+                        previousAccountLogin = null
+                        if (!prevLogin.isNullOrBlank()) {
+                            coroutineScope.launch {
+                                val prefs = userPreferencesDataStore.get()
+                                prefs.switchAccount(prevLogin)
+                                if (resolvedAuthRepository.authState.value !is AuthState.SignedIn) {
+                                    val prevToken = prefs.getAccessToken()
+                                    if (!prevToken.isNullOrBlank()) {
+                                        resolvedAuthRepository.signInWithPersonalAccessToken(prevToken)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            else -> {
                 SignInScreen()
             }
         }
@@ -262,9 +563,15 @@ private fun openUrl(context: Context, rawUrl: String) {
         else -> return
     }
     val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return
+    val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.78f).toInt().coerceAtLeast(600)
     try {
         CustomTabsIntent.Builder()
             .setShowTitle(true)
+            .setUrlBarHidingEnabled(true)
+            .setShareState(CustomTabsIntent.SHARE_STATE_ON)
+            .setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
+            .setToolbarCornerRadiusDp(16)
+            .setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
             .build()
             .launchUrl(context, uri)
     } catch (_: ActivityNotFoundException) {
@@ -282,49 +589,286 @@ private fun openUrl(context: Context, rawUrl: String) {
     }
 }
 
+private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
+    is LitHubRoute.Repo -> "https://github.com/${key.owner}/${key.name}"
+    is LitHubRoute.PrDetail -> "https://github.com/${key.repoFullName}/pull/${key.number}"
+    is LitHubRoute.DiffReview -> "https://github.com/${key.repoFullName}/pull/${key.number}/files"
+    is IssueDetailRoute -> "https://github.com/${key.owner}/${key.repo}/issues/${key.number}"
+    is UserProfileRoute -> "https://github.com/${key.username}"
+    is LitHubRoute.CommitDetail -> "https://github.com/${key.owner}/${key.repo}/commit/${key.sha}"
+    is LitHubRoute.CodeViewer -> "https://github.com/${key.owner}/${key.repo}/blob/${key.ref.ifBlank { "HEAD" }}/${key.path}"
+    is LitHubRoute.CodeBrowser -> buildString {
+        append("https://github.com/${key.owner}/${key.repo}")
+        if (key.ref.isNotBlank()) {
+            append("/tree/${key.ref}")
+            if (key.path.isNotBlank()) {
+                append("/${key.path}")
+            }
+        }
+    }
+    is LitHubRoute.WorkflowRunDetail -> "https://github.com/${key.owner}/${key.repo}/actions/runs/${key.runId}"
+    is LitHubRoute.RepoActions -> "https://github.com/${key.owner}/${key.repo}/actions"
+    is LitHubRoute.RepoReleases -> if (key.tag.isNullOrBlank()) {
+        "https://github.com/${key.owner}/${key.repo}/releases"
+    } else {
+        "https://github.com/${key.owner}/${key.repo}/releases/tag/${key.tag}"
+    }
+    else -> null
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LitHubAppShell() {
+private fun LitHubAppShell(
+    pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
+    screenshotEvents: SharedFlow<Unit>,
+    onConsumeDeepLink: () -> Unit,
+    onAddAccount: () -> Unit,
+) {
     val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    val shellSnackbarHostState = remember { SnackbarHostState() }
     var selectedTabName by rememberSaveable { mutableStateOf(TopLevelTab.TODAY.name) }
     val selectedTab = TopLevelTab.entries.find { it.name == selectedTabName } ?: TopLevelTab.TODAY
     val saveableStateHolder = rememberSaveableStateHolder()
     val detailBackStack = rememberNavBackStack(TabsHostKey)
     val isShowingDetail = detailBackStack.size > 1
-    val showBottomBar = !isShowingDetail
+    var isPostFirstFrame by remember { mutableStateOf(false) }
 
-    val motionScheme = MaterialTheme.motionScheme
-    val defaultSpatialSpec = motionScheme.defaultSpatialSpec<IntOffset>()
-    val fastEffectsSpec = motionScheme.fastEffectsSpec<Float>()
-    val fastEffectsColorSpec = motionScheme.fastEffectsSpec<Color>()
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        isPostFirstFrame = true
+    }
+
     val extended = LitHubTheme.extendedColors
 
-    val selectTab: (TopLevelTab) -> Unit = { tab ->
-        selectedTabName = tab.name
+    val selectTab: (TopLevelTab) -> Unit = remember {
+        { tab -> selectedTabName = tab.name }
     }
 
-    val pushDetail: (LitHubRoute) -> Unit = { route ->
-        detailBackStack.add(route)
-    }
-
-    val popBack: () -> Unit = {
-        if (detailBackStack.size > 1) {
-            detailBackStack.removeAt(detailBackStack.lastIndex)
+    val pushDetail: (LitHubRoute) -> Unit = remember(detailBackStack) {
+        { route ->
+            if (detailBackStack.lastOrNull() != route) {
+                detailBackStack.add(route)
+            }
         }
     }
 
-    BackHandler(enabled = !isShowingDetail && selectedTab != TopLevelTab.TODAY) {
-        selectTab(TopLevelTab.TODAY)
+    val clearDetailStack: () -> Unit = remember(detailBackStack) {
+        {
+            while (detailBackStack.size > 1) {
+                detailBackStack.removeAt(detailBackStack.lastIndex)
+            }
+        }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
+    val navigateToRoute: (LitHubRoute) -> Unit = remember(clearDetailStack, selectTab, pushDetail) {
+        { route ->
+            when (route) {
+                LitHubRoute.Today -> {
+                    clearDetailStack()
+                    selectTab(TopLevelTab.TODAY)
+                }
+                LitHubRoute.Inbox -> {
+                    clearDetailStack()
+                    selectTab(TopLevelTab.INBOX)
+                }
+                LitHubRoute.Explore,
+                is LitHubRoute.Search,
+                -> {
+                    clearDetailStack()
+                    selectTab(TopLevelTab.EXPLORE)
+                }
+                LitHubRoute.Profile -> {
+                    clearDetailStack()
+                    selectTab(TopLevelTab.PROFILE)
+                }
+                else -> {
+                    pushDetail(route)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(pendingDeepLinkRoute) {
+        pendingDeepLinkRoute.collect { route ->
+            if (route == null) return@collect
+            navigateToRoute(route)
+            onConsumeDeepLink()
+        }
+    }
+
+    val popBack: () -> Unit = remember(detailBackStack) {
+        {
+            if (detailBackStack.size > 1) {
+                detailBackStack.removeAt(detailBackStack.lastIndex)
+            }
+        }
+    }
+
+    val onOpenRepo = remember(pushDetail) {
+        { owner: String, name: String -> pushDetail(LitHubRoute.Repo(owner, name)) }
+    }
+    val onOpenPr = remember(pushDetail) {
+        { repoFullName: String, number: Int -> pushDetail(LitHubRoute.PrDetail(repoFullName, number)) }
+    }
+    val onOpenDiff = remember(pushDetail) {
+        { repoFullName: String, number: Int -> pushDetail(LitHubRoute.DiffReview(repoFullName, number)) }
+    }
+    val onOpenSearch = remember(selectTab) {
+        { selectTab(TopLevelTab.EXPLORE) }
+    }
+    val onOpenUser = remember(pushDetail) {
+        { username: String ->
+            if (username.isNotBlank()) {
+                pushDetail(UserProfileRoute(username))
+            }
+        }
+    }
+    val onOpenIssue = remember(pushDetail) {
+        { owner: String, repo: String, number: Int -> pushDetail(IssueDetailRoute(owner, repo, number)) }
+    }
+    val onOpenCommit = remember(pushDetail) {
+        { owner: String, repo: String, sha: String ->
+            pushDetail(LitHubRoute.CommitDetail(owner, repo, sha))
+        }
+    }
+    val openExternalUrl: (String) -> Unit = remember(context) {
+        { url: String -> openUrl(context, url) }
+    }
+    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute) {
+        { rawUrl: String ->
+            val trimmed = rawUrl.trim()
+            val normalized = when {
+                trimmed.isEmpty() || trimmed.startsWith("#") -> null
+                trimmed.startsWith("http://", ignoreCase = true) ||
+                    trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+                !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
+                else -> null
+            }
+            val parsedRoute = normalized?.let(GitHubDeepLinkParser::parse)
+            if (parsedRoute != null) {
+                navigateToRoute(parsedRoute)
+            } else {
+                openUrl(context, rawUrl)
+            }
+        }
+    }
+    val appUriHandler = remember(onOpenUrl) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                onOpenUrl(uri)
+            }
+        }
+    }
+    val onOpenUserProfile = remember(pushDetail) {
+        { username: String, initialTab: UserProfileTab, initialSocialSegment: UserSocialSegment ->
+            if (username.isNotBlank()) {
+                pushDetail(
+                    UserProfileRoute(
+                        username = username,
+                        initialTab = initialTab.ordinal,
+                        initialSocialSegment = initialSocialSegment.ordinal,
+                    ),
+                )
+            }
+        }
+    }
+    val onOpenCode = remember(detailBackStack, selectTab) {
+        { _: String, _: String ->
+            while (detailBackStack.size > 1) {
+                detailBackStack.removeAt(detailBackStack.lastIndex)
+            }
+            selectTab(TopLevelTab.EXPLORE)
+        }
+    }
+    val baseLabelSmall = MaterialTheme.typography.labelSmall
+    val navLabelStyle = remember(baseLabelSmall) {
+        baseLabelSmall.copy(
+            fontSize = 10.5.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+
+    LaunchedEffect(screenshotEvents) {
+        screenshotEvents.collect {
+            val shareUrl = shareableGitHubUrlFor(detailBackStack.lastOrNull()) ?: return@collect
+            val result = shellSnackbarHostState.showSnackbar(
+                message = "Screenshot captured",
+                actionLabel = "Copy link",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("GitHub link", shareUrl))
+                haptics.confirm()
+            }
+        }
+    }
+
+    val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
+    val showBottomBar = !isExpandedWidth && !isShowingDetail
+
+    CompositionLocalProvider(
+        LocalUriHandler provides appUriHandler,
+        LocalExternalUrlOpener provides openExternalUrl,
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val hasMod = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+                when {
+                    hasMod && keyEvent.key == Key.K -> {
+                        clearDetailStack()
+                        selectTab(TopLevelTab.EXPLORE)
+                        true
+                    }
+                    hasMod && keyEvent.key == Key.One -> {
+                        selectTab(TopLevelTab.TODAY)
+                        true
+                    }
+                    hasMod && keyEvent.key == Key.Two -> {
+                        selectTab(TopLevelTab.INBOX)
+                        true
+                    }
+                    hasMod && keyEvent.key == Key.Three -> {
+                        selectTab(TopLevelTab.EXPLORE)
+                        true
+                    }
+                    hasMod && keyEvent.key == Key.Four -> {
+                        selectTab(TopLevelTab.PROFILE)
+                        true
+                    }
+                    keyEvent.key == Key.Escape && isShowingDetail -> {
+                        popBack()
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                if (isPostFirstFrame) {
+                    SnackbarHost(
+                        hostState = shellSnackbarHostState,
+                        modifier = Modifier.navigationBarsPadding(),
+                    ) { data ->
+                        LitHubSnackbar(snackbarData = data)
+                    }
+                }
+            },
+            bottomBar = {
             AnimatedVisibility(
                 visible = showBottomBar,
-                enter = slideInVertically(defaultSpatialSpec) { it } + fadeIn(fastEffectsSpec),
-                exit = slideOutVertically(defaultSpatialSpec) { it } + fadeOut(fastEffectsSpec),
+                enter = LitHubMotion.bottomBarEnter(),
+                exit = LitHubMotion.bottomBarExit(),
             ) {
                 Surface(
                     color = extended.cardSurface,
@@ -355,7 +899,7 @@ private fun LitHubAppShell() {
                                     } else {
                                         extended.textTertiary
                                     },
-                                    animationSpec = fastEffectsColorSpec,
+                                    animationSpec = LitHubMotion.ColorSpec,
                                     label = "bottom-nav-item-color",
                                 )
                                 Column(
@@ -367,6 +911,7 @@ private fun LitHubAppShell() {
                                             selected = selected,
                                             onClick = {
                                                 if (!selected) {
+                                                    haptics.segmentTick()
                                                     selectTab(tab)
                                                 }
                                             },
@@ -386,13 +931,7 @@ private fun LitHubAppShell() {
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.5.sp,
-                                            lineHeight = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            letterSpacing = 0.sp,
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        ),
+                                        style = navLabelStyle,
                                         color = itemColor,
                                         maxLines = 1,
                                     )
@@ -406,109 +945,73 @@ private fun LitHubAppShell() {
     ) { innerPadding ->
         val bottomBarPadding = innerPadding.calculateBottomPadding()
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(bottom = bottomBarPadding),
+        val tabsPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
+            LitHubPredictiveBackContainer(
+                enabled = !isShowingDetail && selectedTab != TopLevelTab.TODAY,
+                onBack = { selectTab(TopLevelTab.TODAY) },
+                showScrim = false,
+                maxScaleDelta = 0.05f,
+                maxShiftDp = 16.dp,
+                maxCornerRadius = 20.dp,
+                modifier = paneModifier,
             ) {
-                saveableStateHolder.SaveableStateProvider(key = selectedTab.name) {
-                    when (selectedTab) {
-                        TopLevelTab.TODAY -> TodayScreen(
-                            onOpenRepo = { owner, name ->
-                                pushDetail(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenPr = { repoFullName, number ->
-                                pushDetail(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onOpenSearch = {
-                                selectTab(TopLevelTab.EXPLORE)
-                            },
-                            onUserClick = { username ->
-                                if (username.isNotBlank()) {
-                                    pushDetail(UserProfileRoute(username))
-                                }
-                            },
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        LitHubMotion.tabSwitchTransform(
+                            direction = targetState.ordinal.compareTo(initialState.ordinal),
                         )
-                        TopLevelTab.INBOX -> InboxScreen(
-                            onOpenPr = { repoFullName, number ->
-                                pushDetail(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onOpenRepo = { owner, name ->
-                                pushDetail(LitHubRoute.Repo(owner, name))
-                            },
-                            onIssueClick = { owner, repo, number ->
-                                pushDetail(IssueDetailRoute(owner, repo, number))
-                            },
-                        )
-                        TopLevelTab.EXPLORE -> SearchScreen(
-                            onOpenRepo = { owner, name ->
-                                pushDetail(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenPr = { repoFullName, number ->
-                                pushDetail(LitHubRoute.PrDetail(repoFullName, number))
-                            },
-                            onUserClick = { username ->
-                                if (username.isNotBlank()) {
-                                    pushDetail(UserProfileRoute(username))
-                                }
-                            },
-                            onIssueClick = { owner, repo, number ->
-                                pushDetail(IssueDetailRoute(owner, repo, number))
-                            },
-                        )
-                        TopLevelTab.PROFILE -> ProfileScreen(
-                            onOpenUserProfile = { username, initialTab, initialSocialSegment ->
-                                if (username.isNotBlank()) {
-                                    pushDetail(
-                                        UserProfileRoute(
-                                            username = username,
-                                            initialTab = initialTab.ordinal,
-                                            initialSocialSegment = initialSocialSegment.ordinal,
-                                        ),
-                                    )
-                                }
-                            },
-                            onOpenRepo = { owner, name ->
-                                pushDetail(LitHubRoute.Repo(owner, name))
-                            },
-                            onOpenUrl = { url -> openUrl(context, url) },
-                        )
+                    },
+                    label = "top-level-tab",
+                ) { tab ->
+                    saveableStateHolder.SaveableStateProvider(key = tab.name) {
+                        when (tab) {
+                            TopLevelTab.TODAY -> TodayScreen(
+                                onOpenRepo = onOpenRepo,
+                                onOpenPr = onOpenPr,
+                                onOpenSearch = onOpenSearch,
+                                onUserClick = onOpenUser,
+                            )
+                            TopLevelTab.INBOX -> InboxScreen(
+                                onOpenPr = onOpenPr,
+                                onOpenRepo = onOpenRepo,
+                                onIssueClick = onOpenIssue,
+                            )
+                            TopLevelTab.EXPLORE -> SearchScreen(
+                                onOpenRepo = onOpenRepo,
+                                onOpenPr = onOpenPr,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenCommit = onOpenCommit,
+                            )
+                            TopLevelTab.PROFILE -> ProfileScreen(
+                                onOpenUserProfile = onOpenUserProfile,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                                onAddAccount = onAddAccount,
+                            )
+                        }
                     }
                 }
             }
+        }
 
+        val detailNavDisplay: @Composable (Modifier) -> Unit = { navModifier ->
             NavDisplay(
                 backStack = detailBackStack,
                 onBack = popBack,
-                modifier = Modifier.fillMaxSize(),
+                modifier = navModifier,
                 transitionSpec = {
-                    if (initialState.isTabsHost()) {
-                        (slideInHorizontally(defaultSpatialSpec) { it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                            fadeOut(fastEffectsSpec)
-                    } else {
-                        (slideInHorizontally(defaultSpatialSpec) { it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                            (slideOutHorizontally(defaultSpatialSpec) { -it / 6 } + fadeOut(fastEffectsSpec))
-                    }
+                    LitHubMotion.screenPushTransform(fromTabsHost = initialState.isTabsHost())
                 },
                 popTransitionSpec = {
-                    if (targetState.isTabsHost()) {
-                        fadeIn(fastEffectsSpec) togetherWith
-                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                    } else {
-                        (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                    }
+                    LitHubMotion.screenPopTransform(toTabsHost = targetState.isTabsHost())
                 },
-                predictivePopTransitionSpec = { _ ->
-                    if (targetState.isTabsHost()) {
-                        fadeIn(fastEffectsSpec) togetherWith
-                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                    } else {
-                        (slideInHorizontally(defaultSpatialSpec) { -it / 6 } + fadeIn(fastEffectsSpec)) togetherWith
-                            (slideOutHorizontally(defaultSpatialSpec) { it / 6 } + fadeOut(fastEffectsSpec))
-                    }
+                predictivePopTransitionSpec = { swipeEdge ->
+                    LitHubMotion.predictivePopTransform(
+                        isLeftEdge = swipeEdge == BackEventCompat.EDGE_LEFT,
+                        toTabsHost = targetState.isTabsHost(),
+                    )
                 },
                 entryProvider = entryProvider {
                     entry<TabsHostKey> {
@@ -520,24 +1023,107 @@ private fun LitHubAppShell() {
                                 owner = route.owner,
                                 name = route.name,
                                 onBack = popBack,
-                                onOpenPr = { repoFullName, number ->
-                                    pushDetail(LitHubRoute.PrDetail(repoFullName, number))
-                                },
-                                onOpenCode = { _, _ ->
-                                    while (detailBackStack.size > 1) {
-                                        detailBackStack.removeAt(detailBackStack.lastIndex)
-                                    }
-                                    selectTab(TopLevelTab.EXPLORE)
-                                },
-                                onUserClick = { username ->
-                                    if (username.isNotBlank()) {
-                                        pushDetail(UserProfileRoute(username))
-                                    }
-                                },
-                                onIssueClick = { owner, repo, number ->
-                                    pushDetail(IssueDetailRoute(owner, repo, number))
-                                },
-                                onOpenUrl = { url -> openUrl(context, url) },
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.CommitDetail> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.CommitDetail(sha = route.sha),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.CodeViewer> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.CodeViewer(
+                                    ref = route.ref,
+                                    path = route.path,
+                                ),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.CodeBrowser> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.CodeBrowser(
+                                    ref = route.ref.takeIf { it.isNotBlank() },
+                                    path = route.path.takeIf { it.isNotBlank() },
+                                ),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.WorkflowRunDetail> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Actions(runId = route.runId),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoActions> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Actions(),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoReleases> { route ->
+                        DetailScreenContainer {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Releases(tag = route.tag),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }
@@ -547,15 +1133,9 @@ private fun LitHubAppShell() {
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
                                 onBack = popBack,
-                                onOpenDiff = { repoFullName, number ->
-                                    pushDetail(LitHubRoute.DiffReview(repoFullName, number))
-                                },
-                                onUserClick = { username ->
-                                    if (username.isNotBlank()) {
-                                        pushDetail(UserProfileRoute(username))
-                                    }
-                                },
-                                onOpenUrl = { url -> openUrl(context, url) },
+                                onOpenDiff = onOpenDiff,
+                                onUserClick = onOpenUser,
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }
@@ -565,12 +1145,8 @@ private fun LitHubAppShell() {
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
                                 onBack = popBack,
-                                onUserClick = { username ->
-                                    if (username.isNotBlank()) {
-                                        pushDetail(UserProfileRoute(username))
-                                    }
-                                },
-                                onOpenUrl = { url -> openUrl(context, url) },
+                                onUserClick = onOpenUser,
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }
@@ -581,15 +1157,9 @@ private fun LitHubAppShell() {
                                 repo = route.repo,
                                 issueNumber = route.number,
                                 onBack = popBack,
-                                onUserClick = { username ->
-                                    if (username.isNotBlank()) {
-                                        pushDetail(UserProfileRoute(username))
-                                    }
-                                },
-                                onRepoClick = { owner, name ->
-                                    pushDetail(LitHubRoute.Repo(owner, name))
-                                },
-                                onOpenUrl = { url -> openUrl(context, url) },
+                                onUserClick = onOpenUser,
+                                onRepoClick = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }
@@ -604,21 +1174,95 @@ private fun LitHubAppShell() {
                                     UserSocialSegment.FOLLOWERS
                                 },
                                 onBack = popBack,
-                                onRepoClick = { owner, name ->
-                                    pushDetail(LitHubRoute.Repo(owner, name))
-                                },
+                                onRepoClick = onOpenRepo,
                                 onUserClick = { username ->
                                     if (username.isNotBlank() && !username.equals(route.username, ignoreCase = true)) {
                                         pushDetail(UserProfileRoute(username))
                                     }
                                 },
-                                onOpenUrl = { url -> openUrl(context, url) },
+                                onOpenUrl = onOpenUrl,
                             )
                         }
                     }
                 },
             )
         }
+
+        if (isExpandedWidth) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                NavigationRail(
+                    containerColor = extended.cardSurface,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    TopLevelTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = {
+                                if (!selected) {
+                                    haptics.segmentTick()
+                                    selectTab(tab)
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    style = navLabelStyle,
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                }
+                VerticalDivider(
+                    thickness = 0.5.dp,
+                    color = extended.cardBorder,
+                )
+                tabsPaneContent(
+                    Modifier
+                        .weight(if (isShowingDetail) 0.42f else 1f)
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                )
+                if (isShowingDetail) {
+                    VerticalDivider(
+                        thickness = 0.5.dp,
+                        color = extended.cardBorder,
+                    )
+                    detailNavDisplay(
+                        Modifier
+                            .weight(0.58f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                tabsPaneContent(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(bottom = bottomBarPadding),
+                )
+                if (isPostFirstFrame || isShowingDetail) {
+                    detailNavDisplay(Modifier.fillMaxSize())
+                }
+            }
+        }
+        }
+    }
     }
 }
 

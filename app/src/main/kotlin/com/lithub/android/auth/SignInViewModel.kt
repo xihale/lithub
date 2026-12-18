@@ -70,6 +70,12 @@ class SignInViewModel @Inject constructor(
         }
     }
 
+    fun signInWithEnterprisePat(host: String, token: String) {
+        viewModelScope.launch {
+            authRepository.signInWithEnterprisePat(host = host, token = token)
+        }
+    }
+
     fun saveCustomClientId(
         clientId: String,
         onSaved: (() -> Unit)? = null,

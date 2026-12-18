@@ -46,12 +46,50 @@ android {
         localeFilters += listOf("en", "zh")
     }
 
+    val releaseStoreFilePath = (
+        localProperties.getProperty("lithub.release.storeFile")
+            ?: System.getenv("LITHUB_RELEASE_STORE_FILE")
+            ?: ""
+        ).trim()
+    val releaseStorePassword = (
+        localProperties.getProperty("lithub.release.storePassword")
+            ?: System.getenv("LITHUB_RELEASE_STORE_PASSWORD")
+            ?: ""
+        )
+    val releaseKeyAlias = (
+        localProperties.getProperty("lithub.release.keyAlias")
+            ?: System.getenv("LITHUB_RELEASE_KEY_ALIAS")
+            ?: ""
+        ).trim()
+    val releaseKeyPassword = (
+        localProperties.getProperty("lithub.release.keyPassword")
+            ?: System.getenv("LITHUB_RELEASE_KEY_PASSWORD")
+            ?: ""
+        )
+    val hasReleaseSigningConfig = releaseStoreFilePath.isNotEmpty() &&
+        releaseStorePassword.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty() &&
+        file(releaseStoreFilePath).isFile
+
+    if (hasReleaseSigningConfig) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Debug-signed for local device install & Perfetto profiling (no release keystore configured)
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -108,6 +146,8 @@ dependencies {
     implementation(project(":feature:user"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -116,11 +156,16 @@ dependencies {
 
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
     implementation(libs.kotlinx.serialization.json)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

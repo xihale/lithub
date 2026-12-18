@@ -26,9 +26,8 @@
 # Keep Navigation 3 @Serializable route keys and their sealed hierarchy
 -keep class com.lithub.android.navigation.** { *; }
 
-# Keep @Serializable classes in core:model and core:network
--keep @kotlinx.serialization.Serializable class com.lithub.android.core.model.** { *; }
--keep @kotlinx.serialization.Serializable class com.lithub.android.core.network.** { *; }
+# Keep @Serializable classes across app modules (domain models, DTOs, NavKeys)
+-keep @kotlinx.serialization.Serializable class com.lithub.android.** { *; }
 
 # Retrofit service interfaces (R8 full mode)
 -keep,allowobfuscation,allowshrinking interface retrofit2.Call
@@ -50,6 +49,16 @@
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
+
+# AndroidSVG + Coil 3 (R8 full mode: preserve enum names, CanvasLegacy reflection, and ServiceLoader targets)
+-keep enum com.caverock.androidsvg.** { *; }
+-keep class com.caverock.androidsvg.CanvasLegacy { *; }
+-keep class coil3.svg.SvgDecoder$Factory { *; }
+-keep class * implements coil3.util.DecoderServiceLoaderTarget { <init>(); }
+-keep class * implements coil3.util.FetcherServiceLoaderTarget { <init>(); }
+
+# dev.snipme:highlights (R8 full mode: preserve SyntaxLanguage enum names for Markdown code fence lookup)
+-keep enum dev.snipme.highlights.model.SyntaxLanguage { *; }
 
 # Strip debug/verbose/info logging in release builds
 -assumenosideeffects class timber.log.Timber {

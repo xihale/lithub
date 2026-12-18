@@ -1,0 +1,215 @@
+package com.lithub.android.navigation
+
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+/**
+ * Pure JVM parser mapping `https://github.com/...` and `http://github.com/...` URIs
+ * to [LitHubRoute] navigation destinations.
+ */
+object GitHubDeepLinkParser {
+
+    private val SUPPORTED_SCHEMES = setOf("https", "http")
+    private val SUPPORTED_HOSTS = setOf("github.com", "www.github.com")
+
+    /**
+     * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
+     */
+    val RESERVED_TOP_LEVEL_PATHS: Set<String> = setOf(
+        "notifications",
+        "settings",
+        "explore",
+        "search",
+        "login",
+        "signup",
+        "marketplace",
+        "sponsors",
+        "orgs",
+        "topics",
+        "trending",
+        "features",
+        "pricing",
+        "about",
+        "account",
+        "apps",
+        "codespaces",
+        "collections",
+        "contact",
+        "copilot",
+        "customer-stories",
+        "discussions",
+        "enterprise",
+        "events",
+        "issues",
+        "join",
+        "logout",
+        "new",
+        "organizations",
+        "pulls",
+        "readme",
+        "security",
+        "sessions",
+        "team",
+        "users",
+    )
+
+    fun parse(rawUrl: String?): LitHubRoute? {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme !in SUPPORTED_SCHEMES) return null
+
+        val host = uri.host?.lowercase() ?: return null
+        if (host !in SUPPORTED_HOSTS) return null
+
+        val rawPath = uri.rawPath.orEmpty()
+        val segments = rawPath
+            .split('/')
+            .filter { it.isNotEmpty() }
+            .map { decodeSegment(it) }
+
+        if (segments.isEmpty()) return null
+
+        val first = segments[0]
+        val firstLower = first.lowercase()
+
+        // /notifications
+        if (firstLower == "notifications") {
+            return if (segments.size == 1) LitHubRoute.Inbox else null
+        }
+
+        // /search?q=...
+        if (firstLower == "search") {
+            if (segments.size != 1) return null
+            val query = extractQueryParam(uri.rawQuery, "q")?.takeIf { it.isNotBlank() }
+            return LitHubRoute.Search(query = query)
+        }
+
+        // Exclude reserved GitHub top-level paths
+        if (firstLower in RESERVED_TOP_LEVEL_PATHS) {
+            return null
+        }
+
+        // /{owner}
+        if (segments.size == 1) {
+            return UserProfileRoute(username = first)
+        }
+
+        val owner = first
+        val repo = segments[1]
+
+        // /{owner}/{repo}
+        if (segments.size == 2) {
+            return LitHubRoute.Repo(owner = owner, name = repo)
+        }
+
+        val section = segments[2].lowercase()
+        val repoFullName = "$owner/$repo"
+
+        return when (section) {
+            "issues" -> {
+                val number = segments.getOrNull(3)?.toIntOrNull()
+                if (number != null && number > 0 && segments.size == 4) {
+                    IssueDetailRoute(owner = owner, repo = repo, number = number)
+                } else {
+                    null
+                }
+            }
+
+            "pull" -> {
+                val number = segments.getOrNull(3)?.toIntOrNull()
+                if (number == null || number <= 0) return null
+                when {
+                    segments.size == 4 -> LitHubRoute.PrDetail(repoFullName = repoFullName, number = number)
+                    segments.size == 5 && segments[4].equals("files", ignoreCase = true) ->
+                        LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
+                    else -> null
+                }
+            }
+
+            "commit" -> {
+                val sha = segments.getOrNull(3)?.takeIf { it.isNotBlank() }
+                if (sha != null && segments.size == 4) {
+                    LitHubRoute.CommitDetail(owner = owner, repo = repo, sha = sha)
+                } else {
+                    null
+                }
+            }
+
+            "blob" -> {
+                val ref = segments.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return null
+                if (segments.size < 5) return null
+                val path = segments.drop(4).joinToString("/")
+                if (path.isBlank()) return null
+                LitHubRoute.CodeViewer(owner = owner, repo = repo, ref = ref, path = path)
+            }
+
+            "tree" -> {
+                val ref = segments.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return null
+                val path = if (segments.size >= 5) segments.drop(4).joinToString("/") else ""
+                LitHubRoute.CodeBrowser(owner = owner, repo = repo, ref = ref, path = path)
+            }
+
+            "actions" -> {
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoActions(owner = owner, repo = repo)
+                    segments.size >= 5 && segments[3].equals("runs", ignoreCase = true) -> {
+                        val runId = segments[4].toLongOrNull()
+                        if (runId != null && runId > 0L) {
+                            LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = runId)
+                        } else {
+                            null
+                        }
+                    }
+                    else -> null
+                }
+            }
+
+            "releases" -> {
+                when {
+                    segments.size == 3 -> LitHubRoute.RepoReleases(owner = owner, repo = repo)
+                    segments.size >= 5 && segments[3].equals("tag", ignoreCase = true) -> {
+                        val tag = segments.drop(4).joinToString("/").takeIf { it.isNotBlank() }
+                        if (tag != null) {
+                            LitHubRoute.RepoReleases(owner = owner, repo = repo, tag = tag)
+                        } else {
+                            null
+                        }
+                    }
+                    else -> null
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    private fun decodeSegment(segment: String): String {
+        return runCatching {
+            // Preserve '+' in path segments (URLDecoder treats '+' as space, which is only for form queries)
+            URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+        }.getOrDefault(segment)
+    }
+
+    private fun extractQueryParam(rawQuery: String?, key: String): String? {
+        if (rawQuery.isNullOrBlank()) return null
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val idx = pair.indexOf('=')
+            val rawName = if (idx >= 0) pair.substring(0, idx) else pair
+            val name = runCatching {
+                URLDecoder.decode(rawName, StandardCharsets.UTF_8.name())
+            }.getOrDefault(rawName)
+            if (name == key) {
+                val rawValue = if (idx >= 0) pair.substring(idx + 1) else ""
+                return runCatching {
+                    URLDecoder.decode(rawValue, StandardCharsets.UTF_8.name())
+                }.getOrDefault(rawValue)
+            }
+        }
+        return null
+    }
+}
