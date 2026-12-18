@@ -222,6 +222,7 @@ fun DiffReviewScreen(
                                     }
                                 }
                                 DiffHunkCard(
+                                    fileName = currentFile.path,
                                     hunk = hunk,
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
@@ -580,6 +581,7 @@ private sealed interface HunkSegment {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DiffHunkCard(
+    fileName: String,
     hunk: DiffHunk,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
@@ -663,6 +665,7 @@ private fun DiffHunkCard(
                 is HunkSegment.CodeRun -> {
                     if (diffMode == DiffViewMode.UNIFIED) {
                         UnifiedCodeRun(
+                            fileName = fileName,
                             lines = segment.lines,
                             wrapLines = wrapLines,
                             horizontalScrollState = sharedHorizontalScroll,
@@ -671,6 +674,7 @@ private fun DiffHunkCard(
                         )
                     } else {
                         SplitCodeRun(
+                            fileName = fileName,
                             lines = segment.lines,
                             wrapLines = wrapLines,
                             onLineClick = onLineClick,
@@ -717,6 +721,7 @@ private fun DiffHunkCard(
 
 @Composable
 private fun UnifiedCodeRun(
+    fileName: String,
     lines: List<DiffLine>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
@@ -724,11 +729,8 @@ private fun UnifiedCodeRun(
     onLineClick: (Int) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
-    val keywordColor = MaterialTheme.colorScheme.primary
-    val stringColor = extended.emerald
-    val commentColor = MaterialTheme.colorScheme.outline
-    val numberColor = extended.amber
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
     Column(
@@ -755,21 +757,11 @@ private fun UnifiedCodeRun(
                 DiffLineType.DELETE -> extended.coral
                 DiffLineType.CONTEXT -> Color.Transparent
             }
-            val highlightedCode = remember(
-                line.content,
-                keywordColor,
-                stringColor,
-                commentColor,
-                numberColor,
-                defaultColor,
-            ) {
-                highlightKotlinLine(
-                    line = line.content,
-                    keywordColor = keywordColor,
-                    stringColor = stringColor,
-                    commentColor = commentColor,
-                    numberColor = numberColor,
-                    defaultColor = defaultColor,
+            val highlightedCode = remember(line.content, fileName, isDark) {
+                highlightDiffLine(
+                    line = line.content.replace("\t", "    "),
+                    fileName = fileName,
+                    isDark = isDark,
                 )
             }
 
@@ -835,6 +827,7 @@ private data class SplitRow(
 
 @Composable
 private fun SplitCodeRun(
+    fileName: String,
     lines: List<DiffLine>,
     wrapLines: Boolean,
     onLineClick: (Int) -> Unit,
@@ -850,6 +843,7 @@ private fun SplitCodeRun(
                     .height(IntrinsicSize.Min),
             ) {
                 SplitHalfCell(
+                    fileName = fileName,
                     line = row.left,
                     wrapLines = wrapLines,
                     onLineClick = onLineClick,
@@ -862,6 +856,7 @@ private fun SplitCodeRun(
                         .background(extended.hairline),
                 )
                 SplitHalfCell(
+                    fileName = fileName,
                     line = row.right,
                     wrapLines = wrapLines,
                     onLineClick = onLineClick,
@@ -874,12 +869,14 @@ private fun SplitCodeRun(
 
 @Composable
 private fun SplitHalfCell(
+    fileName: String,
     line: DiffLine?,
     wrapLines: Boolean,
     onLineClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
     val bg = when (line?.type) {
         DiffLineType.ADD -> extended.diffAddBackground
         DiffLineType.DELETE -> extended.diffDeleteBackground
@@ -887,6 +884,14 @@ private fun SplitHalfCell(
     }
     val lineNumber = line?.newLineNumber ?: line?.oldLineNumber
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState())
+    val lineContent = line?.content.orEmpty()
+    val highlightedCode = remember(lineContent, fileName, isDark) {
+        highlightDiffLine(
+            line = lineContent.replace("\t", "    "),
+            fileName = fileName,
+            isDark = isDark,
+        )
+    }
 
     Row(
         modifier = modifier
@@ -906,7 +911,7 @@ private fun SplitHalfCell(
         )
         Box(modifier = Modifier.then(scrollMod)) {
             Text(
-                text = line?.content.orEmpty(),
+                text = highlightedCode,
                 style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 softWrap = wrapLines,

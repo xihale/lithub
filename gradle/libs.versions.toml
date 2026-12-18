@@ -36,8 +36,9 @@ kotlinxCollectionsImmutable = "0.4.0"
 coil = "3.2.0"
 timber = "5.0.1"
 
-# Markdown
+# Markdown & Syntax Highlighting
 commonmark = "0.24.0"
+highlights = "1.2.0"
 
 # Testing
 junit = "4.13.2"
@@ -92,12 +93,13 @@ coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp"
 coil-svg = { group = "io.coil-kt.coil3", name = "coil-svg", version.ref = "coil" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 
-# CommonMark GFM
+# CommonMark GFM & Syntax Highlighting
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-ext-gfm-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }
 commonmark-ext-gfm-strikethrough = { group = "org.commonmark", name = "commonmark-ext-gfm-strikethrough", version.ref = "commonmark" }
 commonmark-ext-task-list-items = { group = "org.commonmark", name = "commonmark-ext-task-list-items", version.ref = "commonmark" }
 commonmark-ext-autolink = { group = "org.commonmark", name = "commonmark-ext-autolink", version.ref = "commonmark" }
+highlights = { group = "dev.snipme", name = "highlights", version.ref = "highlights" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

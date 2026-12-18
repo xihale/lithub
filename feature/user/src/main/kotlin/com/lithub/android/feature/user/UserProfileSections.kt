@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -67,13 +68,14 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
+import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -1555,7 +1557,7 @@ internal fun GistDetailBottomSheet(
                         gist.files.forEachIndexed { index, file ->
                             GistFileCodeSection(
                                 file = file,
-                                onOpenUrl = onOpenUrl,
+                                isSingleFile = gist.files.size == 1,
                             )
                             if (index < gist.files.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
@@ -1571,15 +1573,25 @@ internal fun GistDetailBottomSheet(
 @Composable
 private fun GistFileCodeSection(
     file: GistFileItem,
-    onOpenUrl: (String) -> Unit,
+    isSingleFile: Boolean,
 ) {
     val extended = LitHubTheme.extendedColors
-    val markdownBlock = remember(file.filename, file.language, file.content) {
-        buildFencedCodeMarkdown(
-            language = file.language.ifBlank { inferCodeLanguageFromFilename(file.filename) },
-            content = file.content.orEmpty(),
-        )
+    val isDark = extended.isDark
+    var wrapLines by remember(file.filename) { mutableStateOf(false) }
+    val content = file.content
+    val languageHint = file.filename.ifBlank { file.language }
+    val highlightedLines = remember(content, languageHint, isDark) {
+        if (content != null) {
+            LitHubSyntaxHighlighter.highlightLines(
+                code = content,
+                language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
+                isDark = isDark,
+            )
+        } else {
+            emptyList()
+        }
     }
+    val codeSurfaceShape = RoundedCornerShape(10.dp)
 
     Column(
         modifier = Modifier
@@ -1612,15 +1624,44 @@ private fun GistFileCodeSection(
                     color = extended.textTertiary,
                 )
             }
+            if (content != null) {
+                IconButton(
+                    onClick = { wrapLines = !wrapLines },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.WrapText,
+                        contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
+                        tint = if (wrapLines) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (file.content != null) {
-            LitHubMarkdown(
-                markdown = markdownBlock,
-                onLinkClick = onOpenUrl,
-            )
+        if (content != null) {
+            val maxVisibleLines = if (isSingleFile) 24 else 16
+            val surfaceHeight = (highlightedLines.size.coerceIn(4, maxVisibleLines) * 20 + 28).dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(surfaceHeight)
+                    .clip(codeSurfaceShape)
+                    .background(extended.codeWell)
+                    .border(0.5.dp, extended.hairline, codeSurfaceShape),
+            ) {
+                LitHubFreePanCodeSurface(
+                    lines = highlightedLines,
+                    wrapLines = wrapLines,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else {
             Text(
                 text = "File preview unavailable.",
@@ -1628,30 +1669,6 @@ private fun GistFileCodeSection(
                 color = extended.textTertiary,
             )
         }
-    }
-}
-
-private fun buildFencedCodeMarkdown(language: String, content: String): String {
-    val cleanLang = language.trim().lowercase().replace(Regex("[^a-z0-9_+#.-]"), "")
-    val fence = if (content.contains("```")) "~~~" else "```"
-    return "$fence$cleanLang\n$content\n$fence"
-}
-
-private fun inferCodeLanguageFromFilename(filename: String): String {
-    return when (filename.substringAfterLast('.', "").lowercase()) {
-        "kt", "kts" -> "kotlin"
-        "java" -> "java"
-        "js", "mjs", "cjs" -> "javascript"
-        "ts", "tsx" -> "typescript"
-        "py" -> "python"
-        "rs" -> "rust"
-        "go" -> "go"
-        "sh", "bash", "zsh" -> "shell"
-        "json" -> "json"
-        "yml", "yaml" -> "yaml"
-        "xml" -> "xml"
-        "md" -> "markdown"
-        else -> ""
     }
 }
 

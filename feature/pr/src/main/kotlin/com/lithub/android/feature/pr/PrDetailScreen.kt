@@ -1082,20 +1082,13 @@ private fun TimelineCommentCard(
 @Composable
 private fun HighlightedCodeSnippetBlock(code: String) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
     val shape = RoundedCornerShape(6.dp)
-    val keywordColor = MaterialTheme.colorScheme.primary
-    val stringColor = extended.emerald
-    val commentColor = MaterialTheme.colorScheme.outline
-    val numberColor = extended.amber
     val defaultColor = MaterialTheme.colorScheme.onSurface
-    val highlighted = remember(code, keywordColor, stringColor, commentColor, numberColor, defaultColor) {
-        highlightKotlinCode(
+    val highlighted = remember(code, isDark) {
+        highlightCodeSnippet(
             code = code,
-            keywordColor = keywordColor,
-            stringColor = stringColor,
-            commentColor = commentColor,
-            numberColor = numberColor,
-            defaultColor = defaultColor,
+            isDark = isDark,
         )
     }
 

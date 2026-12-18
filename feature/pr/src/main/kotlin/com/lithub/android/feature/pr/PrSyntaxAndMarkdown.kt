@@ -30,14 +30,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-
-private val KotlinKeywords = setOf(
-    "val", "var", "fun", "class", "object", "interface", "data", "enum", "sealed",
-    "return", "if", "else", "when", "for", "while", "by", "true", "false", "null",
-    "private", "public", "internal", "override", "suspend", "import", "package",
-)
 
 internal fun parseInlineMarkdown(
     text: String,
@@ -87,117 +82,25 @@ internal fun parseInlineMarkdown(
     }
 }
 
-internal fun highlightKotlinCode(
+internal fun highlightCodeSnippet(
     code: String,
-    keywordColor: Color,
-    stringColor: Color,
-    commentColor: Color,
-    numberColor: Color,
-    defaultColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    val lines = code.split('\n')
-    lines.forEachIndexed { lineIdx, line ->
-        appendHighlightedKotlinLine(
-            line = line,
-            keywordColor = keywordColor,
-            stringColor = stringColor,
-            commentColor = commentColor,
-            numberColor = numberColor,
-            defaultColor = defaultColor,
-        )
-        if (lineIdx < lines.lastIndex) {
-            append('\n')
-        }
-    }
-}
+    languageOrFileName: String? = null,
+    isDark: Boolean,
+): AnnotatedString = LitHubSyntaxHighlighter.highlightCode(
+    code = code,
+    language = LitHubSyntaxHighlighter.inferLanguage(languageOrFileName),
+    isDark = isDark,
+)
 
-internal fun highlightKotlinLine(
+internal fun highlightDiffLine(
     line: String,
-    keywordColor: Color,
-    stringColor: Color,
-    commentColor: Color,
-    numberColor: Color,
-    defaultColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    appendHighlightedKotlinLine(
-        line = line,
-        keywordColor = keywordColor,
-        stringColor = stringColor,
-        commentColor = commentColor,
-        numberColor = numberColor,
-        defaultColor = defaultColor,
-    )
-}
-
-private fun AnnotatedString.Builder.appendHighlightedKotlinLine(
-    line: String,
-    keywordColor: Color,
-    stringColor: Color,
-    commentColor: Color,
-    numberColor: Color,
-    @Suppress("UNUSED_PARAMETER")
-    defaultColor: Color,
-) {
-    val commentStart = line.indexOf("//")
-    val codePart = if (commentStart >= 0) line.substring(0, commentStart) else line
-    val commentPart = if (commentStart >= 0) line.substring(commentStart) else null
-
-    var i = 0
-    while (i < codePart.length) {
-        val ch = codePart[i]
-        when {
-            ch == '"' -> {
-                var end = i + 1
-                while (end < codePart.length) {
-                    if (codePart[end] == '"' && codePart[end - 1] != '\\') {
-                        end++
-                        break
-                    }
-                    end++
-                }
-                pushStyle(SpanStyle(color = stringColor))
-                append(codePart.substring(i, end))
-                pop()
-                i = end
-            }
-            ch.isLetter() || ch == '_' -> {
-                var end = i + 1
-                while (end < codePart.length && (codePart[end].isLetterOrDigit() || codePart[end] == '_')) {
-                    end++
-                }
-                val token = codePart.substring(i, end)
-                if (token in KotlinKeywords) {
-                    pushStyle(SpanStyle(color = keywordColor))
-                    append(token)
-                    pop()
-                } else {
-                    append(token)
-                }
-                i = end
-            }
-            ch.isDigit() -> {
-                var end = i + 1
-                while (end < codePart.length && (codePart[end].isDigit() || codePart[end] == '.' || codePart[end] == 'f' || codePart[end] == 'L')) {
-                    end++
-                }
-                pushStyle(SpanStyle(color = numberColor))
-                append(codePart.substring(i, end))
-                pop()
-                i = end
-            }
-            else -> {
-                append(ch)
-                i++
-            }
-        }
-    }
-
-    if (commentPart != null) {
-        pushStyle(SpanStyle(color = commentColor))
-        append(commentPart)
-        pop()
-    }
-}
+    fileName: String?,
+    isDark: Boolean,
+): AnnotatedString = LitHubSyntaxHighlighter.highlightLine(
+    line = line,
+    language = LitHubSyntaxHighlighter.inferLanguage(fileName),
+    isDark = isDark,
+)
 
 @Composable
 internal fun AuthorAvatar(

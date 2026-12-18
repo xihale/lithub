@@ -32,8 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,10 +73,12 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -695,7 +695,6 @@ private fun CodeDirectoryRow(
     }
 }
 
-private const val CODE_VIEWER_CHUNK_SIZE = 120
 private const val CODE_VIEWER_INITIAL_MAX_LINES = 2000
 
 @Composable
@@ -705,6 +704,7 @@ private fun CodeFileViewer(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showAllLines by remember(codeFile.path) { mutableStateOf(false) }
 
@@ -733,310 +733,63 @@ private fun CodeFileViewer(
             codeFile.lines.take(CODE_VIEWER_INITIAL_MAX_LINES)
         }
     }
-
-    val gutterWidth = remember(totalLines) {
-        when {
-            totalLines >= 10000 -> 60.dp
-            totalLines >= 1000 -> 52.dp
-            totalLines >= 100 -> 44.dp
-            else -> 36.dp
-        }
+    val displayedText = remember(visibleLines) {
+        visibleLines.joinToString("\n")
+    }
+    val fileName = codeFile.path.ifBlank { codeFile.language }
+    val highlightedLines = remember(displayedText, fileName, isDark) {
+        LitHubSyntaxHighlighter.highlightLines(
+            code = displayedText,
+            language = LitHubSyntaxHighlighter.inferLanguage(fileName),
+            isDark = isDark,
+        )
     }
 
-    val keywordColor = MaterialTheme.colorScheme.primary
-    val stringColor = extended.emerald
-    val commentColor = extended.textTertiary
-    val numberColor = extended.amber
-    val annotationColor = extended.purple
-    val defaultColor = MaterialTheme.colorScheme.onSurface
-    val hairlineColor = extended.hairline
-
-    if (!wrapLines) {
-        val vScrollState = rememberScrollState()
-        val hScrollState = rememberScrollState()
-
-        val lineChunks = remember(visibleLines) {
-            visibleLines.chunked(CODE_VIEWER_CHUNK_SIZE)
-        }
-        val gutterChunks = remember(lineChunks) {
-            var lineNumber = 1
-            lineChunks.map { chunk ->
-                val start = lineNumber
-                lineNumber += chunk.size
-                (start until lineNumber).joinToString(separator = "\n")
-            }
-        }
-        val highlightedChunks = remember(
-            lineChunks,
-            keywordColor,
-            stringColor,
-            commentColor,
-            numberColor,
-            annotationColor,
-            defaultColor,
-        ) {
-            lineChunks.map { chunk ->
-                highlightCodeChunk(
-                    lines = chunk,
-                    keywordColor = keywordColor,
-                    stringColor = stringColor,
-                    commentColor = commentColor,
-                    numberColor = numberColor,
-                    annotationColor = annotationColor,
-                    defaultColor = defaultColor,
-                )
-            }
-        }
-
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(extended.codeWell)
-                .verticalScroll(vScrollState)
-                .padding(bottom = navBarBottom + 16.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // Pinned left line-number gutter
-                Column(
-                    modifier = Modifier
-                        .widthIn(min = gutterWidth)
-                        .drawBehind {
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(size.width, 0f),
-                                end = Offset(size.width, size.height),
-                                strokeWidth = 0.5.dp.toPx(),
-                            )
-                        }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    gutterChunks.forEach { gutterText ->
-                        Text(
-                            text = gutterText,
-                            style = LitHubCodeTextStyle,
-                            color = extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            softWrap = false,
-                        )
-                    }
-                }
-
-                // Single unified horizontal-scroll code viewport
-                SelectionContainer(modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(hScrollState)
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        Column {
-                            highlightedChunks.forEach { chunkText ->
-                                Text(
-                                    text = chunkText,
-                                    style = LitHubCodeTextStyle,
-                                    color = defaultColor,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (hasMoreLines) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    FilledTonalButton(
-                        onClick = { showAllLines = true },
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            text = "Show all $totalLines lines",
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        SelectionContainer(
-            modifier = modifier
-                .fillMaxSize()
-                .background(extended.codeWell),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = navBarBottom + 24.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(extended.codeWell),
+    ) {
+        if (hasMoreLines) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                itemsIndexed(
-                    items = visibleLines,
-                    key = { index, _ -> index },
-                ) { index, line ->
-                    val highlighted = remember(
-                        line,
-                        keywordColor,
-                        stringColor,
-                        commentColor,
-                        numberColor,
-                        annotationColor,
-                        defaultColor,
-                    ) {
-                        highlightCodeLine(
-                            line = line.replace("\t", "    "),
-                            keywordColor = keywordColor,
-                            stringColor = stringColor,
-                            commentColor = commentColor,
-                            numberColor = numberColor,
-                            annotationColor = annotationColor,
-                            defaultColor = defaultColor,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text(
-                            text = (index + 1).toString(),
-                            style = LitHubCodeTextStyle,
-                            color = extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .widthIn(min = gutterWidth)
-                                .padding(horizontal = 10.dp),
-                        )
-                        Text(
-                            text = highlighted,
-                            style = LitHubCodeTextStyle,
-                            color = defaultColor,
-                            softWrap = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp, end = 12.dp),
-                        )
-                    }
-                }
-
-                if (hasMoreLines) {
-                    item(key = "show_all_lines") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showAllLines = true },
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(
-                                    text = "Show all $totalLines lines",
-                                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private val CodeKeywords = setOf(
-    "fun", "val", "var", "class", "object", "interface", "enum", "sealed", "data",
-    "private", "public", "internal", "protected", "override", "suspend", "inline",
-    "return", "if", "else", "when", "for", "while", "try", "catch", "finally", "throw",
-    "import", "package", "true", "false", "null", "this", "super", "companion",
-    "const", "let", "function", "async", "await", "export", "default", "from", "type",
-    "def", "lambda", "pass", "yield", "with", "as", "in", "is", "not", "and", "or",
-    "struct", "impl", "fn", "pub", "mod", "use", "match", "mut", "static", "void",
-    "int", "long", "boolean", "string", "float", "double", "new", "extends", "implements",
-)
-
-private val CodeTokenRegex = Regex(
-    """(//.*$|#.*$|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[A-Za-z_][A-Za-z0-9_]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)""",
-)
-
-private fun highlightCodeChunk(
-    lines: List<String>,
-    keywordColor: Color,
-    stringColor: Color,
-    commentColor: Color,
-    numberColor: Color,
-    annotationColor: Color,
-    defaultColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    lines.forEachIndexed { idx, rawLine ->
-        if (idx > 0) append('\n')
-        val line = if (rawLine.contains('\t')) rawLine.replace("\t", "    ") else rawLine
-        if (line.isNotEmpty()) {
-            val lineStart = length
-            append(line)
-            addStyle(SpanStyle(color = defaultColor), lineStart, lineStart + line.length)
-            CodeTokenRegex.findAll(line).forEach { match ->
-                val token = match.value
-                val range = match.range
-                val color = when {
-                    token.startsWith("//") || token.startsWith("#") || token.startsWith("/*") -> commentColor
-                    token.startsWith("\"") || token.startsWith("'") -> stringColor
-                    token.startsWith("@") -> annotationColor
-                    token.first().isDigit() -> numberColor
-                    token in CodeKeywords -> keywordColor
-                    else -> null
-                }
-                if (color != null) {
-                    addStyle(
-                        style = SpanStyle(
-                            color = color,
-                            fontWeight = if (color == keywordColor) FontWeight.Medium else null,
-                        ),
-                        start = lineStart + range.first,
-                        end = lineStart + range.last + 1,
+                Text(
+                    text = "Showing first $CODE_VIEWER_INITIAL_MAX_LINES of $totalLines lines",
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { showAllLines = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Show all $totalLines lines",
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                     )
                 }
             }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
-    }
-}
 
-private fun highlightCodeLine(
-    line: String,
-    keywordColor: Color,
-    stringColor: Color,
-    commentColor: Color,
-    numberColor: Color,
-    annotationColor: Color,
-    defaultColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    if (line.isEmpty()) return@buildAnnotatedString
-    append(line)
-    addStyle(SpanStyle(color = defaultColor), 0, line.length)
-    CodeTokenRegex.findAll(line).forEach { match ->
-        val token = match.value
-        val range = match.range
-        val color = when {
-            token.startsWith("//") || token.startsWith("#") || token.startsWith("/*") -> commentColor
-            token.startsWith("\"") || token.startsWith("'") -> stringColor
-            token.startsWith("@") -> annotationColor
-            token.first().isDigit() -> numberColor
-            token in CodeKeywords -> keywordColor
-            else -> null
-        }
-        if (color != null) {
-            addStyle(
-                style = SpanStyle(
-                    color = color,
-                    fontWeight = if (color == keywordColor) FontWeight.Medium else null,
-                ),
-                start = range.first,
-                end = range.last + 1,
-            )
-        }
+        LitHubFreePanCodeSurface(
+            lines = highlightedLines,
+            wrapLines = wrapLines,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(bottom = navBarBottom),
+        )
     }
 }
 
@@ -2014,6 +1767,10 @@ private fun CommitDetailDiffView(
 @Composable
 private fun CommitDiffFileCard(diffFile: DiffFile) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
+    val inferredLanguage = remember(diffFile.path) {
+        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
+    }
     val (badgeLabel, badgeContainer, badgeContent) = when (diffFile.status.lowercase(Locale.US)) {
         "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
         "removed", "deleted" -> Triple("D", extended.coralContainer, extended.coral)
@@ -2136,8 +1893,15 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
                                     color = prefixColor,
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
+                                val highlightedLine = remember(line.content, inferredLanguage, isDark) {
+                                    LitHubSyntaxHighlighter.highlightLine(
+                                        line = line.content.replace("\t", "    "),
+                                        language = inferredLanguage,
+                                        isDark = isDark,
+                                    )
+                                }
                                 Text(
-                                    text = line.content,
+                                    text = highlightedLine,
                                     style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     softWrap = false,
@@ -2155,7 +1919,6 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
 // --- 6. Actions / Workflow Runs Sheet ---
 
 private const val LOG_VIEWER_INITIAL_MAX_LINES = 1000
-private const val LOG_VIEWER_CHUNK_SIZE = 120
 private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[;\\d]*[ -/]*[@-~]")
 private val LOG_TIMESTAMP_REGEX = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)(\\s+|$)")
 
@@ -2778,15 +2541,6 @@ private fun WorkflowJobLogsViewer(
         }
     }
 
-    val gutterWidth = remember(totalLines) {
-        when {
-            totalLines >= 10000 -> 60.dp
-            totalLines >= 1000 -> 52.dp
-            totalLines >= 100 -> 44.dp
-            else -> 36.dp
-        }
-    }
-
     val defaultColor = MaterialTheme.colorScheme.onSurface
     val timestampColor = extended.textTertiary
     val errorColor = extended.coral
@@ -2794,221 +2548,21 @@ private fun WorkflowJobLogsViewer(
     val warningColor = extended.amber
     val warningBgColor = extended.amberContainer.copy(alpha = 0.4f)
     val groupColor = MaterialTheme.colorScheme.primary
-    val hairlineColor = extended.hairline
 
-    if (!wrapLines) {
-        val vScrollState = rememberScrollState()
-        val hScrollState = rememberScrollState()
-
-        val lineChunks = remember(visibleLines) {
-            visibleLines.chunked(LOG_VIEWER_CHUNK_SIZE)
-        }
-        val gutterChunks = remember(lineChunks) {
-            var lineNumber = 1
-            lineChunks.map { chunk ->
-                val start = lineNumber
-                lineNumber += chunk.size
-                (start until lineNumber).joinToString(separator = "\n")
-            }
-        }
-        val styledChunks = remember(
-            lineChunks,
-            defaultColor,
-            timestampColor,
-            errorColor,
-            errorBgColor,
-            warningColor,
-            warningBgColor,
-            groupColor,
-        ) {
-            lineChunks.map { chunk ->
-                styleLogChunk(
-                    lines = chunk,
-                    defaultColor = defaultColor,
-                    timestampColor = timestampColor,
-                    errorColor = errorColor,
-                    errorBgColor = errorBgColor,
-                    warningColor = warningColor,
-                    warningBgColor = warningBgColor,
-                    groupColor = groupColor,
-                )
-            }
-        }
-
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(extended.codeWell)
-                .verticalScroll(vScrollState)
-                .padding(bottom = navBarBottom + 16.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // Pinned left line-number gutter
-                Column(
-                    modifier = Modifier
-                        .widthIn(min = gutterWidth)
-                        .drawBehind {
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(size.width, 0f),
-                                end = Offset(size.width, size.height),
-                                strokeWidth = 0.5.dp.toPx(),
-                            )
-                        }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    gutterChunks.forEach { gutterText ->
-                        Text(
-                            text = gutterText,
-                            style = LitHubCodeTextStyle,
-                            color = extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            softWrap = false,
-                        )
-                    }
-                }
-
-                // Single unified horizontal-scroll log viewport
-                SelectionContainer(modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(hScrollState)
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        Column {
-                            styledChunks.forEach { chunkText ->
-                                Text(
-                                    text = chunkText,
-                                    style = LitHubCodeTextStyle,
-                                    color = defaultColor,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (hasMoreLines) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    FilledTonalButton(
-                        onClick = { showAllLines = true },
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            text = "Show all $totalLines lines",
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        SelectionContainer(
-            modifier = modifier
-                .fillMaxSize()
-                .background(extended.codeWell),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = navBarBottom + 24.dp),
-            ) {
-                itemsIndexed(
-                    items = visibleLines,
-                    key = { index, _ -> index },
-                ) { index, line ->
-                    val styledLine = remember(
-                        line,
-                        defaultColor,
-                        timestampColor,
-                        errorColor,
-                        errorBgColor,
-                        warningColor,
-                        warningBgColor,
-                        groupColor,
-                    ) {
-                        styleLogLine(
-                            rawLine = line,
-                            defaultColor = defaultColor,
-                            timestampColor = timestampColor,
-                            errorColor = errorColor,
-                            errorBgColor = errorBgColor,
-                            warningColor = warningColor,
-                            warningBgColor = warningBgColor,
-                            groupColor = groupColor,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text(
-                            text = (index + 1).toString(),
-                            style = LitHubCodeTextStyle,
-                            color = extended.textTertiary,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .widthIn(min = gutterWidth)
-                                .padding(horizontal = 10.dp),
-                        )
-                        Text(
-                            text = styledLine,
-                            style = LitHubCodeTextStyle,
-                            color = defaultColor,
-                            softWrap = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp, end = 12.dp),
-                        )
-                    }
-                }
-
-                if (hasMoreLines) {
-                    item(key = "show_all_log_lines") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showAllLines = true },
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(
-                                    text = "Show all $totalLines lines",
-                                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun styleLogChunk(
-    lines: List<String>,
-    defaultColor: Color,
-    timestampColor: Color,
-    errorColor: Color,
-    errorBgColor: Color,
-    warningColor: Color,
-    warningBgColor: Color,
-    groupColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    lines.forEachIndexed { index, rawLine ->
-        append(
-            styleLogLine(
+    val (styledLogLines, logLineBackgrounds) = remember(
+        visibleLines,
+        defaultColor,
+        timestampColor,
+        errorColor,
+        errorBgColor,
+        warningColor,
+        warningBgColor,
+        groupColor,
+    ) {
+        val lines = ArrayList<AnnotatedString>(visibleLines.size)
+        val backgrounds = ArrayList<Color>(visibleLines.size)
+        visibleLines.forEach { rawLine ->
+            val (styled, bg) = styleLogLineWithBackground(
                 rawLine = rawLine,
                 defaultColor = defaultColor,
                 timestampColor = timestampColor,
@@ -3017,13 +2571,63 @@ private fun styleLogChunk(
                 warningColor = warningColor,
                 warningBgColor = warningBgColor,
                 groupColor = groupColor,
-            ),
+            )
+            lines.add(styled)
+            backgrounds.add(bg)
+        }
+        lines to backgrounds
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(extended.codeWell),
+    ) {
+        if (hasMoreLines) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Showing first $LOG_VIEWER_INITIAL_MAX_LINES of $totalLines lines",
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { showAllLines = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Show all $totalLines lines",
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                    )
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+
+        LitHubFreePanCodeSurface(
+            lines = styledLogLines,
+            wrapLines = wrapLines,
+            lineBackgrounds = logLineBackgrounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(bottom = navBarBottom),
         )
-        if (index < lines.lastIndex) append('\n')
     }
 }
 
-private fun styleLogLine(
+private fun styleLogLineWithBackground(
     rawLine: String,
     defaultColor: Color,
     timestampColor: Color,
@@ -3032,15 +2636,11 @@ private fun styleLogLine(
     warningColor: Color,
     warningBgColor: Color,
     groupColor: Color,
-): AnnotatedString = buildAnnotatedString {
+): Pair<AnnotatedString, Color> {
     val cleanLine = ANSI_ESCAPE_REGEX.replace(rawLine, "").replace("\t", "    ")
     val tsMatch = LOG_TIMESTAMP_REGEX.find(cleanLine)
     val content = if (tsMatch != null) {
-        val tsEnd = tsMatch.range.last + 1
-        pushStyle(SpanStyle(color = timestampColor))
-        append(cleanLine.substring(0, tsEnd))
-        pop()
-        cleanLine.substring(tsEnd)
+        cleanLine.substring(tsMatch.range.last + 1)
     } else {
         cleanLine
     }
@@ -3058,28 +2658,44 @@ private fun styleLogLine(
         content.startsWith("##[group]") || content.startsWith("##[endgroup]")
         )
 
-    when {
-        isError -> {
-            pushStyle(SpanStyle(color = errorColor, background = errorBgColor))
-            append(content)
+    val rowBackground = when {
+        isError -> errorBgColor
+        isWarning -> warningBgColor
+        else -> Color.Transparent
+    }
+
+    val styled = buildAnnotatedString {
+        if (tsMatch != null) {
+            val tsEnd = tsMatch.range.last + 1
+            pushStyle(SpanStyle(color = timestampColor))
+            append(cleanLine.substring(0, tsEnd))
             pop()
         }
-        isWarning -> {
-            pushStyle(SpanStyle(color = warningColor, background = warningBgColor))
-            append(content)
-            pop()
-        }
-        isGroup -> {
-            pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.Medium))
-            append(content)
-            pop()
-        }
-        else -> {
-            pushStyle(SpanStyle(color = defaultColor))
-            append(content)
-            pop()
+        when {
+            isError -> {
+                pushStyle(SpanStyle(color = errorColor))
+                append(content)
+                pop()
+            }
+            isWarning -> {
+                pushStyle(SpanStyle(color = warningColor))
+                append(content)
+                pop()
+            }
+            isGroup -> {
+                pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.Medium))
+                append(content)
+                pop()
+            }
+            else -> {
+                pushStyle(SpanStyle(color = defaultColor))
+                append(content)
+                pop()
+            }
         }
     }
+
+    return styled to rowBackground
 }
 
 private fun isWorkflowFailure(status: String, conclusion: String?): Boolean =

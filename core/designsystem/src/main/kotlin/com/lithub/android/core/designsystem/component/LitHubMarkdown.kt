@@ -653,8 +653,12 @@ private fun MarkdownCodeBlockView(
         }
     }
 
-    val highlighted = remember(code, language, extended.isDark) {
-        highlightCode(code = code, language = language, isDark = extended.isDark)
+    val highlightedLines = remember(code, language, extended.isDark) {
+        LitHubSyntaxHighlighter.highlightLines(
+            code = code,
+            language = language,
+            isDark = extended.isDark,
+        )
     }
 
     Column(
@@ -711,19 +715,14 @@ private fun MarkdownCodeBlockView(
         }
         HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
 
-        Box(
+        LitHubFreePanCodeSurface(
+            lines = highlightedLines,
+            wrapLines = false,
+            showLineNumbers = false,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = highlighted,
-                style = LitHubCodeTextStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                softWrap = false,
-            )
-        }
+                .heightIn(max = 420.dp),
+        )
     }
 }
 
@@ -1289,131 +1288,4 @@ private fun TableColumnAlignment.toBoxAlignment(): Alignment = when (this) {
     TableColumnAlignment.LEFT -> Alignment.CenterStart
     TableColumnAlignment.CENTER -> Alignment.Center
     TableColumnAlignment.RIGHT -> Alignment.CenterEnd
-}
-
-// ---------------------------------------------------------------------------
-// Multi-Language Syntax Highlighter
-// ---------------------------------------------------------------------------
-
-private data class SyntaxPalette(
-    val keyword: Color,
-    val string: Color,
-    val comment: Color,
-    val number: Color,
-    val annotation: Color,
-    val type: Color,
-)
-
-private val LightSyntaxPalette = SyntaxPalette(
-    keyword = Color(0xFFCF222E),
-    string = Color(0xFF0A3069),
-    comment = Color(0xFF6E7781),
-    number = Color(0xFF0550AE),
-    annotation = Color(0xFF8250DF),
-    type = Color(0xFF953800),
-)
-
-private val DarkSyntaxPalette = SyntaxPalette(
-    keyword = Color(0xFFFF7B72),
-    string = Color(0xFFA5D6FF),
-    comment = Color(0xFF8B949E),
-    number = Color(0xFF79C0FF),
-    annotation = Color(0xFFD2A8FF),
-    type = Color(0xFFFFA657),
-)
-
-private val CommonKeywords = mapOf(
-    "kotlin" to setOf("fun", "val", "var", "class", "object", "interface", "data", "sealed", "enum", "override", "private", "public", "internal", "protected", "return", "if", "else", "when", "for", "while", "try", "catch", "finally", "import", "package", "suspend", "inline", "companion", "null", "true", "false", "this", "super", "is", "in", "as", "by"),
-    "java" to setOf("public", "private", "protected", "class", "interface", "enum", "extends", "implements", "static", "final", "void", "return", "if", "else", "switch", "case", "for", "while", "try", "catch", "finally", "new", "import", "package", "null", "true", "false", "this", "super", "throw", "throws"),
-    "js" to setOf("function", "const", "let", "var", "class", "extends", "return", "if", "else", "switch", "case", "for", "while", "try", "catch", "finally", "async", "await", "import", "export", "from", "default", "new", "null", "undefined", "true", "false", "this", "typeof", "interface", "type"),
-    "python" to setOf("def", "class", "return", "if", "elif", "else", "for", "while", "try", "except", "finally", "with", "as", "import", "from", "pass", "break", "continue", "lambda", "yield", "async", "await", "None", "True", "False", "and", "or", "not", "in", "is"),
-    "rust" to setOf("fn", "let", "mut", "pub", "struct", "enum", "impl", "trait", "for", "in", "while", "loop", "if", "else", "match", "return", "use", "mod", "crate", "self", "Self", "const", "static", "async", "await", "true", "false", "where", "type"),
-    "go" to setOf("func", "package", "import", "var", "const", "type", "struct", "interface", "map", "chan", "go", "defer", "return", "if", "else", "switch", "case", "for", "range", "select", "nil", "true", "false", "break", "continue"),
-    "shell" to setOf("if", "then", "else", "elif", "fi", "for", "do", "done", "while", "case", "esac", "function", "export", "local", "echo", "cd", "sudo", "exit", "return", "true", "false"),
-)
-
-private val CodeTokenRegex = Regex(
-    pattern = """(//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(@[A-Za-z_]\w*)|(\b\d+(?:\.\d+)?(?:[fFdDlLuU])?\b)|(\b[A-Za-z_][A-Za-z0-9_]*\b)""",
-)
-
-private fun normalizeLanguageKey(language: String): String = when (language.trim().lowercase()) {
-    "kt", "kts", "kotlin" -> "kotlin"
-    "java" -> "java"
-    "js", "jsx", "ts", "tsx", "javascript", "typescript" -> "js"
-    "py", "python" -> "python"
-    "rs", "rust" -> "rust"
-    "go", "golang" -> "go"
-    "sh", "bash", "zsh", "shell" -> "shell"
-    "json", "jsonc" -> "json"
-    "yml", "yaml" -> "yaml"
-    else -> ""
-}
-
-private fun highlightCode(
-    code: String,
-    language: String,
-    isDark: Boolean,
-): AnnotatedString {
-    val langKey = normalizeLanguageKey(language)
-    val palette = if (isDark) DarkSyntaxPalette else LightSyntaxPalette
-    val keywords = CommonKeywords[langKey]
-    val usesHashComment = langKey in setOf("python", "shell", "yaml")
-
-    return buildAnnotatedString {
-        append(code)
-        for (match in CodeTokenRegex.findAll(code)) {
-            val g = match.groupValues
-            val start = match.range.first
-            val end = match.range.last + 1
-
-            when {
-                g[1].isNotEmpty() -> {
-                    val isHash = g[1].startsWith("#")
-                    if (!isHash || usesHashComment) {
-                        addStyle(
-                            SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic),
-                            start,
-                            end,
-                        )
-                    }
-                }
-                g[2].isNotEmpty() -> {
-                    val isJsonKey = langKey == "json" &&
-                        code.substring(end).trimStart().startsWith(":")
-                    addStyle(
-                        SpanStyle(color = if (isJsonKey) palette.type else palette.string),
-                        start,
-                        end,
-                    )
-                }
-                g[3].isNotEmpty() -> {
-                    addStyle(SpanStyle(color = palette.annotation), start, end)
-                }
-                g[4].isNotEmpty() -> {
-                    addStyle(SpanStyle(color = palette.number), start, end)
-                }
-                g[5].isNotEmpty() -> {
-                    val word = g[5]
-                    when {
-                        langKey == "yaml" && code.substring(end).startsWith(":") -> {
-                            addStyle(SpanStyle(color = palette.type), start, end)
-                        }
-                        keywords != null && word in keywords -> {
-                            addStyle(
-                                SpanStyle(color = palette.keyword, fontWeight = FontWeight.Medium),
-                                start,
-                                end,
-                            )
-                        }
-                        langKey == "json" && (word == "true" || word == "false" || word == "null") -> {
-                            addStyle(SpanStyle(color = palette.keyword), start, end)
-                        }
-                        word.first().isUpperCase() && word.any { it.isLowerCase() } -> {
-                            addStyle(SpanStyle(color = palette.type), start, end)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
