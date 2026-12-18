@@ -93,6 +93,7 @@ import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -1910,8 +1911,6 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
         }
     }
     if (images.isEmpty()) return null
-    // Keep badge rows inline so multiple shields.io badges wrap horizontally.
-    if (images.all { isLikelyBadgeUrl(it.imageUrl) }) return null
     return images
 }
 
@@ -1990,6 +1989,7 @@ private fun MarkdownBlockImageItem(
     var smallRasterMaxWidthDp by remember(spec.imageUrl) { mutableStateOf<Dp?>(null) }
 
     val clickModifier = when {
+        isBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
         imagePreviewer != null -> Modifier.clickable(
             interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
             indication = null,
@@ -3220,6 +3220,9 @@ private fun preprocessProseChunk(
 
     // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
     out = decodeHtmlEntities(out)
+
+    // Convert GitHub emoji shortcodes (e.g. :dizzy: -> 💫) outside code fences and inline code.
+    out = GitHubEmoji.replaceShortcodes(out)
 
     // Ensure standalone non-badge image lines (e.g. `Text\n![screenshot](url)` in issues/PRs/READMEs)
     // become their own paragraph so MarkdownBlockImages renders them natively without inline clipping.

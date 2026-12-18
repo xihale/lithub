@@ -105,6 +105,9 @@ val LitHubLightColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFDDE4EE),
     outline = ThingsLightMutedInk,
     outlineVariant = ThingsLightHairline,
+    inverseSurface = ThingsLightPrimaryInk,
+    inverseOnSurface = ThingsLightCanvas,
+    inversePrimary = ThingsBlueDark,
     surfaceTint = Color.Transparent,
 )
 
@@ -138,6 +141,9 @@ val LitHubDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B3340),
     outline = ThingsDarkMutedInk,
     outlineVariant = ThingsDarkHairline,
+    inverseSurface = ThingsDarkPrimaryInk,
+    inverseOnSurface = ThingsDarkCanvas,
+    inversePrimary = ThingsBlue,
     surfaceTint = Color.Transparent,
 )
 
@@ -251,6 +257,9 @@ fun ColorScheme.toPureBlackDarkScheme(): ColorScheme = copy(
     surfaceContainerHighest = AmoledSurfaceHighest,
     surfaceVariant = AmoledSurface,
     outlineVariant = AmoledOutlineVariant,
+    inverseSurface = ThingsDarkPrimaryInk,
+    inverseOnSurface = AmoledBlack,
+    inversePrimary = ThingsBlue,
     surfaceTint = Color.Transparent,
 )
 

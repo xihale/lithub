@@ -161,6 +161,32 @@ class AdaptiveSvgTest {
     }
 
     @Test
+    fun `flat monochrome dark shields-io for-the-badge SVG is preserved untouched`() {
+        val badgeSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="226.75" height="28" role="img" aria-label="GOOGLE PLAY: DOWNLOAD">
+              <title>GOOGLE PLAY: DOWNLOAD</title>
+              <g shape-rendering="crispEdges">
+                <rect width="125.75" height="28" fill="#555"/>
+                <rect x="125.75" width="101" height="28" fill="#414141"/>
+              </g>
+              <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="100">
+                <text transform="scale(.1)" x="713.75" y="175" textLength="847.5">GOOGLE PLAY</text>
+                <text transform="scale(.1)" x="1762.5" y="175" textLength="770" font-weight="bold">DOWNLOAD</text>
+              </g>
+            </svg>
+        """.trimIndent()
+
+        assertEquals(
+            badgeSvg,
+            SvgDarkModeRewriter.adapt(badgeSvg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO),
+        )
+        assertEquals(
+            badgeSvg,
+            SvgDarkModeRewriter.adapt(badgeSvg, isDarkTheme = true, mode = SvgAdaptationMode.SMART_INVERT),
+        )
+    }
+
+    @Test
     fun `already light-on-transparent dark-mode logo is left untouched in AUTO mode`() {
         val darkLogo = """
             <svg xmlns="http://www.w3.org/2000/svg" width="180" height="60">

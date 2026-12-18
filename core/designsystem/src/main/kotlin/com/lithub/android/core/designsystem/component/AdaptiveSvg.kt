@@ -567,12 +567,19 @@ object SvgDarkModeRewriter {
         // Badge heuristic:
         // 1. Explicit shields.io / badgen markers, OR
         // 2. Compact horizontal badge geometry (height <= 44, width >= height * 1.4) with
-        //    vibrant colored fill + white/light text and NO white canvas background.
+        //    white/light text, NO white canvas background, and either a vibrant fill, gradient,
+        //    or shields.io-style flat badge structure (e.g. for-the-badge dark gray badges).
         val isCompactHorizontal = svgHeight != null && svgWidth != null &&
             svgHeight <= 44f && svgWidth >= svgHeight * 1.4f
+        val hasFlatBadgeStructure = svgXml.contains("shape-rendering=\"crispEdges\"", ignoreCase = true) ||
+            (svgXml.contains("role=\"img\"", ignoreCase = true) && svgXml.contains("aria-label=", ignoreCase = true))
         val isLikelyBadge = !hasLightCanvasBackground && (
             BADGE_SIGNATURE_REGEX.containsMatchIn(svgXml) ||
-                (isCompactHorizontal && hasLightText && (hasVibrantFill || svgXml.contains("linearGradient", ignoreCase = true)))
+                (isCompactHorizontal && hasLightText && (
+                    hasVibrantFill ||
+                        svgXml.contains("linearGradient", ignoreCase = true) ||
+                        hasFlatBadgeStructure
+                    ))
             )
 
         // Implicit black elements: root <svg> has no explicit fill/color, and at least one

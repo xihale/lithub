@@ -883,4 +883,20 @@ class LitHubMarkdownParserTest {
             ),
         )
     }
+
+    @Test
+    fun `github emoji shortcodes resolve in prose while staying untouched in code`() {
+        val md = """
+            Release :dizzy: :rocket::sparkles: with :+1: and :unknown_custom_emoji:
+            Inline code preserves `:dizzy:` and `:rocket:`.
+            ```
+            val mood = ":dizzy:"
+            ```
+        """.trimIndent()
+
+        val content = (preprocessGitHubMarkdownSections(md).single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("Release 💫 🚀✨ with 👍 and :unknown_custom_emoji:"))
+        assertTrue(content.contains("Inline code preserves `:dizzy:` and `:rocket:`."))
+        assertTrue(content.contains("val mood = \":dizzy:\""))
+    }
 }

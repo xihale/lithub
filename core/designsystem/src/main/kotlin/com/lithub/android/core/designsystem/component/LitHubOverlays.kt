@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +39,10 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,6 +79,64 @@ import com.lithub.android.core.designsystem.theme.LitHubSheetShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
 /**
+ * Unified container color for modals, sheets, dialogs, menus, popups, and refresh indicators:
+ * - Pure Black (AMOLED): neutral `#0A0A0A` (`surfaceContainerLow`) subtly lifted off `#000000`
+ * - Dark / Dynamic Dark: `surfaceContainerLowest` (`#13161C` in Obsidian or dynamic tonal surface)
+ * - Light / Dynamic Light: `surfaceContainerLowest` (`#FFFFFF` crisp paper)
+ */
+@Composable
+fun litHubOverlayContainerColor(): Color = when {
+    LitHubTheme.isPureBlack -> MaterialTheme.colorScheme.surfaceContainerLow
+    else -> MaterialTheme.colorScheme.surfaceContainerLowest
+}
+
+/**
+ * Unified container color for transient floating bars (snackbars, undo bars) that sit over cards:
+ * - Pure Black (AMOLED): neutral `#121212` (`surfaceContainer`)
+ * - Dark / Dynamic Dark: `surfaceContainerHigh` (`#1C2029` in Obsidian, lifted above `#13161C` cards)
+ * - Light / Dynamic Light: `surfaceContainerLowest` (`#FFFFFF` crisp paper)
+ */
+@Composable
+fun litHubFloatingBarContainerColor(): Color = when {
+    LitHubTheme.isPureBlack -> MaterialTheme.colorScheme.surfaceContainer
+    LitHubTheme.extendedColors.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+    else -> MaterialTheme.colorScheme.surfaceContainerLowest
+}
+
+/**
+ * Unified pull-to-refresh container using LitHub's overlay container color and primary accent
+ * indicator across Light, Dark, Pure Black AMOLED, and Dynamic Color themes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LitHubPullToRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: PullToRefreshState = rememberPullToRefreshState(),
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = state,
+        contentAlignment = contentAlignment,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = litHubOverlayContainerColor(),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        },
+        content = content,
+    )
+}
+
+/**
  * Crisp Things 3 × MD3E dropdown menu without Material 3's default gray `surfaceContainer`
  * tint or tonal wash.
  */
@@ -86,10 +149,10 @@ fun LitHubDropdownMenu(
     scrollState: ScrollState = rememberScrollState(),
     properties: PopupProperties = PopupProperties(focusable = true),
     shape: Shape = LitHubMenuShape,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    containerColor: Color = litHubOverlayContainerColor(),
     tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 2.dp,
-    border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shadowElevation: Dp = if (LitHubTheme.extendedColors.isDark) 0.dp else 2.dp,
+    border: BorderStroke? = BorderStroke(0.5.dp, LitHubTheme.extendedColors.hairline),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DropdownMenu(
@@ -195,7 +258,7 @@ fun LitHubModalBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     sheetMaxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
     shape: Shape = LitHubSheetShape,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    containerColor: Color = litHubOverlayContainerColor(),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = if (LitHubTheme.extendedColors.isDark) {
@@ -364,11 +427,11 @@ fun LitHubAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     shape: Shape = LitHubDialogShape,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    containerColor: Color = litHubOverlayContainerColor(),
     iconContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
     textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    border: BorderStroke? = BorderStroke(1.dp, LitHubTheme.extendedColors.cardBorder),
     properties: DialogProperties = DialogProperties(),
 ) {
     Dialog(
@@ -381,7 +444,7 @@ fun LitHubAlertDialog(
             color = containerColor,
             contentColor = textContentColor,
             tonalElevation = 0.dp,
-            shadowElevation = 2.dp,
+            shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 2.dp,
             border = border,
         ) {
             Column(

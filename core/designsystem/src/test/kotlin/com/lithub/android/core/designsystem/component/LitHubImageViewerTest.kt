@@ -1,6 +1,8 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -117,5 +119,22 @@ class LitHubImageViewerTest {
         assertEquals("https://github.com/org/repo/blob/main/docs/flow.svg", previewed[1].sourceUrl)
         assertEquals(listOf("https://github.com/org/repo/issues/12"), openedLinks)
         assertEquals(listOf("octocat"), openedUsers)
+    }
+
+    @Test
+    fun `computePanBounds and clampPanOffset keep zoomed image within container edges`() {
+        val size = IntSize(width = 1000, height = 2000)
+        assertEquals(Offset.Zero, computePanBounds(scale = 1f, containerSize = size))
+        assertEquals(Offset.Zero, clampPanOffset(Offset(100f, -200f), scale = 1f, containerSize = size))
+
+        assertEquals(Offset(500f, 1000f), computePanBounds(scale = 2f, containerSize = size))
+        assertEquals(
+            Offset(500f, -1000f),
+            clampPanOffset(Offset(900f, -1500f), scale = 2f, containerSize = size),
+        )
+        assertEquals(
+            Offset(-120f, 340f),
+            clampPanOffset(Offset(-120f, 340f), scale = 2f, containerSize = size),
+        )
     }
 }
