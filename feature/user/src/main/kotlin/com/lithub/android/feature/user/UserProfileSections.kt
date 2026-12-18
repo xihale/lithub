@@ -252,7 +252,7 @@ internal fun UserProfileHeroCard(
                 }
             }
 
-            if (!profile.isCurrentUser && !isOrganization) {
+            if (!profile.isCurrentUser) {
                 FollowActionButton(
                     isFollowing = profile.isFollowing,
                     isPending = isFollowPending,

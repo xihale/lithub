@@ -1297,8 +1297,7 @@ class DefaultLitHubRepository private constructor(
                 val currentLogin = cachedUserDeferred.await()?.login
                 val isCurrentUser = !currentLogin.isNullOrBlank() &&
                     userDto.login.equals(currentLogin, ignoreCase = true)
-                val isOrganization = userDto.type.equals("Organization", ignoreCase = true)
-                val isFollowing = if (isCurrentUser || isOrganization) {
+                val isFollowing = if (isCurrentUser) {
                     followingDeferred.cancel()
                     false
                 } else {

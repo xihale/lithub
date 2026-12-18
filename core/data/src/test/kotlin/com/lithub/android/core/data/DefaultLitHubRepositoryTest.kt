@@ -676,7 +676,7 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
-    fun `getUserProfile forces isFollowing false for organizations`() = runBlocking {
+    fun `getUserProfile checks isFollowing for organizations`() = runBlocking {
         val repoDao = InMemoryRepoDao()
         val notificationDao = InMemoryNotificationDao()
         val preferences = FakeUserPreferencesStore().apply {
@@ -712,7 +712,7 @@ class DefaultLitHubRepositoryTest {
         val profile = result.getOrThrow()
         assertEquals("Organization", profile.type)
         assertEquals(18, profile.publicRepos)
-        assertFalse(profile.isFollowing)
+        assertTrue(profile.isFollowing)
         assertFalse(profile.isCurrentUser)
     }
 

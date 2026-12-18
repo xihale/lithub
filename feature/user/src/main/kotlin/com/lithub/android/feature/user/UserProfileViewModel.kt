@@ -432,7 +432,7 @@ class UserProfileViewModel @Inject constructor(
 
     fun toggleFollow() {
         val currentProfile = _uiState.value.profile ?: return
-        if (currentProfile.isCurrentUser || isOrgProfile(currentProfile) || _uiState.value.isFollowPending) return
+        if (currentProfile.isCurrentUser || _uiState.value.isFollowPending) return
 
         val willFollow = !currentProfile.isFollowing
         val optimisticFollowers = (currentProfile.followers + if (willFollow) 1 else -1).coerceAtLeast(0)
