@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -21,67 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
-import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeTheme
-
-internal fun parseInlineMarkdown(
-    text: String,
-    codeBackground: Color,
-    codeInk: Color,
-    boldInk: Color,
-): AnnotatedString = buildAnnotatedString {
-    var index = 0
-    while (index < text.length) {
-        when {
-            text.startsWith("**", index) -> {
-                val end = text.indexOf("**", index + 2)
-                if (end != -1) {
-                    pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = boldInk))
-                    append(text.substring(index + 2, end))
-                    pop()
-                    index = end + 2
-                } else {
-                    append(text[index])
-                    index++
-                }
-            }
-            text[index] == '`' -> {
-                val end = text.indexOf('`', index + 1)
-                if (end != -1) {
-                    pushStyle(
-                        SpanStyle(
-                            fontFamily = LitHubMonoFamily,
-                            fontSize = 12.5.sp,
-                            background = codeBackground,
-                            color = codeInk,
-                        ),
-                    )
-                    append(" ${text.substring(index + 1, end)} ")
-                    pop()
-                    index = end + 1
-                } else {
-                    append(text[index])
-                    index++
-                }
-            }
-            else -> {
-                append(text[index])
-                index++
-            }
-        }
-    }
-}
 
 internal fun highlightCodeSnippet(
     code: String,
@@ -94,58 +38,6 @@ internal fun highlightCodeSnippet(
     isDark = isDark,
     codeTheme = codeTheme,
 )
-
-internal fun highlightDiffLine(
-    line: String,
-    fileName: String?,
-    isDark: Boolean,
-    codeTheme: CodeTheme = CodeTheme.VITESSE,
-): AnnotatedString = LitHubSyntaxHighlighter.highlightLine(
-    line = line,
-    language = LitHubSyntaxHighlighter.inferLanguage(fileName),
-    isDark = isDark,
-    codeTheme = codeTheme,
-)
-
-@Composable
-internal fun AuthorAvatar(
-    login: String,
-    size: Dp = 24.dp,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val palette = listOf(
-        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary,
-        extended.emeraldContainer to extended.emerald,
-        extended.purpleContainer to extended.purple,
-        extended.amberContainer to extended.amber,
-    )
-    val pair = palette[Math.floorMod(login.hashCode(), palette.size)]
-    val initials = login
-        .split('-', '_', '.')
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifBlank { "?" }
-
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(pair.first),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = initials,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = (size.value * 0.42f).sp,
-                letterSpacing = 0.sp,
-            ),
-            color = pair.second,
-            maxLines = 1,
-        )
-    }
-}
 
 @Composable
 internal fun FlatStatusTag(

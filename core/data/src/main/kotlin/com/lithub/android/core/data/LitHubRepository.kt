@@ -37,7 +37,6 @@ interface LitHubRepository {
     fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?>
     fun observeNotifications(): Flow<List<NotificationItem>>
     fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>>
-    fun observeCodeFile(repoFullName: String, path: String): Flow<CodeFile>
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
     fun observeRecentActivity(): Flow<List<ActivityEvent>> = observeActivityEvents()
     fun searchCode(query: String): Flow<List<CodeSearchMatch>>
@@ -52,18 +51,13 @@ interface LitHubRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>
     suspend fun setCodeTheme(theme: CodeTheme)
-    suspend fun toggleRepoStar(repoId: String)
     suspend fun toggleStar(owner: String, name: String)
-    suspend fun markNotificationDone(notificationId: String)
     suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
     suspend fun toggleNotificationSaved(notificationId: String)
-    suspend fun markNotificationRead(notificationId: String)
     suspend fun markNotificationReadResult(notificationId: String): Result<Unit>
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
-    suspend fun addPullRequestComment(repoFullName: String, prNumber: Int, body: String)
     suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment>
-    suspend fun approvePullRequest(repoFullName: String, prNumber: Int)
     suspend fun submitPullRequestReview(
         repoFullName: String,
         prNumber: Int,

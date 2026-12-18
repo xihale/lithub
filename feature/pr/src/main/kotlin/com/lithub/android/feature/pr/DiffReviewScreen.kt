@@ -55,12 +55,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -83,6 +86,8 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.InlineReviewComment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -574,7 +579,7 @@ private fun DiffStickyHeader(
 }
 
 private sealed interface HunkSegment {
-    data class CodeRun(val lines: List<DiffLine>) : HunkSegment
+    data class CodeRun(val lines: List<DiffLine>, val startIndex: Int) : HunkSegment
     data class CommentThread(val comments: List<InlineReviewComment>) : HunkSegment
     data class Composer(val lineNumber: Int) : HunkSegment
 }
@@ -600,7 +605,38 @@ private fun DiffHunkCard(
     onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
+    val codeTheme = LocalCodeTheme.current
     val sharedHorizontalScroll = rememberScrollState()
+
+    val normalizedLines = remember(hunk.lines) {
+        hunk.lines.map {
+            it.content
+                .replace("\t", "    ")
+                .replace("\r\n", " ")
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+        }
+    }
+    val plainLines = remember(normalizedLines) { normalizedLines.map(::AnnotatedString) }
+    val highlightedHunkLines by produceState(
+        initialValue = plainLines,
+        normalizedLines,
+        fileName,
+        isDark,
+        codeTheme,
+    ) {
+        value = plainLines
+        if (normalizedLines.isEmpty()) return@produceState
+        value = withContext(Dispatchers.Default) {
+            LitHubSyntaxHighlighter.highlightLines(
+                code = normalizedLines.joinToString("\n"),
+                language = LitHubSyntaxHighlighter.inferLanguage(fileName),
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
+    }
 
     val commentsByLine = remember(hunk.inlineComments) {
         hunk.inlineComments.groupBy { it.lineNumber }
@@ -609,13 +645,17 @@ private fun DiffHunkCard(
     val segments = remember(hunk.lines, commentsByLine, activeComposerLine) {
         buildList {
             val currentRun = mutableListOf<DiffLine>()
+            var currentRunStart = 0
             fun flushRun() {
                 if (currentRun.isNotEmpty()) {
-                    add(HunkSegment.CodeRun(currentRun.toList()))
+                    add(HunkSegment.CodeRun(currentRun.toList(), currentRunStart))
                     currentRun.clear()
                 }
             }
-            hunk.lines.forEach { line ->
+            hunk.lines.forEachIndexed { index, line ->
+                if (currentRun.isEmpty()) {
+                    currentRunStart = index
+                }
                 currentRun.add(line)
                 val effectiveLineNum = line.newLineNumber ?: line.oldLineNumber
                 val commentsHere = if (effectiveLineNum != null) commentsByLine[effectiveLineNum] else null
@@ -664,10 +704,18 @@ private fun DiffHunkCard(
         segments.forEach { segment ->
             when (segment) {
                 is HunkSegment.CodeRun -> {
+                    val runHighlighted = remember(highlightedHunkLines, plainLines, segment) {
+                        List(segment.lines.size) { offset ->
+                            val idx = segment.startIndex + offset
+                            highlightedHunkLines.getOrElse(idx) {
+                                plainLines.getOrElse(idx) { AnnotatedString(segment.lines[offset].content) }
+                            }
+                        }
+                    }
                     if (diffMode == DiffViewMode.UNIFIED) {
                         UnifiedCodeRun(
-                            fileName = fileName,
                             lines = segment.lines,
+                            highlightedLines = runHighlighted,
                             wrapLines = wrapLines,
                             horizontalScrollState = sharedHorizontalScroll,
                             activeComposerLine = activeComposerLine,
@@ -675,8 +723,8 @@ private fun DiffHunkCard(
                         )
                     } else {
                         SplitCodeRun(
-                            fileName = fileName,
                             lines = segment.lines,
+                            highlightedLines = runHighlighted,
                             wrapLines = wrapLines,
                             onLineClick = onLineClick,
                         )
@@ -722,15 +770,14 @@ private fun DiffHunkCard(
 
 @Composable
 private fun UnifiedCodeRun(
-    fileName: String,
     lines: List<DiffLine>,
+    highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
     activeComposerLine: Int?,
     onLineClick: (Int) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -739,7 +786,7 @@ private fun UnifiedCodeRun(
             .fillMaxWidth()
             .then(scrollMod),
     ) {
-        lines.forEach { line ->
+        lines.forEachIndexed { index, line ->
             val effectiveLineNum = line.newLineNumber ?: line.oldLineNumber
             val isSelected = effectiveLineNum != null && effectiveLineNum == activeComposerLine
             val rowBackground = when {
@@ -758,14 +805,8 @@ private fun UnifiedCodeRun(
                 DiffLineType.DELETE -> extended.coral
                 DiffLineType.CONTEXT -> Color.Transparent
             }
-            val codeTheme = LocalCodeTheme.current
-            val highlightedCode = remember(line.content, fileName, isDark, codeTheme) {
-                highlightDiffLine(
-                    line = line.content.replace("\t", "    "),
-                    fileName = fileName,
-                    isDark = isDark,
-                    codeTheme = codeTheme,
-                )
+            val highlightedCode = highlightedLines.getOrElse(index) {
+                AnnotatedString(line.content.replace("\t", "    "))
             }
 
             Row(
@@ -825,18 +866,22 @@ private fun UnifiedCodeRun(
 
 private data class SplitRow(
     val left: DiffLine?,
+    val leftHighlighted: AnnotatedString,
     val right: DiffLine?,
+    val rightHighlighted: AnnotatedString,
 )
 
 @Composable
 private fun SplitCodeRun(
-    fileName: String,
     lines: List<DiffLine>,
+    highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
     onLineClick: (Int) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val splitRows = remember(lines) { pairLinesForSplitView(lines) }
+    val splitRows = remember(lines, highlightedLines) {
+        pairLinesForSplitView(lines, highlightedLines)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->
@@ -846,8 +891,8 @@ private fun SplitCodeRun(
                     .height(IntrinsicSize.Min),
             ) {
                 SplitHalfCell(
-                    fileName = fileName,
                     line = row.left,
+                    highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
@@ -859,8 +904,8 @@ private fun SplitCodeRun(
                         .background(extended.hairline),
                 )
                 SplitHalfCell(
-                    fileName = fileName,
                     line = row.right,
+                    highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
@@ -872,14 +917,13 @@ private fun SplitCodeRun(
 
 @Composable
 private fun SplitHalfCell(
-    fileName: String,
     line: DiffLine?,
+    highlightedCode: AnnotatedString,
     wrapLines: Boolean,
     onLineClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
     val bg = when (line?.type) {
         DiffLineType.ADD -> extended.diffAddBackground
         DiffLineType.DELETE -> extended.diffDeleteBackground
@@ -887,16 +931,6 @@ private fun SplitHalfCell(
     }
     val lineNumber = line?.newLineNumber ?: line?.oldLineNumber
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState())
-    val codeTheme = LocalCodeTheme.current
-    val lineContent = line?.content.orEmpty()
-    val highlightedCode = remember(lineContent, fileName, isDark, codeTheme) {
-        highlightDiffLine(
-            line = lineContent.replace("\t", "    "),
-            fileName = fileName,
-            isDark = isDark,
-            codeTheme = codeTheme,
-        )
-    }
 
     Row(
         modifier = modifier
@@ -926,31 +960,50 @@ private fun SplitHalfCell(
     }
 }
 
-private fun pairLinesForSplitView(lines: List<DiffLine>): List<SplitRow> {
+private fun pairLinesForSplitView(
+    lines: List<DiffLine>,
+    highlightedLines: List<AnnotatedString>,
+): List<SplitRow> {
+    val emptyText = AnnotatedString("")
+    fun highlightedAt(index: Int): AnnotatedString =
+        highlightedLines.getOrElse(index) { AnnotatedString(lines[index].content.replace("\t", "    ")) }
+
     val result = mutableListOf<SplitRow>()
     var i = 0
     while (i < lines.size) {
         val current = lines[i]
         if (current.type == DiffLineType.CONTEXT) {
-            result.add(SplitRow(left = current, right = current))
+            val highlighted = highlightedAt(i)
+            result.add(
+                SplitRow(
+                    left = current,
+                    leftHighlighted = highlighted,
+                    right = current,
+                    rightHighlighted = highlighted,
+                ),
+            )
             i++
         } else {
-            val deletes = mutableListOf<DiffLine>()
-            val adds = mutableListOf<DiffLine>()
+            val deletes = mutableListOf<Pair<DiffLine, AnnotatedString>>()
+            val adds = mutableListOf<Pair<DiffLine, AnnotatedString>>()
             while (i < lines.size && lines[i].type != DiffLineType.CONTEXT) {
                 if (lines[i].type == DiffLineType.DELETE) {
-                    deletes.add(lines[i])
+                    deletes.add(lines[i] to highlightedAt(i))
                 } else {
-                    adds.add(lines[i])
+                    adds.add(lines[i] to highlightedAt(i))
                 }
                 i++
             }
             val maxLen = maxOf(deletes.size, adds.size)
             for (k in 0 until maxLen) {
+                val leftPair = deletes.getOrNull(k)
+                val rightPair = adds.getOrNull(k)
                 result.add(
                     SplitRow(
-                        left = deletes.getOrNull(k),
-                        right = adds.getOrNull(k),
+                        left = leftPair?.first,
+                        leftHighlighted = leftPair?.second ?: emptyText,
+                        right = rightPair?.first,
+                        rightHighlighted = rightPair?.second ?: emptyText,
                     ),
                 )
             }

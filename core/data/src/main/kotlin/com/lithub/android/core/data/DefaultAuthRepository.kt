@@ -1,6 +1,7 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.AuthSessionStore
+import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -44,6 +45,7 @@ class DefaultAuthRepository internal constructor(
     private val unauthorizedEventBus: UnauthorizedEventBus,
     private val scope: CoroutineScope,
     autoStart: Boolean,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : AuthRepository {
 
     @Inject
@@ -65,13 +67,6 @@ class DefaultAuthRepository internal constructor(
         autoStart = true,
     )
 
-    private data class PendingPkceSession(
-        val clientId: String,
-        val codeVerifier: String,
-        val state: String,
-        val redirectUri: String,
-    )
-
     private val sessionMutex = Mutex()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Restoring)
@@ -84,9 +79,6 @@ class DefaultAuthRepository internal constructor(
 
     @Volatile
     private var pollingJob: Job? = null
-
-    @Volatile
-    private var pendingPkce: PendingPkceSession? = null
 
     init {
         if (autoStart) {
@@ -128,9 +120,7 @@ class DefaultAuthRepository internal constructor(
             if (error is HttpException && error.code() == 401) {
                 handleUnauthorizedSession()
             } else if (cachedUser == null) {
-                preferences.clearAuthSession()
-                litHubRepository.clearLocalData()
-                _authState.value = AuthState.SignedOut
+                _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
             }
         }
     }
@@ -138,7 +128,7 @@ class DefaultAuthRepository internal constructor(
     private suspend fun handleUnauthorizedSession() {
         sessionMutex.withLock {
             cancelPollingInternal()
-            pendingPkce = null
+            preferences.setPendingPkceSession(null)
             preferences.clearAuthSession()
             litHubRepository.clearLocalData()
             _authState.value = AuthState.Error(SESSION_EXPIRED_MESSAGE)
@@ -267,11 +257,14 @@ class DefaultAuthRepository internal constructor(
         val challenge = PkceHelper.generateCodeChallenge(verifier)
         val state = PkceHelper.generateState()
 
-        pendingPkce = PendingPkceSession(
-            clientId = clientId,
-            codeVerifier = verifier,
-            state = state,
-            redirectUri = AuthRepository.DEFAULT_REDIRECT_URI,
+        preferences.setPendingPkceSession(
+            PendingPkceSession(
+                clientId = clientId,
+                codeVerifier = verifier,
+                state = state,
+                redirectUri = AuthRepository.DEFAULT_REDIRECT_URI,
+                createdAtEpochMs = clock(),
+            ),
         )
 
         return PkceHelper.buildAuthorizeUrl(
@@ -283,13 +276,13 @@ class DefaultAuthRepository internal constructor(
     }
 
     override suspend fun completePkceCallback(code: String, state: String) {
-        val session = pendingPkce
-        if (session == null || session.state != state) {
-            pendingPkce = null
+        val session = preferences.getPendingPkceSession()
+        preferences.setPendingPkceSession(null)
+        val isExpired = session == null || (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
+        if (session == null || isExpired || session.state != state) {
             _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
             return
         }
-        pendingPkce = null
         _authState.value = AuthState.SigningIn
 
         val tokenResponse = runCatching {
@@ -336,11 +329,13 @@ class DefaultAuthRepository internal constructor(
     }
 
     override suspend fun signOut() {
-        cancelPollingInternal()
-        pendingPkce = null
-        preferences.clearAuthSession()
-        litHubRepository.clearLocalData()
-        _authState.value = AuthState.SignedOut
+        sessionMutex.withLock {
+            cancelPollingInternal()
+            preferences.setPendingPkceSession(null)
+            preferences.clearAuthSession()
+            litHubRepository.clearLocalData()
+            _authState.value = AuthState.SignedOut
+        }
     }
 
     private suspend fun completeSignInWithToken(accessToken: String) {
@@ -378,6 +373,7 @@ class DefaultAuthRepository internal constructor(
     companion object {
         const val SESSION_EXPIRED_MESSAGE: String =
             "Your GitHub session has expired or was revoked. Please sign in again."
+        internal const val PKCE_SESSION_TTL_MS: Long = 10L * 60L * 1_000L
     }
 }
 

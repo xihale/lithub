@@ -560,32 +560,6 @@ fun LitHubCodeBlock(
 }
 
 @Composable
-fun LitHubFloatingDock(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    Surface(
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.hairline),
-        shadowElevation = 2.dp,
-        tonalElevation = 1.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-    }
-}
-
-@Composable
 fun LitHubSnackbar(
     snackbarData: SnackbarData,
     modifier: Modifier = Modifier,

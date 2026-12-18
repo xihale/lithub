@@ -1,5 +1,6 @@
 package com.lithub.android.feature.user
 
+import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -45,6 +46,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,8 +58,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +95,8 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------
 // Hero Card & Skeleton
@@ -1576,22 +1581,37 @@ private fun GistFileCodeSection(
     file: GistFileItem,
     isSingleFile: Boolean,
 ) {
+    val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
     var wrapLines by remember(file.filename) { mutableStateOf(false) }
     val content = file.content
     val languageHint = file.filename.ifBlank { file.language }
-    val highlightedLines = remember(content, languageHint, isDark, codeTheme) {
-        if (content != null) {
+    val plainLines = remember(content) {
+        content
+            ?.replace("\r\n", "\n")
+            ?.replace('\r', '\n')
+            ?.split('\n')
+            ?.map(::AnnotatedString)
+            .orEmpty()
+    }
+    val highlightedLines by produceState(
+        initialValue = plainLines,
+        content,
+        languageHint,
+        isDark,
+        codeTheme,
+    ) {
+        value = plainLines
+        if (content == null) return@produceState
+        value = withContext(Dispatchers.Default) {
             LitHubSyntaxHighlighter.highlightLines(
                 code = content,
                 language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
                 isDark = isDark,
                 codeTheme = codeTheme,
             )
-        } else {
-            emptyList()
         }
     }
     val codeSurfaceShape = RoundedCornerShape(10.dp)
@@ -1622,7 +1642,7 @@ private fun GistFileCodeSection(
             )
             if (file.size > 0L) {
                 Text(
-                    text = formatByteSize(file.size),
+                    text = Formatter.formatShortFileSize(context, file.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                 )
@@ -1672,14 +1692,6 @@ private fun GistFileCodeSection(
                 color = extended.textTertiary,
             )
         }
-    }
-}
-
-private fun formatByteSize(bytes: Long): String {
-    return when {
-        bytes < 1_024L -> "$bytes B"
-        bytes < 1_048_576L -> "${bytes / 1_024L} KB"
-        else -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
     }
 }
 

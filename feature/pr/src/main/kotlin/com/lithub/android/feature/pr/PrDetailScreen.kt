@@ -66,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +100,8 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -1087,12 +1091,16 @@ private fun HighlightedCodeSnippetBlock(code: String) {
     val codeTheme = LocalCodeTheme.current
     val shape = RoundedCornerShape(6.dp)
     val defaultColor = MaterialTheme.colorScheme.onSurface
-    val highlighted = remember(code, isDark, codeTheme) {
-        highlightCodeSnippet(
-            code = code,
-            isDark = isDark,
-            codeTheme = codeTheme,
-        )
+    val plainText = remember(code) { AnnotatedString(code) }
+    val highlighted by produceState(initialValue = plainText, code, isDark, codeTheme) {
+        value = plainText
+        value = withContext(Dispatchers.Default) {
+            highlightCodeSnippet(
+                code = code,
+                isDark = isDark,
+                codeTheme = codeTheme,
+            )
+        }
     }
 
     // Uses LitHubCodeBlock styling & horizontalScroll with syntax-highlighted AnnotatedString

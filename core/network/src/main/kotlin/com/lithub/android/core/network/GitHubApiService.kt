@@ -673,6 +673,12 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 15,
     ): List<GitHubEventDto>
 
+    @GET("user/starred/{owner}/{repo}")
+    suspend fun isRepoStarred(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+    ): Response<Unit>
+
     @PUT("user/starred/{owner}/{repo}")
     suspend fun starRepository(
         @Path("owner") owner: String,

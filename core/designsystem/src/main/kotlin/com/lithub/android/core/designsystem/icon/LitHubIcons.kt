@@ -1,5 +1,22 @@
 package com.lithub.android.core.designsystem.icon
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -45,55 +62,9 @@ object LitHubIcons {
         pathBuilder = pathBuilder,
     )
 
-    private var _arrowBack: ImageVector? = null
-    val ArrowBack: ImageVector
-        get() {
-            _arrowBack?.let { return it }
-            return materialIcon(name = "LitHub.ArrowBack", autoMirror = true) {
-                iconPath {
-                    moveTo(19.0f, 11.0f)
-                    horizontalLineTo(7.83f)
-                    lineToRelative(4.88f, -4.88f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.03f, 0.0f, -1.42f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    lineToRelative(-6.59f, 6.59f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    lineToRelative(6.59f, 6.59f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineTo(7.83f, 13.0f)
-                    horizontalLineTo(19.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
-                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
-                    close()
-                }
-            }.also { _arrowBack = it }
-        }
+    val ArrowBack: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
 
-    private var _arrowForward: ImageVector? = null
-    val ArrowForward: ImageVector
-        get() {
-            _arrowForward?.let { return it }
-            return materialIcon(name = "LitHub.ArrowForward", autoMirror = true) {
-                iconPath {
-                    moveTo(5.0f, 13.0f)
-                    horizontalLineToRelative(11.17f)
-                    lineToRelative(-4.88f, 4.88f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.42f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    lineToRelative(6.59f, -6.59f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineToRelative(-6.58f, -6.6f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    lineTo(16.17f, 11.0f)
-                    horizontalLineTo(5.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
-                    reflectiveCurveToRelative(0.45f, 1.0f, 1.0f, 1.0f)
-                    close()
-                }
-            }.also { _arrowForward = it }
-        }
+    val ArrowForward: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowForward
 
     private var _callSplit: ImageVector? = null
     val CallSplit: ImageVector
@@ -175,39 +146,6 @@ object LitHubIcons {
                     close()
                 }
             }.also { _chat = it }
-        }
-
-    private var _mergeType: ImageVector? = null
-    val MergeType: ImageVector
-        get() {
-            _mergeType?.let { return it }
-            return materialIcon(name = "LitHub.MergeType", autoMirror = true) {
-                iconPath {
-                    moveTo(17.7f, 19.7f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineToRelative(-2.7f, -2.7f)
-                    lineTo(13.59f, 17.0f)
-                    lineToRelative(2.7f, 2.7f)
-                    curveToRelative(0.39f, 0.39f, 1.03f, 0.39f, 1.41f, 0.0f)
-                    close()
-                    moveTo(8.71f, 8.0f)
-                    horizontalLineTo(11.0f)
-                    verticalLineToRelative(5.59f)
-                    lineToRelative(-4.71f, 4.7f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    lineToRelative(4.71f, -4.7f)
-                    curveToRelative(0.38f, -0.38f, 0.59f, -0.88f, 0.59f, -1.41f)
-                    verticalLineTo(8.0f)
-                    horizontalLineToRelative(2.29f)
-                    curveToRelative(0.45f, 0.0f, 0.67f, -0.54f, 0.35f, -0.85f)
-                    lineToRelative(-3.29f, -3.29f)
-                    curveToRelative(-0.2f, -0.2f, -0.51f, -0.2f, -0.71f, 0.0f)
-                    lineTo(8.35f, 7.15f)
-                    curveToRelative(-0.31f, 0.31f, -0.09f, 0.85f, 0.36f, 0.85f)
-                    close()
-                }
-            }.also { _mergeType = it }
         }
 
     private var _openInNew: ImageVector? = null
@@ -348,33 +286,7 @@ object LitHubIcons {
             }.also { _accountTree = it }
         }
 
-    private var _add: ImageVector? = null
-    val Add: ImageVector
-        get() {
-            _add?.let { return it }
-            return materialIcon(name = "LitHub.Add") {
-                iconPath {
-                    moveTo(18.0f, 13.0f)
-                    horizontalLineToRelative(-5.0f)
-                    verticalLineToRelative(5.0f)
-                    curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
-                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                    verticalLineToRelative(-5.0f)
-                    horizontalLineTo(6.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    horizontalLineToRelative(5.0f)
-                    verticalLineTo(6.0f)
-                    curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
-                    reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
-                    verticalLineToRelative(5.0f)
-                    horizontalLineToRelative(5.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    close()
-                }
-            }.also { _add = it }
-        }
+    val Add: ImageVector get() = Icons.Rounded.Add
 
     private var _addCircleOutline: ImageVector? = null
     val AddCircleOutline: ImageVector
@@ -512,34 +424,6 @@ object LitHubIcons {
             }.also { _addReaction = it }
         }
 
-    private var _adjust: ImageVector? = null
-    val Adjust: ImageVector
-        get() {
-            _adjust?.let { return it }
-            return materialIcon(name = "LitHub.Adjust") {
-                iconPath {
-                    moveTo(12.0f, 2.0f)
-                    curveTo(6.49f, 2.0f, 2.0f, 6.49f, 2.0f, 12.0f)
-                    reflectiveCurveToRelative(4.49f, 10.0f, 10.0f, 10.0f)
-                    reflectiveCurveToRelative(10.0f, -4.49f, 10.0f, -10.0f)
-                    reflectiveCurveTo(17.51f, 2.0f, 12.0f, 2.0f)
-                    close()
-                    moveTo(12.0f, 20.0f)
-                    curveToRelative(-4.41f, 0.0f, -8.0f, -3.59f, -8.0f, -8.0f)
-                    reflectiveCurveToRelative(3.59f, -8.0f, 8.0f, -8.0f)
-                    reflectiveCurveToRelative(8.0f, 3.59f, 8.0f, 8.0f)
-                    reflectiveCurveToRelative(-3.59f, 8.0f, -8.0f, 8.0f)
-                    close()
-                    moveTo(15.0f, 12.0f)
-                    curveToRelative(0.0f, 1.66f, -1.34f, 3.0f, -3.0f, 3.0f)
-                    reflectiveCurveToRelative(-3.0f, -1.34f, -3.0f, -3.0f)
-                    reflectiveCurveToRelative(1.34f, -3.0f, 3.0f, -3.0f)
-                    reflectiveCurveToRelative(3.0f, 1.34f, 3.0f, 3.0f)
-                    close()
-                }
-            }.also { _adjust = it }
-        }
-
     private var _chatBubbleOutline: ImageVector? = null
     val ChatBubbleOutline: ImageVector
         get() {
@@ -568,53 +452,9 @@ object LitHubIcons {
             }.also { _chatBubbleOutline = it }
         }
 
-    private var _check: ImageVector? = null
-    val Check: ImageVector
-        get() {
-            _check?.let { return it }
-            return materialIcon(name = "LitHub.Check") {
-                iconPath {
-                    moveTo(9.0f, 16.17f)
-                    lineTo(5.53f, 12.7f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    lineToRelative(4.18f, 4.18f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    lineTo(20.29f, 7.71f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    lineTo(9.0f, 16.17f)
-                    close()
-                }
-            }.also { _check = it }
-        }
+    val Check: ImageVector get() = Icons.Rounded.Check
 
-    private var _checkCircle: ImageVector? = null
-    val CheckCircle: ImageVector
-        get() {
-            _checkCircle?.let { return it }
-            return materialIcon(name = "LitHub.CheckCircle") {
-                iconPath {
-                    moveTo(12.0f, 2.0f)
-                    curveTo(6.48f, 2.0f, 2.0f, 6.48f, 2.0f, 12.0f)
-                    reflectiveCurveToRelative(4.48f, 10.0f, 10.0f, 10.0f)
-                    reflectiveCurveToRelative(10.0f, -4.48f, 10.0f, -10.0f)
-                    reflectiveCurveTo(17.52f, 2.0f, 12.0f, 2.0f)
-                    close()
-                    moveTo(9.29f, 16.29f)
-                    lineTo(5.7f, 12.7f)
-                    curveToRelative(-0.39f, -0.39f, -0.39f, -1.02f, 0.0f, -1.41f)
-                    curveToRelative(0.39f, -0.39f, 1.02f, -0.39f, 1.41f, 0.0f)
-                    lineTo(10.0f, 14.17f)
-                    lineToRelative(6.88f, -6.88f)
-                    curveToRelative(0.39f, -0.39f, 1.02f, -0.39f, 1.41f, 0.0f)
-                    curveToRelative(0.39f, 0.39f, 0.39f, 1.02f, 0.0f, 1.41f)
-                    lineToRelative(-7.59f, 7.59f)
-                    curveToRelative(-0.38f, 0.39f, -1.02f, 0.39f, -1.41f, 0.0f)
-                    close()
-                }
-            }.also { _checkCircle = it }
-        }
+    val CheckCircle: ImageVector get() = Icons.Rounded.CheckCircle
 
     private var _checkCircleOutline: ImageVector? = null
     val CheckCircleOutline: ImageVector
@@ -649,54 +489,9 @@ object LitHubIcons {
             }.also { _checkCircleOutline = it }
         }
 
-    private var _chevronRight: ImageVector? = null
-    val ChevronRight: ImageVector
-        get() {
-            _chevronRight?.let { return it }
-            return materialIcon(name = "LitHub.ChevronRight") {
-                iconPath {
-                    moveTo(9.29f, 6.71f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    lineTo(13.17f, 12.0f)
-                    lineToRelative(-3.88f, 3.88f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    lineToRelative(4.59f, -4.59f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineTo(10.7f, 6.7f)
-                    curveToRelative(-0.38f, -0.38f, -1.02f, -0.38f, -1.41f, 0.01f)
-                    close()
-                }
-            }.also { _chevronRight = it }
-        }
+    val ChevronRight: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
 
-    private var _close: ImageVector? = null
-    val Close: ImageVector
-        get() {
-            _close?.let { return it }
-            return materialIcon(name = "LitHub.Close") {
-                iconPath {
-                    moveTo(18.3f, 5.71f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    lineTo(12.0f, 10.59f)
-                    lineTo(7.11f, 5.7f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    lineTo(10.59f, 12.0f)
-                    lineTo(5.7f, 16.89f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    lineTo(12.0f, 13.41f)
-                    lineToRelative(4.89f, 4.89f)
-                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineTo(13.41f, 12.0f)
-                    lineToRelative(4.89f, -4.89f)
-                    curveToRelative(0.38f, -0.38f, 0.38f, -1.02f, 0.0f, -1.4f)
-                    close()
-                }
-            }.also { _close = it }
-        }
+    val Close: ImageVector get() = Icons.Rounded.Close
 
     private var _code: ImageVector? = null
     val Code: ImageVector
@@ -801,26 +596,6 @@ object LitHubIcons {
                     close()
                 }
             }.also { _contentCopy = it }
-        }
-
-    private var _darkMode: ImageVector? = null
-    val DarkMode: ImageVector
-        get() {
-            _darkMode?.let { return it }
-            return materialIcon(name = "LitHub.DarkMode") {
-                iconPath {
-                    moveTo(11.01f, 3.05f)
-                    curveTo(6.51f, 3.54f, 3.0f, 7.36f, 3.0f, 12.0f)
-                    curveToRelative(0.0f, 4.97f, 4.03f, 9.0f, 9.0f, 9.0f)
-                    curveToRelative(4.63f, 0.0f, 8.45f, -3.5f, 8.95f, -8.0f)
-                    curveToRelative(0.09f, -0.79f, -0.78f, -1.42f, -1.54f, -0.95f)
-                    curveToRelative(-0.84f, 0.54f, -1.84f, 0.85f, -2.91f, 0.85f)
-                    curveToRelative(-2.98f, 0.0f, -5.4f, -2.42f, -5.4f, -5.4f)
-                    curveToRelative(0.0f, -1.06f, 0.31f, -2.06f, 0.84f, -2.89f)
-                    curveTo(12.39f, 3.94f, 11.9f, 2.98f, 11.01f, 3.05f)
-                    close()
-                }
-            }.also { _darkMode = it }
         }
 
     private var _description: ImageVector? = null
@@ -1140,168 +915,9 @@ object LitHubIcons {
             }.also { _key = it }
         }
 
-    private var _keyboardArrowDown: ImageVector? = null
-    val KeyboardArrowDown: ImageVector
-        get() {
-            _keyboardArrowDown?.let { return it }
-            return materialIcon(name = "LitHub.KeyboardArrowDown") {
-                iconPath {
-                    moveTo(8.12f, 9.29f)
-                    lineTo(12.0f, 13.17f)
-                    lineToRelative(3.88f, -3.88f)
-                    curveToRelative(0.39f, -0.39f, 1.02f, -0.39f, 1.41f, 0.0f)
-                    curveToRelative(0.39f, 0.39f, 0.39f, 1.02f, 0.0f, 1.41f)
-                    lineToRelative(-4.59f, 4.59f)
-                    curveToRelative(-0.39f, 0.39f, -1.02f, 0.39f, -1.41f, 0.0f)
-                    lineTo(6.7f, 10.7f)
-                    curveToRelative(-0.39f, -0.39f, -0.39f, -1.02f, 0.0f, -1.41f)
-                    curveToRelative(0.39f, -0.38f, 1.03f, -0.39f, 1.42f, 0.0f)
-                    close()
-                }
-            }.also { _keyboardArrowDown = it }
-        }
+    val KeyboardArrowDown: ImageVector get() = Icons.Rounded.KeyboardArrowDown
 
-    private var _lightMode: ImageVector? = null
-    val LightMode: ImageVector
-        get() {
-            _lightMode?.let { return it }
-            return materialIcon(name = "LitHub.LightMode") {
-                iconPath {
-                    moveTo(12.0f, 7.0f)
-                    curveToRelative(-2.76f, 0.0f, -5.0f, 2.24f, -5.0f, 5.0f)
-                    reflectiveCurveToRelative(2.24f, 5.0f, 5.0f, 5.0f)
-                    reflectiveCurveToRelative(5.0f, -2.24f, 5.0f, -5.0f)
-                    reflectiveCurveTo(14.76f, 7.0f, 12.0f, 7.0f)
-                    lineTo(12.0f, 7.0f)
-                    close()
-                    moveTo(2.0f, 13.0f)
-                    lineToRelative(2.0f, 0.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
-                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
-                    lineToRelative(-2.0f, 0.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
-                    reflectiveCurveTo(1.45f, 13.0f, 2.0f, 13.0f)
-                    close()
-                    moveTo(20.0f, 13.0f)
-                    lineToRelative(2.0f, 0.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
-                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
-                    lineToRelative(-2.0f, 0.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, 0.45f, -1.0f, 1.0f)
-                    reflectiveCurveTo(19.45f, 13.0f, 20.0f, 13.0f)
-                    close()
-                    moveTo(11.0f, 2.0f)
-                    verticalLineToRelative(2.0f)
-                    curveToRelative(0.0f, 0.55f, 0.45f, 1.0f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(1.0f, -0.45f, 1.0f, -1.0f)
-                    verticalLineTo(2.0f)
-                    curveToRelative(0.0f, -0.55f, -0.45f, -1.0f, -1.0f, -1.0f)
-                    reflectiveCurveTo(11.0f, 1.45f, 11.0f, 2.0f)
-                    close()
-                    moveTo(11.0f, 20.0f)
-                    verticalLineToRelative(2.0f)
-                    curveToRelative(0.0f, 0.55f, 0.45f, 1.0f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(1.0f, -0.45f, 1.0f, -1.0f)
-                    verticalLineToRelative(-2.0f)
-                    curveToRelative(0.0f, -0.55f, -0.45f, -1.0f, -1.0f, -1.0f)
-                    curveTo(11.45f, 19.0f, 11.0f, 19.45f, 11.0f, 20.0f)
-                    close()
-                    moveTo(5.99f, 4.58f)
-                    curveToRelative(-0.39f, -0.39f, -1.03f, -0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.41f)
-                    lineToRelative(1.06f, 1.06f)
-                    curveToRelative(0.39f, 0.39f, 1.03f, 0.39f, 1.41f, 0.0f)
-                    reflectiveCurveToRelative(0.39f, -1.03f, 0.0f, -1.41f)
-                    lineTo(5.99f, 4.58f)
-                    close()
-                    moveTo(18.36f, 16.95f)
-                    curveToRelative(-0.39f, -0.39f, -1.03f, -0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.41f)
-                    lineToRelative(1.06f, 1.06f)
-                    curveToRelative(0.39f, 0.39f, 1.03f, 0.39f, 1.41f, 0.0f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.03f, 0.0f, -1.41f)
-                    lineTo(18.36f, 16.95f)
-                    close()
-                    moveTo(19.42f, 5.99f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.03f, 0.0f, -1.41f)
-                    curveToRelative(-0.39f, -0.39f, -1.03f, -0.39f, -1.41f, 0.0f)
-                    lineToRelative(-1.06f, 1.06f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.41f)
-                    reflectiveCurveToRelative(1.03f, 0.39f, 1.41f, 0.0f)
-                    lineTo(19.42f, 5.99f)
-                    close()
-                    moveTo(7.05f, 18.36f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.03f, 0.0f, -1.41f)
-                    curveToRelative(-0.39f, -0.39f, -1.03f, -0.39f, -1.41f, 0.0f)
-                    lineToRelative(-1.06f, 1.06f)
-                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.03f, 0.0f, 1.41f)
-                    reflectiveCurveToRelative(1.03f, 0.39f, 1.41f, 0.0f)
-                    lineTo(7.05f, 18.36f)
-                    close()
-                }
-            }.also { _lightMode = it }
-        }
-
-    private var _merge: ImageVector? = null
-    val Merge: ImageVector
-        get() {
-            _merge?.let { return it }
-            return materialIcon(name = "LitHub.Merge") {
-                iconPath {
-                    moveTo(8.71f, 7.71f)
-                    curveToRelative(-0.39f, -0.39f, -0.39f, -1.02f, 0.0f, -1.41f)
-                    lineToRelative(2.59f, -2.59f)
-                    curveToRelative(0.39f, -0.39f, 1.02f, -0.39f, 1.41f, 0.0f)
-                    lineToRelative(2.59f, 2.59f)
-                    curveToRelative(0.39f, 0.39f, 0.39f, 1.02f, 0.0f, 1.41f)
-                    curveToRelative(-0.39f, 0.39f, -1.02f, 0.39f, -1.41f, 0.0f)
-                    lineTo(13.0f, 6.83f)
-                    verticalLineToRelative(5.1f)
-                    curveToRelative(0.0f, 1.06f, 0.42f, 2.08f, 1.17f, 2.83f)
-                    lineToRelative(4.12f, 4.12f)
-                    curveToRelative(0.39f, 0.39f, 0.39f, 1.02f, 0.0f, 1.41f)
-                    reflectiveCurveToRelative(-1.02f, 0.39f, -1.41f, 0.0f)
-                    lineTo(12.0f, 15.41f)
-                    lineToRelative(-4.88f, 4.88f)
-                    curveToRelative(-0.39f, 0.39f, -1.02f, 0.39f, -1.41f, 0.0f)
-                    curveToRelative(-0.39f, -0.39f, -0.39f, -1.02f, 0.0f, -1.41f)
-                    lineToRelative(4.12f, -4.12f)
-                    curveToRelative(0.75f, -0.75f, 1.17f, -1.77f, 1.17f, -2.83f)
-                    verticalLineToRelative(-5.1f)
-                    lineToRelative(-0.88f, 0.88f)
-                    curveTo(9.73f, 8.1f, 9.1f, 8.1f, 8.71f, 7.71f)
-                    close()
-                }
-            }.also { _merge = it }
-        }
-
-    private var _moreVert: ImageVector? = null
-    val MoreVert: ImageVector
-        get() {
-            _moreVert?.let { return it }
-            return materialIcon(name = "LitHub.MoreVert") {
-                iconPath {
-                    moveTo(12.0f, 8.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
-                    reflectiveCurveToRelative(-2.0f, 0.9f, -2.0f, 2.0f)
-                    reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
-                    close()
-                    moveTo(12.0f, 10.0f)
-                    curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
-                    reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
-                    reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
-                    reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                    moveTo(12.0f, 16.0f)
-                    curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
-                    reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
-                    reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
-                    reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                }
-            }.also { _moreVert = it }
-        }
+    val MoreVert: ImageVector get() = Icons.Rounded.MoreVert
 
     private var _notificationsNone: ImageVector? = null
     val NotificationsNone: ImageVector
@@ -1340,30 +956,7 @@ object LitHubIcons {
             }.also { _notificationsNone = it }
         }
 
-    private var _person: ImageVector? = null
-    val Person: ImageVector
-        get() {
-            _person?.let { return it }
-            return materialIcon(name = "LitHub.Person") {
-                iconPath {
-                    moveTo(12.0f, 12.0f)
-                    curveToRelative(2.21f, 0.0f, 4.0f, -1.79f, 4.0f, -4.0f)
-                    reflectiveCurveToRelative(-1.79f, -4.0f, -4.0f, -4.0f)
-                    reflectiveCurveToRelative(-4.0f, 1.79f, -4.0f, 4.0f)
-                    reflectiveCurveToRelative(1.79f, 4.0f, 4.0f, 4.0f)
-                    close()
-                    moveTo(12.0f, 14.0f)
-                    curveToRelative(-2.67f, 0.0f, -8.0f, 1.34f, -8.0f, 4.0f)
-                    verticalLineToRelative(1.0f)
-                    curveToRelative(0.0f, 0.55f, 0.45f, 1.0f, 1.0f, 1.0f)
-                    horizontalLineToRelative(14.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
-                    verticalLineToRelative(-1.0f)
-                    curveToRelative(0.0f, -2.66f, -5.33f, -4.0f, -8.0f, -4.0f)
-                    close()
-                }
-            }.also { _person = it }
-        }
+    val Person: ImageVector get() = Icons.Rounded.Person
 
     private var _playCircle: ImageVector? = null
     val PlayCircle: ImageVector
@@ -1445,95 +1038,11 @@ object LitHubIcons {
             }.also { _schedule = it }
         }
 
-    private var _search: ImageVector? = null
-    val Search: ImageVector
-        get() {
-            _search?.let { return it }
-            return materialIcon(name = "LitHub.Search") {
-                iconPath {
-                    moveTo(15.5f, 14.0f)
-                    horizontalLineToRelative(-0.79f)
-                    lineToRelative(-0.28f, -0.27f)
-                    curveToRelative(1.2f, -1.4f, 1.82f, -3.31f, 1.48f, -5.34f)
-                    curveToRelative(-0.47f, -2.78f, -2.79f, -5.0f, -5.59f, -5.34f)
-                    curveToRelative(-4.23f, -0.52f, -7.79f, 3.04f, -7.27f, 7.27f)
-                    curveToRelative(0.34f, 2.8f, 2.56f, 5.12f, 5.34f, 5.59f)
-                    curveToRelative(2.03f, 0.34f, 3.94f, -0.28f, 5.34f, -1.48f)
-                    lineToRelative(0.27f, 0.28f)
-                    verticalLineToRelative(0.79f)
-                    lineToRelative(4.25f, 4.25f)
-                    curveToRelative(0.41f, 0.41f, 1.08f, 0.41f, 1.49f, 0.0f)
-                    curveToRelative(0.41f, -0.41f, 0.41f, -1.08f, 0.0f, -1.49f)
-                    lineTo(15.5f, 14.0f)
-                    close()
-                    moveTo(9.5f, 14.0f)
-                    curveTo(7.01f, 14.0f, 5.0f, 11.99f, 5.0f, 9.5f)
-                    reflectiveCurveTo(7.01f, 5.0f, 9.5f, 5.0f)
-                    reflectiveCurveTo(14.0f, 7.01f, 14.0f, 9.5f)
-                    reflectiveCurveTo(11.99f, 14.0f, 9.5f, 14.0f)
-                    close()
-                }
-            }.also { _search = it }
-        }
+    val Search: ImageVector get() = Icons.Rounded.Search
 
-    private var _share: ImageVector? = null
-    val Share: ImageVector
-        get() {
-            _share?.let { return it }
-            return materialIcon(name = "LitHub.Share") {
-                iconPath {
-                    moveTo(18.0f, 16.08f)
-                    curveToRelative(-0.76f, 0.0f, -1.44f, 0.3f, -1.96f, 0.77f)
-                    lineTo(8.91f, 12.7f)
-                    curveToRelative(0.05f, -0.23f, 0.09f, -0.46f, 0.09f, -0.7f)
-                    reflectiveCurveToRelative(-0.04f, -0.47f, -0.09f, -0.7f)
-                    lineToRelative(7.05f, -4.11f)
-                    curveToRelative(0.54f, 0.5f, 1.25f, 0.81f, 2.04f, 0.81f)
-                    curveToRelative(1.66f, 0.0f, 3.0f, -1.34f, 3.0f, -3.0f)
-                    reflectiveCurveToRelative(-1.34f, -3.0f, -3.0f, -3.0f)
-                    reflectiveCurveToRelative(-3.0f, 1.34f, -3.0f, 3.0f)
-                    curveToRelative(0.0f, 0.24f, 0.04f, 0.47f, 0.09f, 0.7f)
-                    lineTo(8.04f, 9.81f)
-                    curveTo(7.5f, 9.31f, 6.79f, 9.0f, 6.0f, 9.0f)
-                    curveToRelative(-1.66f, 0.0f, -3.0f, 1.34f, -3.0f, 3.0f)
-                    reflectiveCurveToRelative(1.34f, 3.0f, 3.0f, 3.0f)
-                    curveToRelative(0.79f, 0.0f, 1.5f, -0.31f, 2.04f, -0.81f)
-                    lineToRelative(7.12f, 4.16f)
-                    curveToRelative(-0.05f, 0.21f, -0.08f, 0.43f, -0.08f, 0.65f)
-                    curveToRelative(0.0f, 1.61f, 1.31f, 2.92f, 2.92f, 2.92f)
-                    reflectiveCurveToRelative(2.92f, -1.31f, 2.92f, -2.92f)
-                    reflectiveCurveToRelative(-1.31f, -2.92f, -2.92f, -2.92f)
-                    close()
-                }
-            }.also { _share = it }
-        }
+    val Share: ImageVector get() = Icons.Rounded.Share
 
-    private var _star: ImageVector? = null
-    val Star: ImageVector
-        get() {
-            _star?.let { return it }
-            return materialIcon(name = "LitHub.Star") {
-                iconPath {
-                    moveTo(12.0f, 17.27f)
-                    lineToRelative(4.15f, 2.51f)
-                    curveToRelative(0.76f, 0.46f, 1.69f, -0.22f, 1.49f, -1.08f)
-                    lineToRelative(-1.1f, -4.72f)
-                    lineToRelative(3.67f, -3.18f)
-                    curveToRelative(0.67f, -0.58f, 0.31f, -1.68f, -0.57f, -1.75f)
-                    lineToRelative(-4.83f, -0.41f)
-                    lineToRelative(-1.89f, -4.46f)
-                    curveToRelative(-0.34f, -0.81f, -1.5f, -0.81f, -1.84f, 0.0f)
-                    lineTo(9.19f, 8.63f)
-                    lineTo(4.36f, 9.04f)
-                    curveToRelative(-0.88f, 0.07f, -1.24f, 1.17f, -0.57f, 1.75f)
-                    lineToRelative(3.67f, 3.18f)
-                    lineToRelative(-1.1f, 4.72f)
-                    curveToRelative(-0.2f, 0.86f, 0.73f, 1.54f, 1.49f, 1.08f)
-                    lineTo(12.0f, 17.27f)
-                    close()
-                }
-            }.also { _star = it }
-        }
+    val Star: ImageVector get() = Icons.Rounded.Star
 
     private var _starBorder: ImageVector? = null
     val StarBorder: ImageVector
@@ -1933,39 +1442,6 @@ object LitHubIcons {
             }.also { _personAdd = it }
         }
 
-    private var _personRemove: ImageVector? = null
-    val PersonRemove: ImageVector
-        get() {
-            _personRemove?.let { return it }
-            return materialIcon(name = "LitHub.PersonRemove") {
-                iconPath {
-                    moveTo(14.0f, 8.0f)
-                    curveToRelative(0.0f, -2.21f, -1.79f, -4.0f, -4.0f, -4.0f)
-                    reflectiveCurveTo(6.0f, 5.79f, 6.0f, 8.0f)
-                    reflectiveCurveToRelative(1.79f, 4.0f, 4.0f, 4.0f)
-                    reflectiveCurveToRelative(4.0f, -1.79f, 4.0f, -4.0f)
-                    close()
-                    moveTo(2.0f, 18.0f)
-                    verticalLineToRelative(1.0f)
-                    curveToRelative(0.0f, 0.55f, 0.45f, 1.0f, 1.0f, 1.0f)
-                    horizontalLineToRelative(14.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
-                    verticalLineToRelative(-1.0f)
-                    curveToRelative(0.0f, -2.66f, -5.33f, -4.0f, -8.0f, -4.0f)
-                    reflectiveCurveToRelative(-8.0f, 1.34f, -8.0f, 4.0f)
-                    close()
-                    moveTo(18.0f, 10.0f)
-                    horizontalLineToRelative(4.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    horizontalLineToRelative(-4.0f)
-                    curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    close()
-                }
-            }.also { _personRemove = it }
-        }
-
     private var _dataObject: ImageVector? = null
     val DataObject: ImageVector
         get() {
@@ -2275,56 +1751,9 @@ object LitHubIcons {
             }.also { _business = it }
         }
 
-    private var _locationOn: ImageVector? = null
-    val LocationOn: ImageVector
-        get() {
-            _locationOn?.let { return it }
-            return materialIcon(name = "LitHub.LocationOn") {
-                iconPath {
-                    moveTo(12.0f, 2.0f)
-                    curveTo(8.13f, 2.0f, 5.0f, 5.13f, 5.0f, 9.0f)
-                    curveToRelative(0.0f, 4.17f, 4.42f, 9.92f, 6.24f, 12.11f)
-                    curveToRelative(0.4f, 0.48f, 1.13f, 0.48f, 1.53f, 0.0f)
-                    curveTo(14.58f, 18.92f, 19.0f, 13.17f, 19.0f, 9.0f)
-                    curveToRelative(0.0f, -3.87f, -3.13f, -7.0f, -7.0f, -7.0f)
-                    close()
-                    moveTo(12.0f, 11.5f)
-                    curveToRelative(-1.38f, 0.0f, -2.5f, -1.12f, -2.5f, -2.5f)
-                    reflectiveCurveToRelative(1.12f, -2.5f, 2.5f, -2.5f)
-                    reflectiveCurveToRelative(2.5f, 1.12f, 2.5f, 2.5f)
-                    reflectiveCurveToRelative(-1.12f, 2.5f, -2.5f, 2.5f)
-                    close()
-                }
-            }.also { _locationOn = it }
-        }
+    val LocationOn: ImageVector get() = Icons.Rounded.LocationOn
 
-    private var _edit: ImageVector? = null
-    val Edit: ImageVector
-        get() {
-            _edit?.let { return it }
-            return materialIcon(name = "LitHub.Edit") {
-                iconPath {
-                    moveTo(3.0f, 17.46f)
-                    verticalLineToRelative(3.04f)
-                    curveToRelative(0.0f, 0.28f, 0.22f, 0.5f, 0.5f, 0.5f)
-                    horizontalLineToRelative(3.04f)
-                    curveToRelative(0.13f, 0.0f, 0.26f, -0.05f, 0.35f, -0.15f)
-                    lineTo(17.81f, 9.94f)
-                    lineToRelative(-3.75f, -3.75f)
-                    lineTo(3.15f, 17.1f)
-                    curveToRelative(-0.1f, 0.1f, -0.15f, 0.22f, -0.15f, 0.36f)
-                    close()
-                    moveTo(20.71f, 7.04f)
-                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
-                    lineToRelative(-2.34f, -2.34f)
-                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
-                    lineToRelative(-1.83f, 1.83f)
-                    lineToRelative(3.75f, 3.75f)
-                    lineToRelative(1.83f, -1.83f)
-                    close()
-                }
-            }.also { _edit = it }
-        }
+    val Edit: ImageVector get() = Icons.Rounded.Edit
 
     private var _sort: ImageVector? = null
     val Sort: ImageVector
@@ -2358,38 +1787,6 @@ object LitHubIcons {
                     close()
                 }
             }.also { _sort = it }
-        }
-
-    private var _thumbUp: ImageVector? = null
-    val ThumbUp: ImageVector
-        get() {
-            _thumbUp?.let { return it }
-            return materialIcon(name = "LitHub.ThumbUp") {
-                iconPath {
-                    moveTo(13.12f, 2.06f)
-                    lineTo(7.58f, 7.6f)
-                    curveTo(7.21f, 7.97f, 7.0f, 8.48f, 7.0f, 9.01f)
-                    verticalLineTo(19.0f)
-                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
-                    horizontalLineToRelative(9.0f)
-                    curveToRelative(0.8f, 0.0f, 1.52f, -0.48f, 1.84f, -1.21f)
-                    lineToRelative(3.26f, -7.61f)
-                    curveTo(23.94f, 10.2f, 22.49f, 8.0f, 20.34f, 8.0f)
-                    horizontalLineToRelative(-5.65f)
-                    lineToRelative(0.95f, -4.58f)
-                    curveToRelative(0.1f, -0.5f, -0.05f, -1.01f, -0.41f, -1.37f)
-                    curveToRelative(-0.59f, -0.58f, -1.53f, -0.58f, -2.11f, 0.01f)
-                    close()
-                    moveTo(3.0f, 21.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    verticalLineToRelative(-8.0f)
-                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-                    reflectiveCurveToRelative(-2.0f, 0.9f, -2.0f, 2.0f)
-                    verticalLineToRelative(8.0f)
-                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
-                    close()
-                }
-            }.also { _thumbUp = it }
         }
 
     private var _download: ImageVector? = null
@@ -2562,34 +1959,6 @@ object LitHubIcons {
             }.also { _history = it }
         }
 
-    private var _bookmarkBorder: ImageVector? = null
-    val BookmarkBorder: ImageVector
-        get() {
-            _bookmarkBorder?.let { return it }
-            return materialIcon(name = "LitHub.BookmarkBorder") {
-                iconPath {
-                    moveTo(17.0f, 3.0f)
-                    horizontalLineTo(7.0f)
-                    curveTo(5.9f, 3.0f, 5.0f, 3.9f, 5.0f, 5.0f)
-                    verticalLineToRelative(16.0f)
-                    lineToRelative(7.0f, -3.0f)
-                    lineToRelative(7.0f, 3.0f)
-                    verticalLineTo(5.0f)
-                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                    moveTo(17.0f, 18.0f)
-                    lineToRelative(-5.0f, -2.18f)
-                    lineTo(7.0f, 18.0f)
-                    verticalLineTo(6.0f)
-                    curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
-                    horizontalLineToRelative(8.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    verticalLineToRelative(12.0f)
-                    close()
-                }
-            }.also { _bookmarkBorder = it }
-        }
-
     private var _gitPullRequest: ImageVector? = null
     val GitPullRequest: ImageVector
         get() {
@@ -2674,61 +2043,7 @@ object LitHubIcons {
             }.also { _gitMerge = it }
         }
 
-    private var _settings: ImageVector? = null
-    val Settings: ImageVector
-        get() {
-            _settings?.let { return it }
-            return materialIcon(name = "LitHub.Settings") {
-                iconPath {
-                    moveTo(19.14f, 12.94f)
-                    curveToRelative(0.04f, -0.3f, 0.06f, -0.61f, 0.06f, -0.94f)
-                    curveToRelative(0.0f, -0.32f, -0.02f, -0.64f, -0.07f, -0.94f)
-                    lineToRelative(2.03f, -1.58f)
-                    curveToRelative(0.18f, -0.14f, 0.23f, -0.41f, 0.12f, -0.61f)
-                    lineToRelative(-1.92f, -3.32f)
-                    curveToRelative(-0.12f, -0.22f, -0.37f, -0.29f, -0.59f, -0.22f)
-                    lineToRelative(-2.39f, 0.96f)
-                    curveToRelative(-0.5f, -0.38f, -1.03f, -0.7f, -1.62f, -0.94f)
-                    lineTo(14.4f, 2.81f)
-                    curveToRelative(-0.04f, -0.24f, -0.24f, -0.41f, -0.48f, -0.41f)
-                    horizontalLineToRelative(-3.84f)
-                    curveToRelative(-0.24f, 0.0f, -0.43f, 0.17f, -0.47f, 0.41f)
-                    lineTo(9.25f, 5.35f)
-                    curveTo(8.66f, 5.59f, 8.12f, 5.92f, 7.63f, 6.29f)
-                    lineTo(5.24f, 5.33f)
-                    curveToRelative(-0.22f, -0.08f, -0.47f, 0.0f, -0.59f, 0.22f)
-                    lineTo(2.74f, 8.87f)
-                    curveTo(2.62f, 9.08f, 2.66f, 9.34f, 2.86f, 9.48f)
-                    lineToRelative(2.03f, 1.58f)
-                    curveTo(4.84f, 11.36f, 4.8f, 11.69f, 4.8f, 12.0f)
-                    reflectiveCurveToRelative(0.02f, 0.64f, 0.07f, 0.94f)
-                    lineToRelative(-2.03f, 1.58f)
-                    curveToRelative(-0.18f, 0.14f, -0.23f, 0.41f, -0.12f, 0.61f)
-                    lineToRelative(1.92f, 3.32f)
-                    curveToRelative(0.12f, 0.22f, 0.37f, 0.29f, 0.59f, 0.22f)
-                    lineToRelative(2.39f, -0.96f)
-                    curveToRelative(0.5f, 0.38f, 1.03f, 0.7f, 1.62f, 0.94f)
-                    lineToRelative(0.36f, 2.54f)
-                    curveToRelative(0.05f, 0.24f, 0.24f, 0.41f, 0.48f, 0.41f)
-                    horizontalLineToRelative(3.84f)
-                    curveToRelative(0.24f, 0.0f, 0.44f, -0.17f, 0.47f, -0.41f)
-                    lineToRelative(0.36f, -2.54f)
-                    curveToRelative(0.59f, -0.24f, 1.13f, -0.56f, 1.62f, -0.94f)
-                    lineToRelative(2.39f, 0.96f)
-                    curveToRelative(0.22f, 0.08f, 0.47f, 0.0f, 0.59f, -0.22f)
-                    lineToRelative(1.92f, -3.32f)
-                    curveToRelative(0.12f, -0.22f, 0.07f, -0.47f, -0.12f, -0.61f)
-                    lineTo(19.14f, 12.94f)
-                    close()
-                    moveTo(12.0f, 15.6f)
-                    curveToRelative(-1.98f, 0.0f, -3.6f, -1.62f, -3.6f, -3.6f)
-                    reflectiveCurveToRelative(1.62f, -3.6f, 3.6f, -3.6f)
-                    reflectiveCurveToRelative(3.6f, 1.62f, 3.6f, 3.6f)
-                    reflectiveCurveTo(13.98f, 15.6f, 12.0f, 15.6f)
-                    close()
-                }
-            }.also { _settings = it }
-        }
+    val Settings: ImageVector get() = Icons.Rounded.Settings
 
     private var _deleteOutline: ImageVector? = null
     val DeleteOutline: ImageVector

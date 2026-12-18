@@ -1,11 +1,13 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.AuthSessionStore
+import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.OAuthTokenDto
 import com.lithub.android.core.network.UnauthorizedEventBus
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,7 @@ class DefaultAuthRepositoryTest {
         var token: String? = initialToken
         val cachedUserState = MutableStateFlow(initialUser)
         val clientIdState = MutableStateFlow<String?>(null)
+        var pendingPkce: PendingPkceSession? = null
         var clearCount: Int = 0
 
         override val oauthClientIdFlow: Flow<String?> = clientIdState
@@ -53,10 +56,15 @@ class DefaultAuthRepositoryTest {
         override suspend fun setCachedUser(user: GitHubUser?) {
             cachedUserState.value = user
         }
+        override suspend fun getPendingPkceSession(): PendingPkceSession? = pendingPkce
+        override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
+            pendingPkce = session
+        }
         override suspend fun clearAuthSession() {
             clearCount++
             token = null
             cachedUserState.value = null
+            pendingPkce = null
         }
     }
 
@@ -231,6 +239,141 @@ class DefaultAuthRepositoryTest {
             assertEquals(1, store.clearCount)
             assertEquals(1, clearLocalCount.get())
             assertEquals(AuthState.Error(DefaultAuthRepository.SESSION_EXPIRED_MESSAGE), repo.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `restoreSession keeps token and transitions to retryable Error on IOException when cachedUser is null`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = "ghp_valid", initialUser = null)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw IOException("Offline") },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+
+            assertEquals(0, store.clearCount)
+            assertEquals("ghp_valid", store.token)
+            assertEquals(0, clearLocalCount.get())
+            assertTrue("Expected AuthState.Error but got ${repo.authState.value}", repo.authState.value is AuthState.Error)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `PKCE session survives process death via AuthSessionStore and clears immediately on callback`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = null, initialUser = null)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var now = 1_000_000L
+
+        val oauthApi = Lazy {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "exchangePkceCode" -> OAuthTokenDto(accessToken = "gho_pkce_token")
+                    else -> throw UnsupportedOperationException("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+        val apiService = fakeApiService {
+            GitHubUserDto(id = 7, login = "pkce-user", name = "PKCE User", avatarUrl = "https://example/p.png")
+        }
+
+        try {
+            val firstInstance = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = apiService,
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { now },
+            )
+
+            val authUrl = firstInstance.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            assertTrue(!authUrl.isNullOrBlank())
+            val savedSession = store.pendingPkce
+            assertTrue(savedSession != null)
+
+            // Simulate process death by constructing a fresh DefaultAuthRepository sharing only the store
+            now += 60_000L
+            val secondInstance = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = apiService,
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { now },
+            )
+
+            secondInstance.completePkceCallback(code = "auth-code-123", state = savedSession!!.state)
+
+            assertNull(store.pendingPkce)
+            assertEquals("gho_pkce_token", store.token)
+            assertTrue(secondInstance.authState.value is AuthState.SignedIn)
+            assertEquals("pkce-user", (secondInstance.authState.value as AuthState.SignedIn).user.login)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `PKCE session expires after 10 minutes and signOut clears persisted PKCE session`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = null, initialUser = null)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var now = 2_000_000L
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API") },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { now },
+            )
+
+            repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            val expiredState = store.pendingPkce!!.state
+            now += DefaultAuthRepository.PKCE_SESSION_TTL_MS + 1L
+
+            repo.completePkceCallback(code = "late-code", state = expiredState)
+            assertNull(store.pendingPkce)
+            assertTrue(repo.authState.value is AuthState.Error)
+
+            repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            assertTrue(store.pendingPkce != null)
+            repo.signOut()
+            assertNull(store.pendingPkce)
+            assertEquals(AuthState.SignedOut, repo.authState.value)
         } finally {
             testScope.cancel()
         }

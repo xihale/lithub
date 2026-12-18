@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lithub.android.core.model.CodeTheme
@@ -28,7 +29,7 @@ private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataSt
 class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tokenCrypto: TokenCrypto,
-) : TokenProvider, AuthSessionStore {
+) : TokenProvider, UserPreferencesStore {
 
     private val tokenMutex = Mutex()
 
@@ -50,9 +51,14 @@ class UserPreferencesDataStore @Inject constructor(
         val USER_BIO = stringPreferencesKey("github_user_bio")
         val USER_PUBLIC_REPOS = intPreferencesKey("github_user_public_repos")
         val USER_FOLLOWERS = intPreferencesKey("github_user_followers")
+        val PKCE_CLIENT_ID = stringPreferencesKey("pkce_client_id")
+        val PKCE_CODE_VERIFIER = stringPreferencesKey("pkce_code_verifier")
+        val PKCE_STATE = stringPreferencesKey("pkce_state")
+        val PKCE_REDIRECT_URI = stringPreferencesKey("pkce_redirect_uri")
+        val PKCE_CREATED_AT_EPOCH_MS = longPreferencesKey("pkce_created_at_epoch_ms")
     }
 
-    val themeMode: Flow<ThemeMode> = context.litHubDataStore.data.map { prefs ->
+    override val themeMode: Flow<ThemeMode> = context.litHubDataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
         runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
     }
@@ -62,7 +68,7 @@ class UserPreferencesDataStore @Inject constructor(
         runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
     }
 
-    fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
+    override fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
 
     val accessTokenFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
         val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
@@ -89,13 +95,13 @@ class UserPreferencesDataStore @Inject constructor(
         )
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) {
+    override suspend fun setThemeMode(mode: ThemeMode) {
         context.litHubDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
-    suspend fun setCodeTheme(theme: CodeTheme) {
+    override suspend fun setCodeTheme(theme: CodeTheme) {
         context.litHubDataStore.edit { prefs ->
             prefs[Keys.CODE_THEME] = theme.name
         }
@@ -148,6 +154,41 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    override suspend fun getPendingPkceSession(): PendingPkceSession? {
+        val prefs = context.litHubDataStore.data.first()
+        val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return null
+        val encryptedVerifier = prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return null
+        val verifier = tokenCrypto.decrypt(encryptedVerifier)?.takeIf { it.isNotBlank() } ?: return null
+        val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return null
+        val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return null
+        val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return null
+        return PendingPkceSession(
+            clientId = clientId,
+            codeVerifier = verifier,
+            state = state,
+            redirectUri = redirectUri,
+            createdAtEpochMs = createdAt,
+        )
+    }
+
+    override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
+        context.litHubDataStore.edit { prefs ->
+            if (session == null) {
+                prefs.remove(Keys.PKCE_CLIENT_ID)
+                prefs.remove(Keys.PKCE_CODE_VERIFIER)
+                prefs.remove(Keys.PKCE_STATE)
+                prefs.remove(Keys.PKCE_REDIRECT_URI)
+                prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
+            } else {
+                prefs[Keys.PKCE_CLIENT_ID] = session.clientId
+                prefs[Keys.PKCE_CODE_VERIFIER] = tokenCrypto.encrypt(session.codeVerifier)
+                prefs[Keys.PKCE_STATE] = session.state
+                prefs[Keys.PKCE_REDIRECT_URI] = session.redirectUri
+                prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] = session.createdAtEpochMs
+            }
+        }
+    }
+
     override suspend fun clearAuthSession() {
         tokenMutex.withLock {
             clearAuthSessionLocked()
@@ -166,6 +207,11 @@ class UserPreferencesDataStore @Inject constructor(
             prefs.remove(Keys.USER_BIO)
             prefs.remove(Keys.USER_PUBLIC_REPOS)
             prefs.remove(Keys.USER_FOLLOWERS)
+            prefs.remove(Keys.PKCE_CLIENT_ID)
+            prefs.remove(Keys.PKCE_CODE_VERIFIER)
+            prefs.remove(Keys.PKCE_STATE)
+            prefs.remove(Keys.PKCE_REDIRECT_URI)
+            prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
         }
     }
 

@@ -22,6 +22,14 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var okHttpClient: Lazy<OkHttpClient>
 
+    private val imageOkHttpClient: OkHttpClient by lazy {
+        // Share the injected OkHttpClient's connection pool & dispatcher while stripping
+        // GitHubAuthInterceptor so GitHub Bearer tokens are never sent to external image hosts.
+        okHttpClient.get().newBuilder()
+            .apply { interceptors().clear() }
+            .build()
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEBUG) {
@@ -47,11 +55,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory {
                 add(SvgDecoder.Factory())
                 add(
                     OkHttpNetworkFetcherFactory(
-                        callFactory = {
-                            okHttpClient.get().newBuilder()
-                                .apply { interceptors().clear() }
-                                .build()
-                        },
+                        callFactory = { imageOkHttpClient },
                     ),
                 )
             }
