@@ -107,6 +107,10 @@ Map the Things 3 aesthetic cleanly onto official Android Jetpack Compose **Mater
 - **Target Frame:** Android portrait `412 × 915dp` (or `390 × 844dp`), edge-to-edge with dark status bar icons (`#1B2128` on `#F5F6F8`) in Light Mode and light icons (`#E8ECF0` on `#181B20`) in Dark Mode.
 - **Touch & Contrast:** Minimum `48dp × 48dp` interactive hit areas on all icon buttons, `SplitButton` segments, and diff line-comment triggers. Maintain WCAG AA (`>= 4.5:1`) contrast on all primary and secondary text.
 - **Offline-First Honesty:** Never show blank offline error walls; render cached grouped cards with a quiet `#ECEFF3` header pill (`"Offline · 2 queued"`) and subtle pending-sync badge on queued comments.
+- **Back Navigation Standard:** Every in-screen state that changes the visible hierarchy without pushing a Navigation 3 entry must explicitly handle system Back:
+  - Full-screen in-screen subpages / overlays (e.g., Repo subpages, Settings layers, User social subviews) must wrap their overlay in `LitHubPredictiveBackContainer(enabled = ..., onBack = ...)` so predictive-back edge swipes and system Back pop one layer at a time (including inner levels like code folders, commit details, or workflow runs).
+  - In-screen transient modes (e.g., Explore search mode, Inbox multi-select, Diff range selection) must register `LitHubBackHandler(enabled = ..., onBack = ...)` from `:core:designsystem` so Back exits the mode before popping the host screen or switching tabs.
+  - Modal bottom sheets and dialogs rely on their own window `onDismissRequest`; never stack a duplicate outer `BackHandler` on top of a `LitHubPredictiveBackContainer` for the same state.
 - **Do Not:**
   - Do not use heavy dark drop shadows or layered glowing cards.
   - Do not use neon accents, saturated full-bleed colored app bars, or decorative gradients.
