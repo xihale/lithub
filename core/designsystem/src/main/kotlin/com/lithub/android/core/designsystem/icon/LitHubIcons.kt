@@ -2138,4 +2138,31 @@ object LitHubIcons {
             }.also { _pause = it }
         }
 
+    private var _zen: ImageVector? = null
+    val Zen: ImageVector
+        get() {
+            _zen?.let { return it }
+            return materialIcon(name = "LitHub.Zen") {
+                strokePath(strokeWidth = 1.75f) {
+                    // Outer calm circle
+                    moveTo(12.0f, 3.5f)
+                    arcToRelative(8.5f, 8.5f, 0.0f, true, true, 0.0f, 17.0f)
+                    arcToRelative(8.5f, 8.5f, 0.0f, true, true, 0.0f, -17.0f)
+                    close()
+                    // Inner focus circle
+                    moveTo(12.0f, 7.75f)
+                    arcToRelative(4.25f, 4.25f, 0.0f, true, true, 0.0f, 8.5f)
+                    arcToRelative(4.25f, 4.25f, 0.0f, true, true, 0.0f, -8.5f)
+                    close()
+                }
+                iconPath {
+                    // Quiet center dot
+                    moveTo(12.0f, 10.75f)
+                    arcToRelative(1.25f, 1.25f, 0.0f, true, true, 0.0f, 2.5f)
+                    arcToRelative(1.25f, 1.25f, 0.0f, true, true, 0.0f, -2.5f)
+                    close()
+                }
+            }.also { _zen = it }
+        }
+
 }

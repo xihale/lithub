@@ -2,10 +2,13 @@ package com.lithub.android.feature.pr
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -64,8 +67,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -123,7 +130,23 @@ fun DiffReviewScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
+    var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    var isScrollChromeHidden by remember(repoFullName, prNumber) { mutableStateOf(false) }
+    val interactionActive = uiState.isSelectingRange ||
+        uiState.activeComposerLine != null ||
+        uiState.activeReplyThreadId != null
+    val hideTopChrome = zenMode.isImmersiveReadingActive && !interactionActive && isExplicitImmersive
+    val hideBottomChrome = zenMode.isImmersiveReadingActive && !interactionActive && (isExplicitImmersive || isScrollChromeHidden)
+    val compactHeader = zenMode.isImmersiveReadingActive && !interactionActive && (isExplicitImmersive || isScrollChromeHidden)
+
+    LaunchedEffect(zenMode.isImmersiveReadingActive) {
+        if (!zenMode.isImmersiveReadingActive) {
+            isExplicitImmersive = false
+            isScrollChromeHidden = false
+        }
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -132,6 +155,11 @@ fun DiffReviewScreen(
             viewModel.clearSnackbar()
         }
     }
+
+    LitHubBackHandler(
+        enabled = hideTopChrome && !uiState.isSelectingRange,
+        onBack = { isExplicitImmersive = false },
+    )
 
     LitHubBackHandler(
         enabled = uiState.isSelectingRange,
@@ -161,22 +189,31 @@ fun DiffReviewScreen(
                 .statusBarsPadding()
                 .imePadding(),
         ) {
-            DiffStickyHeader(
-                file = uiState.currentFile,
-                fileIndex = uiState.selectedFileIndex,
-                totalFiles = uiState.totalFiles,
-                viewedCount = uiState.viewedCount,
-                diffMode = uiState.diffMode,
-                wrapLines = uiState.wrapLines,
-                isSelectingRange = uiState.isSelectingRange,
-                rangeAnchorLine = uiState.rangeAnchorLine,
-                onBack = onBack,
-                onToggleViewed = viewModel::toggleCurrentFileViewed,
-                onSelectDiffMode = viewModel::setDiffMode,
-                onToggleWrap = viewModel::toggleWrapLines,
-                onToggleRangeSelect = viewModel::toggleRangeSelectionMode,
-                onCancelRangeSelect = viewModel::cancelRangeSelection,
-            )
+            AnimatedVisibility(
+                visible = !hideTopChrome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                DiffStickyHeader(
+                    file = uiState.currentFile,
+                    fileIndex = uiState.selectedFileIndex,
+                    totalFiles = uiState.totalFiles,
+                    viewedCount = uiState.viewedCount,
+                    diffMode = uiState.diffMode,
+                    wrapLines = uiState.wrapLines,
+                    isSelectingRange = uiState.isSelectingRange,
+                    rangeAnchorLine = uiState.rangeAnchorLine,
+                    compactMode = compactHeader,
+                    showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                    onEnterImmersive = { isExplicitImmersive = true },
+                    onBack = onBack,
+                    onToggleViewed = viewModel::toggleCurrentFileViewed,
+                    onSelectDiffMode = viewModel::setDiffMode,
+                    onToggleWrap = viewModel::toggleWrapLines,
+                    onToggleRangeSelect = viewModel::toggleRangeSelectionMode,
+                    onCancelRangeSelect = viewModel::cancelRangeSelection,
+                )
+            }
 
             val currentFile = uiState.currentFile
             val contentTargetKey = when {
@@ -257,8 +294,17 @@ fun DiffReviewScreen(
                             partitionThreadsForFile(targetFile.hunks, fileThreads)
                         }
                         val listState = rememberLazyListState()
+                        val fileScrollHidden = rememberZenScrollChromeHidden(
+                            listState = listState,
+                            enabled = zenMode.isImmersiveReadingActive && !interactionActive,
+                            resetKey = targetKey,
+                        )
+                        LaunchedEffect(fileScrollHidden) {
+                            isScrollChromeHidden = fileScrollHidden
+                        }
                         LaunchedEffect(targetKey) {
                             listState.scrollToItem(0)
+                            isScrollChromeHidden = false
                         }
                         LazyColumn(
                             state = listState,
@@ -398,14 +444,26 @@ fun DiffReviewScreen(
             LitHubSnackbar(snackbarData = data)
         }
 
-        DiffReviewFloatingDock(
-            canGoPrev = uiState.canGoPrev,
-            canGoNext = uiState.canGoNext,
-            onPrevClick = viewModel::previousFile,
-            onFilesClick = viewModel::openFileTreeSheet,
-            onNextClick = viewModel::nextFile,
-            onReviewClick = viewModel::openReviewSheet,
+        AnimatedVisibility(
+            visible = !hideBottomChrome,
+            enter = LitHubMotion.bottomBarEnter(),
+            exit = LitHubMotion.bottomBarExit(),
             modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            DiffReviewFloatingDock(
+                canGoPrev = uiState.canGoPrev,
+                canGoNext = uiState.canGoNext,
+                onPrevClick = viewModel::previousFile,
+                onFilesClick = viewModel::openFileTreeSheet,
+                onNextClick = viewModel::nextFile,
+                onReviewClick = viewModel::openReviewSheet,
+            )
+        }
+
+        ZenImmersiveRevealPill(
+            visible = hideTopChrome,
+            onReveal = { isExplicitImmersive = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
 
@@ -448,6 +506,9 @@ private fun DiffStickyHeader(
     wrapLines: Boolean,
     isSelectingRange: Boolean,
     rangeAnchorLine: Int?,
+    compactMode: Boolean = false,
+    showImmersiveToggle: Boolean = false,
+    onEnterImmersive: () -> Unit = {},
     onBack: () -> Unit,
     onToggleViewed: () -> Unit,
     onSelectDiffMode: (DiffViewMode) -> Unit,
@@ -583,6 +644,16 @@ private fun DiffStickyHeader(
                     }
                 }
 
+                if (showImmersiveToggle) {
+                    IconButton(onClick = onEnterImmersive) {
+                        Icon(
+                            imageVector = LitHubIcons.Zen,
+                            contentDescription = "Immersive reading",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 // Interactive Viewed checkbox pill with 48dp minimum touch target
                 Box(
                     modifier = Modifier
@@ -626,6 +697,11 @@ private fun DiffStickyHeader(
             }
 
             // Connected segmented toggle (Unified | Split) + Wrap toggle
+            AnimatedVisibility(
+                visible = !compactMode,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -759,6 +835,7 @@ private fun DiffStickyHeader(
                         }
                     }
                 }
+            }
             }
 
             if (isSelectingRange) {
@@ -2201,7 +2278,7 @@ private fun FileTreeBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubmitReviewBottomSheet(
     viewedCount: Int,
@@ -2214,7 +2291,6 @@ private fun SubmitReviewBottomSheet(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     val submitContainerColor by animateColorAsState(
         targetValue = when (selectedOption) {
@@ -2227,19 +2303,9 @@ private fun SubmitReviewBottomSheet(
     )
     val submitContentColor = MaterialTheme.colorScheme.onPrimary
 
-    LitHubModalBottomSheet(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2255,97 +2321,101 @@ private fun SubmitReviewBottomSheet(
                     tone = LitHubStatusTone.NEUTRAL,
                 )
             }
-
-            Surface(
-                shape = LitHubControlShape,
-                color = extended.subtlePill,
-                modifier = Modifier.fillMaxWidth(),
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                Surface(
+                    shape = LitHubControlShape,
+                    color = extended.subtlePill,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    DiffReviewSubmitOption.entries.forEach { option ->
-                        val selected = option == selectedOption
-                        val segmentBg by animateColorAsState(
-                            targetValue = if (selected) extended.cardSurface else Color.Transparent,
-                            animationSpec = colorSpec,
-                            label = "reviewOptionBg_${option.name}",
-                        )
-                        val segmentTextColor by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            animationSpec = colorSpec,
-                            label = "reviewOptionText_${option.name}",
-                        )
-                        Surface(
-                            onClick = { onSelectOption(option) },
-                            shape = LitHubControlShape,
-                            color = segmentBg,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .padding(horizontal = 6.dp),
-                                contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        DiffReviewSubmitOption.entries.forEach { option ->
+                            val selected = option == selectedOption
+                            val segmentBg by animateColorAsState(
+                                targetValue = if (selected) extended.cardSurface else Color.Transparent,
+                                animationSpec = colorSpec,
+                                label = "reviewOptionBg_${option.name}",
+                            )
+                            val segmentTextColor by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = colorSpec,
+                                label = "reviewOptionText_${option.name}",
+                            )
+                            Surface(
+                                onClick = { onSelectOption(option) },
+                                shape = LitHubControlShape,
+                                color = segmentBg,
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = segmentTextColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 40.dp)
+                                        .padding(horizontal = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = segmentTextColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                LitHubOutlinedTextField(
+                    value = summaryDraft,
+                    onValueChange = onSummaryChange,
+                    placeholder = {
+                        Text(
+                            text = "Optional summary note for the author…",
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-
-            LitHubOutlinedTextField(
-                value = summaryDraft,
-                onValueChange = onSummaryChange,
-                placeholder = {
-                    Text(
-                        text = "Optional summary note for the author…",
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                },
-                minLines = 3,
-                maxLines = 5,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onSubmit,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = submitContainerColor,
+                    contentColor = submitContentColor,
+                ),
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onSubmit,
-                    shape = LitHubControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = submitContainerColor,
-                        contentColor = submitContentColor,
-                    ),
-                ) {
-                    Text("Submit review")
-                }
+                Text("Submit review")
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

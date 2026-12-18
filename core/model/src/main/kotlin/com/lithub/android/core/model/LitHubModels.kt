@@ -54,6 +54,11 @@ enum class NotificationReason {
     STATE_CHANGE,
 }
 
+val NotificationReason.isHighSignalFocus: Boolean
+    get() = this == NotificationReason.REVIEW_REQUESTED ||
+        this == NotificationReason.ASSIGN ||
+        this == NotificationReason.MENTION
+
 @Serializable
 enum class DiffLineType {
     CONTEXT,

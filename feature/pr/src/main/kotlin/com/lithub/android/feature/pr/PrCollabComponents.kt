@@ -3,6 +3,9 @@ package com.lithub.android.feature.pr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,17 +20,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,15 +49,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,9 +79,12 @@ import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -831,62 +846,88 @@ internal fun EditCommentBottomSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = { if (!isSaving) onDismiss() },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Edit comment",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            LitHubOutlinedTextField(
-                value = bodyDraft,
-                onValueChange = onBodyChange,
-                label = { Text("Comment (Markdown)") },
-                minLines = 4,
-                maxLines = 10,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss, enabled = !isSaving) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "Edit comment",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            Button(
+                                onClick = onSave,
+                                enabled = bodyDraft.isNotBlank() && !isSaving,
+                                shape = LitHubControlShape,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            ) {
+                                if (isSaving) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Save",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(onClick = onDismiss, enabled = !isSaving) {
-                    Text("Cancel")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onSave,
-                    enabled = bodyDraft.isNotBlank() && !isSaving,
-                    shape = LitHubControlShape,
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text("Save")
-                    }
-                }
+                LitHubOutlinedTextField(
+                    value = bodyDraft,
+                    onValueChange = onBodyChange,
+                    label = { Text("Comment (Markdown)") },
+                    minLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -1394,7 +1435,7 @@ internal fun CheckRunDetailSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val externalUrlOpener = LocalExternalUrlOpener.current
     val isGitHubActions = check.appSlug.equals("github-actions", ignoreCase = true) && check.checkRunId > 0L
 
     val (statusIcon, statusTint, statusLabel) = when (check.status) {
@@ -1404,82 +1445,128 @@ internal fun CheckRunDetailSheet(
         CheckStatus.PENDING -> Triple(LitHubIcons.Schedule, extended.amber, "Pending")
     }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val meta = listOfNotNull(
+        statusLabel,
+        check.duration.takeIf { it.isNotBlank() },
+        check.appSlug?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = statusLabel,
+                                    tint = statusTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = check.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = meta,
+                                        style = LitHubMetaTextStyle,
+                                        color = extended.textTertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            if (isGitHubActions && !jobLogs.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText(check.name, jobLogs))
+                                        onLogsCopied()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ContentCopy,
+                                        contentDescription = "Copy logs",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { externalUrlOpener?.invoke(externalUrl) ?: onOpenUrl(externalUrl) }) {
+                                Icon(
+                                    imageVector = LitHubIcons.OpenInNew,
+                                    contentDescription = "Open check on GitHub",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = statusLabel,
-                    tint = statusTint,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = check.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = listOfNotNull(
-                        statusLabel,
-                        check.duration.takeIf { it.isNotBlank() },
-                        check.appSlug?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    Text(
-                        text = meta,
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                    )
-                }
-                val externalUrlOpener = LocalExternalUrlOpener.current
-                IconButton(onClick = { externalUrlOpener?.invoke(externalUrl) ?: onOpenUrl(externalUrl) }) {
-                    Icon(
-                        imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open check on GitHub",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
-                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!check.outputTitle.isNullOrBlank()) {
-                        Text(
-                            text = check.outputTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!check.outputTitle.isNullOrBlank()) {
+                            Text(
+                                text = check.outputTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        if (!check.outputSummary.isNullOrBlank()) {
+                            Text(
+                                text = check.outputSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    if (!check.outputSummary.isNullOrBlank()) {
-                        Text(
-                            text = check.outputSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 }
-            }
 
-            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-
-            // Annotations section
+                // Annotations section
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (annotations.isNotEmpty()) "Annotations (${annotations.size})" else "Annotations",
@@ -1676,13 +1763,12 @@ internal fun CheckRunDetailSheet(
                                 border = BorderStroke(0.5.dp, extended.hairline),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 320.dp),
+                                    .heightIn(min = 200.dp),
                             ) {
                                 SelectionContainer {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState())
                                             .horizontalScroll(rememberScrollState())
                                             .padding(10.dp),
                                     ) {
@@ -1706,7 +1792,145 @@ internal fun CheckRunDetailSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+private val LowSignalPrTimelineEventTypes = setOf(
+    "labeled",
+    "unlabeled",
+    "referenced",
+    "milestoned",
+    "demilestoned",
+    "assigned",
+    "unassigned",
+    "renamed",
+    "review_requested",
+    "review_request_removed",
+    "subscribed",
+    "unsubscribed",
+    "mentioned",
+    "base_ref_changed",
+    "head_ref_deleted",
+    "head_ref_restored",
+    "convert_to_draft",
+    "ready_for_review",
+    "auto_merge_enabled",
+    "auto_merge_disabled",
+)
+
+internal fun isLowSignalPrTimelineEvent(event: PrTimelineEvent): Boolean =
+    event.eventType.lowercase() in LowSignalPrTimelineEventTypes
+
+/**
+ * Tracks whether reading chrome should auto-hide based on scroll direction.
+ * Hides after scrolling down past item 1 (or > 96px downward delta) and immediately
+ * reveals when scrolling back up or returning to the top.
+ */
+@Composable
+internal fun rememberZenScrollChromeHidden(
+    listState: LazyListState,
+    enabled: Boolean,
+    resetKey: Any? = Unit,
+): Boolean {
+    var hidden by remember(resetKey) { mutableStateOf(false) }
+    var prevIndex by remember(resetKey) { mutableIntStateOf(0) }
+    var prevOffset by remember(resetKey) { mutableIntStateOf(0) }
+    var downDelta by remember(resetKey) { mutableIntStateOf(0) }
+
+    LaunchedEffect(enabled, listState, resetKey) {
+        if (!enabled) {
+            hidden = false
+            downDelta = 0
+            return@LaunchedEffect
+        }
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (index == 0 && offset < 48) {
+                    hidden = false
+                    downDelta = 0
+                } else {
+                    val delta = when {
+                        index > prevIndex -> 120
+                        index < prevIndex -> -120
+                        else -> offset - prevOffset
+                    }
+                    when {
+                        delta > 0 -> {
+                            downDelta += delta
+                            if ((index >= 1 || downDelta > 96) && downDelta > 96) {
+                                hidden = true
+                            }
+                        }
+                        delta < -12 -> {
+                            hidden = false
+                            downDelta = 0
+                        }
+                    }
+                }
+                prevIndex = index
+                prevOffset = offset
+            }
+    }
+    return enabled && hidden
+}
+
+/**
+ * Whisper-quiet floating pill to exit explicit Immersive Reading mode.
+ * Maintains a 48dp minimum touch target with a calm 36dp visual pill height.
+ */
+@Composable
+internal fun ZenImmersiveRevealPill(
+    visible: Boolean,
+    onReveal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(end = 12.dp, bottom = 12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button, onClick = onReveal),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 0.dp,
+                shadowElevation = 1.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Zen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Show controls",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

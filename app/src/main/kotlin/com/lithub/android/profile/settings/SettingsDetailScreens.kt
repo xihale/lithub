@@ -37,6 +37,154 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
+
+@Composable
+fun ZenModeSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
+    val haptics = rememberLitHubHaptics()
+    val config = state.zenMode
+    val selectedPreset = when (config) {
+        ZenModeConfig.Default -> ZenModeConfig.Default
+        ZenModeConfig.Reader -> ZenModeConfig.Reader
+        ZenModeConfig.Off -> ZenModeConfig.Off
+        else -> null
+    }
+
+    SettingsSubScreenScaffold(
+        title = SettingsCategory.ZEN.title,
+        onBack = onBack,
+    ) {
+        item(key = "zen-preview") {
+            ZenModePreviewCard(config = config)
+        }
+
+        item(key = "zen-master") {
+            SettingsGroupLabel(title = "Overview")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.Zen,
+                    title = "Zen Mode",
+                    subtitle = "Calm, low-noise GitHub workspace (enabled by default)",
+                    checked = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleZenMode(checked)
+                    },
+                )
+            }
+        }
+
+        item(key = "zen-pillars") {
+            SettingsGroupLabel(title = "Focus pillars")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = LitHubIcons.VisibilityOff,
+                    title = "Hide social metrics",
+                    subtitle = "Hide star, fork, watcher, and follower counts; replace numeric unread badges with a quiet dot",
+                    checked = config.hideSocialMetrics,
+                    enabled = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleZenHideSocialMetrics(checked)
+                    },
+                )
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.Description,
+                    title = "Minimalist UI",
+                    subtitle = "Streamline secondary card metadata, soften chip colors, and spotlight Today, Inbox, and PRs",
+                    checked = config.minimalistUi,
+                    enabled = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleZenMinimalistUi(checked)
+                    },
+                )
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.Code,
+                    title = "Immersive reading",
+                    subtitle = "Collapse top and bottom chrome while reading code, diffs, issues, and PRs, with one-tap reveal",
+                    checked = config.immersiveReading,
+                    enabled = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleZenImmersiveReading(checked)
+                    },
+                )
+
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.Inbox,
+                    title = "Focus filtering",
+                    subtitle = "Prioritize assigned, review-requested, and mentioned items while tucking lower-priority updates",
+                    checked = config.focusFiltering,
+                    enabled = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleZenFocusFiltering(checked)
+                    },
+                )
+            }
+        }
+
+        item(key = "zen-presets") {
+            SettingsGroupLabel(title = "Presets")
+            SettingsGroupCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingsSegmentedRow<ZenModeConfig?>(
+                        options = listOf(
+                            ZenModeConfig.Default to "Full Zen",
+                            ZenModeConfig.Reader to "Reader",
+                            ZenModeConfig.Off to "Standard",
+                        ),
+                        selected = selectedPreset,
+                        onSelect = { preset ->
+                            if (preset != null) {
+                                haptics.segmentTick()
+                                callbacks.onApplyZenPreset(preset)
+                            }
+                        },
+                    )
+                    AnimatedVisibility(visible = config != ZenModeConfig.Default) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    callbacks.onApplyZenPreset(ZenModeConfig.Default)
+                                },
+                            ) {
+                                Text(
+                                    text = "Restore default (Full Zen)",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun AppearanceSettingsScreen(

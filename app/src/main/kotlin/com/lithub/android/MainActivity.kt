@@ -27,6 +27,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -35,16 +36,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -135,10 +141,13 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalZenMode
 import com.lithub.android.core.designsystem.theme.ThemeContrast
+import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.feature.inbox.InboxScreen
 import com.lithub.android.feature.pr.DiffReviewScreen
 import com.lithub.android.feature.pr.IssueDetailScreen
@@ -170,6 +179,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -186,6 +196,7 @@ private data class RootThemeState(
     val svgDarkModeAdaptation: String = UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
     val openLinksInCustomTabs: Boolean = true,
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
+    val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val isLoaded: Boolean = false,
 )
 
@@ -336,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.defaultStartTab,
                     ::RootBehaviorPrefs,
                 )
-                combine(visualFlow, behaviorFlow) { visual, behavior ->
+                combine(visualFlow, behaviorFlow, prefs.zenModeConfig) { visual, behavior, zenMode ->
                     RootThemeState(
                         themeMode = visual.themeMode,
                         codeTheme = visual.codeTheme,
@@ -348,6 +359,7 @@ class MainActivity : AppCompatActivity() {
                         svgDarkModeAdaptation = behavior.svgDarkModeAdaptation,
                         openLinksInCustomTabs = behavior.openLinksInCustomTabs,
                         defaultStartTab = behavior.defaultStartTab,
+                        zenMode = zenMode,
                         isLoaded = true,
                     )
                 }.distinctUntilChanged()
@@ -374,11 +386,13 @@ class MainActivity : AppCompatActivity() {
                 reducedMotion = themeState.reducedMotionEnabled,
                 hapticFeedbackEnabled = themeState.hapticFeedbackEnabled,
                 codeTheme = themeState.codeTheme,
+                zenMode = themeState.zenMode,
             ) {
                 CompositionLocalProvider(
                     LocalSvgAdaptationMode provides SvgAdaptationMode.fromStorageValue(
                         themeState.svgDarkModeAdaptation,
                     ),
+                    LocalZenMode provides themeState.zenMode,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         LitHubApp(
@@ -556,6 +570,7 @@ private fun LitHubApp(
 
             "signed-in" -> {
                 LitHubAppShell(
+                    repository = repository,
                     pendingDeepLinkRoute = pendingDeepLinkRoute,
                     screenshotEvents = screenshotEvents,
                     openLinksInCustomTabs = openLinksInCustomTabs,
@@ -711,6 +726,7 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LitHubAppShell(
+    repository: Lazy<LitHubRepository>,
     pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
     screenshotEvents: SharedFlow<Unit>,
     openLinksInCustomTabs: Boolean,
@@ -722,6 +738,14 @@ private fun LitHubAppShell(
     val context = LocalContext.current
     val haptics = rememberLitHubHaptics()
     val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
+    val zenMode = LitHubTheme.zenMode
+    val unreadCountFlow = remember(repository) {
+        repository.get()
+            .observeNotifications()
+            .map { list -> list.count { it.isUnread && !it.isDone } }
+            .distinctUntilChanged()
+    }
+    val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     val shellSnackbarHostState = remember { SnackbarHostState() }
     var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(false) }
     var selectedTabName by rememberSaveable { mutableStateOf(TopLevelTab.TODAY.name) }
@@ -1043,11 +1067,19 @@ private fun LitHubAppShell(
                                     animationSpec = LitHubMotion.ColorSpec,
                                     label = "bottom-nav-item-color",
                                 )
+                                val tabContentDescription = navTabContentDescription(
+                                    tab = tab,
+                                    unreadCount = unreadNotificationCount,
+                                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                                )
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .lithubPressScale(interactionSource, pressedScale = 0.94f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = tabContentDescription
+                                        }
                                         .selectable(
                                             selected = selected,
                                             onClick = {
@@ -1063,11 +1095,12 @@ private fun LitHubAppShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
+                                    NavTabIconWithBadge(
+                                        tab = tab,
                                         tint = itemColor,
-                                        modifier = Modifier.size(22.dp),
+                                        unreadCount = unreadNotificationCount,
+                                        hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                                        cutoutColor = extended.cardSurface,
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
@@ -1347,10 +1380,17 @@ private fun LitHubAppShell(
                                 }
                             },
                             icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(22.dp),
+                                NavTabIconWithBadge(
+                                    tab = tab,
+                                    tint = null,
+                                    unreadCount = unreadNotificationCount,
+                                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                                    cutoutColor = extended.cardSurface,
+                                    accessibilityLabel = navTabContentDescription(
+                                        tab = tab,
+                                        unreadCount = unreadNotificationCount,
+                                        hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                                    ),
                                 )
                             },
                             label = {
@@ -1506,6 +1546,80 @@ private class TabLifecycleOwner : LifecycleOwner {
             registry.currentState = target
         }
     }
+}
+
+@Composable
+private fun NavTabIconWithBadge(
+    tab: TopLevelTab,
+    tint: Color?,
+    unreadCount: Int,
+    hideSocialMetrics: Boolean,
+    cutoutColor: Color,
+    accessibilityLabel: String? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val showInboxBadge = tab == TopLevelTab.INBOX && unreadCount > 0
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = accessibilityLabel,
+            tint = tint ?: androidx.compose.material3.LocalContentColor.current,
+            modifier = Modifier.size(22.dp),
+        )
+        if (showInboxBadge) {
+            if (hideSocialMetrics) {
+                // Quiet 6dp Things Blue dot with 1.5dp cutout ring (no red, no count)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-1).dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(cutoutColor)
+                        .padding(1.5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            } else {
+                val badgeText = if (unreadCount > 99) "99+" else unreadCount.toString()
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 9.dp, y = (-4).dp)
+                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .clip(CircleShape)
+                        .background(extended.coral)
+                        .border(width = 1.dp, color = cutoutColor, shape = CircleShape)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun navTabContentDescription(
+    tab: TopLevelTab,
+    unreadCount: Int,
+    hideSocialMetrics: Boolean,
+): String = when {
+    tab == TopLevelTab.INBOX && unreadCount > 0 && hideSocialMetrics ->
+        "Inbox, new notifications"
+    tab == TopLevelTab.INBOX && unreadCount > 0 ->
+        "Inbox, $unreadCount unread"
+    else -> tab.label
 }
 
 @Composable

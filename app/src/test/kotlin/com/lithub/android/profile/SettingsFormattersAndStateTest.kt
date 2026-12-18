@@ -7,6 +7,7 @@ import com.lithub.android.core.designsystem.component.SvgDarkModeRewriter
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
@@ -35,6 +36,7 @@ class SettingsFormattersAndStateTest {
         )
         assertEquals(
             listOf(
+                SettingsCategory.ZEN,
                 SettingsCategory.APPEARANCE,
                 SettingsCategory.READING,
                 SettingsCategory.ACCOUNTS,
@@ -88,6 +90,9 @@ class SettingsFormattersAndStateTest {
         assertFalse(state.reducedMotionEnabled)
         assertEquals(UserPreferencesDataStore.CONTRAST_STANDARD, state.themeContrast)
         assertEquals(UserPreferencesDataStore.START_TAB_TODAY, state.defaultStartTab)
+        assertEquals(ZenModeConfig.Default, state.zenMode)
+        assertTrue(state.zenMode.enabled)
+        assertEquals(4, state.zenMode.activePillarCount)
         assertEquals(StoredAccount.DEFAULT_HOST, state.activeHost)
         assertEquals(StoredAccount.DEFAULT_API_BASE_URL, state.activeApiBaseUrl)
     }
@@ -219,5 +224,33 @@ class SettingsFormattersAndStateTest {
             assertEquals(3, codeThemeSwatches(theme, isDark = false).size)
             assertEquals(3, codeThemeSwatches(theme, isDark = true).size)
         }
+    }
+
+    @Test
+    fun zenModeSummaryFormatsActivePillarsAndStates() {
+        assertEquals(
+            "On · All 4 pillars active",
+            SettingsFormatters.zenModeSummary(ZenModeConfig.Default),
+        )
+        assertEquals(
+            "On · 2 of 4 pillars",
+            SettingsFormatters.zenModeSummary(ZenModeConfig.Reader),
+        )
+        assertEquals(
+            "On · No pillars enabled",
+            SettingsFormatters.zenModeSummary(
+                ZenModeConfig(
+                    enabled = true,
+                    hideSocialMetrics = false,
+                    minimalistUi = false,
+                    immersiveReading = false,
+                    focusFiltering = false,
+                ),
+            ),
+        )
+        assertEquals(
+            "Off",
+            SettingsFormatters.zenModeSummary(ZenModeConfig.Off),
+        )
     }
 }

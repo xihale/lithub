@@ -59,6 +59,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
@@ -77,32 +78,7 @@ private val StatusEmojiPresets: List<Pair<String, String>> = listOf(
     "💬" to "Available",
 )
 
-private val ShortcodeToEmoji: Map<String, String> = mapOf(
-    ":dart:" to "🎯",
-    ":house:" to "🏠",
-    ":house_with_garden:" to "🏡",
-    ":palm_tree:" to "🌴",
-    ":computer:" to "💻",
-    ":coffee:" to "☕",
-    ":speech_balloon:" to "💬",
-    ":thought_balloon:" to "💭",
-    ":calendar:" to "📅",
-    ":rocket:" to "🚀",
-    ":sparkles:" to "✨",
-    ":fire:" to "🔥",
-    ":headphones:" to "🎧",
-    ":no_entry:" to "⛔",
-    ":face_with_thermometer:" to "🤒",
-    ":sleeping:" to "😴",
-    ":hammer_and_wrench:" to "🛠️",
-    ":books:" to "📚",
-)
-
-internal fun resolveStatusEmoji(raw: String?): String {
-    val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty()) return ""
-    return ShortcodeToEmoji[trimmed.lowercase()] ?: trimmed
-}
+internal fun resolveStatusEmoji(raw: String?): String = GitHubEmoji.resolveShortcode(raw)
 
 @Composable
 internal fun UserStatusPill(
@@ -970,7 +946,7 @@ private fun OrgTeamRow(
             )
         }
 
-        if (team.membersCount > 0 || team.reposCount > 0) {
+        if (!LitHubTheme.zenMode.isHideSocialMetricsActive && (team.membersCount > 0 || team.reposCount > 0)) {
             Spacer(modifier = Modifier.height(2.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

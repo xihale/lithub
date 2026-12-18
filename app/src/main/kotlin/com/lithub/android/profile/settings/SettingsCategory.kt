@@ -3,6 +3,7 @@ package com.lithub.android.profile.settings
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 
 /**
  * Top-level hierarchical destinations inside LitHub Settings.
@@ -12,6 +13,10 @@ enum class SettingsCategory(
     val title: String,
     val description: String,
 ) {
+    ZEN(
+        title = "Zen Mode",
+        description = "Calm anti-noise, minimalist UI, immersive reading & focus filtering",
+    ),
     APPEARANCE(
         title = "Appearance & Display",
         description = "Theme, Pure Black OLED, Dynamic Color, language, motion & haptics",
@@ -56,6 +61,7 @@ enum class SettingsGroup(
     CORE(
         title = "Core & Personalization",
         categories = listOf(
+            SettingsCategory.ZEN,
             SettingsCategory.APPEARANCE,
             SettingsCategory.READING,
             SettingsCategory.ACCOUNTS,
@@ -130,6 +136,13 @@ object SettingsFormatters {
         "EXPLORE" -> "Explore"
         "PROFILE" -> "Profile"
         else -> "Today"
+    }
+
+    fun zenModeSummary(config: ZenModeConfig): String = when {
+        !config.enabled -> "Off"
+        config.activePillarCount == 4 -> "On · All 4 pillars active"
+        config.activePillarCount == 0 -> "On · No pillars enabled"
+        else -> "On · ${config.activePillarCount} of 4 pillars"
     }
 
     fun appearanceSummary(

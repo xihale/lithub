@@ -16,6 +16,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.ZenModeConfig
 
 enum class ThemeContrast(val storageValue: String) {
     STANDARD("STANDARD"),
@@ -35,6 +36,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
 val LocalThemeContrast = staticCompositionLocalOf { ThemeContrast.STANDARD }
 val LocalPureBlackDarkMode = staticCompositionLocalOf { false }
+val LocalZenMode = staticCompositionLocalOf { ZenModeConfig.Default }
 
 private object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
@@ -50,6 +52,7 @@ fun LitHubTheme(
     reducedMotion: Boolean = false,
     hapticFeedbackEnabled: Boolean = true,
     codeTheme: CodeTheme = CodeTheme.VITESSE,
+    zenMode: ZenModeConfig = ZenModeConfig.Default,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -82,6 +85,7 @@ fun LitHubTheme(
         LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
         LocalThemeContrast provides themeContrast,
         LocalPureBlackDarkMode provides effectivePureBlack,
+        LocalZenMode provides zenMode,
         LocalHapticFeedback provides effectiveHaptics,
     ) {
         MaterialExpressiveTheme(
@@ -124,4 +128,9 @@ object LitHubTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalPureBlackDarkMode.current
+
+    val zenMode: ZenModeConfig
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalZenMode.current
 }

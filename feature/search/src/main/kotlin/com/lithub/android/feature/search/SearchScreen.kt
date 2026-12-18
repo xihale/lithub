@@ -21,13 +21,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,12 +53,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,13 +109,15 @@ import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -430,7 +434,7 @@ fun SearchCodeScreen(
                         .nestedScroll(scrollDismissKeyboardConnection),
                 )
             } else {
-                PullToRefreshBox(
+                LitHubPullToRefreshBox(
                     isRefreshing = isPullRefreshing,
                     onRefresh = {
                         if (uiState.query.isBlank()) {
@@ -1424,10 +1428,13 @@ private fun ExploreTopicCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val minimalistUi = LitHubTheme.zenMode.isMinimalistUiActive
     val motionScheme = MaterialTheme.motionScheme
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
+        } else if (minimalistUi) {
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             extended.cardSurface
         },
@@ -1437,6 +1444,8 @@ private fun ExploreTopicCard(
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        } else if (minimalistUi) {
+            MaterialTheme.colorScheme.outlineVariant
         } else {
             extended.cardBorder
         },
@@ -1485,7 +1494,11 @@ private fun ExploreTopicCard(
                     modifier = Modifier
                         .size(26.dp)
                         .background(
-                            color = accentColor.copy(alpha = if (selected) 0.2f else 0.12f),
+                            color = if (minimalistUi && !selected) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                accentColor.copy(alpha = if (selected) 0.2f else 0.12f)
+                            },
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -1497,7 +1510,11 @@ private fun ExploreTopicCard(
                             imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp),
-                            tint = accentColor,
+                            tint = if (minimalistUi && !selected) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                accentColor
+                            },
                         )
                     }
                 }
@@ -1549,7 +1566,6 @@ private fun ExploreTopicPickerSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
     val trimmedQuery = searchQuery.trim()
     val customSlugCandidate = remember(trimmedQuery) {
@@ -1559,172 +1575,199 @@ private fun ExploreTopicPickerSheet(
         customSlugCandidate.isNotEmpty() && topics.any { it.id.equals(customSlugCandidate, ignoreCase = true) }
     }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "GitHub Topics",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (trimmedQuery.isEmpty()) {
-                            "Browse featured topics or search any topic on GitHub"
-                        } else {
-                            "Searching all GitHub topics for \"$trimmedQuery\""
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = "GitHub Topics",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (trimmedQuery.isEmpty()) {
+                                        "Browse featured or search any topic"
+                                    } else {
+                                        "Searching for \"$trimmedQuery\""
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        actions = {
+                            if (selectedTopic != null) {
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onSelectTopic(null) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        },
                     )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
-                if (selectedTopic != null) {
-                    Text(
-                        text = "Reset",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSelectTopic(null) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Surface(
+            },
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = extended.surfaceInset,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
-                Row(
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 20.dp)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = extended.surfaceInset,
+                    border = BorderStroke(0.5.dp, extended.cardBorder),
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                        tint = extended.textTertiary,
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search all GitHub topics (e.g. docker, ai, game)…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
                         Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Clear topic search",
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .clickable { onSearchQueryChange("") },
+                            imageVector = LitHubIcons.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
                             tint = extended.textTertiary,
                         )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            when {
-                isLoading && topics.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(26.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                errorMessage != null && topics.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Surface(
-                            onClick = onRetry,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Text(
-                                text = "Retry",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search all GitHub topics (e.g. docker, ai, game)…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = extended.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Clear topic search",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onSearchQueryChange("") },
+                                tint = extended.textTertiary,
                             )
                         }
                     }
                 }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 460.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp),
-                    ) {
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                when {
+                    isLoading && topics.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(26.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    errorMessage != null && topics.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                onClick = onRetry,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "Retry",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                        ) {
                         if (trimmedQuery.isEmpty()) {
                             item(key = "sheet-header-featured") {
                                 LitHubSectionHeader(
@@ -1923,6 +1966,7 @@ private fun ExploreTopicPickerSheet(
                 }
             }
         }
+    }
     }
 }
 
@@ -2571,22 +2615,24 @@ private fun UserResultCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.1.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                if (!LitHubTheme.zenMode.isMinimalistUiActive || user.type.equals("Organization", ignoreCase = true)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 0.1.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             val secondaryText = user.name.ifBlank { user.bio }

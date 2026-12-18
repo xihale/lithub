@@ -361,6 +361,94 @@ class InboxViewModelTest {
         }
     }
 
+    @Test
+    fun partitionFocusNotifications_splitsHighSignalDirectFromOtherUpdates_andPreservesOrder() {
+        val items = listOf(
+            NotificationItem(
+                id = "c1",
+                repoFullName = "acme/app",
+                title = "CI passed",
+                subjectType = "CheckSuite",
+                subjectNumber = null,
+                reason = NotificationReason.CI_ACTIVITY,
+                authorLogin = "ci",
+                updatedAtRelative = "1m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "r1",
+                repoFullName = "acme/app",
+                title = "Review PR #1",
+                subjectType = "PullRequest",
+                subjectNumber = 1,
+                reason = NotificationReason.REVIEW_REQUESTED,
+                authorLogin = "alice",
+                updatedAtRelative = "2m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "s1",
+                repoFullName = "acme/app",
+                title = "PR merged",
+                subjectType = "PullRequest",
+                subjectNumber = 2,
+                reason = NotificationReason.STATE_CHANGE,
+                authorLogin = "bob",
+                updatedAtRelative = "3m ago",
+                isUnread = false,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "a1",
+                repoFullName = "acme/app",
+                title = "Assigned #3",
+                subjectType = "Issue",
+                subjectNumber = 3,
+                reason = NotificationReason.ASSIGN,
+                authorLogin = "carol",
+                updatedAtRelative = "4m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "m1",
+                repoFullName = "acme/app",
+                title = "Mentioned in #4",
+                subjectType = "Issue",
+                subjectNumber = 4,
+                reason = NotificationReason.MENTION,
+                authorLogin = "dave",
+                updatedAtRelative = "5m ago",
+                isUnread = false,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "cm1",
+                repoFullName = "acme/app",
+                title = "Comment on #5",
+                subjectType = "Issue",
+                subjectNumber = 5,
+                reason = NotificationReason.COMMENT,
+                authorLogin = "eve",
+                updatedAtRelative = "6m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+        )
+
+        val (direct, other) = partitionFocusNotifications(items)
+        assertEquals(listOf("r1", "a1", "m1"), direct.map { it.id })
+        assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 

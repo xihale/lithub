@@ -1,5 +1,10 @@
 package com.lithub.android.feature.pr
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.union
@@ -26,6 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -42,13 +49,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,24 +64,30 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.IssueDetail
@@ -112,8 +124,31 @@ fun IssueDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
     val commentFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
+    val isScrollChromeHidden = rememberZenScrollChromeHidden(
+        listState = listState,
+        enabled = zenMode.isImmersiveReadingActive,
+        resetKey = "$owner/$repo#$issueNumber",
+    )
+    val hideTopChrome = zenMode.isImmersiveReadingActive && isExplicitImmersive
+    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
+        uiState.commentDraft.isBlank() &&
+        (isExplicitImmersive || isScrollChromeHidden)
+
+    LaunchedEffect(zenMode.isImmersiveReadingActive) {
+        if (!zenMode.isImmersiveReadingActive) {
+            isExplicitImmersive = false
+        }
+    }
+
+    LitHubBackHandler(
+        enabled = hideTopChrome,
+        onBack = { isExplicitImmersive = false },
+    )
 
     LaunchedEffect(uiState.commentFocusRequestId) {
         if (uiState.commentFocusRequestId > 0) {
@@ -127,11 +162,17 @@ fun IssueDetailScreen(
         viewModel.clearSnackbar()
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
+            AnimatedVisibility(
+                visible = !hideTopChrome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
             Box(modifier = Modifier.statusBarsPadding()) {
                 IssueDetailTopBar(
                     owner = owner,
@@ -143,6 +184,8 @@ fun IssueDetailScreen(
                     isLocked = uiState.issue?.locked == true,
                     isUpdatingState = uiState.isUpdatingState,
                     isUpdatingLock = uiState.isUpdatingLock,
+                    showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                    onEnterImmersive = { isExplicitImmersive = true },
                     onBack = onBack,
                     onRepoClick = { onRepoClick(owner, repo) },
                     onEditClick = viewModel::openEditSheet,
@@ -150,6 +193,7 @@ fun IssueDetailScreen(
                     onLockClick = viewModel::openLockDialog,
                     onUnlockClick = viewModel::unlockIssue,
                 )
+            }
             }
         },
         snackbarHost = {
@@ -161,7 +205,11 @@ fun IssueDetailScreen(
             }
         },
         bottomBar = {
-            if (uiState.issue != null) {
+            AnimatedVisibility(
+                visible = uiState.issue != null && !hideBottomChrome,
+                enter = LitHubMotion.bottomBarEnter(),
+                exit = LitHubMotion.bottomBarExit(),
+            ) {
                 IssueFloatingCommentBar(
                     draft = uiState.commentDraft,
                     isPosting = uiState.isPostingComment,
@@ -172,11 +220,12 @@ fun IssueDetailScreen(
             }
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
             when {
@@ -217,6 +266,7 @@ fun IssueDetailScreen(
                         "https://github.com/$owner/$repo/blob/HEAD/"
                     }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 0.dp,
@@ -313,6 +363,13 @@ fun IssueDetailScreen(
         }
     }
 
+    ZenImmersiveRevealPill(
+        visible = hideTopChrome,
+        onReveal = { isExplicitImmersive = false },
+        modifier = Modifier.align(Alignment.BottomEnd),
+    )
+    }
+
     if (uiState.isEditSheetOpen) {
         EditIssueBottomSheet(
             titleDraft = uiState.editTitleDraft,
@@ -384,6 +441,8 @@ private fun IssueDetailTopBar(
     isLocked: Boolean,
     isUpdatingState: Boolean,
     isUpdatingLock: Boolean,
+    showImmersiveToggle: Boolean = false,
+    onEnterImmersive: () -> Unit = {},
     onBack: () -> Unit,
     onRepoClick: () -> Unit,
     onEditClick: () -> Unit,
@@ -443,6 +502,16 @@ private fun IssueDetailTopBar(
                 )
             }
 
+            if (showImmersiveToggle) {
+                IconButton(onClick = onEnterImmersive) {
+                    Icon(
+                        imageVector = LitHubIcons.Zen,
+                        contentDescription = "Immersive reading",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (hasIssue) {
                 FlatStatusTag(
                     label = if (isOpen) "Open" else "Closed",
@@ -471,6 +540,7 @@ private fun IssueDetailTopBar(
                         LitHubDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
+                            offset = DpOffset((-12).dp, 4.dp),
                         ) {
                             LitHubDropdownMenuItem(
                                 text = "Edit Issue",
@@ -890,70 +960,96 @@ private fun EditIssueBottomSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = { if (!isSaving) onDismiss() },
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Edit Issue",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            LitHubOutlinedTextField(
-                value = titleDraft,
-                onValueChange = onTitleChange,
-                label = { Text("Title") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            LitHubOutlinedTextField(
-                value = bodyDraft,
-                onValueChange = onBodyChange,
-                label = { Text("Description (Markdown)") },
-                minLines = 5,
-                maxLines = 10,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss, enabled = !isSaving) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "Edit Issue",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            Button(
+                                onClick = onSave,
+                                enabled = titleDraft.isNotBlank() && !isSaving,
+                                shape = LitHubControlShape,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            ) {
+                                if (isSaving) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Save",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onSave,
-                    enabled = titleDraft.isNotBlank() && !isSaving,
-                    shape = LitHubControlShape,
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text("Save Changes")
-                    }
-                }
-            }
+                LitHubOutlinedTextField(
+                    value = titleDraft,
+                    onValueChange = onTitleChange,
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                LitHubOutlinedTextField(
+                    value = bodyDraft,
+                    onValueChange = onBodyChange,
+                    label = { Text("Description (Markdown)") },
+                    minLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

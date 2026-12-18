@@ -1,11 +1,15 @@
 package com.lithub.android.feature.today
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,14 +17,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,12 +47,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +81,7 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
@@ -84,6 +89,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -92,6 +98,8 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.FollowingEventDisplayItem
+import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -111,6 +119,11 @@ fun TodayScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val followingFeedState by viewModel.followingFeedState.collectAsStateWithLifecycle()
+    val zenMode = LitHubTheme.zenMode
+    var otherPrsExpanded by rememberSaveable { mutableStateOf(false) }
+    var followingExpanded by rememberSaveable { mutableStateOf(false) }
+    var recentActivityExpanded by rememberSaveable { mutableStateOf(false) }
+    val collapseFollowing = zenMode.isFocusFilteringActive || zenMode.isHideSocialMetricsActive
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.quickFeedbackMessage) {
@@ -125,7 +138,7 @@ fun TodayScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val extended = LitHubTheme.extendedColors
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
@@ -198,7 +211,11 @@ fun TodayScreen(
                     }
                 }
 
-                val displayRepos = uiState.displayRepos
+                val displayRepos = if (zenMode.isMinimalistUiActive && !uiState.isUsingPinnedRepos) {
+                    uiState.displayRepos.take(4)
+                } else {
+                    uiState.displayRepos
+                }
                 if (uiState.isLoading) {
                     item(key = "today-loading-state", contentType = "loading") {
                         LitHubListSkeleton(
@@ -235,8 +252,20 @@ fun TodayScreen(
                                 ),
                         )
                     }
-                } else if (uiState.visiblePullRequests.isNotEmpty()) {
-                    val visiblePrs = uiState.visiblePullRequests
+                } else if (uiState.activePullRequests.isNotEmpty()) {
+                    val (focusPrs, otherPrs) = if (zenMode.isFocusFilteringActive) {
+                        partitionFocusPullRequests(uiState.activePullRequests)
+                    } else {
+                        uiState.visiblePullRequests to emptyList()
+                    }
+                    val useFocusPartition = zenMode.isFocusFilteringActive && focusPrs.isNotEmpty()
+                    val primaryPrs = when {
+                        useFocusPartition -> focusPrs
+                        zenMode.isFocusFilteringActive -> uiState.activePullRequests
+                        else -> uiState.visiblePullRequests
+                    }
+                    val tuckedPrs = if (useFocusPartition) otherPrs else emptyList()
+
                     item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
@@ -249,7 +278,11 @@ fun TodayScreen(
                                 ),
                             trailing = {
                                 Text(
-                                    text = "${uiState.openPrCount} open",
+                                    text = if (zenMode.isHideSocialMetricsActive) {
+                                        "Open"
+                                    } else {
+                                        "${uiState.openPrCount} open"
+                                    },
                                     style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                 )
@@ -257,7 +290,7 @@ fun TodayScreen(
                         )
                     }
                     itemsIndexed(
-                        items = visiblePrs,
+                        items = primaryPrs,
                         key = { _, pr -> "pr-${pr.id}" },
                         contentType = { _, _ -> "pr-row" },
                     ) { index, pr ->
@@ -273,14 +306,59 @@ fun TodayScreen(
                         ) {
                             ActivePrRow(
                                 pr = pr,
+                                isMinimalistUi = zenMode.isMinimalistUiActive,
                                 onClick = onPrClick,
                             )
-                            if (index < visiblePrs.lastIndex || uiState.openPrCount > 4) {
+                            val showDivider = index < primaryPrs.lastIndex ||
+                                (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) ||
+                                tuckedPrs.isNotEmpty()
+                            if (showDivider) {
                                 LitHubHairlineDivider(startIndent = 46.dp)
                             }
                         }
                     }
-                    if (uiState.openPrCount > 4) {
+                    if (tuckedPrs.isNotEmpty()) {
+                        item(key = "other-open-prs-disclosure", contentType = "zen-disclosure") {
+                            LitHubZenDisclosureRow(
+                                label = "Other open PRs",
+                                expanded = otherPrsExpanded,
+                                onToggle = { otherPrsExpanded = !otherPrsExpanded },
+                                countText = "${tuckedPrs.size}",
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
+                            )
+                        }
+                        if (otherPrsExpanded) {
+                            itemsIndexed(
+                                items = tuckedPrs,
+                                key = { _, pr -> "other-pr-${pr.id}" },
+                                contentType = { _, _ -> "pr-row" },
+                            ) { index, pr ->
+                                val onPrClick = remember(pr.repoFullName, pr.number, onOpenPr) {
+                                    { onOpenPr(pr.repoFullName, pr.number) }
+                                }
+                                Column(
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                ) {
+                                    ActivePrRow(
+                                        pr = pr,
+                                        isMinimalistUi = zenMode.isMinimalistUiActive,
+                                        onClick = onPrClick,
+                                    )
+                                    if (index < tuckedPrs.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 46.dp)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) {
                         item(key = "active-prs-toggle", contentType = "pr-toggle") {
                             Row(
                                 modifier = Modifier
@@ -383,77 +461,167 @@ fun TodayScreen(
                     }
                 }
 
-                if (uiState.followingEvents.isNotEmpty()) {
-                    item(key = "following-activity-header", contentType = "section-header") {
-                        LitHubSectionHeader(
-                            title = "FOLLOWING ACTIVITY",
-                            modifier = Modifier
-                                .padding(top = 18.dp, bottom = 2.dp)
-                                .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                            trailing = {
+                if (uiState.followingEvents.isNotEmpty() || uiState.rawFollowingEventCount > 0) {
+                    val showFollowingRows = !collapseFollowing || followingExpanded
+                    if (collapseFollowing) {
+                        item(key = "following-activity-disclosure", contentType = "zen-disclosure") {
+                            LitHubZenDisclosureRow(
+                                label = "Following activity",
+                                expanded = followingExpanded,
+                                onToggle = { followingExpanded = !followingExpanded },
+                                countText = if (uiState.followingEvents.isNotEmpty()) "${uiState.followingEvents.size}" else null,
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .animateItem(
+                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                    }
+                    if (showFollowingRows) {
+                        item(key = "following-activity-header", contentType = "section-header") {
+                            LitHubSectionHeader(
+                                title = if (collapseFollowing) "FOLLOWING" else "FOLLOWING ACTIVITY",
+                                modifier = Modifier
+                                    .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
+                                    .animateItem(
+                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                trailing = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        val muteCount = uiState.followingFeedPreferences.activeMuteCount
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = LitHubIcons.VisibilityOff,
+                                                contentDescription = "Filter activity",
+                                                modifier = Modifier.size(14.dp),
+                                                tint = if (muteCount > 0 || uiState.followingFeedPreferences.hideStarForkNoise) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    LitHubTheme.extendedColors.textTertiary
+                                                },
+                                            )
+                                            if (muteCount > 0 && !zenMode.isHideSocialMetricsActive) {
+                                                Text(
+                                                    text = "$muteCount",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable(onClick = viewModel::openFollowingFeed)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "See all",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Icon(
+                                                imageVector = LitHubIcons.ChevronRight,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (uiState.followingEvents.isEmpty()) {
+                            item(key = "following-activity-filtered-empty", contentType = "filtered-empty") {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(onClick = viewModel::openFollowingFeed)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        .fillMaxWidth()
+                                        .clickable(onClick = viewModel::openFollowingFilterSheet)
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "See all",
+                                        text = "All recent items hidden by filters",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LitHubTheme.extendedColors.textTertiary,
+                                    )
+                                    Text(
+                                        text = "Manage",
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Medium,
                                         ),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    Icon(
-                                        imageVector = LitHubIcons.ChevronRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                    itemsIndexed(
-                        items = uiState.followingEvents,
-                        key = { _, event -> "following-${event.id}" },
-                        contentType = { _, _ -> "following-row" },
-                    ) { index, event ->
-                        val onActorClick = remember(event.actorLogin, onUserClick) {
-                            { onUserClick(event.actorLogin) }
-                        }
-                        val onRepoClick = remember(event.repoFullName, onOpenRepo) {
-                            {
-                                val parts = event.repoFullName.split("/")
-                                if (parts.size == 2) {
-                                    onOpenRepo(parts[0], parts[1])
                                 }
                             }
-                        }
-                        Column(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = LitHubMotion.ListItemFadeSpec,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
-                        ) {
-                            FollowingEventRow(
-                                event = event,
-                                onActorClick = onActorClick,
-                                onRepoClick = onRepoClick,
-                            )
-                            if (index < uiState.followingEvents.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 56.dp)
+                        } else {
+                            itemsIndexed(
+                                items = uiState.followingEvents,
+                                key = { _, item -> "following-${item.event.id}" },
+                                contentType = { _, _ -> "following-row" },
+                            ) { index, displayItem ->
+                                val event = displayItem.event
+                                val onActorClick = remember(event.actorLogin, onUserClick) {
+                                    { onUserClick(event.actorLogin) }
+                                }
+                                val onRepoClick = remember(event.repoFullName, onOpenRepo) {
+                                    {
+                                        val parts = event.repoFullName.split("/")
+                                        if (parts.size == 2) {
+                                            onOpenRepo(parts[0], parts[1])
+                                        }
+                                    }
+                                }
+                                val onLongClick = remember(event, viewModel) {
+                                    { viewModel.openEventMuteSheet(event) }
+                                }
+                                Column(
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                                ) {
+                                    FollowingEventRow(
+                                        displayItem = displayItem,
+                                        onActorClick = onActorClick,
+                                        onRepoClick = onRepoClick,
+                                        onLongClick = onLongClick,
+                                    )
+                                    if (index < uiState.followingEvents.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 56.dp)
+                                    }
+                                }
                             }
                         }
                     }
                 } else if (uiState.recentActivity.isNotEmpty()) {
+                    val visibleRecentActivity = if (zenMode.isMinimalistUiActive && !recentActivityExpanded && uiState.recentActivity.size > 3) {
+                        uiState.recentActivity.take(3)
+                    } else {
+                        uiState.recentActivity
+                    }
                     item(key = "recent-activity-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "RECENT ACTIVITY",
@@ -467,7 +635,7 @@ fun TodayScreen(
                         )
                     }
                     itemsIndexed(
-                        items = uiState.recentActivity,
+                        items = visibleRecentActivity,
                         key = { _, event -> "activity-${event.id}" },
                         contentType = { _, _ -> "activity-row" },
                     ) { index, event ->
@@ -501,8 +669,25 @@ fun TodayScreen(
                                 onActorClick = onActorClick,
                                 onClick = onActivityClick,
                             )
-                            if (index < uiState.recentActivity.lastIndex) {
+                            if (index < visibleRecentActivity.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 56.dp)
+                            }
+                        }
+                    }
+                    if (zenMode.isMinimalistUiActive && uiState.recentActivity.size > 3) {
+                        item(key = "recent-activity-toggle", contentType = "activity-toggle") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { recentActivityExpanded = !recentActivityExpanded }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (recentActivityExpanded) "Show fewer" else "Show more",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
                         }
                     }
@@ -541,6 +726,8 @@ fun TodayScreen(
                         onRefresh = viewModel::refreshFollowingFeed,
                         onRetry = viewModel::retryFollowingFeed,
                         onLoadMore = viewModel::loadMoreFollowingEvents,
+                        onOpenFilters = viewModel::openFollowingFilterSheet,
+                        onMuteEvent = viewModel::openEventMuteSheet,
                         onOpenRepo = onOpenRepo,
                         onUserClick = onUserClick,
                     )
@@ -553,6 +740,7 @@ fun TodayScreen(
         viewModel = viewModel,
         topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
         allRepos = uiState.allRepos,
+        followingFeedPreferences = uiState.followingFeedPreferences,
         onOpenRepo = onOpenRepo,
         onOpenSearch = onOpenSearch,
     )
@@ -566,6 +754,8 @@ private fun FollowingActivitySubpage(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    onOpenFilters: () -> Unit,
+    onMuteEvent: (GitHubEventItem) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
 ) {
@@ -618,10 +808,23 @@ private fun FollowingActivitySubpage(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                actions = {
+                    IconButton(onClick = onOpenFilters) {
+                        Icon(
+                            imageVector = LitHubIcons.VisibilityOff,
+                            contentDescription = "Filters and muted list",
+                            tint = if (state.preferences.activeMuteCount > 0 || state.preferences.hideStarForkNoise) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                },
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier
@@ -656,13 +859,23 @@ private fun FollowingActivitySubpage(
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LitHubEmptyState(
-                            title = "No following activity",
-                            subtitle = "Events from people and repositories you follow will appear here.",
-                            icon = LitHubIcons.WbSunny,
-                            actionLabel = "Refresh",
-                            onAction = onRefresh,
-                        )
+                        if (state.rawEventCount > 0) {
+                            LitHubEmptyState(
+                                title = "All items filtered",
+                                subtitle = "Your current mute list or noise filters hid all loaded events.",
+                                icon = LitHubIcons.VisibilityOff,
+                                actionLabel = "Manage filters",
+                                onAction = onOpenFilters,
+                            )
+                        } else {
+                            LitHubEmptyState(
+                                title = "No following activity",
+                                subtitle = "Events from people and repositories you follow will appear here.",
+                                icon = LitHubIcons.WbSunny,
+                                actionLabel = "Refresh",
+                                onAction = onRefresh,
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -674,9 +887,10 @@ private fun FollowingActivitySubpage(
                     ) {
                         itemsIndexed(
                             items = state.events,
-                            key = { _, event -> "following-feed-${event.id}" },
+                            key = { _, item -> "following-feed-${item.event.id}" },
                             contentType = { _, _ -> "following-row" },
-                        ) { index, event ->
+                        ) { index, displayItem ->
+                            val event = displayItem.event
                             val onActorClick = remember(event.actorLogin, onUserClick) {
                                 { onUserClick(event.actorLogin) }
                             }
@@ -688,6 +902,9 @@ private fun FollowingActivitySubpage(
                                     }
                                 }
                             }
+                            val onLongClick = remember(event, onMuteEvent) {
+                                { onMuteEvent(event) }
+                            }
                             Column(
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = LitHubMotion.ListItemFadeSpec,
@@ -696,9 +913,10 @@ private fun FollowingActivitySubpage(
                                 ),
                             ) {
                                 FollowingEventRow(
-                                    event = event,
+                                    displayItem = displayItem,
                                     onActorClick = onActorClick,
                                     onRepoClick = onRepoClick,
+                                    onLongClick = onLongClick,
                                 )
                                 if (index < state.events.lastIndex) {
                                     LitHubHairlineDivider(startIndent = 56.dp)
@@ -808,6 +1026,7 @@ private fun TodaySheetsHost(
     viewModel: TodayViewModel,
     topRepo: RepoSummary?,
     allRepos: List<RepoSummary>,
+    followingFeedPreferences: FollowingFeedPreferences,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenSearch: () -> Unit,
 ) {
@@ -836,53 +1055,80 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isCreateRepoSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        LitHubModalBottomSheet(
-            onDismissRequest = viewModel::dismissCreateRepoSheet,
-            sheetState = modalState,
-        ) {
-            CreateRepoSheetContent(
-                name = sheetState.repoNameDraft,
-                description = sheetState.repoDescriptionDraft,
-                isPrivate = sheetState.repoIsPrivate,
-                autoInit = sheetState.repoAutoInit,
-                isCreating = sheetState.isCreatingRepo,
-                onNameChange = viewModel::updateRepoNameDraft,
-                onDescriptionChange = viewModel::updateRepoDescriptionDraft,
-                onPrivateChange = viewModel::updateRepoIsPrivate,
-                onAutoInitChange = viewModel::updateRepoAutoInit,
-                onCancel = viewModel::dismissCreateRepoSheet,
-                onSubmit = {
-                    viewModel.submitCreateRepo { owner, name ->
-                        onOpenRepo(owner, name)
-                    }
-                },
-            )
-        }
+        CreateRepoSheetContent(
+            name = sheetState.repoNameDraft,
+            description = sheetState.repoDescriptionDraft,
+            isPrivate = sheetState.repoIsPrivate,
+            autoInit = sheetState.repoAutoInit,
+            isCreating = sheetState.isCreatingRepo,
+            onNameChange = viewModel::updateRepoNameDraft,
+            onDescriptionChange = viewModel::updateRepoDescriptionDraft,
+            onPrivateChange = viewModel::updateRepoIsPrivate,
+            onAutoInitChange = viewModel::updateRepoAutoInit,
+            onCancel = viewModel::dismissCreateRepoSheet,
+            onSubmit = {
+                viewModel.submitCreateRepo { owner, name ->
+                    onOpenRepo(owner, name)
+                }
+            },
+        )
     }
 
     if (sheetState.isNewIssueSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val resolvedSelectedRepo = remember(sheetState.selectedIssueRepoFullName, allRepos) {
             sheetState.selectedIssueRepoFullName
                 ?.takeIf { sel -> allRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
                 ?: allRepos.firstOrNull()?.fullName.orEmpty()
         }
+        NewIssueSheetContent(
+            repos = allRepos,
+            selectedRepoFullName = resolvedSelectedRepo,
+            title = sheetState.issueTitleDraft,
+            body = sheetState.issueBodyDraft,
+            isSubmitting = sheetState.isSubmittingIssue,
+            onSelectRepo = viewModel::selectIssueRepo,
+            onTitleChange = viewModel::updateIssueTitle,
+            onBodyChange = viewModel::updateIssueBody,
+            onCancel = viewModel::dismissNewIssueSheet,
+            onSubmit = viewModel::submitNewIssue,
+        )
+    }
+
+    if (sheetState.isFollowingFilterSheetOpen) {
+        FollowingFeedFilterSheetContent(
+            preferences = followingFeedPreferences,
+            onToggleHideStarForkNoise = viewModel::setHideStarForkNoise,
+            onToggleCollapseRepeated = viewModel::setCollapseRepeatedEvents,
+            onMuteOrg = viewModel::muteOrg,
+            onUnmuteOrg = viewModel::unmuteOrg,
+            onMuteRepo = viewModel::muteRepo,
+            onUnmuteRepo = viewModel::unmuteRepo,
+            onMuteActor = viewModel::muteActor,
+            onUnmuteActor = viewModel::unmuteActor,
+            onClearAllMutes = viewModel::clearAllMutes,
+            onDismiss = viewModel::dismissFollowingFilterSheet,
+        )
+    }
+
+    val muteTarget = sheetState.muteSheetEvent
+    if (muteTarget != null) {
+        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         LitHubModalBottomSheet(
-            onDismissRequest = viewModel::dismissNewIssueSheet,
+            onDismissRequest = viewModel::dismissEventMuteSheet,
             sheetState = modalState,
         ) {
-            NewIssueSheetContent(
-                repos = allRepos,
-                selectedRepoFullName = resolvedSelectedRepo,
-                title = sheetState.issueTitleDraft,
-                body = sheetState.issueBodyDraft,
-                isSubmitting = sheetState.isSubmittingIssue,
-                onSelectRepo = viewModel::selectIssueRepo,
-                onTitleChange = viewModel::updateIssueTitle,
-                onBodyChange = viewModel::updateIssueBody,
-                onCancel = viewModel::dismissNewIssueSheet,
-                onSubmit = viewModel::submitNewIssue,
+            FollowingEventMuteSheetContent(
+                event = muteTarget,
+                onMuteActor = { viewModel.muteActor(muteTarget.actorLogin) },
+                onMuteOrg = {
+                    val org = muteTarget.repoFullName.substringBefore('/', "")
+                    if (org.isNotEmpty()) viewModel.muteOrg(org)
+                },
+                onMuteRepo = { viewModel.muteRepo(muteTarget.repoFullName) },
+                onManageFilters = {
+                    viewModel.dismissEventMuteSheet()
+                    viewModel.openFollowingFilterSheet()
+                },
             )
         }
     }
@@ -892,6 +1138,7 @@ private fun TodaySheetsHost(
 @Composable
 private fun ActivePrRow(
     pr: PullRequestDetail,
+    isMinimalistUi: Boolean = false,
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -962,14 +1209,15 @@ private fun ActivePrRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch) {
+                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch, pr.isReviewRequested, isMinimalistUi) {
                     buildAnnotatedString {
                         val base = listOfNotNull(
                             pr.repoFullName.takeIf { it.isNotBlank() },
                             "#${pr.number}",
+                            "Review requested".takeIf { pr.isReviewRequested },
                         ).joinToString(" · ")
                         append(base)
-                        if (pr.sourceBranch.isNotBlank()) {
+                        if (!isMinimalistUi && pr.sourceBranch.isNotBlank()) {
                             if (base.isNotEmpty()) append(" · ")
                             withStyle(SpanStyle(fontFamily = LitHubMonoFamily)) {
                                 append(pr.sourceBranch)
@@ -1042,12 +1290,15 @@ private fun ActivePrRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FollowingEventRow(
-    event: GitHubEventItem,
+    displayItem: FollowingEventDisplayItem,
     onActorClick: () -> Unit,
     onRepoClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
+    val event = displayItem.event
     val extended = LitHubTheme.extendedColors
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1057,7 +1308,7 @@ private fun FollowingEventRow(
     val relativeTime = remember(event.createdAt) {
         formatRelativeTime(event.createdAt).removeSuffix(" ago")
     }
-    val formattedEvent = remember(event.actorLogin, event.summary, onSurface, onSurfaceVariant) {
+    val formattedEvent = remember(event.actorLogin, displayItem.summaryText, onSurface, onSurfaceVariant) {
         buildAnnotatedString {
             withStyle(
                 SpanStyle(
@@ -1069,7 +1320,7 @@ private fun FollowingEventRow(
             }
             append(" ")
             withStyle(SpanStyle(color = onSurfaceVariant)) {
-                append(event.summary)
+                append(displayItem.summaryText)
             }
         }
     }
@@ -1077,7 +1328,10 @@ private fun FollowingEventRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onRepoClick)
+            .combinedClickable(
+                onClick = onRepoClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1102,13 +1356,33 @@ private fun FollowingEventRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = event.repoFullName,
-                style = MaterialTheme.typography.bodySmall,
-                color = extended.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = event.repoFullName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (displayItem.count > 1) {
+                    Text(
+                        text = "×${displayItem.count}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = LitHubMonoFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
         }
 
         if (relativeTime.isNotBlank()) {
@@ -1317,6 +1591,7 @@ private fun QuickActionRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewIssueSheetContent(
     repos: List<RepoSummary>,
@@ -1331,125 +1606,165 @@ private fun NewIssueSheetContent(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onCancel,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Text(
-            text = "New GitHub Issue",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "REPOSITORY",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    items = repos,
-                    key = { it.id },
-                    contentType = { "repo_chip" },
-                ) { repo ->
-                    val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                } else {
-                                    extended.surfaceInset
-                                },
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onCancel, enabled = !isSubmitting) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "New GitHub Issue",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .clickable { onSelectRepo(repo.fullName) }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "REPOSITORY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = repo.fullName,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        items(
+                            items = repos,
+                            key = { it.id },
+                            contentType = { "repo_chip" },
+                        ) { repo ->
+                            val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        } else {
+                                            extended.surfaceInset
+                                        },
+                                    )
+                                    .clickable { onSelectRepo(repo.fullName) }
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = repo.fullName,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        LitHubOutlinedTextField(
-            value = title,
-            onValueChange = onTitleChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Title") },
-            placeholder = { Text("Brief summary of the issue") },
-            singleLine = true,
-            enabled = !isSubmitting,
-        )
+                LitHubOutlinedTextField(
+                    value = title,
+                    onValueChange = onTitleChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Title") },
+                    placeholder = { Text("Brief summary of the issue") },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                )
 
-        LitHubOutlinedTextField(
-            value = body,
-            onValueChange = onBodyChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Description (optional)") },
-            placeholder = { Text("Steps to reproduce, context, or markdown notes…") },
-            minLines = 3,
-            maxLines = 6,
-            enabled = !isSubmitting,
-        )
+                LitHubOutlinedTextField(
+                    value = body,
+                    onValueChange = onBodyChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Description (optional)") },
+                    placeholder = { Text("Steps to reproduce, context, or markdown notes…") },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !isSubmitting,
+                )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSubmitting,
-            ) {
-                Text("Cancel")
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onSubmit,
-                enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onCancel,
+                        enabled = !isSubmitting,
+                    ) {
+                        Text("Cancel")
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onSubmit,
+                        enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (isSubmitting) "Creating…" else "Create Issue")
+                    }
                 }
-                Text(if (isSubmitting) "Creating…" else "Create Issue")
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateRepoSheetContent(
     name: String,
@@ -1464,122 +1779,536 @@ private fun CreateRepoSheetContent(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onCancel,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onCancel, enabled = !isCreating) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "Create Repository",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LitHubOutlinedTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Repository name") },
+                    placeholder = { Text("e.g. awesome-kotlin-app") },
+                    singleLine = true,
+                    enabled = !isCreating,
+                )
+
+                LitHubOutlinedTextField(
+                    value = description,
+                    onValueChange = onDescriptionChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Description (optional)") },
+                    placeholder = { Text("Short summary of your repository…") },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !isCreating,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Private repository",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Only you and invited collaborators can see it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = isPrivate,
+                        onCheckedChange = onPrivateChange,
+                        enabled = !isCreating,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Initialize with README",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Creates an initial commit so you can clone immediately",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = autoInit,
+                        onCheckedChange = onAutoInitChange,
+                        enabled = !isCreating,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onCancel,
+                        enabled = !isCreating,
+                    ) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onSubmit,
+                        enabled = !isCreating && name.isNotBlank(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        if (isCreating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (isCreating) "Creating…" else "Create Repository")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class MuteEntryKind(val label: String, val placeholder: String) {
+    ORG("Org", "e.g. KDE"),
+    REPO("Repo", "e.g. QwenLM/qwen-code"),
+    USER("User / Bot", "e.g. qwen-code-review-bot"),
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun FollowingFeedFilterSheetContent(
+    preferences: FollowingFeedPreferences,
+    onToggleHideStarForkNoise: (Boolean) -> Unit,
+    onToggleCollapseRepeated: (Boolean) -> Unit,
+    onMuteOrg: (String) -> Unit,
+    onUnmuteOrg: (String) -> Unit,
+    onMuteRepo: (String) -> Unit,
+    onUnmuteRepo: (String) -> Unit,
+    onMuteActor: (String) -> Unit,
+    onUnmuteActor: (String) -> Unit,
+    onClearAllMutes: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    var selectedKind by remember { mutableStateOf(MuteEntryKind.ORG) }
+    var draftValue by remember { mutableStateOf("") }
+
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "Following Filters",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            TextButton(onClick = onDismiss) {
+                                Text("Done")
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Toggle 1: Hide Star & Fork noise
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggleHideStarForkNoise(!preferences.hideStarForkNoise) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Hide star & fork noise",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        )
+                        Text(
+                            text = "Filters WatchEvent and ForkEvent items from large orgs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = preferences.hideStarForkNoise,
+                        onCheckedChange = onToggleHideStarForkNoise,
+                    )
+                }
+
+                // Toggle 2: Collapse repeated events
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggleCollapseRepeated(!preferences.collapseRepeatedEvents) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Collapse repeated events",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        )
+                        Text(
+                            text = "Groups repeated comments and pushes by the same actor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = preferences.collapseRepeatedEvents,
+                        onCheckedChange = onToggleCollapseRepeated,
+                    )
+                }
+
+                LitHubHairlineDivider()
+
+                Text(
+                    text = "Add mute rule",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MuteEntryKind.entries.forEach { kind ->
+                        val selected = selectedKind == kind
+                        Surface(
+                            onClick = { selectedKind = kind },
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
+                        ) {
+                            Text(
+                                text = kind.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LitHubOutlinedTextField(
+                        value = draftValue,
+                        onValueChange = { draftValue = it },
+                        placeholder = { Text(selectedKind.placeholder) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            val value = draftValue.trim().removePrefix("@")
+                            if (value.isNotEmpty()) {
+                                when (selectedKind) {
+                                    MuteEntryKind.ORG -> onMuteOrg(value)
+                                    MuteEntryKind.REPO -> onMuteRepo(value)
+                                    MuteEntryKind.USER -> onMuteActor(value)
+                                }
+                                draftValue = ""
+                            }
+                        },
+                        enabled = draftValue.isNotBlank(),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Mute")
+                    }
+                }
+
+                if (preferences.activeMuteCount > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Muted (${preferences.activeMuteCount})",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        TextButton(onClick = onClearAllMutes) {
+                            Text("Clear all")
+                        }
+                    }
+
+                    if (preferences.mutedOrgs.isNotEmpty()) {
+                        MutedChipGroup(
+                            label = "Orgs",
+                            items = preferences.mutedOrgs.sorted(),
+                            onRemove = onUnmuteOrg,
+                        )
+                    }
+                    if (preferences.mutedRepos.isNotEmpty()) {
+                        MutedChipGroup(
+                            label = "Repositories",
+                            items = preferences.mutedRepos.sorted(),
+                            onRemove = onUnmuteRepo,
+                        )
+                    }
+                    if (preferences.mutedActors.isNotEmpty()) {
+                        MutedChipGroup(
+                            label = "Users / Bots",
+                            items = preferences.mutedActors.sorted(),
+                            onRemove = onUnmuteActor,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Tip: Long-press any activity row to quickly mute its user, org, or repository.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MutedChipGroup(
+    label: String,
+    items: List<String>,
+    onRemove: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = extended.textTertiary,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items.forEach { entry ->
+                Surface(
+                    onClick = { onRemove(entry) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = extended.surfaceInset,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = entry,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = LitHubMonoFamily),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Icon(
+                            imageVector = LitHubIcons.Close,
+                            contentDescription = "Unmute $entry",
+                            modifier = Modifier.size(13.dp),
+                            tint = extended.textTertiary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowingEventMuteSheetContent(
+    event: GitHubEventItem,
+    onMuteActor: () -> Unit,
+    onMuteOrg: () -> Unit,
+    onMuteRepo: () -> Unit,
+    onManageFilters: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val org = event.repoFullName.substringBefore('/', "")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "Mute from Following Activity",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        )
+        Text(
+            text = "${event.actorLogin} · ${event.repoFullName}",
+            style = MaterialTheme.typography.bodySmall,
+            color = extended.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        MuteActionRow(
+            title = "Mute @${event.actorLogin}",
+            subtitle = "Hide activity from this user or bot",
+            onClick = onMuteActor,
+        )
+        if (org.isNotEmpty()) {
+            MuteActionRow(
+                title = "Mute org $org",
+                subtitle = "Hide all repositories under $org",
+                onClick = onMuteOrg,
+            )
+        }
+        if (event.repoFullName.isNotBlank()) {
+            MuteActionRow(
+                title = "Mute ${event.repoFullName}",
+                subtitle = "Hide activity from this repository only",
+                onClick = onMuteRepo,
+            )
+        }
+        LitHubHairlineDivider()
+        MuteActionRow(
+            title = "Manage filters & muted list…",
+            subtitle = "Toggle noise filters or unmute entries",
+            onClick = onManageFilters,
+        )
+    }
+}
+
+@Composable
+private fun MuteActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            text = "Create Repository",
-            style = MaterialTheme.typography.titleLarge,
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
         )
-
-        LitHubOutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Repository name") },
-            placeholder = { Text("e.g. awesome-kotlin-app") },
-            singleLine = true,
-            enabled = !isCreating,
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = extended.textTertiary,
         )
-
-        LitHubOutlinedTextField(
-            value = description,
-            onValueChange = onDescriptionChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Description (optional)") },
-            placeholder = { Text("Short summary of your repository…") },
-            minLines = 2,
-            maxLines = 4,
-            enabled = !isCreating,
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Private repository",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Only you and invited collaborators can see it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = isPrivate,
-                onCheckedChange = onPrivateChange,
-                enabled = !isCreating,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Initialize with README",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Creates an initial commit so you can clone immediately",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = autoInit,
-                onCheckedChange = onAutoInitChange,
-                enabled = !isCreating,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !isCreating,
-            ) {
-                Text("Cancel")
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onSubmit,
-                enabled = !isCreating && name.isNotBlank(),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                if (isCreating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(if (isCreating) "Creating…" else "Create Repository")
-            }
-        }
     }
 }

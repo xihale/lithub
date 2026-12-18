@@ -10,12 +10,15 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.core.network.GitHubEndpointProvider
 import com.lithub.android.core.network.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.TokenProvider
@@ -148,6 +151,16 @@ class UserPreferencesDataStore internal constructor(
         val REDUCED_MOTION_ENABLED = booleanPreferencesKey("reduced_motion_enabled")
         val THEME_CONTRAST = stringPreferencesKey("theme_contrast")
         val DEFAULT_START_TAB = stringPreferencesKey("default_start_tab")
+        val FOLLOWING_MUTED_ORGS = stringSetPreferencesKey("following_muted_orgs")
+        val FOLLOWING_MUTED_REPOS = stringSetPreferencesKey("following_muted_repos")
+        val FOLLOWING_MUTED_ACTORS = stringSetPreferencesKey("following_muted_actors")
+        val FOLLOWING_HIDE_STAR_FORK_NOISE = booleanPreferencesKey("following_hide_star_fork_noise")
+        val FOLLOWING_COLLAPSE_REPEATED = booleanPreferencesKey("following_collapse_repeated")
+        val ZEN_MODE_ENABLED = booleanPreferencesKey("zen_mode_enabled")
+        val ZEN_HIDE_SOCIAL_METRICS = booleanPreferencesKey("zen_mode_hide_social_metrics")
+        val ZEN_MINIMALIST_UI = booleanPreferencesKey("zen_mode_minimalist_ui")
+        val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
+        val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
     }
 
@@ -168,6 +181,79 @@ class UserPreferencesDataStore internal constructor(
     }.distinctUntilChanged()
 
     override fun observeDynamicColor(): Flow<Boolean> = dynamicColor
+
+    override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = dataStore.data.map { prefs ->
+        FollowingFeedPreferences(
+            mutedOrgs = prefs[Keys.FOLLOWING_MUTED_ORGS] ?: emptySet(),
+            mutedRepos = prefs[Keys.FOLLOWING_MUTED_REPOS] ?: emptySet(),
+            mutedActors = prefs[Keys.FOLLOWING_MUTED_ACTORS] ?: emptySet(),
+            hideStarForkNoise = prefs[Keys.FOLLOWING_HIDE_STAR_FORK_NOISE] ?: true,
+            collapseRepeatedEvents = prefs[Keys.FOLLOWING_COLLAPSE_REPEATED] ?: true,
+        ).normalized()
+    }.distinctUntilChanged()
+
+    override suspend fun setFollowingFeedPreferences(prefs: FollowingFeedPreferences) {
+        val normalized = prefs.normalized()
+        dataStore.edit { store ->
+            store[Keys.FOLLOWING_MUTED_ORGS] = normalized.mutedOrgs
+            store[Keys.FOLLOWING_MUTED_REPOS] = normalized.mutedRepos
+            store[Keys.FOLLOWING_MUTED_ACTORS] = normalized.mutedActors
+            store[Keys.FOLLOWING_HIDE_STAR_FORK_NOISE] = normalized.hideStarForkNoise
+            store[Keys.FOLLOWING_COLLAPSE_REPEATED] = normalized.collapseRepeatedEvents
+        }
+    }
+
+    val zenModeConfig: Flow<ZenModeConfig> = dataStore.data.map { prefs ->
+        ZenModeConfig(
+            enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
+            hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
+            minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
+            immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
+            focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
+        )
+    }.distinctUntilChanged()
+
+    override fun observeZenModeConfig(): Flow<ZenModeConfig> = zenModeConfig
+
+    override suspend fun setZenModeConfig(config: ZenModeConfig) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_MODE_ENABLED] = config.enabled
+            prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] = config.hideSocialMetrics
+            prefs[Keys.ZEN_MINIMALIST_UI] = config.minimalistUi
+            prefs[Keys.ZEN_IMMERSIVE_READING] = config.immersiveReading
+            prefs[Keys.ZEN_FOCUS_FILTERING] = config.focusFiltering
+        }
+    }
+
+    override suspend fun setZenModeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_MODE_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setZenHideSocialMetrics(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] = enabled
+        }
+    }
+
+    override suspend fun setZenMinimalistUi(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_MINIMALIST_UI] = enabled
+        }
+    }
+
+    override suspend fun setZenImmersiveReading(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_IMMERSIVE_READING] = enabled
+        }
+    }
+
+    override suspend fun setZenFocusFiltering(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ZEN_FOCUS_FILTERING] = enabled
+        }
+    }
 
     val accessTokenFlow: Flow<String?> = dataStore.data
         .map { prefs -> prefs[Keys.ENCRYPTED_ACCESS_TOKEN] }

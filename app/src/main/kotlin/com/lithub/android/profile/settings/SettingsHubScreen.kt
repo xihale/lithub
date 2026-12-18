@@ -235,6 +235,11 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
     val scheme = MaterialTheme.colorScheme
     val extended = LitHubTheme.extendedColors
     return when (category) {
+        SettingsCategory.ZEN -> CategoryVisual(
+            icon = LitHubIcons.Zen,
+            containerColor = scheme.primaryContainer,
+            iconTint = scheme.primary,
+        )
         SettingsCategory.APPEARANCE -> CategoryVisual(
             icon = LitHubIcons.WbSunny,
             containerColor = scheme.primary.copy(alpha = 0.14f),
@@ -282,6 +287,7 @@ private fun categorySummary(
     category: SettingsCategory,
     state: SettingsDisplayState,
 ): String = when (category) {
+    SettingsCategory.ZEN -> SettingsFormatters.zenModeSummary(state.zenMode)
     SettingsCategory.APPEARANCE -> SettingsFormatters.appearanceSummary(
         themeMode = state.themeMode,
         pureBlackDarkMode = state.pureBlackDarkMode,
@@ -325,6 +331,7 @@ private fun categoryBadge(
     category: SettingsCategory,
     state: SettingsDisplayState,
 ): String? = when (category) {
+    SettingsCategory.ZEN -> if (state.zenMode.enabled) "On" else null
     SettingsCategory.SYNC -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
     else -> null

@@ -1,6 +1,12 @@
 package com.lithub.android.feature.repo
 
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,11 +27,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,7 +51,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,10 +70,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -77,8 +86,9 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
@@ -122,6 +132,7 @@ internal fun CodeBrowserScreen(
     powerViewModel: RepoCodePowerViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val zenMode = LitHubTheme.zenMode
     val selectedFile = browserState.selectedFile
     val isImageFile = selectedFile?.let { isImageFilePath(it.path) } == true
     val isSvgFile = selectedFile?.let { isSvgFilePath(it.path) } == true
@@ -131,6 +142,20 @@ internal fun CodeBrowserScreen(
     var showSource by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     var wrapLines by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
+    var isExplicitImmersive by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
+    val hideTopChrome = zenMode.isImmersiveReadingActive && isExplicitImmersive && selectedFile != null
+
+    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path) {
+        if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
+            isExplicitImmersive = false
+        }
+    }
+
+    LitHubBackHandler(
+        enabled = hideTopChrome,
+        onBack = { isExplicitImmersive = false },
+    )
+
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -141,12 +166,25 @@ internal fun CodeBrowserScreen(
         powerViewModel.consumeActionMessage()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding(),
+            ) { data ->
+                LitHubSnackbar(snackbarData = data)
+            }
+        },
         topBar = {
+            AnimatedVisibility(
+                visible = !hideTopChrome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
             LitHubTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
@@ -160,7 +198,9 @@ internal fun CodeBrowserScreen(
                 title = {
                     if (selectedFile != null) {
                         val fileName = selectedFile.path.substringAfterLast('/')
-                        val metaDetail = if (browserState.selectedFileSize > 0L) {
+                        val metaDetail = if (zenMode.isMinimalistUiActive) {
+                            selectedFile.path
+                        } else if (browserState.selectedFileSize > 0L) {
                             "${selectedFile.path} · ${Formatter.formatShortFileSize(context, browserState.selectedFileSize)}"
                         } else if (isBinaryImage) {
                             "${selectedFile.path} · Image"
@@ -210,6 +250,17 @@ internal fun CodeBrowserScreen(
                     if (selectedFile != null) {
                         val knownSha = remember(selectedFile.path, browserState.entries) {
                             browserState.entries.firstOrNull { it.path == selectedFile.path }?.sha
+                        }
+                        if (zenMode.isImmersiveReadingActive) {
+                            IconButton(
+                                onClick = { isExplicitImmersive = true },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Zen,
+                                    contentDescription = "Immersive reading",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         if (canTogglePreviewSource) {
                             IconButton(
@@ -295,6 +346,7 @@ internal fun CodeBrowserScreen(
                             LitHubDropdownMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
+                                offset = DpOffset((-12).dp, 4.dp),
                             ) {
                                 LitHubDropdownMenuItem(
                                     text = "Jump to file / Search",
@@ -369,11 +421,13 @@ internal fun CodeBrowserScreen(
                     }
                 },
             )
+            }
         },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
                 .padding(innerPadding),
         ) {
             if (selectedFile == null && browserState.currentPath.isNotEmpty()) {
@@ -384,7 +438,9 @@ internal fun CodeBrowserScreen(
                     onSelectPath = onNavigateToPath,
                 )
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+            if (!hideTopChrome) {
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+            }
 
             when {
                 browserState.isLoading -> {
@@ -454,6 +510,54 @@ internal fun CodeBrowserScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    AnimatedVisibility(
+        visible = hideTopChrome,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = 12.dp, bottom = 12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable { isExplicitImmersive = false },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 0.dp,
+                shadowElevation = 1.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Zen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Show controls",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -537,6 +641,7 @@ internal fun CodeBrowserScreen(
             },
             onDismiss = powerViewModel::closeFileHistory,
         )
+    }
     }
 }
 
@@ -952,61 +1057,73 @@ private fun CodeFinderSheet(
     onOpenFilePath: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
     val filteredPaths = remember(state.allFilePaths, state.fileQuery) {
         filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
     }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Find in $repoName",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = "Find in $repoName",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$owner/$repoName · $branch",
+                                    style = LitHubMonoMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
                     )
-                    Text(
-                        text = "$owner/$repoName · $branch",
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Close finder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
+            },
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 LitHubFilterChip(
                     selected = state.finderMode == CodeFinderMode.FILES,
                     onClick = { onSelectMode(CodeFinderMode.FILES) },
@@ -1252,6 +1369,7 @@ private fun CodeFinderSheet(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1331,52 +1449,65 @@ private fun FileCommitHistorySheet(
     onOpenCommitInBrowser: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.82f)
-                .navigationBarsPadding(),
-        ) {
-            Row(
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = "File history",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${state.fileHistoryPath} · $branch",
+                                    style = LitHubMonoMetaTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            },
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "File history",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${state.fileHistoryPath} · $branch",
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Close history",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            when {
+                when {
                 state.isLoadingFileHistory -> LitHubListSkeleton(itemCount = 6)
                 state.fileHistoryError != null -> Box(
                     modifier = Modifier
@@ -1444,6 +1575,7 @@ private fun FileCommitHistorySheet(
                 }
             }
         }
+    }
     }
 }
 

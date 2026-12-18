@@ -59,7 +59,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +79,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
@@ -362,6 +363,7 @@ fun RepoOverviewScreen(
                         LitHubDropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
+                            offset = DpOffset((-12).dp, 4.dp),
                         ) {
                             LitHubDropdownMenuItem(
                                 text = "Open on GitHub",
@@ -399,7 +401,7 @@ fun RepoOverviewScreen(
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier
@@ -1367,6 +1369,9 @@ private fun RepoHeroCard(
     onForkClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val zenMode = LitHubTheme.zenMode
+    val hideSocialMetrics = zenMode.isHideSocialMetricsActive
+    val minimalistUi = zenMode.isMinimalistUiActive
     val homepage = repo.homepage?.trim().orEmpty()
     val updatedRelative = remember(repo.updatedAtRelative) { formatRelativeTime(repo.updatedAtRelative) }
 
@@ -1488,8 +1493,8 @@ private fun RepoHeroCard(
                 }
             }
 
-            // Topics chips
-            if (topics.isNotEmpty()) {
+            // Topics chips (hidden in minimalist UI)
+            if (topics.isNotEmpty() && !minimalistUi) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1570,7 +1575,7 @@ private fun RepoHeroCard(
                     )
                 }
 
-                if (!licenseName.isNullOrBlank()) {
+                if (!licenseName.isNullOrBlank() && !minimalistUi) {
                     Text(
                         text = "·",
                         style = LitHubMetaTextStyle,
@@ -1601,24 +1606,10 @@ private fun RepoHeroCard(
         }
 
         // Full-bleed edge-to-edge 48.dp action strip: Star | Watch | Fork
-        val starSegmentBg by animateColorAsState(
-            targetValue = if (repo.isStarred) extended.amber.copy(alpha = 0.08f) else Color.Transparent,
-            animationSpec = LitHubMotion.ColorSpec,
-            label = "starBg",
-        )
         val starContent by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
             animationSpec = LitHubMotion.ColorSpec,
             label = "starFg",
-        )
-        val watchSegmentBg by animateColorAsState(
-            targetValue = when (watchState) {
-                RepoWatchState.WATCHING -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
-                RepoWatchState.NOT_WATCHING -> Color.Transparent
-            },
-            animationSpec = LitHubMotion.ColorSpec,
-            label = "watchBg",
         )
         val watchContent by animateColorAsState(
             targetValue = when (watchState) {
@@ -1628,11 +1619,6 @@ private fun RepoHeroCard(
             },
             animationSpec = LitHubMotion.ColorSpec,
             label = "watchFg",
-        )
-        val forkSegmentBg by animateColorAsState(
-            targetValue = if (hasForked) extended.emerald.copy(alpha = 0.08f) else Color.Transparent,
-            animationSpec = LitHubMotion.ColorSpec,
-            label = "forkBg",
         )
         val forkContent by animateColorAsState(
             targetValue = if (hasForked) extended.emerald else MaterialTheme.colorScheme.onSurface,
@@ -1650,8 +1636,7 @@ private fun RepoHeroCard(
             RepoActionSegment(
                 icon = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
                 label = if (repo.isStarred) "Starred" else "Star",
-                countText = formatCompactCount(repo.starsCount),
-                segmentColor = starSegmentBg,
+                countText = if (hideSocialMetrics) null else formatCompactCount(repo.starsCount),
                 contentColor = starContent,
                 iconModifier = Modifier.graphicsLayer {
                     scaleX = starScale
@@ -1661,7 +1646,7 @@ private fun RepoHeroCard(
                     starPulsing = true
                     onToggleStar()
                 },
-                modifier = Modifier.weight(1.15f),
+                modifier = Modifier.weight(if (hideSocialMetrics) 1f else 1.15f),
             )
             Box(
                 modifier = Modifier
@@ -1676,16 +1661,17 @@ private fun RepoHeroCard(
                     RepoWatchState.IGNORING -> "Ignoring"
                     RepoWatchState.NOT_WATCHING -> "Watch"
                 },
-                countText = if (watchersCount > 0 || watchState == RepoWatchState.WATCHING) {
+                countText = if (hideSocialMetrics) {
+                    null
+                } else if (watchersCount > 0 || watchState == RepoWatchState.WATCHING) {
                     formatCompactCount(watchersCount)
                 } else {
                     null
                 },
-                segmentColor = watchSegmentBg,
                 contentColor = watchContent,
                 enabled = !isTogglingWatch,
                 onClick = onWatchClick,
-                modifier = Modifier.weight(1.1f),
+                modifier = Modifier.weight(if (hideSocialMetrics) 1f else 1.1f),
             )
             Box(
                 modifier = Modifier
@@ -1696,8 +1682,7 @@ private fun RepoHeroCard(
             RepoActionSegment(
                 icon = LitHubIcons.CallSplit,
                 label = if (isForking) "Forking" else "Fork",
-                countText = formatCompactCount(effectiveForksCount),
-                segmentColor = forkSegmentBg,
+                countText = if (hideSocialMetrics) null else formatCompactCount(effectiveForksCount),
                 contentColor = forkContent,
                 enabled = !isForking,
                 onClick = onForkClick,
@@ -1713,7 +1698,6 @@ private fun RepoActionSegment(
     icon: ImageVector,
     label: String,
     countText: String?,
-    segmentColor: Color,
     contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1723,7 +1707,6 @@ private fun RepoActionSegment(
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .background(segmentColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,

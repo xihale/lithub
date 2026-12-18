@@ -1,6 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,19 +24,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -269,6 +274,9 @@ fun LitHubRepoRow(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val zenMode = LitHubTheme.zenMode
+    val hideSocialMetrics = zenMode.isHideSocialMetricsActive
+    val minimalistUi = zenMode.isMinimalistUiActive
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val textTertiary = extended.textTertiary
@@ -326,7 +334,7 @@ fun LitHubRepoRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (minimalistUi) 4.dp else 6.dp),
     ) {
         if (showOwner && titleText != null) {
             Row(
@@ -364,7 +372,7 @@ fun LitHubRepoRow(
                 text = description.trim(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (minimalistUi) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -398,43 +406,45 @@ fun LitHubRepoRow(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.StarBorder,
-                        contentDescription = null,
-                        tint = onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = formattedStars,
-                        style = LitHubMetaTextStyle,
-                        color = onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-
-                if (forksCount > 0) {
+                if (!hideSocialMetrics) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Icon(
-                            imageVector = LitHubIcons.CallSplit,
+                            imageVector = LitHubIcons.StarBorder,
                             contentDescription = null,
                             tint = onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = formattedForks,
+                            text = formattedStars,
                             style = LitHubMetaTextStyle,
                             color = onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
                         )
+                    }
+
+                    if (forksCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.CallSplit,
+                                contentDescription = null,
+                                tint = onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = formattedForks,
+                                style = LitHubMetaTextStyle,
+                                color = onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -534,22 +544,143 @@ fun LitHubSnackbar(
     snackbarData: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LitHubTheme.extendedColors.isDark
-    val isPureBlack = LitHubTheme.isPureBlack
-    val containerColor = when {
-        isPureBlack -> Color(0xFF1A1E26)
-        isDark -> Color(0xFF212632)
-        else -> Color(0xFF161B24)
-    }
-    val contentColor = Color(0xFFF4F6FA)
-    val actionColor = Color(0xFF58A6FF)
-    Snackbar(
-        snackbarData = snackbarData,
-        modifier = modifier,
+    val extended = LitHubTheme.extendedColors
+    val isDark = extended.isDark
+    val containerColor = litHubFloatingBarContainerColor()
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val actionColor = MaterialTheme.colorScheme.primary
+    val dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val actionLabel = snackbarData.visuals.actionLabel
+    val withDismissAction = snackbarData.visuals.withDismissAction
+
+    Surface(
+        modifier = modifier
+            .padding(12.dp)
+            .fillMaxWidth(),
         shape = SnackbarShape,
-        containerColor = containerColor,
+        color = containerColor,
         contentColor = contentColor,
-        actionColor = actionColor,
-        dismissActionContentColor = contentColor,
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else 4.dp,
+        border = BorderStroke(1.dp, extended.cardBorder),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(
+                    start = 16.dp,
+                    end = if (actionLabel != null || withDismissAction) 8.dp else 16.dp,
+                    top = 10.dp,
+                    bottom = 10.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = snackbarData.visuals.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                modifier = Modifier.weight(1f),
+            )
+            if (actionLabel != null) {
+                TextButton(
+                    onClick = { snackbarData.performAction() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+            if (withDismissAction) {
+                IconButton(
+                    onClick = { snackbarData.dismiss() },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Dismiss",
+                        tint = dismissActionContentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Calm Things 3 expandable disclosure row for tucked secondary content in Zen Mode
+ * (e.g., lower-priority Inbox updates, Following activity, or collapsed timeline events).
+ */
+@Composable
+fun LitHubZenDisclosureRow(
+    label: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    countText: String? = null,
+    showCountInZen: Boolean = false,
+    pillContainer: Boolean = false,
+) {
+    val extended = LitHubTheme.extendedColors
+    val zenMode = LitHubTheme.zenMode
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = LitHubMotion.FastFloatEffectsSpec,
+        label = "zenDisclosureChevron",
     )
+    val shouldShowCount = !countText.isNullOrBlank() &&
+        (showCountInZen || !zenMode.isHideSocialMetricsActive)
+
+    val rowShape = if (pillContainer) LitHubControlShape else RectangleShape
+    val containerColor = if (pillContainer) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+    } else {
+        Color.Transparent
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(rowShape)
+            .background(containerColor)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (shouldShowCount) {
+            Text(
+                text = countText,
+                style = LitHubMetaTextStyle,
+                color = extended.textTertiary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Icon(
+            imageVector = LitHubIcons.ChevronRight,
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            tint = extended.textTertiary,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+        )
+    }
 }

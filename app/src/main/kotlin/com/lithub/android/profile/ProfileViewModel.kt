@@ -19,20 +19,24 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.notification.LitHubLiveUpdateManager
 import com.lithub.android.widget.LitHubWidgetUpdater
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 data class ProfileUiState(
@@ -76,6 +80,7 @@ data class ProfileUiState(
     val reducedMotionEnabled: Boolean = false,
     val themeContrast: String = UserPreferencesDataStore.CONTRAST_STANDARD,
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
+    val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val activeHost: String = StoredAccount.DEFAULT_HOST,
     val activeApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,
 )
@@ -160,6 +165,8 @@ class ProfileViewModel @Inject constructor(
     private val recentEvents = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val contributionCalendar = MutableStateFlow(ContributionCalendar())
     private val isLoadingActivity = MutableStateFlow(false)
+    private val profileFetchGeneration = AtomicLong(0L)
+    private var profileFetchJob: Job? = null
 
     private val accountBundleFlow = combine(
         authRepository.authState,
@@ -169,7 +176,8 @@ class ProfileViewModel @Inject constructor(
         userPreferences.activeAccountKey,
     ) { authState, cachedUser, accounts, activeLogin, activeKey ->
         val effectiveUser = if (authState is AuthState.SignedIn) {
-            cachedUser ?: authState.user
+            cachedUser?.takeIf { it.login.equals(authState.user.login, ignoreCase = true) }
+                ?: authState.user
         } else {
             null
         }
@@ -199,39 +207,68 @@ class ProfileViewModel @Inject constructor(
             accountBundleFlow
                 .map { it.activeAccountKey to it.signedInUser?.login }
                 .distinctUntilChanged()
-                .collect { (_, login) ->
+                .collectLatest { (_, login) ->
                     if (login.isNullOrBlank()) {
-                        profileDetail.value = null
-                        recentEvents.value = emptyList()
-                        contributionCalendar.value = ContributionCalendar()
-                        isLoadingActivity.value = false
+                        clearRemoteProfileData()
                     } else {
+                        clearRemoteProfileData()
                         fetchRemoteProfileData(login)
                     }
                 }
         }
     }
 
+    private fun clearRemoteProfileData() {
+        profileFetchGeneration.incrementAndGet()
+        profileFetchJob?.cancel()
+        profileFetchJob = null
+        profileDetail.value = null
+        recentEvents.value = emptyList()
+        contributionCalendar.value = ContributionCalendar()
+        isLoadingActivity.value = false
+    }
+
     private suspend fun fetchRemoteProfileData(login: String) {
+        val generation = profileFetchGeneration.incrementAndGet()
+        profileFetchJob?.cancel()
         isLoadingActivity.value = true
-        coroutineScope {
-            launch {
-                repository.getUserProfile(login)
-                    .onSuccess { detail -> profileDetail.value = detail }
-            }
-            launch {
-                repository.getUserContributionCalendar(login)
-                    .onSuccess { calendar ->
-                        contributionCalendar.value = calendar
-                        userPreferences.saveCachedContributionCalendar(login, calendar)
+        val job = viewModelScope.launch {
+            try {
+                coroutineScope {
+                    launch {
+                        repository.getUserProfile(login)
+                            .onSuccess { detail ->
+                                if (generation == profileFetchGeneration.get()) {
+                                    profileDetail.value = detail
+                                }
+                            }
                     }
-            }
-            launch {
-                repository.getUserPublicEvents(login)
-                    .onSuccess { events -> recentEvents.value = events.take(4) }
+                    launch {
+                        repository.getUserContributionCalendar(login)
+                            .onSuccess { calendar ->
+                                if (generation == profileFetchGeneration.get()) {
+                                    contributionCalendar.value = calendar
+                                    userPreferences.saveCachedContributionCalendar(login, calendar)
+                                }
+                            }
+                    }
+                    launch {
+                        repository.getUserPublicEvents(login)
+                            .onSuccess { events ->
+                                if (generation == profileFetchGeneration.get()) {
+                                    recentEvents.value = events.take(4)
+                                }
+                            }
+                    }
+                }
+            } finally {
+                if (generation == profileFetchGeneration.get()) {
+                    isLoadingActivity.value = false
+                }
             }
         }
-        isLoadingActivity.value = false
+        profileFetchJob = job
+        job.join()
     }
 
     private val recentReposFlow = combine(
@@ -358,9 +395,24 @@ class ProfileViewModel @Inject constructor(
         networkAccelFlow,
         experiencePrefsFlow,
         navigationAndContrastFlow,
-    ) { networkAccel, experience, navContrast ->
-        Triple(networkAccel, experience, navContrast)
+        userPreferences.zenModeConfig,
+    ) { networkAccel, experience, navContrast, zenMode ->
+        ExtraPrefsBundle(
+            dohEnabled = networkAccel.first,
+            sniDisguiseEnabled = networkAccel.second,
+            experience = experience,
+            navContrast = navContrast,
+            zenMode = zenMode,
+        )
     }
+
+    private data class ExtraPrefsBundle(
+        val dohEnabled: Boolean,
+        val sniDisguiseEnabled: Boolean,
+        val experience: ExperiencePrefsBundle,
+        val navContrast: NavigationAndContrastBundle,
+        val zenMode: ZenModeConfig,
+    )
 
     private val settingsBundleFlow = combine(
         themePrefsFlow,
@@ -382,10 +434,9 @@ class ProfileViewModel @Inject constructor(
         val (themeMode, codeTheme, dynamicColor) = settingsList[0] as Triple<ThemeMode, CodeTheme, Boolean>
         val securitySync = settingsList[1] as SecurityAndSyncBundle
         val readingLocal = settingsList[2] as ReadingAndLocalBundle
-        val extraPrefs = settingsList[3] as Triple<Pair<Boolean, Boolean>, ExperiencePrefsBundle, NavigationAndContrastBundle>
-        val (dohEnabled, sniDisguiseEnabled) = extraPrefs.first
-        val experience = extraPrefs.second
-        val navContrast = extraPrefs.third
+        val extraPrefs = settingsList[3] as ExtraPrefsBundle
+        val experience = extraPrefs.experience
+        val navContrast = extraPrefs.navContrast
         ProfileUiState(
             themeMode = themeMode,
             codeTheme = codeTheme,
@@ -418,8 +469,8 @@ class ProfileViewModel @Inject constructor(
             codeFontSizeSp = readingLocal.codeFontSizeSp,
             codeWordWrapDefault = readingLocal.codeWordWrapDefault,
             savedReplies = readingLocal.savedReplies,
-            dohEnabled = dohEnabled,
-            sniDisguiseEnabled = sniDisguiseEnabled,
+            dohEnabled = extraPrefs.dohEnabled,
+            sniDisguiseEnabled = extraPrefs.sniDisguiseEnabled,
             pureBlackDarkMode = experience.pureBlackDarkMode,
             svgDarkModeAdaptation = experience.svgDarkModeAdaptation,
             hapticFeedbackEnabled = experience.hapticFeedbackEnabled,
@@ -427,6 +478,7 @@ class ProfileViewModel @Inject constructor(
             reducedMotionEnabled = experience.reducedMotionEnabled,
             themeContrast = navContrast.themeContrast,
             defaultStartTab = navContrast.defaultStartTab,
+            zenMode = extraPrefs.zenMode,
             activeHost = accountBundle.activeHost,
             activeApiBaseUrl = accountBundle.activeApiBaseUrl,
         )
@@ -471,28 +523,31 @@ class ProfileViewModel @Inject constructor(
         if (isSyncing.value) return
         viewModelScope.launch {
             isSyncing.value = true
-            liveUpdateManager.showSyncProgress(
-                stepLabel = "Fetching notifications, PRs, and repos…",
-                progress = 25,
-            )
-            val result = repository.refreshAll()
-            liveUpdateManager.showSyncProgress(
-                stepLabel = "Refreshing profile activity…",
-                progress = 75,
-            )
-            val login = uiState.value.signedInUser?.login
-            if (!login.isNullOrBlank()) {
-                fetchRemoteProfileData(login)
+            try {
+                liveUpdateManager.showSyncProgress(
+                    stepLabel = "Fetching notifications, PRs, and repos…",
+                    progress = 25,
+                )
+                val result = repository.refreshAll()
+                liveUpdateManager.showSyncProgress(
+                    stepLabel = "Refreshing profile activity…",
+                    progress = 75,
+                )
+                val login = uiState.value.signedInUser?.login
+                if (!login.isNullOrBlank()) {
+                    fetchRemoteProfileData(login)
+                }
+                LitHubWidgetUpdater.updateAll(appContext)
+                liveUpdateManager.showSyncProgress(
+                    stepLabel = if (result.isSuccess) "Everything is up to date" else "Sync encountered an error",
+                    progress = 100,
+                    isCompleted = true,
+                    isSuccess = result.isSuccess,
+                )
+                statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
+            } finally {
+                isSyncing.value = false
             }
-            LitHubWidgetUpdater.updateAll(appContext)
-            isSyncing.value = false
-            liveUpdateManager.showSyncProgress(
-                stepLabel = if (result.isSuccess) "Everything is up to date" else "Sync encountered an error",
-                progress = 100,
-                isCompleted = true,
-                isSuccess = result.isSuccess,
-            )
-            statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
         }
     }
 
@@ -505,16 +560,17 @@ class ProfileViewModel @Inject constructor(
 
         viewModelScope.launch {
             isSyncing.value = true
-            profileDetail.value = null
-            recentEvents.value = emptyList()
-            contributionCalendar.value = ContributionCalendar()
-            val switched = authRepository.switchAccount(login = login, host = host)
-            if (switched) {
-                fetchRemoteProfileData(login)
-                LitHubWidgetUpdater.updateAll(appContext)
-                statusMessage.value = "Switched to @$login"
+            try {
+                val switched = authRepository.switchAccount(login = login, host = host)
+                if (switched) {
+                    clearRemoteProfileData()
+                    fetchRemoteProfileData(login)
+                    LitHubWidgetUpdater.updateAll(appContext)
+                    statusMessage.value = "Switched to @$login"
+                }
+            } finally {
+                isSyncing.value = false
             }
-            isSyncing.value = false
         }
     }
 
@@ -528,18 +584,17 @@ class ProfileViewModel @Inject constructor(
             val nextActiveLogin = userPreferences.activeAccountLogin.value
             when {
                 nextActiveKey == null -> {
-                    profileDetail.value = null
-                    recentEvents.value = emptyList()
-                    contributionCalendar.value = ContributionCalendar()
+                    clearRemoteProfileData()
                 }
                 nextActiveKey != previousActiveKey && !nextActiveLogin.isNullOrBlank() -> {
-                    profileDetail.value = null
-                    recentEvents.value = emptyList()
-                    contributionCalendar.value = ContributionCalendar()
+                    clearRemoteProfileData()
                     isSyncing.value = true
-                    fetchRemoteProfileData(nextActiveLogin)
-                    LitHubWidgetUpdater.updateAll(appContext)
-                    isSyncing.value = false
+                    try {
+                        fetchRemoteProfileData(nextActiveLogin)
+                        LitHubWidgetUpdater.updateAll(appContext)
+                    } finally {
+                        isSyncing.value = false
+                    }
                     statusMessage.value = "Switched to @$nextActiveLogin"
                 }
                 else -> {
@@ -626,8 +681,11 @@ class ProfileViewModel @Inject constructor(
         if (isReplayingPending.value) return
         viewModelScope.launch {
             isReplayingPending.value = true
-            val result = repository.replayPendingActions()
-            isReplayingPending.value = false
+            val result = try {
+                repository.replayPendingActions()
+            } finally {
+                isReplayingPending.value = false
+            }
             statusMessage.value = result.fold(
                 onSuccess = { count ->
                     when {
@@ -712,6 +770,42 @@ class ProfileViewModel @Inject constructor(
     fun setDefaultStartTab(tab: String) {
         viewModelScope.launch {
             userPreferences.setDefaultStartTab(tab)
+        }
+    }
+
+    fun setZenModeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setZenModeEnabled(enabled)
+        }
+    }
+
+    fun setZenHideSocialMetrics(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setZenHideSocialMetrics(enabled)
+        }
+    }
+
+    fun setZenMinimalistUi(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setZenMinimalistUi(enabled)
+        }
+    }
+
+    fun setZenImmersiveReading(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setZenImmersiveReading(enabled)
+        }
+    }
+
+    fun setZenFocusFiltering(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setZenFocusFiltering(enabled)
+        }
+    }
+
+    fun applyZenPreset(config: ZenModeConfig) {
+        viewModelScope.launch {
+            userPreferences.setZenModeConfig(config)
         }
     }
 

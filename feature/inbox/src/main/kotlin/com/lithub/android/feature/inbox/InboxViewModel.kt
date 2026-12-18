@@ -8,6 +8,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.isHighSignalFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
@@ -29,6 +30,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/**
+ * Splits notifications into high-signal direct items ([NotificationReason.isHighSignalFocus])
+ * and lower-priority other updates, preserving relative ordering within each partition.
+ */
+internal fun partitionFocusNotifications(
+    items: List<NotificationItem>,
+): Pair<List<NotificationItem>, List<NotificationItem>> {
+    return items.partition { it.reason.isHighSignalFocus }
+}
 
 enum class InboxFilter(val label: String) {
     ALL("All"),

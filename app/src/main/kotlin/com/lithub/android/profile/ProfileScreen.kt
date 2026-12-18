@@ -19,18 +19,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,12 +38,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,13 +70,14 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -141,7 +138,7 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        PullToRefreshBox(
+        LitHubPullToRefreshBox(
             isRefreshing = uiState.isSyncing,
             onRefresh = viewModel::syncNow,
             modifier = Modifier.fillMaxSize(),
@@ -160,27 +157,33 @@ fun ProfileScreen(
                     LitHubScreenHeader(
                         title = "Profile",
                         trailing = {
-                            if (!signedInUser?.login.isNullOrBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        shareGitHubProfile(context, signedInUser.login)
-                                    },
-                                ) {
+                            Row(
+                                modifier = Modifier.offset(x = 13.5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!signedInUser?.login.isNullOrBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            shareGitHubProfile(context, signedInUser.login)
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.Share,
+                                            contentDescription = "Share profile",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { showSettings = true }) {
                                     Icon(
-                                        imageVector = LitHubIcons.Share,
-                                        contentDescription = "Share profile",
+                                        imageVector = LitHubIcons.Settings,
+                                        contentDescription = "Settings",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(21.dp),
                                     )
                                 }
-                            }
-                            IconButton(onClick = { showSettings = true }) {
-                                Icon(
-                                    imageVector = LitHubIcons.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp),
-                                )
                             }
                         },
                     )
@@ -311,6 +314,7 @@ fun ProfileScreen(
             ) {
                 SettingsNavigationHost(
                     state = SettingsDisplayState(
+                        zenMode = uiState.zenMode,
                         themeMode = uiState.themeMode,
                         pureBlackDarkMode = uiState.pureBlackDarkMode,
                         dynamicColor = uiState.dynamicColor,
@@ -379,13 +383,19 @@ fun ProfileScreen(
                             viewModel.signOut()
                         },
                         onOpenUrl = onOpenUrl,
+                        onToggleZenMode = viewModel::setZenModeEnabled,
+                        onToggleZenHideSocialMetrics = viewModel::setZenHideSocialMetrics,
+                        onToggleZenMinimalistUi = viewModel::setZenMinimalistUi,
+                        onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
+                        onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
+                        onApplyZenPreset = viewModel::applyZenPreset,
                     ),
                 )
             }
         }
 
         if (showSavedRepliesSheet) {
-            SavedRepliesBottomSheet(
+            SavedRepliesScreen(
                 savedReplies = uiState.savedReplies,
                 onSaveReply = { title, body ->
                     viewModel.saveSavedReply(title = title, body = body)
@@ -644,7 +654,8 @@ private fun EditorialIdentityHeader(
             }
         }
 
-        // Clean 4-column stats strip directly on the uniform surface
+        // Clean stats strip directly on the uniform surface
+        val zenMode = LitHubTheme.zenMode
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -657,18 +668,20 @@ private fun EditorialIdentityHeader(
                 onClick = { onOpenProfileTab(UserProfileTab.REPOSITORIES, UserSocialSegment.FOLLOWERS) },
                 modifier = Modifier.weight(1f),
             )
-            IdentityStatCell(
-                count = formatCompactCount(followers),
-                label = "Followers",
-                onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWERS) },
-                modifier = Modifier.weight(1f),
-            )
-            IdentityStatCell(
-                count = formatCompactCount(following),
-                label = "Following",
-                onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWING) },
-                modifier = Modifier.weight(1f),
-            )
+            if (!zenMode.isHideSocialMetricsActive) {
+                IdentityStatCell(
+                    count = formatCompactCount(followers),
+                    label = "Followers",
+                    onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWERS) },
+                    modifier = Modifier.weight(1f),
+                )
+                IdentityStatCell(
+                    count = formatCompactCount(following),
+                    label = "Following",
+                    onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWING) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             IdentityStatCell(
                 count = formatCompactCount(publicGists),
                 label = "Gists",
@@ -873,6 +886,7 @@ private fun ProfileWorkRadarBand(
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val zenMode = LitHubTheme.zenMode
     CleanSurfaceBand {
         if (unreadNotificationCount > 0) {
             Row(
@@ -898,11 +912,21 @@ private fun ProfileWorkRadarBand(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = formatCompactCount(unreadNotificationCount),
-                    style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (zenMode.isHideSocialMetricsActive) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                } else {
+                    Text(
+                        text = formatCompactCount(unreadNotificationCount),
+                        style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = LitHubIcons.ChevronRight,
@@ -999,165 +1023,180 @@ private fun RecentRepositoriesBand(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SavedRepliesBottomSheet(
+private fun SavedRepliesScreen(
     savedReplies: List<SavedReply>,
     onSaveReply: (title: String, body: String) -> Unit,
     onDeleteReply: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                Column {
+                    LitHubTopAppBar(
+                        title = "Saved Replies",
+                        subtitle = "Saved on this device",
+                        onBack = onDismiss,
+                        actions = {
+                            Text(
+                                text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
+                                style = LitHubMetaTextStyle.tabularNumbers(),
+                                color = extended.textTertiary,
+                                modifier = Modifier.padding(end = 16.dp),
+                            )
+                        },
+                    )
+                    LitHubHairlineDivider()
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Saved Replies",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Saved on this device",
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                    )
-                }
-                Text(
-                    text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
-                    style = LitHubMetaTextStyle.tabularNumbers(),
-                    color = extended.textTertiary,
-                )
-            }
-
-            if (savedReplies.isEmpty()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    color = extended.segmentedTrack,
-                ) {
-                    Text(
-                        text = "No saved replies yet. Create reusable snippets below for quick issue and PR comments.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            } else {
-                LazyColumn(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
-                    items(
-                        count = savedReplies.size,
-                        key = { index -> savedReplies[index].id },
-                    ) { index ->
-                        val reply = savedReplies[index]
+                    if (savedReplies.isEmpty()) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.background,
-                            border = BorderStroke(0.5.dp, extended.cardBorder),
+                            color = extended.segmentedTrack,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                            Text(
+                                text = "No saved replies yet. Create reusable snippets below for quick issue and PR comments.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(
+                                count = savedReplies.size,
+                                key = { index -> savedReplies[index].id },
+                            ) { index ->
+                                val reply = savedReplies[index]
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(0.5.dp, extended.cardBorder),
                                 ) {
-                                    Text(
-                                        text = reply.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = reply.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                IconButton(onClick = { onDeleteReply(reply.id) }) {
-                                    Icon(
-                                        imageVector = LitHubIcons.DeleteOutline,
-                                        contentDescription = "Delete ${reply.title}",
-                                        tint = extended.textTertiary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = reply.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = reply.body,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconButton(onClick = { onDeleteReply(reply.id) }) {
+                                            Icon(
+                                                imageVector = LitHubIcons.DeleteOutline,
+                                                contentDescription = "Delete ${reply.title}",
+                                                tint = extended.textTertiary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            LitHubHairlineDivider()
+                LitHubHairlineDivider()
 
-            LitHubOutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Reply title") },
-                placeholder = { Text("e.g. LGTM / Request logs") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            LitHubOutlinedTextField(
-                value = body,
-                onValueChange = { body = it },
-                label = { Text("Reply body") },
-                placeholder = { Text("Markdown comment template…") },
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    onSaveReply(title.trim(), body.trim())
-                    title = ""
-                    body = ""
-                },
-                enabled = title.isNotBlank() && body.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Text(
-                    text = "Add saved reply",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LitHubOutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Reply title") },
+                        placeholder = { Text("e.g. LGTM / Request logs") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LitHubOutlinedTextField(
+                        value = body,
+                        onValueChange = { body = it },
+                        label = { Text("Reply body") },
+                        placeholder = { Text("Markdown comment template…") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            onSaveReply(title.trim(), body.trim())
+                            title = ""
+                            body = ""
+                        },
+                        enabled = title.isNotBlank() && body.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Text(
+                            text = "Add saved reply",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }

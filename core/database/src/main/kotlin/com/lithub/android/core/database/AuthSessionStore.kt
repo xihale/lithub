@@ -3,6 +3,7 @@ package com.lithub.android.core.database
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -414,4 +415,15 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setSniDisguiseEnabled(enabled: Boolean) {}
     suspend fun getWidgetRepo(widgetId: Int): String? = null
     suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
+    fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
+        kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
+    suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
+    fun observeZenModeConfig(): Flow<ZenModeConfig> =
+        kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
+    suspend fun setZenModeConfig(config: ZenModeConfig) {}
+    suspend fun setZenModeEnabled(enabled: Boolean) {}
+    suspend fun setZenHideSocialMetrics(enabled: Boolean) {}
+    suspend fun setZenMinimalistUi(enabled: Boolean) {}
+    suspend fun setZenImmersiveReading(enabled: Boolean) {}
+    suspend fun setZenFocusFiltering(enabled: Boolean) {}
 }

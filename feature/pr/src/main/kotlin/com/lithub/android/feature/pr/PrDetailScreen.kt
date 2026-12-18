@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -61,14 +62,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -94,18 +95,24 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -142,7 +149,29 @@ fun PrDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    var timelineEventsExpanded by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    val isScrollChromeHidden = rememberZenScrollChromeHidden(
+        listState = listState,
+        enabled = zenMode.isImmersiveReadingActive,
+        resetKey = "$repoFullName#$prNumber",
+    )
+    val hideTopChrome = zenMode.isImmersiveReadingActive && isExplicitImmersive
+    val hideBottomChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || isScrollChromeHidden)
+
+    LaunchedEffect(zenMode.isImmersiveReadingActive) {
+        if (!zenMode.isImmersiveReadingActive) {
+            isExplicitImmersive = false
+        }
+    }
+
+    LitHubBackHandler(
+        enabled = hideTopChrome,
+        onBack = { isExplicitImmersive = false },
+    )
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -163,11 +192,17 @@ fun PrDetailScreen(
         lastNonNullPr = pr
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
+            AnimatedVisibility(
+                visible = !hideTopChrome,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
             Box(modifier = Modifier.statusBarsPadding()) {
                 val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
                 val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
@@ -185,6 +220,8 @@ fun PrDetailScreen(
                     isUpdatingState = uiState.isUpdatingState,
                     isUpdatingDraft = uiState.isUpdatingDraft,
                     isUpdatingLock = uiState.isUpdatingLock,
+                    showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                    onEnterImmersive = { isExplicitImmersive = true },
                     onBack = onBack,
                     onOpenDiff = { onOpenDiff(effectiveRepo, effectiveNumber) },
                     onOpenCommits = viewModel::openCommitsSheet,
@@ -195,6 +232,7 @@ fun PrDetailScreen(
                     onUnlockClick = viewModel::unlockPullRequest,
                     onToggleChecks = viewModel::toggleChecksExpanded,
                 )
+            }
             }
         },
         snackbarHost = {
@@ -207,7 +245,7 @@ fun PrDetailScreen(
         },
         bottomBar = {
             AnimatedVisibility(
-                visible = pr != null,
+                visible = pr != null && !hideBottomChrome,
                 enter = LitHubMotion.bottomBarEnter(),
                 exit = LitHubMotion.bottomBarExit(),
             ) {
@@ -241,6 +279,7 @@ fun PrDetailScreen(
             targetState = contentState,
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
                 .padding(top = innerPadding.calculateTopPadding()),
             transitionSpec = {
                 LitHubMotion.skeletonToContentTransform()
@@ -287,12 +326,13 @@ fun PrDetailScreen(
                             "https://github.com/$it/blob/HEAD/"
                         }
                     }
-                    PullToRefreshBox(
+                    LitHubPullToRefreshBox(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = viewModel::refresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 0.dp,
@@ -390,9 +430,20 @@ fun PrDetailScreen(
                                 val displayEvents = uiState.timelineEvents.filter { event ->
                                     isSupportedPrTimelineEvent(event)
                                 }
+                                val collapseLowSignal = zenMode.isMinimalistUiActive
+                                val primaryEvents = if (collapseLowSignal) {
+                                    displayEvents.filterNot(::isLowSignalPrTimelineEvent)
+                                } else {
+                                    displayEvents
+                                }
+                                val lowSignalEvents = if (collapseLowSignal) {
+                                    displayEvents.filter(::isLowSignalPrTimelineEvent)
+                                } else {
+                                    emptyList()
+                                }
 
                                 itemsIndexed(
-                                    items = displayEvents,
+                                    items = primaryEvents,
                                     key = { index, event -> "timeline-${event.id}-$index" },
                                     contentType = { _, event ->
                                         if (event.eventType.equals("commented", ignoreCase = true)) {
@@ -446,6 +497,33 @@ fun PrDetailScreen(
                                             onOpenUrl = onOpenUrl,
                                             modifier = Modifier.animateItem(),
                                         )
+                                    }
+                                }
+
+                                if (lowSignalEvents.isNotEmpty()) {
+                                    item(key = "pr-low-signal-events-toggle") {
+                                        val count = lowSignalEvents.size
+                                        LitHubZenDisclosureRow(
+                                            label = "$count timeline ${if (count == 1) "event" else "events"}",
+                                            expanded = timelineEventsExpanded,
+                                            onToggle = { timelineEventsExpanded = !timelineEventsExpanded },
+                                        )
+                                    }
+                                    if (timelineEventsExpanded) {
+                                        itemsIndexed(
+                                            items = lowSignalEvents,
+                                            key = { index, event -> "timeline-low-${event.id}-$index" },
+                                            contentType = { _, _ -> "timeline-event" },
+                                        ) { _, event ->
+                                            PrTimelineEventRow(
+                                                event = event,
+                                                baseRawImageUrl = baseRawImageUrl,
+                                                baseWebUrl = baseWebUrl,
+                                                onUserClick = onUserClick,
+                                                onOpenUrl = onOpenUrl,
+                                                modifier = Modifier.animateItem(),
+                                            )
+                                        }
                                     }
                                 }
 
@@ -513,6 +591,36 @@ fun PrDetailScreen(
                 }
             }
         }
+    }
+
+    ZenImmersiveRevealPill(
+        visible = hideTopChrome,
+        onReveal = { isExplicitImmersive = false },
+        modifier = Modifier.align(Alignment.BottomEnd),
+    )
+
+    uiState.selectedCheckRun?.let { selectedCheck ->
+        val checkUrl = if (selectedCheck.checkRunId > 0L) {
+            "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
+        } else {
+            "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
+        }
+        CheckRunDetailSheet(
+            check = selectedCheck,
+            externalUrl = checkUrl,
+            annotations = uiState.checkAnnotations,
+            isLoadingAnnotations = uiState.isLoadingCheckAnnotations,
+            annotationsError = uiState.checkAnnotationsError,
+            jobLogs = uiState.checkJobLogs,
+            jobLogsTruncated = uiState.checkJobLogsTruncated,
+            isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
+            jobLogsError = uiState.checkJobLogsError,
+            onRetry = viewModel::retryCheckRunDetail,
+            onOpenUrl = onOpenUrl,
+            onLogsCopied = viewModel::onCheckLogsCopied,
+            onDismiss = viewModel::dismissCheckRunDetail,
+        )
+    }
     }
 
     if (uiState.isCommentSheetOpen) {
@@ -586,29 +694,6 @@ fun PrDetailScreen(
         )
     }
 
-    uiState.selectedCheckRun?.let { selectedCheck ->
-        val checkUrl = if (selectedCheck.checkRunId > 0L) {
-            "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
-        } else {
-            "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
-        }
-        CheckRunDetailSheet(
-            check = selectedCheck,
-            externalUrl = checkUrl,
-            annotations = uiState.checkAnnotations,
-            isLoadingAnnotations = uiState.isLoadingCheckAnnotations,
-            annotationsError = uiState.checkAnnotationsError,
-            jobLogs = uiState.checkJobLogs,
-            jobLogsTruncated = uiState.checkJobLogsTruncated,
-            isLoadingJobLogs = uiState.isLoadingCheckJobLogs,
-            jobLogsError = uiState.checkJobLogsError,
-            onRetry = viewModel::retryCheckRunDetail,
-            onOpenUrl = onOpenUrl,
-            onLogsCopied = viewModel::onCheckLogsCopied,
-            onDismiss = viewModel::dismissCheckRunDetail,
-        )
-    }
-
     if (uiState.isLockDialogOpen) {
         LockConversationDialog(
             isSubmitting = uiState.isUpdatingLock,
@@ -656,6 +741,8 @@ private fun PrDetailTopBar(
     isUpdatingState: Boolean,
     isUpdatingDraft: Boolean,
     isUpdatingLock: Boolean,
+    showImmersiveToggle: Boolean = false,
+    onEnterImmersive: () -> Unit = {},
     onBack: () -> Unit,
     onOpenDiff: () -> Unit,
     onOpenCommits: () -> Unit,
@@ -717,6 +804,16 @@ private fun PrDetailTopBar(
                 )
             }
 
+            if (showImmersiveToggle) {
+                IconButton(onClick = onEnterImmersive) {
+                    Icon(
+                        imageVector = LitHubIcons.Zen,
+                        contentDescription = "Immersive reading",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
@@ -728,6 +825,7 @@ private fun PrDetailTopBar(
                 LitHubDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    offset = DpOffset((-12).dp, 4.dp),
                 ) {
                     LitHubDropdownMenuItem(
                         text = "Open diff review",
@@ -1563,10 +1661,10 @@ private fun PrActionFloatingDock(
                             ) {
                                 Surface(
                                     shape = LitHubMenuShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    color = litHubOverlayContainerColor(),
                                     tonalElevation = 0.dp,
-                                    shadowElevation = 2.dp,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    shadowElevation = if (extended.isDark) 0.dp else 2.dp,
+                                    border = BorderStroke(1.dp, extended.cardBorder),
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -1644,7 +1742,6 @@ private class BottomAnchoredMenuPositionProvider(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickCommentBottomSheet(
     draft: String,
@@ -1654,46 +1751,37 @@ private fun QuickCommentBottomSheet(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LitHubModalBottomSheet(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        title = {
             Text(
                 text = if (replyToAuthor != null) "Reply to @$replyToAuthor" else "Add comment",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-
-            LitHubOutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                placeholder = {
-                    Text(
-                        text = "Leave a calm, constructive review comment…",
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                },
-                minLines = 3,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                LitHubOutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    placeholder = {
+                        Text(
+                            text = "Leave a calm, constructive review comment…",
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
@@ -1730,29 +1818,29 @@ private fun QuickCommentBottomSheet(
                         }
                     }
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                    Button(
-                        onClick = onSubmit,
-                        enabled = draft.isNotBlank(),
-                        shape = LitHubControlShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    ) {
-                        Text("Post")
-                    }
-                }
             }
-        }
-    }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onSubmit,
+                enabled = draft.isNotBlank(),
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text("Post")
+            }
+        },
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrMergeBottomSheet(
     prNumber: Int,
@@ -1763,35 +1851,29 @@ private fun PrMergeBottomSheet(
     onConfirmMerge: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    LitHubAlertDialog(
+        onDismissRequest = { if (!isMerging) onDismiss() },
+        title = {
             Text(
                 text = "Merge Pull Request #$prNumber",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-
-            Column(modifier = Modifier.fillMaxWidth()) {
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 PrMergeMethod.entries.forEachIndexed { index, method ->
                     val selected = method == selectedMethod
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectMethod(method) }
+                            .clickable(enabled = !isMerging) { onSelectMethod(method) }
                             .padding(horizontal = 4.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1821,38 +1903,34 @@ private fun PrMergeBottomSheet(
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isMerging) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmMerge,
+                enabled = !isMerging,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                ),
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onConfirmMerge,
-                    enabled = !isMerging,
-                    shape = LitHubControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
-                    ),
-                ) {
-                    if (isMerging) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onTertiary,
-                        )
-                    } else {
-                        Text(selectedMethod.label)
-                    }
+                if (isMerging) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onTertiary,
+                    )
+                } else {
+                    Text(selectedMethod.label)
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1866,130 +1944,155 @@ private fun PrCommitsBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubPredictiveBackContainer(
+        enabled = true,
+        onBack = onDismiss,
+        showScrim = false,
+        maxScaleDelta = 0.06f,
+        maxShiftDp = 18.dp,
+        maxCornerRadius = 24.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = if (commits.isEmpty()) "Commits" else "Commits (${commits.size})",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-
-            when {
-                isLoading -> {
-                    FlatDetailSkeleton(sectionCount = 3)
-                }
-                errorMessage != null -> {
-                    LitHubErrorState(
-                        title = "Unable to load commits",
-                        message = errorMessage,
-                        onRetry = onRetry,
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        modifier = Modifier.statusBarsPadding(),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = if (commits.isEmpty()) "Commits" else "Commits (${commits.size})",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
-                commits.isEmpty() -> {
-                    Text(
-                        text = "No commits found on this pull request.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        item(key = "commits-top-divider") {
-                            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+            ) {
+                when {
+                    isLoading -> {
+                        Box(modifier = Modifier.padding(16.dp)) {
+                            FlatDetailSkeleton(sectionCount = 3)
                         }
-                        itemsIndexed(
-                            items = commits,
-                            key = { index, commit -> commit.sha.ifBlank { "commit-$index" } },
-                            contentType = { _, _ -> "commit-row" },
-                        ) { index, commit ->
-                            val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
-                            val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
-                            val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
+                    }
+                    errorMessage != null -> {
+                        LitHubErrorState(
+                            title = "Unable to load commits",
+                            message = errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
+                    commits.isEmpty() -> {
+                        Text(
+                            text = "No commits found on this pull request.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        ) {
+                            itemsIndexed(
+                                items = commits,
+                                key = { index, commit -> commit.sha.ifBlank { "commit-$index" } },
+                                contentType = { _, _ -> "commit-row" },
+                            ) { index, commit ->
+                                val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
+                                val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+                                val relativeDate = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
 
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    LitHubAvatar(
-                                        avatarUrl = avatarUrl,
-                                        fallbackName = authorLogin,
-                                        size = 28.dp,
-                                        onClick = if (commit.authorLogin.isNotBlank()) {
-                                            {
-                                                onDismiss()
-                                                onUserClick(commit.authorLogin)
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Text(
-                                            text = commit.messageHeadline,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
+                                        LitHubAvatar(
+                                            avatarUrl = avatarUrl,
+                                            fallbackName = authorLogin,
+                                            size = 28.dp,
+                                            onClick = if (commit.authorLogin.isNotBlank()) {
+                                                {
+                                                    onDismiss()
+                                                    onUserClick(commit.authorLogin)
+                                                }
+                                            } else {
+                                                null
+                                            },
                                         )
-                                        val meta = listOfNotNull(
-                                            authorLogin.takeIf { it.isNotBlank() },
-                                            relativeDate.takeIf { it.isNotBlank() },
-                                        ).joinToString(" · ")
-                                        if (meta.isNotBlank()) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
                                             Text(
-                                                text = meta,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = extended.textTertiary,
-                                                maxLines = 1,
+                                                text = commit.messageHeadline,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val meta = listOfNotNull(
+                                                authorLogin.takeIf { it.isNotBlank() },
+                                                relativeDate.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · ")
+                                            if (meta.isNotBlank()) {
+                                                Text(
+                                                    text = meta,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = extended.textTertiary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = LitHubControlShape,
+                                            color = extended.surfaceInset,
+                                        ) {
+                                            Text(
+                                                text = commit.shortSha.ifBlank { commit.sha.take(7) },
+                                                style = LitHubMonoMetaTextStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                             )
                                         }
                                     }
-                                    Surface(
-                                        shape = LitHubControlShape,
-                                        color = extended.surfaceInset,
-                                    ) {
-                                        Text(
-                                            text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                                            style = LitHubMonoMetaTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                        )
+                                    if (index < commits.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
                                     }
                                 }
-                                if (index < commits.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
-                                }
                             }
-                        }
-                        item(key = "commits-bottom-divider") {
-                            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                            item(key = "commits-bottom-divider") {
+                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                            }
                         }
                     }
                 }

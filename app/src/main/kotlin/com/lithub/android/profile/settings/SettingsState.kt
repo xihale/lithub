@@ -3,11 +3,13 @@ package com.lithub.android.profile.settings
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ZenModeConfig
 
 /**
  * Snapshot of all settings values displayed across the Settings Hub and sub-screens.
  */
 data class SettingsDisplayState(
+    val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val themeMode: ThemeMode,
     val pureBlackDarkMode: Boolean,
     val dynamicColor: Boolean,
@@ -77,4 +79,10 @@ data class SettingsCallbacks(
     val onOpenAccountSwitcher: () -> Unit,
     val onSignOut: () -> Unit,
     val onOpenUrl: (String) -> Unit = {},
+    val onToggleZenMode: (Boolean) -> Unit = {},
+    val onToggleZenHideSocialMetrics: (Boolean) -> Unit = {},
+    val onToggleZenMinimalistUi: (Boolean) -> Unit = {},
+    val onToggleZenImmersiveReading: (Boolean) -> Unit = {},
+    val onToggleZenFocusFiltering: (Boolean) -> Unit = {},
+    val onApplyZenPreset: (ZenModeConfig) -> Unit = {},
 )

@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -41,9 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,9 +82,9 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
@@ -343,8 +345,10 @@ internal fun UserProfileHeroCard(
         }
 
         // Single crisp inline editorial stat line: 61 followers · 92 following
-        // Hide meaningless 0 followers · 0 following row for Organizations
-        if (!isOrganization || profile.followers > 0 || profile.following > 0) {
+        // Hide in Zen Mode (Calm Anti-Noise) and hide meaningless 0 followers · 0 following row for Organizations
+        if (!LitHubTheme.zenMode.isHideSocialMetricsActive &&
+            (!isOrganization || profile.followers > 0 || profile.following > 0)
+        ) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1077,6 +1081,7 @@ internal fun LazyListScope.starredTabItems(
     onRepoClick: (owner: String, repo: String) -> Unit,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
+    loadMoreError: String? = null,
     onLoadMore: () -> Unit = {},
 ) {
     when {
@@ -1139,6 +1144,7 @@ internal fun LazyListScope.starredTabItems(
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
+                showButton = loadMoreError != null,
             )
         }
     }
@@ -1171,6 +1177,7 @@ internal fun SocialTabContent(
     onLoadMore: () -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
+    val hideSocialMetrics = LitHubTheme.zenMode.isHideSocialMetricsActive
     val primaryColor = MaterialTheme.colorScheme.primary
     val users = if (segment == UserSocialSegment.FOLLOWERS) followers else following
     val isLoading = if (segment == UserSocialSegment.FOLLOWERS) isLoadingFollowers else isLoadingFollowing
@@ -1206,7 +1213,7 @@ internal fun SocialTabContent(
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "socialIndicator_${option.name}",
                     )
-                    val labelText = remember(option, count, fg, extended.textTertiary, isSelected) {
+                    val labelText = remember(option, count, fg, extended.textTertiary, isSelected, hideSocialMetrics) {
                         buildAnnotatedString {
                             withStyle(
                                 SpanStyle(
@@ -1216,7 +1223,7 @@ internal fun SocialTabContent(
                             ) {
                                 append(option.label)
                             }
-                            if (count > 0) {
+                            if (!hideSocialMetrics && count > 0) {
                                 withStyle(
                                     SpanStyle(
                                         color = extended.textTertiary,
@@ -1343,8 +1350,9 @@ internal fun LazyListScope.userListLoadMoreFooter(
     hasMore: Boolean,
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
+    showButton: Boolean = true,
 ) {
-    if (!hasMore && !isLoadingMore) return
+    if (!isLoadingMore && (!hasMore || !showButton)) return
     item(key = key, contentType = "load_more") {
         Box(
             modifier = Modifier
@@ -1456,39 +1464,17 @@ internal fun LazyListScope.gistsTabItems(
     errorMessage: String?,
     onRetry: () -> Unit,
     onGistClick: (GistSummary) -> Unit,
-    isOwnProfile: Boolean = false,
-    onCreateGist: () -> Unit = {},
 ) {
-    if (isOwnProfile) {
-        item(key = "gists_new_action", contentType = "gists_action_bar") {
-            Row(
+    if (gists.isNotEmpty()) {
+        item(key = "gists_count_header", contentType = "gists_header") {
+            Text(
+                text = "${gists.size} ${if (gists.size == 1) "gist" else "gists"}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (gists.isEmpty()) "Your gists" else "${gists.size} ${if (gists.size == 1) "gist" else "gists"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    onClick = onCreateGist,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "New Gist",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
+            )
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
     }
@@ -1668,13 +1654,13 @@ private fun GistListRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GistDetailBottomSheet(
+internal fun GistDetailScreen(
     gist: GistSummary,
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     isOwnProfile: Boolean = false,
     comments: ImmutableList<GistCommentItem> = persistentListOf(),
     isLoadingComments: Boolean = false,
@@ -1685,133 +1671,133 @@ internal fun GistDetailBottomSheet(
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val primaryTitle = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "Gist"
     val scrollState = rememberScrollState()
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-        ) {
-            // Sheet Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = primaryTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (gist.description.isNotBlank()) {
-                        Text(
-                            text = gist.description.trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (isOwnProfile && !isLoading && errorMessage == null) {
-                    IconButton(onClick = onEditGist) {
-                        Icon(
-                            imageVector = LitHubIcons.Edit,
-                            contentDescription = "Edit gist",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onDeleteGist) {
-                        Icon(
-                            imageVector = LitHubIcons.DeleteOutline,
-                            contentDescription = "Delete gist",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                if (gist.htmlUrl.isNotBlank()) {
-                    IconButton(onClick = { onOpenUrl(gist.htmlUrl) }) {
-                        Icon(
-                            imageVector = LitHubIcons.OpenInNew,
-                            contentDescription = "Open gist in browser",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState),
-            ) {
-                when {
-                    isLoading -> {
-                        UserProfileListSkeleton(itemCount = 3)
-                    }
-                    errorMessage != null -> {
-                        LitHubErrorState(
-                            message = errorMessage,
-                            onRetry = onRetry,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                        )
-                    }
-                    gist.files.isEmpty() -> {
-                        LitHubEmptyState(
-                            title = "No files in this gist",
-                            icon = LitHubIcons.Description,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                        )
-                    }
-                    else -> {
-                        gist.files.forEachIndexed { index, file ->
-                            GistFileCodeSection(
-                                file = file,
-                                isSingleFile = gist.files.size == 1,
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
-                            if (index < gist.files.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = primaryTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (gist.description.isNotBlank()) {
+                                Text(
+                                    text = gist.description.trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                        GistCommentsSection(
-                            gistId = gist.id,
-                            comments = comments,
-                            isLoading = isLoadingComments,
-                            errorMessage = commentsError,
-                            isPosting = isPostingComment,
-                            onRetry = onRetryComments,
-                            onPostComment = onPostComment,
+                    },
+                    actions = {
+                        if (isOwnProfile && !isLoading && errorMessage == null) {
+                            IconButton(onClick = onEditGist) {
+                                Icon(
+                                    imageVector = LitHubIcons.Edit,
+                                    contentDescription = "Edit gist",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(onClick = onDeleteGist) {
+                                Icon(
+                                    imageVector = LitHubIcons.DeleteOutline,
+                                    contentDescription = "Delete gist",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (gist.htmlUrl.isNotBlank()) {
+                            IconButton(onClick = { onOpenUrl(gist.htmlUrl) }) {
+                                Icon(
+                                    imageVector = LitHubIcons.OpenInNew,
+                                    contentDescription = "Open gist in browser",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    },
+                )
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(scrollState),
+        ) {
+            when {
+                isLoading -> {
+                    UserProfileListSkeleton(itemCount = 4)
+                }
+                errorMessage != null -> {
+                    LitHubErrorState(
+                        message = errorMessage,
+                        onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                    )
+                }
+                gist.files.isEmpty() -> {
+                    LitHubEmptyState(
+                        title = "No files in this gist",
+                        icon = LitHubIcons.Description,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                    )
+                }
+                else -> {
+                    gist.files.forEachIndexed { index, file ->
+                        GistFileCodeSection(
+                            file = file,
+                            isSingleFile = gist.files.size == 1,
                         )
+                        if (index < gist.files.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        }
                     }
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    GistCommentsSection(
+                        gistId = gist.id,
+                        comments = comments,
+                        isLoading = isLoadingComments,
+                        errorMessage = commentsError,
+                        isPosting = isPostingComment,
+                        onRetry = onRetryComments,
+                        onPostComment = onPostComment,
+                    )
                 }
             }
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -1909,7 +1895,7 @@ private fun GistFileCodeSection(
         Spacer(modifier = Modifier.height(10.dp))
 
         if (content != null) {
-            val maxVisibleLines = if (isSingleFile) 24 else 16
+            val maxVisibleLines = if (isSingleFile) 36 else 22
             val surfaceHeight = (highlightedLines.size.coerceIn(4, maxVisibleLines) * 20 + 28).dp
             Box(
                 modifier = Modifier

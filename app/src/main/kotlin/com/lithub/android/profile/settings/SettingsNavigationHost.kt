@@ -64,6 +64,11 @@ fun SettingsNavigationHost(
                 onBack = popToHub,
             ) {
                 when (category) {
+                    SettingsCategory.ZEN -> ZenModeSettingsScreen(
+                        state = state,
+                        callbacks = callbacks,
+                        onBack = popToHub,
+                    )
                     SettingsCategory.APPEARANCE -> AppearanceSettingsScreen(
                         state = state,
                         callbacks = callbacks,

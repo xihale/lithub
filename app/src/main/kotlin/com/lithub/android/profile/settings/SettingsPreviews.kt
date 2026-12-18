@@ -1,5 +1,11 @@
 package com.lithub.android.profile.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,15 +13,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,12 +55,16 @@ import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.svgDarkModeAdaptation
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalPureBlackDarkMode
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.ZenModeConfig
 
 /**
  * Rich realistic Kotlin snippet exercising annotations, comments, generics, suspend/Flow,
@@ -450,5 +465,289 @@ fun SettingsCodePreviewCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Interactive Things 3 live preview card illustrating the active [ZenModeConfig]
+ * across a miniature Repo row, Inbox indicator, and Focus/Reading strip.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ZenModePreviewCard(
+    config: ZenModeConfig,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val scheme = MaterialTheme.colorScheme
+
+    val badgeContainer by animateColorAsState(
+        targetValue = if (config.enabled) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "zenPreviewBadgeContainer",
+    )
+    val badgeContent by animateColorAsState(
+        targetValue = if (config.enabled) scheme.primary else scheme.onSurfaceVariant,
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "zenPreviewBadgeContent",
+    )
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = LitHubCardShape,
+        color = scheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Header row: "Live preview" + status pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Live preview",
+                    style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = badgeContainer,
+                ) {
+                    Text(
+                        text = if (config.enabled) "Zen active" else "Standard",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = badgeContent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Row A: Miniature Repo row
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (config.isMinimalistUiActive) 3.dp else 5.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "lithub/android",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Kotlin · 2h",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = "A calm, keyboard-friendly Android client for GitHub code review, triage, and focused reading.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = if (config.isMinimalistUiActive) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AnimatedVisibility(
+                    visible = !config.isMinimalistUiActive,
+                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
+                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ZenPreviewTag(
+                            text = "android",
+                            containerColor = extended.emeraldContainer,
+                            contentColor = extended.emerald,
+                        )
+                        ZenPreviewTag(
+                            text = "compose",
+                            containerColor = extended.purpleContainer,
+                            contentColor = extended.purple,
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !config.isHideSocialMetricsActive,
+                    enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
+                    exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.StarOutline,
+                                contentDescription = null,
+                                tint = extended.textTertiary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "1.4k",
+                                style = LitHubMetaTextStyle.tabularNumbers(),
+                                color = extended.textTertiary,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.CallSplit,
+                                contentDescription = null,
+                                tint = extended.textTertiary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "128",
+                                style = LitHubMetaTextStyle.tabularNumbers(),
+                                color = extended.textTertiary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            LitHubHairlineDivider()
+
+            // Row B: Miniature Inbox indicator
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Inbox,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Inbox",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = scheme.onSurface,
+                    )
+                }
+                if (config.isHideSocialMetricsActive) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(scheme.primary),
+                        )
+                        Text(
+                            text = "New items",
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(percent = 50),
+                            color = extended.coral,
+                        ) {
+                            Text(
+                                text = "12",
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                        Text(
+                            text = "12 unread",
+                            style = LitHubMetaTextStyle.tabularNumbers(),
+                            color = extended.textTertiary,
+                        )
+                    }
+                }
+            }
+
+            // Row C: Concise live tags for Focus Filtering / Immersive Reading
+            AnimatedVisibility(
+                visible = config.isFocusFilteringActive || config.isImmersiveReadingActive,
+                enter = fadeIn(LitHubMotion.FastFloatEffectsSpec) + expandVertically(),
+                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) + shrinkVertically(),
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (config.isFocusFilteringActive) {
+                        ZenPreviewTag(
+                            text = "Direct items first",
+                            containerColor = scheme.surfaceContainerHigh,
+                            contentColor = scheme.onSurfaceVariant,
+                        )
+                    }
+                    if (config.isImmersiveReadingActive) {
+                        ZenPreviewTag(
+                            text = "Auto-hide reading chrome",
+                            containerColor = scheme.surfaceContainerHigh,
+                            contentColor = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZenPreviewTag(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            maxLines = 1,
+        )
     }
 }

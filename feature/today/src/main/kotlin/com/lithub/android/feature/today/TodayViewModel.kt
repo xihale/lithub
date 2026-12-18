@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CreateRepoRequest
+import com.lithub.android.core.model.FollowingEventDisplayItem
+import com.lithub.android.core.model.FollowingFeedPreferences
+import com.lithub.android.core.model.FollowingFeedProcessor
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
@@ -32,6 +35,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * Splits open PRs into high-signal focus PRs (review requested or authored by the viewer,
+ * with review-requested PRs floated first) and other open PRs.
+ */
+internal fun partitionFocusPullRequests(
+    prs: List<PullRequestDetail>,
+): Pair<List<PullRequestDetail>, List<PullRequestDetail>> {
+    val (focus, other) = prs.partition { it.isReviewRequested || it.isViewerAuthor }
+    val sortedFocus = focus.sortedByDescending { it.isReviewRequested }
+    return sortedFocus to other
+}
+
 @Immutable
 data class TodayUiState(
     val activePullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
@@ -42,7 +57,9 @@ data class TodayUiState(
     val isUsingPinnedRepos: Boolean = false,
     val allRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val recentActivity: ImmutableList<ActivityEvent> = persistentListOf(),
-    val followingEvents: ImmutableList<GitHubEventItem> = persistentListOf(),
+    val followingEvents: ImmutableList<FollowingEventDisplayItem> = persistentListOf(),
+    val rawFollowingEventCount: Int = 0,
+    val followingFeedPreferences: FollowingFeedPreferences = FollowingFeedPreferences(),
     val quickFeedbackMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -65,12 +82,16 @@ data class TodaySheetState(
     val repoIsPrivate: Boolean = false,
     val repoAutoInit: Boolean = true,
     val isCreatingRepo: Boolean = false,
+    val isFollowingFilterSheetOpen: Boolean = false,
+    val muteSheetEvent: GitHubEventItem? = null,
 )
 
 @Immutable
 data class FollowingFeedState(
     val isOpen: Boolean = false,
-    val events: ImmutableList<GitHubEventItem> = persistentListOf(),
+    val events: ImmutableList<FollowingEventDisplayItem> = persistentListOf(),
+    val rawEventCount: Int = 0,
+    val preferences: FollowingFeedPreferences = FollowingFeedPreferences(),
     val currentPage: Int = 0,
     val hasNextPage: Boolean = false,
     val isLoading: Boolean = false,
@@ -98,6 +119,8 @@ class TodayViewModel @Inject constructor(
     val sheetState: StateFlow<TodaySheetState> = _sheetState.asStateFlow()
     private val _followingFeedState = MutableStateFlow(FollowingFeedState())
     val followingFeedState: StateFlow<FollowingFeedState> = _followingFeedState.asStateFlow()
+    private val rawFollowingFeedEvents = MutableStateFlow<List<GitHubEventItem>>(emptyList())
+    private val followingFeedPrefsState = MutableStateFlow(FollowingFeedPreferences())
     private var followingFeedJob: Job? = null
     private var loadMoreFollowingJob: Job? = null
 
@@ -106,23 +129,25 @@ class TodayViewModel @Inject constructor(
         repository.observeAllRepos(),
     ) { pinned, all -> pinned to all }
 
-    private val activityPairFlow = combine(
+    private val activityTripleFlow = combine(
         repository.observeActivityEvents(),
         repository.observeFollowingEvents(),
-    ) { activity, following -> activity to following }
+        repository.observeFollowingFeedPreferences(),
+    ) { activity, following, prefs -> Triple(activity, following, prefs) }
 
     val uiState: StateFlow<TodayUiState> = combine(
         repository.observeActivePullRequests(),
         repoPairFlow,
-        activityPairFlow,
+        activityTripleFlow,
         feedLocalState,
-    ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing), local ->
+    ) { prs, (pinnedRepos, allRepos), (activity, persistedFollowing, feedPrefs), local ->
         val openPrs = prs.filter { it.state == PrState.OPEN || it.state == PrState.DRAFT }
         val visiblePrs = if (local.showAllPrs || openPrs.size <= 4) openPrs else openPrs.take(4)
         val availableRepos = allRepos.ifEmpty { pinnedRepos }
         val isUsingPinned = pinnedRepos.isNotEmpty()
         val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
-        val resolvedFollowing = local.followingEvents.ifEmpty { persistedFollowing.take(15) }
+        val rawFollowing = local.followingEvents.ifEmpty { persistedFollowing }
+        val processedFollowing = FollowingFeedProcessor.process(rawFollowing, feedPrefs).take(15)
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
             visiblePullRequests = visiblePrs.toImmutableList(),
@@ -132,7 +157,9 @@ class TodayViewModel @Inject constructor(
             isUsingPinnedRepos = isUsingPinned,
             allRepos = availableRepos.toImmutableList(),
             recentActivity = activity.toImmutableList(),
-            followingEvents = resolvedFollowing.toImmutableList(),
+            followingEvents = processedFollowing.toImmutableList(),
+            rawFollowingEventCount = rawFollowing.size,
+            followingFeedPreferences = feedPrefs,
             quickFeedbackMessage = local.quickFeedbackMessage,
             isLoading = false,
             isRefreshing = local.isRefreshing,
@@ -148,6 +175,12 @@ class TodayViewModel @Inject constructor(
         )
 
     init {
+        viewModelScope.launch {
+            repository.observeFollowingFeedPreferences().collect { prefs ->
+                followingFeedPrefsState.value = prefs
+                recomputeFollowingFeedEvents(prefs = prefs)
+            }
+        }
         // Defer network fetch past cold-start first frame so OkHttp/Auth init
         // never competes with first-frame composition or local DB cache emission.
         loadFollowingEventsDeferred()
@@ -158,10 +191,9 @@ class TodayViewModel @Inject constructor(
             delay(450)
             repository.getReceivedEvents()
                 .onSuccess { events ->
-                    val topEvents = events.take(15)
                     feedLocalState.update { current ->
-                        if (current.followingEvents == topEvents) current
-                        else current.copy(followingEvents = topEvents)
+                        if (current.followingEvents == events) current
+                        else current.copy(followingEvents = events)
                     }
                 }
         }
@@ -175,7 +207,7 @@ class TodayViewModel @Inject constructor(
             repository.withForceRefresh {
                 repository.getReceivedEvents()
             }.onSuccess { events ->
-                feedLocalState.update { it.copy(followingEvents = events.take(15)) }
+                feedLocalState.update { it.copy(followingEvents = events) }
             }
             refreshResult
                 .onSuccess {
@@ -374,17 +406,119 @@ class TodayViewModel @Inject constructor(
         feedLocalState.update { it.copy(quickFeedbackMessage = null) }
     }
 
+    fun openFollowingFilterSheet() {
+        _sheetState.update { it.copy(isFollowingFilterSheetOpen = true) }
+    }
+
+    fun dismissFollowingFilterSheet() {
+        _sheetState.update { it.copy(isFollowingFilterSheetOpen = false) }
+    }
+
+    fun openEventMuteSheet(event: GitHubEventItem) {
+        _sheetState.update { it.copy(muteSheetEvent = event) }
+    }
+
+    fun dismissEventMuteSheet() {
+        _sheetState.update { it.copy(muteSheetEvent = null) }
+    }
+
+    fun setHideStarForkNoise(enabled: Boolean) {
+        updateFollowingPrefs { it.copy(hideStarForkNoise = enabled) }
+    }
+
+    fun setCollapseRepeatedEvents(enabled: Boolean) {
+        updateFollowingPrefs { it.copy(collapseRepeatedEvents = enabled) }
+    }
+
+    fun muteOrg(org: String) {
+        val clean = org.trim().lowercase()
+        if (clean.isEmpty()) return
+        updateFollowingPrefs { it.copy(mutedOrgs = it.mutedOrgs + clean) }
+        _sheetState.update { it.copy(muteSheetEvent = null) }
+        feedLocalState.update { it.copy(quickFeedbackMessage = "Muted org $org") }
+    }
+
+    fun unmuteOrg(org: String) {
+        val clean = org.trim().lowercase()
+        updateFollowingPrefs { it.copy(mutedOrgs = it.mutedOrgs - clean) }
+    }
+
+    fun muteRepo(repoFullName: String) {
+        val clean = repoFullName.trim().lowercase()
+        if (clean.isEmpty()) return
+        updateFollowingPrefs { it.copy(mutedRepos = it.mutedRepos + clean) }
+        _sheetState.update { it.copy(muteSheetEvent = null) }
+        feedLocalState.update { it.copy(quickFeedbackMessage = "Muted $repoFullName") }
+    }
+
+    fun unmuteRepo(repoFullName: String) {
+        val clean = repoFullName.trim().lowercase()
+        updateFollowingPrefs { it.copy(mutedRepos = it.mutedRepos - clean) }
+    }
+
+    fun muteActor(actorLogin: String) {
+        val clean = actorLogin.trim().lowercase()
+        if (clean.isEmpty()) return
+        updateFollowingPrefs { it.copy(mutedActors = it.mutedActors + clean) }
+        _sheetState.update { it.copy(muteSheetEvent = null) }
+        feedLocalState.update { it.copy(quickFeedbackMessage = "Muted @$actorLogin") }
+    }
+
+    fun unmuteActor(actorLogin: String) {
+        val clean = actorLogin.trim().lowercase()
+        updateFollowingPrefs { it.copy(mutedActors = it.mutedActors - clean) }
+    }
+
+    fun clearAllMutes() {
+        updateFollowingPrefs {
+            it.copy(
+                mutedOrgs = emptySet(),
+                mutedRepos = emptySet(),
+                mutedActors = emptySet(),
+            )
+        }
+        feedLocalState.update { it.copy(quickFeedbackMessage = "Cleared muted entries") }
+    }
+
+    private fun updateFollowingPrefs(transform: (FollowingFeedPreferences) -> FollowingFeedPreferences) {
+        val next = transform(followingFeedPrefsState.value).normalized()
+        followingFeedPrefsState.value = next
+        recomputeFollowingFeedEvents(prefs = next)
+        viewModelScope.launch {
+            repository.setFollowingFeedPreferences(next)
+        }
+    }
+
+    private fun recomputeFollowingFeedEvents(
+        raw: List<GitHubEventItem> = rawFollowingFeedEvents.value,
+        prefs: FollowingFeedPreferences = followingFeedPrefsState.value,
+    ) {
+        val processed = FollowingFeedProcessor.process(raw, prefs).toImmutableList()
+        _followingFeedState.update { state ->
+            state.copy(
+                events = processed,
+                rawEventCount = raw.size,
+                preferences = prefs,
+            )
+        }
+    }
+
     fun openFollowingFeed() {
         val current = _followingFeedState.value
-        val seedEvents = if (current.events.isNotEmpty()) {
-            current.events
+        val seedRaw = if (rawFollowingFeedEvents.value.isNotEmpty()) {
+            rawFollowingFeedEvents.value
         } else {
-            uiState.value.followingEvents
+            feedLocalState.value.followingEvents
         }
+        rawFollowingFeedEvents.value = seedRaw
+        val prefs = followingFeedPrefsState.value
+        val seedProcessed = FollowingFeedProcessor.process(seedRaw, prefs).toImmutableList()
         _followingFeedState.update {
             it.copy(
                 isOpen = true,
-                events = seedEvents,
+                events = seedProcessed,
+                rawEventCount = seedRaw.size,
+                preferences = prefs,
                 errorMessage = null,
             )
         }
@@ -423,17 +557,23 @@ class TodayViewModel @Inject constructor(
             )
             result.fold(
                 onSuccess = { paged ->
+                    val existing = rawFollowingFeedEvents.value
+                    val seen = HashSet<String>(existing.size + paged.items.size)
+                    val merged = ArrayList<GitHubEventItem>(existing.size + paged.items.size)
+                    for (item in existing) {
+                        if (seen.add(item.id)) merged.add(item)
+                    }
+                    for (item in paged.items) {
+                        if (seen.add(item.id)) merged.add(item)
+                    }
+                    rawFollowingFeedEvents.value = merged
+                    val prefs = followingFeedPrefsState.value
+                    val processed = FollowingFeedProcessor.process(merged, prefs).toImmutableList()
                     _followingFeedState.update { state ->
-                        val seen = HashSet<String>(state.events.size + paged.items.size)
-                        val merged = ArrayList<GitHubEventItem>(state.events.size + paged.items.size)
-                        for (item in state.events) {
-                            if (seen.add(item.id)) merged.add(item)
-                        }
-                        for (item in paged.items) {
-                            if (seen.add(item.id)) merged.add(item)
-                        }
                         state.copy(
-                            events = merged.toImmutableList(),
+                            events = processed,
+                            rawEventCount = merged.size,
+                            preferences = prefs,
                             currentPage = paged.page,
                             hasNextPage = paged.hasNextPage,
                             isLoadingMore = false,
@@ -476,9 +616,14 @@ class TodayViewModel @Inject constructor(
             }
             result.fold(
                 onSuccess = { paged ->
+                    rawFollowingFeedEvents.value = paged.items
+                    val prefs = followingFeedPrefsState.value
+                    val processed = FollowingFeedProcessor.process(paged.items, prefs).toImmutableList()
                     _followingFeedState.update { state ->
                         state.copy(
-                            events = paged.items.toImmutableList(),
+                            events = processed,
+                            rawEventCount = paged.items.size,
+                            preferences = prefs,
                             currentPage = paged.page,
                             hasNextPage = paged.hasNextPage,
                             isLoading = false,
@@ -488,10 +633,9 @@ class TodayViewModel @Inject constructor(
                             loadMoreError = null,
                         )
                     }
-                    val topEvents = paged.items.take(15)
                     feedLocalState.update { current ->
-                        if (current.followingEvents == topEvents) current
-                        else current.copy(followingEvents = topEvents)
+                        if (current.followingEvents == paged.items) current
+                        else current.copy(followingEvents = paged.items)
                     }
                 },
                 onFailure = { error ->
