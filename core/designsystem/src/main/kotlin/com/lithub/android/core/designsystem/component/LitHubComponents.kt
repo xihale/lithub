@@ -263,8 +263,9 @@ fun LitHubScreenHeader(
 
 /**
  * Unified repository row shared across Today, Explore, Profile, and UserProfile.
- * Clean Things 3 density with 20dp owner avatar, `owner / name`, 2-line description,
- * and bottom metadata strip (language dot only when known, stars, optional forks, relative time).
+ * When [showOwner] is true, displays the 18dp owner avatar + `owner / name`.
+ * When [showOwner] is false (e.g., on a user's own profile lists), omits the repeated
+ * owner avatar and prefix and renders the crisp repository name aligned at 16dp.
  */
 @Composable
 fun LitHubRepoRow(
@@ -278,6 +279,7 @@ fun LitHubRepoRow(
     updatedAt: String?,
     onClick: () -> Unit,
     onOwnerClick: (() -> Unit)? = null,
+    showOwner: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -288,34 +290,38 @@ fun LitHubRepoRow(
     val formattedUpdatedAt = remember(updatedAt) {
         updatedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeTime(it) }.orEmpty()
     }
-    val titleText = remember(owner, name, onSurface, onSurfaceVariant, textTertiary) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = onSurfaceVariant,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-            ) {
-                append(owner)
-            }
-            withStyle(
-                SpanStyle(
-                    color = textTertiary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-            ) {
-                append("/")
-            }
-            withStyle(
-                SpanStyle(
-                    color = onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            ) {
-                append(name)
+    val titleText = remember(owner, name, showOwner, onSurface, onSurfaceVariant, textTertiary) {
+        if (!showOwner) {
+            null
+        } else {
+            buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = onSurfaceVariant,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                ) {
+                    append(owner)
+                }
+                withStyle(
+                    SpanStyle(
+                        color = textTertiary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                ) {
+                    append("/")
+                }
+                withStyle(
+                    SpanStyle(
+                        color = onSurface,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                ) {
+                    append(name)
+                }
             }
         }
     }
@@ -327,23 +333,37 @@ fun LitHubRepoRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LitHubAvatar(
-                avatarUrl = ownerAvatarUrl,
-                fallbackName = owner,
-                size = 18.dp,
-                onClick = onOwnerClick,
-            )
+        if (showOwner && titleText != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LitHubAvatar(
+                    avatarUrl = ownerAvatarUrl,
+                    fallbackName = owner,
+                    size = 18.dp,
+                    onClick = onOwnerClick,
+                )
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
             Text(
-                text = titleText,
-                style = MaterialTheme.typography.titleMedium,
+                text = name,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 

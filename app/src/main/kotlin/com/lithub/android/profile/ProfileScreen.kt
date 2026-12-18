@@ -205,6 +205,7 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.height(16.dp))
                             LitHubSectionHeader(title = "Recent Repositories")
                             RecentRepositoriesSection(
+                                ownerLogin = signedInUser?.login,
                                 repos = uiState.recentRepos,
                                 showViewAll = signedInUser != null &&
                                     (publicRepos > uiState.recentRepos.size || uiState.cachedRepoCount > uiState.recentRepos.size),
@@ -285,7 +286,7 @@ private fun ProfileTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = if (!login.isNullOrBlank()) "@$login" else "Profile",
+                text = "Profile",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -334,11 +335,14 @@ private fun EditorialIdentityHeader(
     onOpenProfileTab: (UserProfileTab, UserSocialSegment) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    val displayName = (detail?.name?.takeIf { it.isNotBlank() } ?: user.name).ifBlank { user.login }
+    val rawName = (detail?.name?.takeIf { it.isNotBlank() } ?: user.name).trim()
+    val hasDistinctName = rawName.isNotEmpty() && !rawName.equals(user.login, ignoreCase = true)
+    val displayName = if (hasDistinctName) rawName else user.login
     val bio = (detail?.bio?.takeIf { it.isNotBlank() } ?: user.bio).trim()
     val company = detail?.company?.trim().orEmpty()
     val location = detail?.location?.trim().orEmpty()
     val blog = detail?.blog?.trim().orEmpty()
+    val extended = LitHubTheme.extendedColors
 
     Column(
         modifier = Modifier
@@ -367,6 +371,7 @@ private fun EditorialIdentityHeader(
 
                 Column(
                     modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = displayName,
@@ -375,6 +380,15 @@ private fun EditorialIdentityHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (hasDistinctName) {
+                        Text(
+                            text = "@${user.login}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -626,6 +640,7 @@ private fun DirectoryRow(
 
 @Composable
 private fun RecentRepositoriesSection(
+    ownerLogin: String?,
     repos: List<RepoSummary>,
     showViewAll: Boolean,
     onOpenRepo: (owner: String, name: String) -> Unit,
@@ -647,6 +662,7 @@ private fun RecentRepositoriesSection(
                 starsCount = repo.starsCount,
                 forksCount = repo.forksCount,
                 updatedAt = repo.updatedAtRelative,
+                showOwner = ownerLogin.isNullOrBlank() || !repo.owner.equals(ownerLogin, ignoreCase = true),
                 onClick = { onOpenRepo(repo.owner, repo.name) },
                 onOwnerClick = { onOpenOwner(repo.owner) },
             )

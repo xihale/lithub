@@ -1,21 +1,23 @@
 package com.lithub.android.feature.user
 
-import androidx.compose.animation.AnimatedContent
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -30,11 +32,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +46,11 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+)
 @Composable
 fun UserProfileScreen(
     username: String,
@@ -60,6 +68,15 @@ fun UserProfileScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+
+    val isSocialSubview = uiState.selectedTab == UserProfileTab.SOCIAL
+    val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
+
+    BackHandler(enabled = canReturnFromSocial) {
+        viewModel.closeSocialSubview()
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -67,9 +84,23 @@ fun UserProfileScreen(
         viewModel.clearSnackbar()
     }
 
-    val defaultEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val showTopBarTitle by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= 120
+        }
+    }
+
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val defaultSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val profile = uiState.profile
+    val activeLogin = profile?.login?.takeIf { it.isNotBlank() } ?: username.trim()
+    val displayTitle = remember(profile?.name, profile?.login, activeLogin) {
+        val rawName = profile?.name?.trim().orEmpty()
+        if (rawName.isNotEmpty() && !rawName.equals(activeLogin, ignoreCase = true)) {
+            rawName
+        } else {
+            activeLogin.ifBlank { "Profile" }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -92,7 +123,15 @@ fun UserProfileScreen(
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = {
+                            if (canReturnFromSocial) {
+                                viewModel.closeSocialSubview()
+                            } else {
+                                onBack()
+                            }
+                        },
+                    ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
                             contentDescription = "Back",
@@ -101,14 +140,57 @@ fun UserProfileScreen(
                     }
                 },
                 title = {
-                    Text(
-                        text = uiState.profile?.login?.let { "@$it" }
-                            ?: username.trim().let { if (it.isNotEmpty()) "@$it" else "Profile" },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (isSocialSubview) {
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        AnimatedVisibility(
+                            visible = showTopBarTitle && profile != null,
+                            enter = fadeIn(fastEffects),
+                            exit = fadeOut(fastEffects),
+                        ) {
+                            Text(
+                                text = displayTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (!isSocialSubview && activeLogin.isNotBlank()) {
+                        IconButton(
+                            onClick = { shareUserProfile(context, activeLogin) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Share,
+                                contentDescription = "Share profile",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onOpenUrl("https://github.com/$activeLogin") },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.OpenInNew,
+                                contentDescription = "Open in browser",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -120,9 +202,25 @@ fun UserProfileScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val profile = uiState.profile
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             when {
+                isSocialSubview -> {
+                    SocialTabContent(
+                        segment = uiState.socialSegment,
+                        followersCount = profile?.followers ?: uiState.followers.size,
+                        followingCount = profile?.following ?: uiState.following.size,
+                        followers = uiState.followers,
+                        isLoadingFollowers = uiState.isLoadingFollowers,
+                        followersError = uiState.followersError,
+                        following = uiState.following,
+                        isLoadingFollowing = uiState.isLoadingFollowing,
+                        followingError = uiState.followingError,
+                        onSelectSegment = viewModel::selectSocialSegment,
+                        onRetry = viewModel::retrySocial,
+                        onUserClick = onUserClick,
+                    )
+                }
+
                 uiState.isLoadingProfile && profile == null -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -161,88 +259,73 @@ fun UserProfileScreen(
                 }
 
                 profile != null -> {
-                    Column(
+                    LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 0.dp,
+                            bottom = navBarBottom + 24.dp,
+                        ),
                     ) {
-                        UserProfileHeroCard(
-                            profile = profile,
-                            selectedTab = uiState.selectedTab,
-                            socialSegment = uiState.socialSegment,
-                            isFollowPending = uiState.isFollowPending,
-                            onToggleFollow = viewModel::toggleFollow,
-                            onOpenUrl = onOpenUrl,
-                            onStatClick = viewModel::selectStatTarget,
-                        )
+                        item(key = "hero", contentType = "hero") {
+                            UserProfileHeroCard(
+                                profile = profile,
+                                isFollowPending = uiState.isFollowPending,
+                                onToggleFollow = viewModel::toggleFollow,
+                                onOpenUrl = onOpenUrl,
+                                onOpenSocial = viewModel::openSocial,
+                            )
+                        }
 
-                        UserProfileTabStrip(
-                            selectedTab = uiState.selectedTab,
-                            onSelectTab = viewModel::selectTab,
-                        )
+                        stickyHeader(key = "tabs", contentType = "tabs") {
+                            UserProfileTabStrip(
+                                selectedTab = uiState.selectedTab,
+                                publicRepos = profile.publicRepos,
+                                onSelectTab = viewModel::selectTab,
+                            )
+                        }
 
-                        AnimatedContent(
-                            targetState = uiState.selectedTab,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            transitionSpec = {
-                                val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                (fadeIn(defaultEffects) + slideInHorizontally(defaultSpatial) { width ->
-                                    (width / 10) * direction
-                                }) togetherWith fadeOut(fastEffects)
-                            },
-                            label = "userProfileTabContent",
-                        ) { tab ->
-                            when (tab) {
-                                UserProfileTab.OVERVIEW -> OverviewTabContent(
-                                    popularRepos = uiState.popularRepos,
-                                    isLoadingRepos = uiState.isLoadingRepos,
-                                    events = uiState.events,
-                                    isLoadingEvents = uiState.isLoadingEvents,
-                                    eventsError = uiState.eventsError,
-                                    onRetryEvents = viewModel::retryEvents,
-                                    onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
-                                    onRepoClick = onRepoClick,
-                                )
+                        when (uiState.selectedTab) {
+                            UserProfileTab.OVERVIEW -> overviewTabItems(
+                                ownerLogin = profile.login,
+                                popularRepos = uiState.popularRepos,
+                                isLoadingRepos = uiState.isLoadingRepos,
+                                events = uiState.events,
+                                isLoadingEvents = uiState.isLoadingEvents,
+                                eventsError = uiState.eventsError,
+                                onRetryEvents = viewModel::retryEvents,
+                                onViewAllRepos = { viewModel.selectTab(UserProfileTab.REPOSITORIES) },
+                                onRepoClick = onRepoClick,
+                            )
 
-                                UserProfileTab.REPOSITORIES -> RepositoriesTabContent(
-                                    repos = uiState.sortedRepos,
-                                    selectedSort = uiState.repoSort,
-                                    isLoading = uiState.isLoadingRepos,
-                                    errorMessage = uiState.reposError,
-                                    onSelectSort = viewModel::selectRepoSort,
-                                    onRetry = viewModel::retryRepos,
-                                    onRepoClick = onRepoClick,
-                                )
+                            UserProfileTab.REPOSITORIES -> repositoriesTabItems(
+                                ownerLogin = profile.login,
+                                repos = uiState.sortedRepos,
+                                selectedSort = uiState.repoSort,
+                                isLoading = uiState.isLoadingRepos,
+                                errorMessage = uiState.reposError,
+                                onSelectSort = viewModel::selectRepoSort,
+                                onRetry = viewModel::retryRepos,
+                                onRepoClick = onRepoClick,
+                            )
 
-                                UserProfileTab.STARRED -> StarredTabContent(
-                                    starredRepos = uiState.starredRepos,
-                                    isLoading = uiState.isLoadingStarred,
-                                    errorMessage = uiState.starredError,
-                                    onRetry = viewModel::retryStarred,
-                                    onRepoClick = onRepoClick,
-                                )
+                            UserProfileTab.STARRED -> starredTabItems(
+                                starredRepos = uiState.starredRepos,
+                                isLoading = uiState.isLoadingStarred,
+                                errorMessage = uiState.starredError,
+                                onRetry = viewModel::retryStarred,
+                                onRepoClick = onRepoClick,
+                            )
 
-                                UserProfileTab.SOCIAL -> SocialTabContent(
-                                    segment = uiState.socialSegment,
-                                    followers = uiState.followers,
-                                    isLoadingFollowers = uiState.isLoadingFollowers,
-                                    followersError = uiState.followersError,
-                                    following = uiState.following,
-                                    isLoadingFollowing = uiState.isLoadingFollowing,
-                                    followingError = uiState.followingError,
-                                    onSelectSegment = viewModel::selectSocialSegment,
-                                    onRetry = viewModel::retrySocial,
-                                    onUserClick = onUserClick,
-                                )
+                            UserProfileTab.GISTS -> gistsTabItems(
+                                gists = uiState.gists,
+                                isLoading = uiState.isLoadingGists,
+                                errorMessage = uiState.gistsError,
+                                onRetry = viewModel::retryGists,
+                                onGistClick = viewModel::openGist,
+                            )
 
-                                UserProfileTab.GISTS -> GistsTabContent(
-                                    gists = uiState.gists,
-                                    isLoading = uiState.isLoadingGists,
-                                    errorMessage = uiState.gistsError,
-                                    onRetry = viewModel::retryGists,
-                                    onGistClick = viewModel::openGist,
-                                )
-                            }
+                            UserProfileTab.SOCIAL -> Unit
                         }
                     }
                 }
@@ -261,4 +344,12 @@ fun UserProfileScreen(
             onDismiss = viewModel::dismissGist,
         )
     }
+}
+
+private fun shareUserProfile(context: Context, login: String) {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "https://github.com/$login")
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Share @$login"))
 }

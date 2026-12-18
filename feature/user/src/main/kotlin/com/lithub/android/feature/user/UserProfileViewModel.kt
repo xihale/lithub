@@ -53,6 +53,7 @@ data class UserProfileUiState(
     val profileError: String? = null,
     val isFollowPending: Boolean = false,
     val selectedTab: UserProfileTab = UserProfileTab.OVERVIEW,
+    val returnTabAfterSocial: UserProfileTab? = null,
 
     // Overview & Repositories
     val repos: ImmutableList<RepoSummary> = persistentListOf(),
@@ -229,8 +230,39 @@ class UserProfileViewModel @Inject constructor(
     }
 
     fun selectTab(tab: UserProfileTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
+        _uiState.update {
+            it.copy(
+                selectedTab = tab,
+                returnTabAfterSocial = if (tab == UserProfileTab.SOCIAL) it.returnTabAfterSocial else null,
+            )
+        }
         ensureTabLoaded(tab, _uiState.value.socialSegment)
+    }
+
+    fun openSocial(segment: UserSocialSegment) {
+        _uiState.update {
+            it.copy(
+                returnTabAfterSocial = if (it.selectedTab != UserProfileTab.SOCIAL) {
+                    it.selectedTab
+                } else {
+                    it.returnTabAfterSocial
+                },
+                selectedTab = UserProfileTab.SOCIAL,
+                socialSegment = segment,
+            )
+        }
+        ensureTabLoaded(UserProfileTab.SOCIAL, segment)
+    }
+
+    fun closeSocialSubview() {
+        val targetTab = _uiState.value.returnTabAfterSocial ?: UserProfileTab.OVERVIEW
+        _uiState.update {
+            it.copy(
+                selectedTab = targetTab,
+                returnTabAfterSocial = null,
+            )
+        }
+        ensureTabLoaded(targetTab, _uiState.value.socialSegment)
     }
 
     fun selectStatTarget(tab: UserProfileTab, socialSegment: UserSocialSegment? = null) {
@@ -239,6 +271,13 @@ class UserProfileViewModel @Inject constructor(
             it.copy(
                 selectedTab = tab,
                 socialSegment = targetSegment,
+                returnTabAfterSocial = if (tab == UserProfileTab.SOCIAL && it.selectedTab != UserProfileTab.SOCIAL) {
+                    it.selectedTab
+                } else if (tab != UserProfileTab.SOCIAL) {
+                    null
+                } else {
+                    it.returnTabAfterSocial
+                },
             )
         }
         ensureTabLoaded(tab, targetSegment)
