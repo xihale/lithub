@@ -2268,41 +2268,35 @@ private fun WorkflowRunRow(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (label, icon, tagBg, tagFg) = when {
-        run.conclusion == "cancelled" -> Quadruple(
+    val (statusDescription, icon, iconTint) = when {
+        run.conclusion == "cancelled" -> Triple(
             "Cancelled",
             LitHubIcons.Schedule,
-            MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        run.conclusion == "skipped" -> Quadruple(
+        run.conclusion == "skipped" -> Triple(
             "Skipped",
             LitHubIcons.Schedule,
-            MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        run.status == CheckStatus.PASSING -> Quadruple(
+        run.status == CheckStatus.PASSING -> Triple(
             "Passing",
             LitHubIcons.CheckCircle,
-            extended.emeraldContainer,
             extended.emerald,
         )
-        run.status == CheckStatus.RUNNING -> Quadruple(
+        run.status == CheckStatus.RUNNING -> Triple(
             "Running",
             LitHubIcons.Sync,
-            MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
         )
-        run.status == CheckStatus.FAILING -> Quadruple(
+        run.status == CheckStatus.FAILING -> Triple(
             "Failing",
             LitHubIcons.ErrorOutline,
-            extended.coralContainer,
             extended.coral,
         )
-        else -> Quadruple(
+        else -> Triple(
             "Pending",
             LitHubIcons.Schedule,
-            extended.amberContainer,
             extended.amber,
         )
     }
@@ -2315,7 +2309,6 @@ private fun WorkflowRunRow(
         if (run.runNumber > 0) add("#${run.runNumber}")
         if (run.branch.isNotBlank()) add(run.branch)
         if (run.event.isNotBlank()) add(run.event.replace('_', ' '))
-        if (run.updatedAt.isNotBlank()) add(run.updatedAt)
     }.joinToString(" · ")
 
     Row(
@@ -2328,8 +2321,8 @@ private fun WorkflowRunRow(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
-            tint = tagFg,
+            contentDescription = statusDescription,
+            tint = iconTint,
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp),
@@ -2338,13 +2331,29 @@ private fun WorkflowRunRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = primaryTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = primaryTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (run.updatedAt.isNotBlank()) {
+                    Text(
+                        text = run.updatedAt,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
             if (metaLine.isNotBlank()) {
                 Text(
                     text = metaLine,
@@ -2355,20 +2364,8 @@ private fun WorkflowRunRow(
                 )
             }
         }
-        RepoMicroTag(
-            label = label,
-            containerColor = tagBg,
-            contentColor = tagFg,
-        )
     }
 }
-
-private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D,
-)
 
 // --- 7. Releases Screen ---
 

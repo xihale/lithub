@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1193,23 +1194,22 @@ private fun RepoNavigationCard(
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
 
+        val activeCiDotColor = when (latestWorkflow?.status) {
+            CheckStatus.FAILING -> extended.coral
+            CheckStatus.RUNNING -> MaterialTheme.colorScheme.primary
+            else -> null
+        }
         RepoNavRow(
             icon = LitHubIcons.PlayCircle,
             iconTint = if (isCiFailing) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
             title = "Actions",
-            trailing = latestWorkflow?.let { run ->
+            trailing = activeCiDotColor?.let { dotColor ->
                 {
-                    val (label, color) = when (run.status) {
-                        CheckStatus.PASSING -> "Passing" to extended.emerald
-                        CheckStatus.RUNNING -> "Running" to MaterialTheme.colorScheme.primary
-                        CheckStatus.FAILING -> "Failing" to extended.coral
-                        CheckStatus.PENDING -> "Pending" to extended.amber
-                    }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = color,
-                        maxLines = 1,
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
                     )
                 }
             },
