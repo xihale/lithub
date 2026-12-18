@@ -450,6 +450,7 @@ fun SearchCodeScreen(
                             selectedTopic = uiState.selectedExploreTopic,
                             trendingSort = uiState.trendingSort,
                             trendingRepos = uiState.trendingRepos,
+                            trendingPagination = uiState.trendingPagination,
                             isTrendingLoading = uiState.isTrendingLoading,
                             trendingError = uiState.trendingError,
                             onSelectTopic = { topic ->
@@ -474,6 +475,7 @@ fun SearchCodeScreen(
                                 onUserClick(login)
                             },
                             onRetryTrending = viewModel::retryTrending,
+                            onLoadMoreTrending = viewModel::loadMoreTrendingRepos,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
@@ -1930,6 +1932,7 @@ private fun ExploreDiscoveryFeed(
     selectedTopic: ExploreTopic?,
     trendingSort: TrendingSortOption,
     trendingRepos: ImmutableList<RepoSummary>,
+    trendingPagination: ScopePaginationState,
     isTrendingLoading: Boolean,
     trendingError: String?,
     onSelectTopic: (ExploreTopic?) -> Unit,
@@ -1939,9 +1942,11 @@ private fun ExploreDiscoveryFeed(
     onOpenRepo: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
     onRetryTrending: () -> Unit,
+    onLoadMoreTrending: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    val listState = rememberLazyListState()
     val railTopics = remember(featuredTopics, selectedTopic) {
         if (selectedTopic != null && featuredTopics.none { it.id == selectedTopic.id }) {
             listOf(selectedTopic) + featuredTopics
@@ -1950,15 +1955,25 @@ private fun ExploreDiscoveryFeed(
         }
     }
 
+    // 4 header items precede the trending repository rows.
+    AutoPaginateEffect(
+        listState = listState,
+        itemCount = if (trendingRepos.isEmpty()) 0 else 4 + trendingRepos.size,
+        pagination = trendingPagination,
+        onLoadMore = onLoadMoreTrending,
+    )
+
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "section-topics", contentType = "section-header") {
             LitHubSectionHeader(
                 title = "Topics",
-                modifier = Modifier.animateItem(),
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .animateItem(),
                 trailing = {
                     Row(
                         modifier = Modifier
@@ -1990,6 +2005,7 @@ private fun ExploreDiscoveryFeed(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 10.dp)
                     .animateItem(),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2032,7 +2048,7 @@ private fun ExploreDiscoveryFeed(
                     "Trending Repositories"
                 },
                 modifier = Modifier
-                    .padding(top = 6.dp)
+                    .padding(top = 6.dp, bottom = 10.dp)
                     .animateItem(),
                 trailing = if (selectedTopic != null) {
                     {
@@ -2075,7 +2091,7 @@ private fun ExploreDiscoveryFeed(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                     .animateItem(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2140,29 +2156,26 @@ private fun ExploreDiscoveryFeed(
                 }
             }
             else -> {
-                item(key = "trending-repos-card", contentType = "repo-group-card") {
-                    LitHubGroupedCard(
-                        modifier = Modifier.animateItem(),
-                    ) {
-                        trendingRepos.forEachIndexed { index, repo ->
-                            LitHubRepoRow(
-                                owner = repo.owner,
-                                name = repo.name,
-                                ownerAvatarUrl = repo.ownerAvatarUrl,
-                                description = repo.description,
-                                language = repo.primaryLanguage,
-                                starsCount = repo.starsCount,
-                                forksCount = repo.forksCount,
-                                updatedAt = repo.updatedAtRelative,
-                                onClick = { onOpenRepo(repo.owner, repo.name) },
-                                onOwnerClick = { onUserClick(repo.owner) },
-                            )
-                            if (index < trendingRepos.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 16.dp)
-                            }
+                itemsIndexed(
+                    items = trendingRepos,
+                    key = { _, repo -> "trending:${repo.id}" },
+                    contentType = { _, _ -> "trending-repo-row" },
+                ) { index, repo ->
+                    Column(modifier = Modifier.animateItem()) {
+                        RepoResultCard(
+                            repo = repo,
+                            onClick = { onOpenRepo(repo.owner, repo.name) },
+                            onOwnerClick = { onUserClick(repo.owner) },
+                        )
+                        if (index < trendingRepos.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 16.dp)
                         }
                     }
                 }
+                paginationFooterItem(
+                    pagination = trendingPagination,
+                    onLoadMore = onLoadMoreTrending,
+                )
             }
         }
     }

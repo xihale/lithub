@@ -1484,6 +1484,49 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
+    override suspend fun getReceivedEventsPaged(
+        username: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<GitHubEventItem>> = runCatching {
+        val isCurrentUserFeed = username.isNullOrBlank()
+        val resolvedLogin = username?.trim()?.takeIf { it.isNotEmpty() }
+            ?: preferences.cachedUserFlow.first()?.login
+            ?: apiService.getAuthenticatedUser().login
+        if (resolvedLogin.isBlank()) {
+            throw IllegalArgumentException("Unable to resolve GitHub username")
+        }
+        val safePage = page.coerceAtLeast(1)
+        val response = apiService.getUserReceivedEventsPaged(
+            username = resolvedLogin,
+            perPage = perPage,
+            page = safePage,
+        )
+        val body = response.requireBody()
+        val items = body.map { it.toGitHubEventItem() }
+        if (isCurrentUserFeed && safePage == 1) {
+            followingEventsFlow.value = items
+            homeCacheDao?.let { dao ->
+                withContext(Dispatchers.IO) {
+                    val entities = items.mapIndexed { index, item -> item.toFollowingEventEntity(index) }
+                    if (entities != dao.getFollowingEventsOnce()) {
+                        dao.replaceFollowingEvents(entities)
+                    }
+                }
+            }
+        }
+        // GitHub REST API caps received_events at 300 events (10 pages x 30).
+        val hasNext = GitHubLinkHeaderParser.hasNextPage(
+            linkHeader = response.headers()["Link"],
+            itemCount = body.size,
+            perPage = perPage,
+        ) && (safePage * perPage) < 300
+        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch paged received events for %s (page=%d)", username, page)
+    }
+
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> {
         val clean = username.trim()
         return memoryCache.getOrFetchResult(

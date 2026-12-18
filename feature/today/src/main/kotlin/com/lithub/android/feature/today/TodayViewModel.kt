@@ -16,7 +16,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +67,19 @@ data class TodaySheetState(
     val isCreatingRepo: Boolean = false,
 )
 
+@Immutable
+data class FollowingFeedState(
+    val isOpen: Boolean = false,
+    val events: ImmutableList<GitHubEventItem> = persistentListOf(),
+    val currentPage: Int = 0,
+    val hasNextPage: Boolean = false,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val errorMessage: String? = null,
+    val loadMoreError: String? = null,
+)
+
 private data class TodayFeedLocalState(
     val showAllPrs: Boolean = false,
     val followingEvents: List<GitHubEventItem> = emptyList(),
@@ -81,6 +96,10 @@ class TodayViewModel @Inject constructor(
     private val feedLocalState = MutableStateFlow(TodayFeedLocalState())
     private val _sheetState = MutableStateFlow(TodaySheetState())
     val sheetState: StateFlow<TodaySheetState> = _sheetState.asStateFlow()
+    private val _followingFeedState = MutableStateFlow(FollowingFeedState())
+    val followingFeedState: StateFlow<FollowingFeedState> = _followingFeedState.asStateFlow()
+    private var followingFeedJob: Job? = null
+    private var loadMoreFollowingJob: Job? = null
 
     private val repoPairFlow = combine(
         repository.observePinnedRepos(),
@@ -353,5 +372,145 @@ class TodayViewModel @Inject constructor(
 
     fun clearQuickFeedback() {
         feedLocalState.update { it.copy(quickFeedbackMessage = null) }
+    }
+
+    fun openFollowingFeed() {
+        val current = _followingFeedState.value
+        val seedEvents = if (current.events.isNotEmpty()) {
+            current.events
+        } else {
+            uiState.value.followingEvents
+        }
+        _followingFeedState.update {
+            it.copy(
+                isOpen = true,
+                events = seedEvents,
+                errorMessage = null,
+            )
+        }
+        if (current.currentPage == 0 && !current.isLoading) {
+            loadFollowingFeedPage1(forceRefresh = false)
+        }
+    }
+
+    fun closeFollowingFeed() {
+        _followingFeedState.update { it.copy(isOpen = false) }
+    }
+
+    fun refreshFollowingFeed() {
+        if (_followingFeedState.value.isRefreshing) return
+        loadFollowingFeedPage1(forceRefresh = true)
+    }
+
+    fun retryFollowingFeed() {
+        loadFollowingFeedPage1(forceRefresh = true)
+    }
+
+    fun loadMoreFollowingEvents() {
+        val current = _followingFeedState.value
+        if (current.isLoading || current.isRefreshing || current.isLoadingMore || !current.hasNextPage) {
+            return
+        }
+        val nextPage = current.currentPage.coerceAtLeast(1) + 1
+        loadMoreFollowingJob?.cancel()
+        loadMoreFollowingJob = viewModelScope.launch {
+            _followingFeedState.update {
+                it.copy(isLoadingMore = true, loadMoreError = null)
+            }
+            val result = repository.getReceivedEventsPaged(
+                page = nextPage,
+                perPage = FOLLOWING_FEED_PAGE_SIZE,
+            )
+            result.fold(
+                onSuccess = { paged ->
+                    _followingFeedState.update { state ->
+                        val seen = HashSet<String>(state.events.size + paged.items.size)
+                        val merged = ArrayList<GitHubEventItem>(state.events.size + paged.items.size)
+                        for (item in state.events) {
+                            if (seen.add(item.id)) merged.add(item)
+                        }
+                        for (item in paged.items) {
+                            if (seen.add(item.id)) merged.add(item)
+                        }
+                        state.copy(
+                            events = merged.toImmutableList(),
+                            currentPage = paged.page,
+                            hasNextPage = paged.hasNextPage,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _followingFeedState.update {
+                        it.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.format(error),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    private fun loadFollowingFeedPage1(forceRefresh: Boolean) {
+        followingFeedJob?.cancel()
+        loadMoreFollowingJob?.cancel()
+        followingFeedJob = viewModelScope.launch {
+            _followingFeedState.update { state ->
+                state.copy(
+                    isLoading = !forceRefresh && state.events.isEmpty(),
+                    isRefreshing = forceRefresh,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                    loadMoreError = null,
+                )
+            }
+            val result = if (forceRefresh) {
+                repository.withForceRefresh {
+                    repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
+                }
+            } else {
+                repository.getReceivedEventsPaged(page = 1, perPage = FOLLOWING_FEED_PAGE_SIZE)
+            }
+            result.fold(
+                onSuccess = { paged ->
+                    _followingFeedState.update { state ->
+                        state.copy(
+                            events = paged.items.toImmutableList(),
+                            currentPage = paged.page,
+                            hasNextPage = paged.hasNextPage,
+                            isLoading = false,
+                            isRefreshing = false,
+                            isLoadingMore = false,
+                            errorMessage = null,
+                            loadMoreError = null,
+                        )
+                    }
+                    val topEvents = paged.items.take(15)
+                    feedLocalState.update { current ->
+                        if (current.followingEvents == topEvents) current
+                        else current.copy(followingEvents = topEvents)
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    val message = GitHubErrorFormatter.format(error)
+                    _followingFeedState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = if (state.events.isEmpty()) message else null,
+                            loadMoreError = if (state.events.isNotEmpty()) message else null,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    private companion object {
+        const val FOLLOWING_FEED_PAGE_SIZE = 30
     }
 }

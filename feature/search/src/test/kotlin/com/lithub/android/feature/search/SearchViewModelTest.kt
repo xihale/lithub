@@ -266,6 +266,44 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun trendingPagination_loadsNextPageHandlesErrorAndResetsOnTopicChange() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            awaitIdle { !vm.uiState.value.isTrendingLoading }
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+            assertEquals(1, vm.uiState.value.trendingPagination.currentPage)
+            assertTrue(vm.uiState.value.trendingPagination.hasNextPage)
+
+            // Fail page 2 first and verify error state preserves page 1 results
+            repo.failNextRepoPage = true
+            vm.loadMoreTrendingRepos()
+            awaitIdle { !vm.uiState.value.trendingPagination.isLoadingMore && vm.uiState.value.trendingPagination.loadMoreError != null }
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+            assertTrue(vm.uiState.value.trendingPagination.hasNextPage)
+
+            // Retry page 2 succeeds and appends distinct repo
+            vm.loadMoreTrendingRepos()
+            awaitIdle { !vm.uiState.value.trendingPagination.isLoadingMore && vm.uiState.value.trendingRepos.size == 2 }
+            assertEquals(listOf("repo-1", "repo-2"), vm.uiState.value.trendingRepos.map { it.id })
+            assertEquals(2, vm.uiState.value.trendingPagination.currentPage)
+            assertFalse(vm.uiState.value.trendingPagination.hasNextPage)
+            assertNull(vm.uiState.value.trendingPagination.loadMoreError)
+
+            // Switching topic resets trending pagination back to page 1
+            val kotlinTopic = ExploreTopicsCatalog.all.first { it.id == "kotlin" }
+            vm.selectExploreTopic(kotlinTopic)
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.selectedExploreTopic?.id == "kotlin" }
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+            assertEquals(1, vm.uiState.value.trendingPagination.currentPage)
+            assertTrue(vm.uiState.value.trendingPagination.hasNextPage)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
     fun searchQueryParser_normalizesColonFreeQualifiersSafely() {
         val parsed = SearchQueryParser.parse("repo square/okhttp lang kt is open stars 1000 cache")
         assertEquals(
@@ -433,6 +471,8 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<RepoSummary>> {
         lastRepoPagedQuery = query
+        lastTrendingQuery = query
+        lastTrendingSort = sort
         if (failNextRepoPage && page > 1) {
             failNextRepoPage = false
             return Result.failure(IllegalStateException("Network timeout"))

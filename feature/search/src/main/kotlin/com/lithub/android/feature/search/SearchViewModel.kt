@@ -26,7 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -299,6 +298,7 @@ data class SearchUiState(
     val trendingRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isTrendingLoading: Boolean = true,
     val trendingError: String? = null,
+    val trendingPagination: ScopePaginationState = ScopePaginationState(),
 ) {
     val activePagination: ScopePaginationState
         get() = paginationByScope[activeScope] ?: ScopePaginationState()
@@ -339,6 +339,7 @@ class SearchViewModel private constructor(
     private var searchJob: Job? = null
     private var loadMoreJob: Job? = null
     private var trendingJob: Job? = null
+    private var loadMoreTrendingJob: Job? = null
     private var topicSearchJob: Job? = null
     private var loadMoreTopicsJob: Job? = null
     private var topicCatalogPage: Int = 1
@@ -732,23 +733,90 @@ class SearchViewModel private constructor(
         }
     }
 
+    fun loadMoreTrendingRepos() {
+        val current = _uiState.value
+        val pagination = current.trendingPagination
+        if (current.isTrendingLoading || pagination.isLoadingMore || !pagination.hasNextPage) {
+            return
+        }
+        val nextPage = pagination.currentPage.coerceAtLeast(1) + 1
+        val topic = current.selectedExploreTopic
+        val sort = current.trendingSort
+        loadMoreTrendingJob?.cancel()
+        loadMoreTrendingJob = vmScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    trendingPagination = state.trendingPagination.copy(
+                        isLoadingMore = true,
+                        loadMoreError = null,
+                    ),
+                )
+            }
+            try {
+                val paged = repository.searchReposPaged(
+                    query = buildTrendingQuery(topic),
+                    sort = sort.apiValue,
+                    page = nextPage,
+                    perPage = SEARCH_PAGE_SIZE,
+                ).getOrThrow()
+                _uiState.update { state ->
+                    state.copy(
+                        trendingRepos = mergeDistinctBy(state.trendingRepos, paged.items) { it.id },
+                        trendingPagination = ScopePaginationState(
+                            currentPage = paged.page,
+                            hasNextPage = paged.hasNextPage,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        trendingPagination = state.trendingPagination.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.format(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     private fun loadTrendingRepos(
         topic: ExploreTopic? = _uiState.value.selectedExploreTopic,
         sort: TrendingSortOption = _uiState.value.trendingSort,
     ) {
         trendingJob?.cancel()
+        loadMoreTrendingJob?.cancel()
         trendingJob = vmScope.launch {
-            _uiState.update { it.copy(isTrendingLoading = true, trendingError = null) }
+            _uiState.update {
+                it.copy(
+                    isTrendingLoading = true,
+                    trendingError = null,
+                    trendingPagination = ScopePaginationState(),
+                )
+            }
             try {
-                val repos = repository.searchRepos(
+                val paged = repository.searchReposPaged(
                     query = buildTrendingQuery(topic),
                     sort = sort.apiValue,
-                ).first()
+                    page = 1,
+                    perPage = SEARCH_PAGE_SIZE,
+                ).getOrThrow()
                 _uiState.update {
                     it.copy(
-                        trendingRepos = repos.take(15).toImmutableList(),
+                        trendingRepos = paged.items.toImmutableList(),
                         isTrendingLoading = false,
                         trendingError = null,
+                        trendingPagination = ScopePaginationState(
+                            currentPage = paged.page,
+                            hasNextPage = paged.hasNextPage,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                        ),
                     )
                 }
             } catch (e: CancellationException) {

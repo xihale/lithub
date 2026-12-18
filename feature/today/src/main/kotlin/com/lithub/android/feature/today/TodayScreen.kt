@@ -1,5 +1,6 @@
 package com.lithub.android.feature.today
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,8 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,17 +70,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -88,6 +96,7 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +110,7 @@ fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val followingFeedState by viewModel.followingFeedState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.quickFeedbackMessage) {
@@ -384,6 +394,30 @@ fun TodayScreen(
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
+                            trailing = {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(onClick = viewModel::openFollowingFeed)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "See all",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Icon(
+                                        imageVector = LitHubIcons.ChevronRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
                         )
                     }
                     itemsIndexed(
@@ -484,6 +518,35 @@ fun TodayScreen(
         ) { data ->
             LitHubSnackbar(snackbarData = data)
         }
+
+        LitHubPredictiveBackContainer(
+            enabled = followingFeedState.isOpen,
+            onBack = viewModel::closeFollowingFeed,
+        ) {
+            AnimatedContent(
+                targetState = followingFeedState.isOpen,
+                transitionSpec = {
+                    if (targetState) {
+                        LitHubMotion.screenPushTransform(fromTabsHost = true)
+                    } else {
+                        LitHubMotion.screenPopTransform(toTabsHost = true)
+                    }
+                },
+                label = "today_following_feed_subpage",
+            ) { isOpen ->
+                if (isOpen) {
+                    FollowingActivitySubpage(
+                        state = followingFeedState,
+                        onBack = viewModel::closeFollowingFeed,
+                        onRefresh = viewModel::refreshFollowingFeed,
+                        onRetry = viewModel::retryFollowingFeed,
+                        onLoadMore = viewModel::loadMoreFollowingEvents,
+                        onOpenRepo = onOpenRepo,
+                        onUserClick = onUserClick,
+                    )
+                }
+            }
+        }
     }
 
     TodaySheetsHost(
@@ -493,6 +556,250 @@ fun TodayScreen(
         onOpenRepo = onOpenRepo,
         onOpenSearch = onOpenSearch,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FollowingActivitySubpage(
+    state: FollowingFeedState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(
+        listState,
+        state.events.size,
+        state.hasNextPage,
+        state.isLoadingMore,
+        state.loadMoreError,
+    ) {
+        if (!state.hasNextPage || state.isLoadingMore || state.loadMoreError != null || state.events.isEmpty()) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= (state.events.size - 4).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    onLoadMore()
+                }
+            }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LitHubTopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Following Activity",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                state.isLoading && state.events.isEmpty() -> {
+                    LitHubListSkeleton(
+                        itemCount = 6,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                state.errorMessage != null && state.events.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LitHubErrorState(
+                            title = "Couldn't load activity",
+                            message = state.errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
+                }
+                state.events.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LitHubEmptyState(
+                            title = "No following activity",
+                            subtitle = "Events from people and repositories you follow will appear here.",
+                            icon = LitHubIcons.WbSunny,
+                            actionLabel = "Refresh",
+                            onAction = onRefresh,
+                        )
+                    }
+                }
+                else -> {
+                    val extended = LitHubTheme.extendedColors
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        itemsIndexed(
+                            items = state.events,
+                            key = { _, event -> "following-feed-${event.id}" },
+                            contentType = { _, _ -> "following-row" },
+                        ) { index, event ->
+                            val onActorClick = remember(event.actorLogin, onUserClick) {
+                                { onUserClick(event.actorLogin) }
+                            }
+                            val onRepoClick = remember(event.repoFullName, onOpenRepo) {
+                                {
+                                    val parts = event.repoFullName.split("/")
+                                    if (parts.size == 2) {
+                                        onOpenRepo(parts[0], parts[1])
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
+                            ) {
+                                FollowingEventRow(
+                                    event = event,
+                                    onActorClick = onActorClick,
+                                    onRepoClick = onRepoClick,
+                                )
+                                if (index < state.events.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 56.dp)
+                                }
+                            }
+                        }
+                        item(key = "following-feed-footer", contentType = "pagination-footer") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    state.isLoadingMore -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = "Loading more…",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = extended.textTertiary,
+                                            )
+                                        }
+                                    }
+                                    state.loadMoreError != null -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Text(
+                                                text = state.loadMoreError,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            Surface(
+                                                onClick = onLoadMore,
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                modifier = Modifier.height(28.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = "Retry",
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    state.hasNextPage -> {
+                                        Surface(
+                                            onClick = onLoadMore,
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = extended.surfaceInset,
+                                            modifier = Modifier.height(32.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = "Load more",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = "You're all caught up",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = extended.textTertiary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

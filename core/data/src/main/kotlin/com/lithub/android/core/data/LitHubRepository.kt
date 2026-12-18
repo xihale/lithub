@@ -159,6 +159,12 @@ interface LitHubRepository {
     ): Result<List<GitHubEventItem>>
     suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar>
     suspend fun getReceivedEvents(username: String? = null): Result<List<GitHubEventItem>>
+    suspend fun getReceivedEventsPaged(
+        username: String? = null,
+        page: Int = 1,
+        perPage: Int = 30,
+    ): Result<PagedResult<GitHubEventItem>> =
+        getReceivedEvents(username).map { PagedResult(items = it, page = 1, hasNextPage = false) }
     suspend fun getUserGists(username: String): Result<List<GistSummary>>
     suspend fun getGistDetail(gistId: String): Result<GistSummary>
     suspend fun followUser(username: String): Result<Unit>

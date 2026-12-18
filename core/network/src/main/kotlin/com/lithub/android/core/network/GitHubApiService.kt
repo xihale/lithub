@@ -1297,6 +1297,13 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 30,
     ): List<GitHubEventDto>
 
+    @GET("users/{username}/received_events")
+    suspend fun getUserReceivedEventsPaged(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubEventDto>>
+
     @GET("users/{username}/gists")
     suspend fun getUserGists(
         @Path("username") username: String,
