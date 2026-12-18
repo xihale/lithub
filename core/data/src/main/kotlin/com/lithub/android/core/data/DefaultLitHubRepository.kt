@@ -1549,8 +1549,14 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
     val hasWriteAccess = repoPermissions != null && (
         repoPermissions.admin || repoPermissions.maintain || repoPermissions.push
     )
+    val hasReviewAccess = repoPermissions != null && (
+        repoPermissions.admin || repoPermissions.maintain || repoPermissions.push || repoPermissions.triage
+    )
     val isSignedIn = !viewerLogin.isNullOrBlank()
     val isAuthor = isSignedIn && user.login.equals(viewerLogin, ignoreCase = true)
+    val isRequestedReviewer = isSignedIn && requestedReviewers.any {
+        it.login.equals(viewerLogin, ignoreCase = true)
+    }
     val isOpen = prState == PrState.OPEN
     return PullRequestDetail(
         id = id.toString(),
@@ -1569,11 +1575,11 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         checks = checks,
         labels = labels.map { it.name },
         comments = comments,
-        isReviewRequested = false,
+        isReviewRequested = isRequestedReviewer,
         authorAvatarUrl = user.avatarUrl,
         viewerCanMerge = hasWriteAccess && isOpen,
         viewerCanClose = hasWriteAccess || isAuthor,
-        viewerCanReview = isSignedIn && !isAuthor && isOpen,
+        viewerCanReview = !isAuthor && isOpen && (hasReviewAccess || isRequestedReviewer),
         isViewerAuthor = isAuthor,
     )
 }

@@ -235,6 +235,46 @@ class GitHubMappersTest {
         assertFalse(signedOutView.viewerCanClose)
         assertFalse(signedOutView.viewerCanReview)
         assertFalse(signedOutView.isViewerAuthor)
+
+        val externalViewerView = openPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(pull = true),
+            viewerLogin = "charlie",
+        )
+        assertFalse(externalViewerView.viewerCanMerge)
+        assertFalse(externalViewerView.viewerCanClose)
+        assertFalse(externalViewerView.viewerCanReview)
+        assertFalse(externalViewerView.isViewerAuthor)
+
+        val triageCollaboratorView = openPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(triage = true, pull = true),
+            viewerLogin = "charlie",
+        )
+        assertFalse(triageCollaboratorView.viewerCanMerge)
+        assertFalse(triageCollaboratorView.viewerCanClose)
+        assertTrue(triageCollaboratorView.viewerCanReview)
+        assertFalse(triageCollaboratorView.isViewerAuthor)
+
+        val requestedReviewerPr = openPr.copy(
+            requestedReviewers = listOf(GitHubUserDto(login = "Charlie")),
+        )
+        val requestedReviewerView = requestedReviewerPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(pull = true),
+            viewerLogin = "charlie",
+        )
+        assertFalse(requestedReviewerView.viewerCanMerge)
+        assertFalse(requestedReviewerView.viewerCanClose)
+        assertTrue(requestedReviewerView.viewerCanReview)
+        assertTrue(requestedReviewerView.isReviewRequested)
+        assertFalse(requestedReviewerView.isViewerAuthor)
     }
 
     @Test

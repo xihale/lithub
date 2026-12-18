@@ -473,7 +473,7 @@ internal fun CodeBrowserScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (selectedFile == null) {
+            if (selectedFile == null && browserState.currentPath.isNotEmpty()) {
                 CodeBreadcrumbBar(
                     repoName = repoName,
                     currentPath = browserState.currentPath,

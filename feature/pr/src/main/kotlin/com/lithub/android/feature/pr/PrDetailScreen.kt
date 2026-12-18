@@ -51,7 +51,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -75,9 +74,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -267,8 +263,6 @@ fun PrDetailScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
                                 top = 12.dp,
                                 bottom = innerPadding.calculateBottomPadding() + 16.dp,
                             ),
@@ -276,20 +270,22 @@ fun PrDetailScreen(
                         ) {
                             if (uiState.errorMessage != null) {
                                 item(key = "pr-error-banner", contentType = "error-banner") {
-                                    LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = uiState.errorMessage.orEmpty(),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = LitHubTheme.extendedColors.coral,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            TextButton(onClick = viewModel::refresh) {
-                                                Text("Retry")
+                                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                        LitHubGroupedCard(contentPadding = PaddingValues(14.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = uiState.errorMessage.orEmpty(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = LitHubTheme.extendedColors.coral,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                TextButton(onClick = viewModel::refresh) {
+                                                    Text("Retry")
+                                                }
                                             }
                                         }
                                     }
@@ -297,13 +293,15 @@ fun PrDetailScreen(
                             }
 
                             item(key = "pr-header", contentType = "pr-header") {
-                                PrHeaderBlock(
-                                    pr = loadedPr,
-                                    effectiveState = uiState.effectivePrState,
-                                    reviewDecision = uiState.reviewDecision,
-                                    onUserClick = onUserClick,
-                                    onOpenCommits = viewModel::openCommitsSheet,
-                                )
+                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    PrHeaderBlock(
+                                        pr = loadedPr,
+                                        effectiveState = uiState.effectivePrState,
+                                        reviewDecision = uiState.reviewDecision,
+                                        onUserClick = onUserClick,
+                                        onOpenCommits = viewModel::openCommitsSheet,
+                                    )
+                                }
                             }
 
                             if (loadedPr.checks.total > 0) {
@@ -328,27 +326,29 @@ fun PrDetailScreen(
                                         "https://github.com/$it/blob/HEAD/"
                                     }
                                 }
-                                PrDescriptionCard(
-                                    pr = loadedPr,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    reactions = uiState.descriptionReactions,
-                                    isReactedByUser = { emoji ->
-                                        uiState.isReactedByUser(
-                                            PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                            emoji,
-                                        )
-                                    },
-                                    onToggleReaction = { emoji ->
-                                        viewModel.toggleReaction(
-                                            targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
-                                            emoji = emoji,
-                                            baseReactions = uiState.descriptionReactions,
-                                        )
-                                    },
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
-                                )
+                                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    PrDescriptionCard(
+                                        pr = loadedPr,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        reactions = uiState.descriptionReactions,
+                                        isReactedByUser = { emoji ->
+                                            uiState.isReactedByUser(
+                                                PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                                emoji,
+                                            )
+                                        },
+                                        onToggleReaction = { emoji ->
+                                            viewModel.toggleReaction(
+                                                targetId = PrDetailViewModel.DESCRIPTION_REACTION_ID,
+                                                emoji = emoji,
+                                                baseReactions = uiState.descriptionReactions,
+                                            )
+                                        },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                    )
+                                }
                             }
 
                             items(
@@ -385,7 +385,9 @@ fun PrDetailScreen(
                                     onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .animateItem(),
                                 )
                             }
                         }
@@ -748,9 +750,6 @@ private fun PrChecksCard(
 ) {
     val extended = LitHubTheme.extendedColors
     if (summary.total == 0) return
-    val density = LocalDensity.current
-    val strokePx = with(density) { 2.dp.toPx() }
-    val progressStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -759,97 +758,80 @@ private fun PrChecksCard(
     val expandSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     val expandFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-    val (dotColor, trailingStatusText, progressColor) = when (summary.status) {
+    val remaining = (summary.total - summary.passed).coerceAtLeast(1)
+    val (statusIcon, statusTint, trailingStatusText) = when (summary.status) {
         CheckStatus.RUNNING -> Triple(
+            LitHubIcons.Sync,
             MaterialTheme.colorScheme.primary,
-            "${(summary.total - summary.passed).coerceAtLeast(1)} running",
-            MaterialTheme.colorScheme.primary,
+            "$remaining running",
         )
         CheckStatus.PASSING -> Triple(
+            LitHubIcons.CheckCircle,
             extended.emerald,
-            "All passed",
-            extended.emerald,
+            "All passing",
         )
         CheckStatus.FAILING -> Triple(
+            LitHubIcons.ErrorOutline,
             extended.coral,
-            "1 failed",
-            extended.coral,
+            "$remaining failed",
         )
         CheckStatus.PENDING -> Triple(
+            LitHubIcons.Schedule,
             extended.amber,
             "Pending",
-            extended.amber,
         )
     }
+    val trailingStatusColor = if (summary.status == CheckStatus.FAILING) {
+        extended.coral.copy(alpha = 0.85f)
+    } else {
+        extended.textTertiary
+    }
 
-    val progressFraction = (summary.passed.toFloat() / summary.total.coerceAtLeast(1).toFloat())
-        .coerceIn(0f, 1f)
-
-    LitHubGroupedCard(
-        onClick = onToggleExpand,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extended.cardSurface),
     ) {
-        Column(
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .clickable(role = Role.Button, onClick = onToggleExpand)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                    Text(
-                        text = "${summary.passed}/${summary.total} checks passing",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = trailingStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Icon(
-                        imageVector = LitHubIcons.ChevronRight,
-                        contentDescription = if (expanded) "Collapse checks" else "Expand checks",
-                        tint = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(chevronRotation),
-                    )
-                }
-            }
-
-            LinearWavyProgressIndicator(
-                progress = { progressFraction },
+            Icon(
+                imageVector = statusIcon,
+                contentDescription = summary.status.name,
+                tint = statusTint,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "${summary.passed}/${summary.total} checks passing",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = trailingStatusText,
+                style = LitHubMetaTextStyle,
+                color = trailingStatusColor,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = LitHubIcons.ChevronRight,
+                contentDescription = if (expanded) "Collapse checks" else "Expand checks",
+                tint = extended.textTertiary,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = progressColor,
-                trackColor = extended.subtlePill,
-                stroke = progressStroke,
-                trackStroke = progressStroke,
-                amplitude = { if (summary.status == CheckStatus.RUNNING) 0.75f else 0f },
-                wavelength = 18.dp,
+                    .size(16.dp)
+                    .rotate(chevronRotation),
             )
         }
 
@@ -859,7 +841,10 @@ private fun PrChecksCard(
             exit = shrinkVertically(expandSizeSpec) + fadeOut(expandFadeSpec),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = extended.hairline,
+                )
                 checkRuns.forEachIndexed { index, check ->
                     CheckRunRow(item = check)
                     if (index < checkRuns.lastIndex) {
@@ -868,6 +853,11 @@ private fun PrChecksCard(
                 }
             }
         }
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = extended.hairline,
+        )
     }
 }
 
@@ -884,7 +874,7 @@ private fun CheckRunRow(item: PrCheckRunItem) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -933,52 +923,10 @@ private fun PrDescriptionCard(
     onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val relativeCreatedAt = remember(pr.createdAtRelative) {
-        formatRelativeTime(pr.createdAtRelative)
-    }
-    val authorAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
-        pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
-    }
 
     LitHubGroupedCard(
         contentPadding = PaddingValues(16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = authorAvatarUrl,
-                    fallbackName = pr.authorLogin,
-                    size = 28.dp,
-                    onClick = { onUserClick(pr.authorLogin) },
-                )
-                Text(
-                    text = pr.authorLogin,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
-                )
-            }
-            val metaText = listOfNotNull("Author", relativeCreatedAt.takeIf { it.isNotBlank() }).joinToString(" · ")
-            Text(
-                text = metaText,
-                style = LitHubMetaTextStyle,
-                color = extended.textTertiary,
-                maxLines = 1,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
         if (pr.body.isBlank()) {
             Text(
                 text = "No description provided.",
@@ -1325,50 +1273,49 @@ private fun PrActionFloatingDock(
         ) {
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = extended.cardBorder,
+                color = extended.hairline,
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left: Comment action button — visually balanced inset surface
+                // Left: Quiet borderless input-style tap bar
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
                         .clip(buttonShape)
                         .background(extended.surfaceInset)
-                        .border(0.5.dp, extended.cardBorder, buttonShape)
                         .clickable(role = Role.Button, onClick = onCommentClick)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Chat,
-                        contentDescription = "Comment",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        contentDescription = "Add a comment",
+                        tint = extended.textTertiary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Comment",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = "Add a comment…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.textTertiary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                // Middle: Files diff stats button
+                // Middle: Subtle borderless Files diff stats button
                 Row(
                     modifier = Modifier
                         .height(38.dp)
                         .clip(buttonShape)
-                        .background(extended.surfaceInset)
-                        .border(0.5.dp, extended.cardBorder, buttonShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                         .clickable(role = Role.Button, onClick = onFilesClick)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1401,81 +1348,48 @@ private fun PrActionFloatingDock(
                     }
                 }
 
-                // Right: Permission-gated Review / Merge action button
+                // Right: Permission-gated tonal Review / Merge action button
                 if (showActionMenu) {
+                    val isMergePrimary = viewerCanMerge && (isViewerAuthor || !viewerCanReview)
+                    val actionLabel = when {
+                        isMergePrimary -> "Merge"
+                        reviewDecision == PrReviewAction.APPROVE -> "Approved"
+                        else -> "Review"
+                    }
+                    val targetTint = if (!isMergePrimary && reviewDecision == PrReviewAction.APPROVE) {
+                        extended.emerald
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    val actionTint by animateColorAsState(
+                        targetValue = targetTint,
+                        animationSpec = fastEffectsColorSpec,
+                        label = "prDockActionTint",
+                    )
+
                     Box {
-                        if (viewerCanMerge) {
-                            val primaryLabel = when {
-                                isViewerAuthor || !viewerCanReview -> "Merge"
-                                reviewDecision == PrReviewAction.APPROVE -> "Approved"
-                                else -> "Review"
-                            }
-                            val targetPrimaryColor = if (reviewDecision == PrReviewAction.APPROVE && !isViewerAuthor) {
-                                extended.emerald
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                            val primaryContainerColor by animateColorAsState(
-                                targetValue = targetPrimaryColor,
-                                animationSpec = fastEffectsColorSpec,
-                                label = "prDockPrimaryColor",
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(buttonShape)
+                                .background(actionTint.copy(alpha = 0.14f))
+                                .clickable(role = Role.Button, onClick = { actionMenuExpanded = true })
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = actionTint,
+                                maxLines = 1,
                             )
-                            Surface(
-                                onClick = { actionMenuExpanded = true },
-                                shape = buttonShape,
-                                color = primaryContainerColor,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.height(38.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = primaryLabel,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                    )
-                                    Icon(
-                                        imageVector = LitHubIcons.KeyboardArrowDown,
-                                        contentDescription = "Review and merge actions",
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            // Restrained secondary Review button for non-maintainers on open PRs
-                            val reviewLabel = if (reviewDecision == PrReviewAction.APPROVE) "Approved" else "Review"
-                            val reviewTint = if (reviewDecision == PrReviewAction.APPROVE) {
-                                extended.emerald
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .clip(buttonShape)
-                                    .background(extended.surfaceInset)
-                                    .border(0.5.dp, extended.cardBorder, buttonShape)
-                                    .clickable(role = Role.Button, onClick = { actionMenuExpanded = true })
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = reviewLabel,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = reviewTint,
-                                    maxLines = 1,
-                                )
-                                Icon(
-                                    imageVector = LitHubIcons.KeyboardArrowDown,
-                                    contentDescription = "Review actions",
-                                    tint = reviewTint,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = LitHubIcons.KeyboardArrowDown,
+                                contentDescription = "Review and merge actions",
+                                tint = actionTint,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
 
                         DropdownMenu(

@@ -124,6 +124,7 @@ data class GitHubPullRequestDto(
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
     val labels: List<GitHubLabelDto> = emptyList(),
+    @SerialName("requested_reviewers") val requestedReviewers: List<GitHubUserDto> = emptyList(),
 )
 
 @Serializable
