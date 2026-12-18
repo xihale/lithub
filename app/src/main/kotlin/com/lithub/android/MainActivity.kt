@@ -91,6 +91,8 @@ import com.lithub.android.feature.repo.RepoScreen
 import com.lithub.android.feature.search.SearchScreen
 import com.lithub.android.feature.today.TodayScreen
 import com.lithub.android.feature.user.UserProfileScreen
+import com.lithub.android.feature.user.UserProfileTab
+import com.lithub.android.feature.user.UserSocialSegment
 import com.lithub.android.navigation.IssueDetailRoute
 import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.navigation.UserProfileRoute
@@ -464,9 +466,15 @@ private fun LitHubAppShell() {
                         },
                     )
                     LitHubRoute.Profile -> ProfileScreen(
-                        onOpenUserProfile = { username ->
+                        onOpenUserProfile = { username, initialTab, initialSocialSegment ->
                             if (username.isNotBlank()) {
-                                pushDetail(UserProfileRoute(username))
+                                pushDetail(
+                                    UserProfileRoute(
+                                        username = username,
+                                        initialTab = initialTab.ordinal,
+                                        initialSocialSegment = initialSocialSegment.ordinal,
+                                    ),
+                                )
                             }
                         },
                         onOpenRepo = { owner, name ->
@@ -596,6 +604,12 @@ private fun LitHubAppShell() {
                         DetailScreenContainer {
                             UserProfileScreen(
                                 username = route.username,
+                                initialTab = UserProfileTab.entries.getOrElse(route.initialTab) {
+                                    UserProfileTab.OVERVIEW
+                                },
+                                initialSocialSegment = UserSocialSegment.entries.getOrElse(route.initialSocialSegment) {
+                                    UserSocialSegment.FOLLOWERS
+                                },
                                 onBack = popBack,
                                 onRepoClick = { owner, name ->
                                     pushDetail(LitHubRoute.Repo(owner, name))

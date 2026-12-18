@@ -126,12 +126,21 @@ class UserProfileViewModel @Inject constructor(
     private var gistsJob: Job? = null
     private var gistDetailJob: Job? = null
 
-    fun load(username: String) {
+    fun load(
+        username: String,
+        initialTab: UserProfileTab = UserProfileTab.OVERVIEW,
+        initialSocialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
+    ) {
         val clean = username.trim()
         if (clean.isEmpty()) return
         if (activeUsername.equals(clean, ignoreCase = true) &&
             (_uiState.value.profile != null || _uiState.value.isLoadingProfile)
         ) {
+            if (_uiState.value.selectedTab != initialTab ||
+                (initialTab == UserProfileTab.SOCIAL && _uiState.value.socialSegment != initialSocialSegment)
+            ) {
+                selectStatTarget(initialTab, initialSocialSegment)
+            }
             return
         }
 
@@ -140,15 +149,40 @@ class UserProfileViewModel @Inject constructor(
         _uiState.value = UserProfileUiState(
             username = clean,
             isLoadingProfile = true,
-            isLoadingRepos = true,
-            isLoadingEvents = true,
+            selectedTab = initialTab,
+            socialSegment = initialSocialSegment,
+            isLoadingRepos = initialTab == UserProfileTab.OVERVIEW || initialTab == UserProfileTab.REPOSITORIES,
+            isLoadingEvents = initialTab == UserProfileTab.OVERVIEW,
+            isLoadingStarred = initialTab == UserProfileTab.STARRED,
+            isLoadingFollowers = initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWERS,
+            isLoadingFollowing = initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWING,
+            isLoadingGists = initialTab == UserProfileTab.GISTS,
         )
 
         initialLoadJob = viewModelScope.launch {
             coroutineScope {
                 launch { fetchProfile(clean) }
-                launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
-                launch { fetchEvents(clean, force = true) }
+                when (initialTab) {
+                    UserProfileTab.OVERVIEW -> {
+                        launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
+                        launch { fetchEvents(clean, force = true) }
+                    }
+                    UserProfileTab.REPOSITORIES -> {
+                        launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
+                    }
+                    UserProfileTab.STARRED -> {
+                        launch { fetchStarredRepos(clean, force = true) }
+                    }
+                    UserProfileTab.SOCIAL -> {
+                        when (initialSocialSegment) {
+                            UserSocialSegment.FOLLOWERS -> launch { fetchFollowers(clean, force = true) }
+                            UserSocialSegment.FOLLOWING -> launch { fetchFollowing(clean, force = true) }
+                        }
+                    }
+                    UserProfileTab.GISTS -> {
+                        launch { fetchGists(clean, force = true) }
+                    }
+                }
             }
         }
     }

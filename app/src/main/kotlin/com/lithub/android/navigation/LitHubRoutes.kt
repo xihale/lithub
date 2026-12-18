@@ -28,7 +28,11 @@ sealed interface LitHubRoute : NavKey {
 }
 
 @Serializable
-data class UserProfileRoute(val username: String) : LitHubRoute
+data class UserProfileRoute(
+    val username: String,
+    val initialTab: Int = 0,
+    val initialSocialSegment: Int = 0,
+) : LitHubRoute
 
 @Serializable
 data class IssueDetailRoute(val owner: String, val repo: String, val number: Int) : LitHubRoute

@@ -50,10 +50,12 @@ fun UserProfileScreen(
     onRepoClick: (owner: String, repo: String) -> Unit,
     onUserClick: (username: String) -> Unit,
     onOpenUrl: (String) -> Unit = {},
+    initialTab: UserProfileTab = UserProfileTab.OVERVIEW,
+    initialSocialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
     viewModel: UserProfileViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(username) {
-        viewModel.load(username)
+    LaunchedEffect(username, initialTab, initialSocialSegment) {
+        viewModel.load(username, initialTab, initialSocialSegment)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

@@ -25,6 +25,7 @@ data class ProfileUiState(
     val profileDetail: UserProfileDetail? = null,
     val recentRepos: List<RepoSummary> = emptyList(),
     val cachedRepoCount: Int = 0,
+    val cachedPrCount: Int = 0,
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
     val statusMessage: String? = null,
@@ -32,6 +33,7 @@ data class ProfileUiState(
 
 private data class ProfileMetaBundle(
     val cachedRepoCount: Int,
+    val cachedPrCount: Int,
     val unreadNotificationCount: Int,
     val recentRepos: List<RepoSummary>,
     val profileDetail: UserProfileDetail?,
@@ -73,12 +75,14 @@ class ProfileViewModel @Inject constructor(
 
     private val metaBundleFlow = combine(
         repository.observeAllRepos().map { it.size },
+        repository.observeActivePullRequests().map { it.size },
         repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } },
         recentReposFlow,
         profileDetail,
-    ) { repos, unread, recent, detail ->
+    ) { repos, prs, unread, recent, detail ->
         ProfileMetaBundle(
             cachedRepoCount = repos,
+            cachedPrCount = prs,
             unreadNotificationCount = unread,
             recentRepos = recent,
             profileDetail = detail,
@@ -98,6 +102,7 @@ class ProfileViewModel @Inject constructor(
             profileDetail = meta.profileDetail,
             recentRepos = meta.recentRepos,
             cachedRepoCount = meta.cachedRepoCount,
+            cachedPrCount = meta.cachedPrCount,
             unreadNotificationCount = meta.unreadNotificationCount,
             isSyncing = syncing,
             statusMessage = message,
@@ -126,6 +131,13 @@ class ProfileViewModel @Inject constructor(
             }
             isSyncing.value = false
             statusMessage.value = if (result.isSuccess) "Synced" else "Sync failed"
+        }
+    }
+
+    fun clearLocalCache() {
+        viewModelScope.launch {
+            repository.clearLocalData()
+            statusMessage.value = "Local cache cleared"
         }
     }
 
