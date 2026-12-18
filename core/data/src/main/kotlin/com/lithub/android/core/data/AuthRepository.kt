@@ -1,5 +1,6 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,8 @@ interface AuthRepository {
     suspend fun buildPkceAuthUri(clientIdOverride: String? = null): String?
     suspend fun completePkceCallback(code: String, state: String)
     suspend fun signInWithPersonalAccessToken(token: String)
+    suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> =
+        Result.failure(UnsupportedOperationException("Enterprise PAT sign-in not supported"))
     suspend fun saveCustomClientId(clientId: String)
     suspend fun signOut()
 

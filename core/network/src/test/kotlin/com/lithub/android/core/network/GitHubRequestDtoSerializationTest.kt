@@ -1,0 +1,219 @@
+package com.lithub.android.core.network
+
+import com.lithub.android.core.network.di.NetworkModule
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubRequestDtoSerializationTest {
+
+    private val json = NetworkModule.provideJson()
+
+    @Test
+    fun `mark notifications read always encodes read boolean`() {
+        val raw = json.encodeToString(GitHubMarkNotificationsReadRequestDto(read = true))
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertTrue("Expected 'read' key to be serialized, got: $raw", obj.containsKey("read"))
+        assertEquals(true, obj.getValue("read").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `merge pull request always encodes merge_method even when squash`() {
+        val raw = json.encodeToString(GitHubMergePullRequestRequestDto(mergeMethod = "squash"))
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertTrue("Expected 'merge_method' key to be serialized, got: $raw", obj.containsKey("merge_method"))
+        assertEquals("squash", obj.getValue("merge_method").jsonPrimitive.content)
+        assertFalse("Expected null commit_title to remain omitted, got: $raw", obj.containsKey("commit_title"))
+    }
+
+    @Test
+    fun `repo subscription always encodes both subscribed and ignored booleans`() {
+        val watchRaw = json.encodeToString(GitHubRepoSubscriptionRequestDto(subscribed = true, ignored = false))
+        val watchObj = json.decodeFromString<JsonObject>(watchRaw)
+        assertEquals(true, watchObj.getValue("subscribed").jsonPrimitive.boolean)
+        assertEquals(false, watchObj.getValue("ignored").jsonPrimitive.boolean)
+
+        val ignoreRaw = json.encodeToString(GitHubRepoSubscriptionRequestDto(subscribed = false, ignored = true))
+        val ignoreObj = json.decodeFromString<JsonObject>(ignoreRaw)
+        assertEquals(false, ignoreObj.getValue("subscribed").jsonPrimitive.boolean)
+        assertEquals(true, ignoreObj.getValue("ignored").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `thread subscription always encodes ignored boolean`() {
+        val raw = json.encodeToString(GitHubThreadSubscriptionRequestDto(ignored = true))
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertTrue("Expected 'ignored' key to be serialized, got: $raw", obj.containsKey("ignored"))
+        assertEquals(true, obj.getValue("ignored").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `create repository always encodes private and auto_init booleans`() {
+        val raw = json.encodeToString(
+            GitHubCreateRepoRequestDto(
+                name = "lithub",
+                private = false,
+                autoInit = true,
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertEquals("lithub", obj.getValue("name").jsonPrimitive.content)
+        assertEquals(false, obj.getValue("private").jsonPrimitive.boolean)
+        assertEquals(true, obj.getValue("auto_init").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `create pull request comment encodes all required fields`() {
+        val raw = json.encodeToString(
+            GitHubCreatePullRequestCommentRequestDto(
+                body = "Looks good",
+                commitId = "abc123",
+                path = "src/Main.kt",
+                line = 42,
+                side = "RIGHT",
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+
+        assertEquals("Looks good", obj.getValue("body").jsonPrimitive.content)
+        assertEquals("abc123", obj.getValue("commit_id").jsonPrimitive.content)
+        assertEquals("src/Main.kt", obj.getValue("path").jsonPrimitive.content)
+        assertEquals(42, obj.getValue("line").jsonPrimitive.int)
+        assertEquals("RIGHT", obj.getValue("side").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `set labels request always encodes labels even when empty`() {
+        val emptyRaw = json.encodeToString(GitHubSetLabelsRequestDto(labels = emptyList()))
+        val emptyObj = json.decodeFromString<JsonObject>(emptyRaw)
+        assertTrue("Expected 'labels' key to be serialized, got: $emptyRaw", emptyObj.containsKey("labels"))
+        assertTrue(emptyObj.getValue("labels").jsonArray.isEmpty())
+
+        val filledRaw = json.encodeToString(GitHubSetLabelsRequestDto(labels = listOf("bug", "p0")))
+        val filledObj = json.decodeFromString<JsonObject>(filledRaw)
+        assertEquals(
+            listOf("bug", "p0"),
+            filledObj.getValue("labels").jsonArray.map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `update issue assignees always encodes assignees even when empty`() {
+        val raw = json.encodeToString(GitHubUpdateIssueAssigneesRequestDto(assignees = emptyList()))
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertTrue("Expected 'assignees' key to be serialized, got: $raw", obj.containsKey("assignees"))
+        assertTrue(obj.getValue("assignees").jsonArray.isEmpty())
+    }
+
+    @Test
+    fun `update issue milestone explicitly encodes null when clearing and integer when setting`() {
+        val clearRaw = json.encodeToString(GitHubUpdateIssueMilestoneRequestDto(milestone = null))
+        val clearObj = json.decodeFromString<JsonObject>(clearRaw)
+        assertTrue("Expected 'milestone' key to be serialized as null, got: $clearRaw", clearObj.containsKey("milestone"))
+        assertEquals(JsonNull, clearObj.getValue("milestone"))
+
+        val setRaw = json.encodeToString(GitHubUpdateIssueMilestoneRequestDto(milestone = 7))
+        val setObj = json.decodeFromString<JsonObject>(setRaw)
+        assertEquals(7, setObj.getValue("milestone").jsonPrimitive.int)
+    }
+
+    @Test
+    fun `update issue request encodes non-null assignees and milestone while omitting defaults`() {
+        val raw = json.encodeToString(
+            GitHubUpdateIssueRequestDto(
+                assignees = emptyList(),
+                milestone = 4,
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertTrue(obj.containsKey("assignees"))
+        assertTrue(obj.getValue("assignees").jsonArray.isEmpty())
+        assertEquals(4, obj.getValue("milestone").jsonPrimitive.int)
+        assertFalse(obj.containsKey("title"))
+        assertFalse(obj.containsKey("body"))
+        assertFalse(obj.containsKey("state"))
+    }
+
+    @Test
+    fun `requested reviewers always encodes reviewers list`() {
+        val raw = json.encodeToString(GitHubRequestedReviewersRequestDto(reviewers = listOf("alice", "bob")))
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals(
+            listOf("alice", "bob"),
+            obj.getValue("reviewers").jsonArray.map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `update comment always encodes body`() {
+        val raw = json.encodeToString(GitHubUpdateCommentRequestDto(body = "Updated comment"))
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals("Updated comment", obj.getValue("body").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `create pull request always encodes draft false and required fields`() {
+        val raw = json.encodeToString(
+            GitHubCreatePullRequestRequestDto(
+                title = "Add triage controls",
+                body = null,
+                head = "feat/triage",
+                base = "main",
+                draft = false,
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals("Add triage controls", obj.getValue("title").jsonPrimitive.content)
+        assertEquals("feat/triage", obj.getValue("head").jsonPrimitive.content)
+        assertEquals("main", obj.getValue("base").jsonPrimitive.content)
+        assertTrue("Expected 'draft' key to be serialized even when false, got: $raw", obj.containsKey("draft"))
+        assertEquals(false, obj.getValue("draft").jsonPrimitive.boolean)
+        assertFalse("Expected null body to remain omitted, got: $raw", obj.containsKey("body"))
+
+        val draftRaw = json.encodeToString(
+            GitHubCreatePullRequestRequestDto(
+                title = "WIP",
+                body = "Details",
+                head = "wip",
+                base = "main",
+                draft = true,
+            ),
+        )
+        val draftObj = json.decodeFromString<JsonObject>(draftRaw)
+        assertEquals("Details", draftObj.getValue("body").jsonPrimitive.content)
+        assertEquals(true, draftObj.getValue("draft").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `workflow dispatch always encodes ref`() {
+        val raw = json.encodeToString(GitHubWorkflowDispatchRequestDto(ref = "main"))
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertTrue("Expected 'ref' key to be serialized, got: $raw", obj.containsKey("ref"))
+        assertEquals("main", obj.getValue("ref").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `lock issue request encodes lock_reason when provided and omits when null`() {
+        val withReason = json.decodeFromString<JsonObject>(
+            json.encodeToString(LockIssueRequestDto(lockReason = "resolved")),
+        )
+        assertEquals("resolved", withReason.getValue("lock_reason").jsonPrimitive.content)
+
+        val withoutReason = json.decodeFromString<JsonObject>(
+            json.encodeToString(LockIssueRequestDto(lockReason = null)),
+        )
+        assertFalse(withoutReason.containsKey("lock_reason"))
+    }
+}

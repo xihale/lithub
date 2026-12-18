@@ -20,6 +20,15 @@ enum class CodeTheme(val label: String) {
 }
 
 @Serializable
+data class CacheStorageStats(
+    val httpCacheBytes: Long = 0L,
+    val imageCacheBytes: Long = 0L,
+    val memoryEntryCount: Int = 0,
+) {
+    val totalDiskBytes: Long get() = httpCacheBytes + imageCacheBytes
+}
+
+@Serializable
 enum class PrState {
     OPEN,
     DRAFT,
@@ -53,6 +62,13 @@ enum class DiffLineType {
 }
 
 @Serializable
+enum class RepoWatchState {
+    NOT_WATCHING,
+    WATCHING,
+    IGNORING,
+}
+
+@Serializable
 data class RepoSummary(
     val id: String,
     val owner: String,
@@ -70,13 +86,16 @@ data class RepoSummary(
     val isPrivate: Boolean = false,
     val updatedAtRelative: String = "",
     val readmePreview: String = "",
-    val isWatching: Boolean = false,
+    val watchState: RepoWatchState = RepoWatchState.NOT_WATCHING,
+    val watchersCount: Int = 0,
     val ownerAvatarUrl: String = "",
     val licenseName: String? = null,
     val homepage: String? = null,
     val readmeError: String? = null,
+    val viewerCanPush: Boolean? = null,
 ) {
     val fullName: String get() = "$owner/$name"
+    val isWatching: Boolean get() = watchState == RepoWatchState.WATCHING
 }
 
 @Serializable
@@ -85,6 +104,20 @@ data class PrCheckRun(
     val name: String,
     val status: CheckStatus,
     val duration: String = "",
+    val checkRunId: Long = id.toLongOrNull() ?: 0L,
+    val appSlug: String? = null,
+    val outputTitle: String? = null,
+    val outputSummary: String? = null,
+)
+
+@Serializable
+data class CheckRunAnnotation(
+    val path: String,
+    val startLine: Int,
+    val endLine: Int,
+    val annotationLevel: String,
+    val message: String,
+    val title: String? = null,
 )
 
 @Serializable
@@ -107,6 +140,91 @@ data class TimelineComment(
     val reactions: Map<String, Int> = emptyMap(),
     val isPendingSync: Boolean = false,
     val authorAvatarUrl: String = "",
+    val databaseId: Long = id.toLongOrNull() ?: 0L,
+    val viewerReactions: Set<String> = emptySet(),
+)
+
+@Serializable
+data class RepoLabel(
+    val name: String,
+    val colorHex: String = "",
+    val description: String = "",
+)
+
+@Serializable
+data class RepoMilestone(
+    val number: Int,
+    val title: String,
+    val state: String = "open",
+    val openIssues: Int = 0,
+    val closedIssues: Int = 0,
+)
+
+@Serializable
+data class SimpleUser(
+    val login: String,
+    val avatarUrl: String = "",
+)
+
+@Serializable
+data class PrReviewThreadComment(
+    val id: String,
+    val databaseId: Long = 0L,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val body: String = "",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class PullRequestReviewThread(
+    val threadId: String,
+    val isResolved: Boolean,
+    val commentDatabaseIds: List<Long> = emptyList(),
+    val path: String = "",
+    val line: Int? = null,
+    val startLine: Int? = null,
+    val diffSide: String = "RIGHT",
+    val isOutdated: Boolean = false,
+    val comments: List<PrReviewThreadComment> = emptyList(),
+)
+
+typealias PrReviewThread = PullRequestReviewThread
+
+@Serializable
+data class PrTimelineEvent(
+    val id: String,
+    val eventType: String,
+    val actorLogin: String = "",
+    val actorAvatarUrl: String = "",
+    val createdAt: String = "",
+    val body: String = "",
+    val commitSha: String? = null,
+    val commitMessage: String? = null,
+    val labelName: String? = null,
+    val labelColor: String? = null,
+    val reviewState: String? = null,
+    val targetLogin: String? = null,
+    val renameFrom: String? = null,
+    val renameTo: String? = null,
+    val lockReason: String? = null,
+)
+
+@Serializable
+data class PrReviewSummary(
+    val id: Long,
+    val reviewerLogin: String,
+    val reviewerAvatarUrl: String = "",
+    val state: String,
+    val body: String = "",
+    val submittedAt: String = "",
+)
+
+@Serializable
+data class CommentReaction(
+    val id: Long,
+    val content: String,
+    val userLogin: String = "",
 )
 
 @Serializable
@@ -133,7 +251,17 @@ data class PullRequestDetail(
     val viewerCanClose: Boolean = false,
     val viewerCanReview: Boolean = false,
     val isViewerAuthor: Boolean = false,
-)
+    val nodeId: String = "",
+    val assignees: List<String> = emptyList(),
+    val milestone: String? = null,
+    val milestoneNumber: Int? = null,
+    val requestedReviewers: List<String> = emptyList(),
+    val isDraft: Boolean = false,
+    val locked: Boolean = false,
+    val activeLockReason: String? = null,
+) {
+    val pullRequestNodeId: String? get() = nodeId.takeIf { it.isNotBlank() }
+}
 
 @Serializable
 data class NotificationItem(
@@ -167,6 +295,8 @@ data class InlineReviewComment(
     val body: String,
     val createdAtRelative: String,
     val isResolved: Boolean = false,
+    val databaseId: Long = id.toLongOrNull() ?: 0L,
+    val threadId: String? = null,
 )
 
 @Serializable
@@ -278,6 +408,21 @@ data class GitHubEventItem(
 )
 
 @Serializable
+data class ContributionDay(
+    val date: String,
+    val count: Int,
+    val level: Int,
+)
+
+@Serializable
+data class ContributionCalendar(
+    val totalContributions: Int = 0,
+    val weeks: List<List<ContributionDay>> = emptyList(),
+) {
+    val isEmpty: Boolean get() = weeks.isEmpty()
+}
+
+@Serializable
 data class GistFileItem(
     val filename: String,
     val language: String = "",
@@ -330,6 +475,7 @@ data class ReleaseAsset(
     val sizeBytes: Long = 0L,
     val downloadCount: Int = 0,
     val downloadUrl: String = "",
+    val sha256Digest: String? = null,
 )
 
 @Serializable
@@ -381,6 +527,14 @@ data class WorkflowJobItem(
 )
 
 @Serializable
+data class WorkflowSummary(
+    val id: Long,
+    val name: String,
+    val path: String,
+    val state: String = "active",
+)
+
+@Serializable
 data class IssueSummary(
     val id: String,
     val owner: String,
@@ -414,6 +568,10 @@ data class IssueDetail(
     val comments: List<TimelineComment> = emptyList(),
     val reactions: Map<String, Int> = emptyMap(),
     val viewerCanEdit: Boolean = false,
+    val nodeId: String = "",
+    val milestoneNumber: Int? = null,
+    val locked: Boolean = false,
+    val activeLockReason: String? = null,
 )
 
 @Serializable
@@ -433,3 +591,193 @@ data class CreatedRepo(
     val owner: String,
     val htmlUrl: String = "",
 )
+
+data class UserStarList(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val isPrivate: Boolean = false,
+    val itemsCount: Int = 0,
+    val containsRepo: Boolean = false,
+)
+
+data class RepoStarListsState(
+    val repoNodeId: String,
+    val viewerHasStarred: Boolean,
+    val lists: List<UserStarList> = emptyList(),
+)
+
+@Serializable
+data class PagedResult<T>(
+    val items: List<T>,
+    val page: Int,
+    val hasNextPage: Boolean,
+)
+
+@Serializable
+data class CommitSearchResult(
+    val sha: String,
+    val message: String,
+    val repoFullName: String,
+    val authorName: String,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val committedAt: String = "",
+    val htmlUrl: String = "",
+) {
+    val shortSha: String get() = sha.take(7)
+    val messageHeadline: String get() = message.lineSequence().firstOrNull().orEmpty().trim()
+}
+
+@Serializable
+data class SearchHistoryEntry(
+    val id: Long = 0L,
+    val query: String,
+    val scope: String,
+    val updatedAtMs: Long,
+)
+
+// --- Phase 3: Discussions, Commit/Gist Comments, User Status, Org Teams, Repo Governance, Artifacts & Security ---
+
+@Serializable
+data class DiscussionCategory(
+    val id: String,
+    val name: String,
+    val emoji: String = "",
+    val description: String = "",
+    val isAnswerable: Boolean = false,
+)
+
+@Serializable
+data class DiscussionSummary(
+    val id: String,
+    val number: Int,
+    val title: String,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val categoryName: String = "",
+    val categoryEmoji: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val commentsCount: Int = 0,
+    val upvoteCount: Int = 0,
+    val isAnswered: Boolean = false,
+)
+
+@Serializable
+data class DiscussionComment(
+    val id: String,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val body: String = "",
+    val createdAt: String = "",
+    val isAnswer: Boolean = false,
+    val upvoteCount: Int = 0,
+    val replies: List<DiscussionComment> = emptyList(),
+)
+
+@Serializable
+data class DiscussionDetail(
+    val summary: DiscussionSummary,
+    val body: String = "",
+    val comments: List<DiscussionComment> = emptyList(),
+    val htmlUrl: String = "",
+)
+
+@Serializable
+data class CommitCommentItem(
+    val id: Long,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val body: String = "",
+    val path: String? = null,
+    val line: Int? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class GistCommentItem(
+    val id: Long,
+    val authorLogin: String = "",
+    val authorAvatarUrl: String = "",
+    val body: String = "",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class UserStatus(
+    val emoji: String? = null,
+    val message: String? = null,
+    val indicatesLimitedAvailability: Boolean = false,
+    val expiresAt: String? = null,
+)
+
+@Serializable
+data class OrgTeamSummary(
+    val id: Long,
+    val name: String,
+    val slug: String,
+    val description: String? = null,
+    val membersCount: Int = 0,
+    val reposCount: Int = 0,
+    val privacy: String? = null,
+)
+
+@Serializable
+data class RepoContributor(
+    val login: String,
+    val avatarUrl: String = "",
+    val contributions: Int = 0,
+    val htmlUrl: String = "",
+)
+
+@Serializable
+data class WorkflowArtifact(
+    val id: Long,
+    val name: String,
+    val sizeInBytes: Long = 0L,
+    val expired: Boolean = false,
+    val createdAt: String = "",
+    val archiveDownloadUrl: String = "",
+)
+
+@Serializable
+data class SecurityAlertItem(
+    val number: Int,
+    val severity: String,
+    val packageName: String,
+    val summary: String,
+    val vulnerableRange: String? = null,
+    val patchedVersion: String? = null,
+    val htmlUrl: String = "",
+    val state: String = "open",
+)
+
+@Serializable
+data class SavedReply(
+    val id: Long = 0L,
+    val title: String,
+    val body: String,
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+data class OfflinePendingAction(
+    val id: Long = 0L,
+    val accountLogin: String,
+    val actionType: String,
+    val targetKey: String,
+    val payloadJson: String,
+    val status: String = STATUS_PENDING,
+    val retryCount: Int = 0,
+    val createdAtMs: Long = 0L,
+) {
+    companion object {
+        const val ACTION_ISSUE_COMMENT = "ISSUE_COMMENT"
+        const val ACTION_STAR_REPO = "STAR_REPO"
+        const val ACTION_MARK_NOTIFICATION_READ = "MARK_NOTIFICATION_READ"
+
+        const val STATUS_PENDING = "PENDING"
+        const val STATUS_FAILED = "FAILED"
+    }
+}

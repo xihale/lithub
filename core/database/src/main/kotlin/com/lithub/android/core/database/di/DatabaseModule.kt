@@ -2,10 +2,19 @@ package com.lithub.android.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.lithub.android.core.database.DatabaseCleaner
+import com.lithub.android.core.database.DownloadDao
+import com.lithub.android.core.database.HomeCacheDao
 import com.lithub.android.core.database.LitHubDatabase
 import com.lithub.android.core.database.NotificationDao
+import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.RepoDao
+import com.lithub.android.core.database.SavedReplyDao
+import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.network.GitHubEndpointProvider
+import com.lithub.android.core.network.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.TokenProvider
 import dagger.Binds
 import dagger.Module
@@ -26,13 +35,43 @@ object DatabaseModule {
             context,
             LitHubDatabase::class.java,
             "lithub.db",
-        ).fallbackToDestructiveMigration(dropAllTables = true).build()
+        )
+            .addMigrations(
+                LitHubDatabase.MIGRATION_1_2,
+                LitHubDatabase.MIGRATION_2_3,
+                LitHubDatabase.MIGRATION_3_4,
+                LitHubDatabase.MIGRATION_4_5,
+                LitHubDatabase.MIGRATION_5_6,
+                LitHubDatabase.MIGRATION_6_7,
+            )
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
 
     @Provides
     fun provideRepoDao(db: LitHubDatabase): RepoDao = db.repoDao()
 
     @Provides
     fun provideNotificationDao(db: LitHubDatabase): NotificationDao = db.notificationDao()
+
+    @Provides
+    fun provideHomeCacheDao(db: LitHubDatabase): HomeCacheDao = db.homeCacheDao()
+
+    @Provides
+    fun provideSearchHistoryDao(db: LitHubDatabase): SearchHistoryDao = db.searchHistoryDao()
+
+    @Provides
+    fun provideSavedReplyDao(db: LitHubDatabase): SavedReplyDao = db.savedReplyDao()
+
+    @Provides
+    fun provideOfflinePendingActionDao(db: LitHubDatabase): OfflinePendingActionDao = db.offlinePendingActionDao()
+
+    @Provides
+    fun provideDownloadDao(db: LitHubDatabase): DownloadDao = db.downloadDao()
+
+    @Provides
+    @Singleton
+    fun provideDatabaseCleaner(db: LitHubDatabase): DatabaseCleaner = db
 }
 
 @Module
@@ -41,4 +80,14 @@ abstract class TokenProviderModule {
     @Binds
     @Singleton
     abstract fun bindTokenProvider(impl: UserPreferencesDataStore): TokenProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindGitHubEndpointProvider(impl: UserPreferencesDataStore): GitHubEndpointProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindNetworkAccelerationConfigProvider(
+        impl: UserPreferencesDataStore,
+    ): NetworkAccelerationConfigProvider
 }

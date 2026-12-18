@@ -12,6 +12,14 @@ data class GitHubUser(
     val followers: Int = 0,
 )
 
+@Serializable
+data class AuthSession(
+    val user: GitHubUser,
+    val host: String = "github.com",
+    val apiBaseUrl: String = "https://api.github.com/",
+    val webBaseUrl: String = "https://github.com/",
+)
+
 sealed interface AuthState {
     data object Restoring : AuthState
     data object SignedOut : AuthState

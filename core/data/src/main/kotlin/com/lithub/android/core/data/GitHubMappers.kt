@@ -1,14 +1,28 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.ActivePrEntity
+import com.lithub.android.core.database.ActivityEventEntity
+import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CommentReaction
+import com.lithub.android.core.model.CommitCommentItem
+import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.DiscussionCategory
+import com.lithub.android.core.model.DiscussionComment
+import com.lithub.android.core.model.DiscussionDetail
+import com.lithub.android.core.model.DiscussionSummary
+import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
@@ -16,33 +30,64 @@ import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PrCheckRun
 import com.lithub.android.core.model.PrCheckSummary
+import com.lithub.android.core.model.PrReviewSummary
+import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrState
+import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.ReleaseAsset
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
+import com.lithub.android.core.model.RepoContributor
+import com.lithub.android.core.model.RepoLabel
+import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.RepoWatchState
+import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SecurityAlertItem
+import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
+import com.lithub.android.core.model.WorkflowSummary
 import com.lithub.android.core.network.GitHubBranchDto
+import com.lithub.android.core.network.GitHubCheckRunAnnotationDto
 import com.lithub.android.core.network.GitHubCheckRunDto
+import com.lithub.android.core.network.GitHubCodeSearchItemDto
+import com.lithub.android.core.network.GitHubCommitCommentDto
 import com.lithub.android.core.network.GitHubCommitDto
+import com.lithub.android.core.network.GitHubCommitSearchItemDto
 import com.lithub.android.core.network.GitHubContentItemDto
+import com.lithub.android.core.network.GitHubContributorDto
+import com.lithub.android.core.network.GitHubDependabotAlertDto
 import com.lithub.android.core.network.GitHubEventDto
+import com.lithub.android.core.network.GitHubGistCommentDto
 import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
+import com.lithub.android.core.network.GitHubLabelDto
+import com.lithub.android.core.network.GitHubMilestoneDto
+import com.lithub.android.core.network.GitHubOrgTeamDto
+import com.lithub.android.core.network.GitHubOwnerDto
+import com.lithub.android.core.network.GitHubRepoSubscriptionDto
 import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubPullRequestFileDto
+import com.lithub.android.core.network.GitHubPullRequestReviewDto
+import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubWorkflowArtifactDto
+import com.lithub.android.core.network.GitHubWorkflowDto
 import com.lithub.android.core.network.GitHubWorkflowJobDto
 import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubWorkflowStepDto
@@ -53,6 +98,15 @@ import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.time.Duration
@@ -68,67 +122,80 @@ internal fun parseUnifiedDiffPatch(patch: String?): List<DiffHunk> {
     var oldLine = 0
     var newLine = 0
 
-    for (rawLine in patch.lines()) {
-        val headerMatch = HunkHeaderRegex.matchEntire(rawLine)
-        if (headerMatch != null) {
-            if (currentHeader != null) {
-                hunks.add(DiffHunk(header = currentHeader, lines = currentLines.toList()))
+    for (rawLine in patch.lineSequence()) {
+        if (rawLine.startsWith("@@ ")) {
+            val headerMatch = HunkHeaderRegex.matchEntire(rawLine)
+            if (headerMatch != null) {
+                if (currentHeader != null) {
+                    hunks.add(DiffHunk(header = currentHeader, lines = currentLines))
+                }
+                currentHeader = rawLine
+                currentLines = mutableListOf()
+                oldLine = headerMatch.groupValues[1].toIntOrNull() ?: 1
+                newLine = headerMatch.groupValues[3].toIntOrNull() ?: 1
+                continue
             }
-            currentHeader = rawLine
-            currentLines = mutableListOf()
-            oldLine = headerMatch.groupValues[1].toIntOrNull() ?: 1
-            newLine = headerMatch.groupValues[3].toIntOrNull() ?: 1
-            continue
         }
         if (currentHeader == null) continue
         if (rawLine.startsWith("\\ No newline at end of file")) continue
 
-        when {
-            rawLine.startsWith("+") -> {
-                currentLines.add(
-                    DiffLine(
-                        oldLineNumber = null,
-                        newLineNumber = newLine++,
-                        content = rawLine.drop(1),
-                        type = DiffLineType.ADD,
-                    ),
-                )
+        if (rawLine.isNotEmpty()) {
+            when (rawLine[0]) {
+                '+' -> {
+                    currentLines.add(
+                        DiffLine(
+                            oldLineNumber = null,
+                            newLineNumber = newLine++,
+                            content = rawLine.substring(1),
+                            type = DiffLineType.ADD,
+                        ),
+                    )
+                }
+                '-' -> {
+                    currentLines.add(
+                        DiffLine(
+                            oldLineNumber = oldLine++,
+                            newLineNumber = null,
+                            content = rawLine.substring(1),
+                            type = DiffLineType.DELETE,
+                        ),
+                    )
+                }
+                ' ' -> {
+                    currentLines.add(
+                        DiffLine(
+                            oldLineNumber = oldLine++,
+                            newLineNumber = newLine++,
+                            content = rawLine.substring(1),
+                            type = DiffLineType.CONTEXT,
+                        ),
+                    )
+                }
+                else -> {
+                    currentLines.add(
+                        DiffLine(
+                            oldLineNumber = oldLine++,
+                            newLineNumber = newLine++,
+                            content = rawLine,
+                            type = DiffLineType.CONTEXT,
+                        ),
+                    )
+                }
             }
-            rawLine.startsWith("-") -> {
-                currentLines.add(
-                    DiffLine(
-                        oldLineNumber = oldLine++,
-                        newLineNumber = null,
-                        content = rawLine.drop(1),
-                        type = DiffLineType.DELETE,
-                    ),
-                )
-            }
-            rawLine.startsWith(" ") -> {
-                currentLines.add(
-                    DiffLine(
-                        oldLineNumber = oldLine++,
-                        newLineNumber = newLine++,
-                        content = rawLine.drop(1),
-                        type = DiffLineType.CONTEXT,
-                    ),
-                )
-            }
-            else -> {
-                currentLines.add(
-                    DiffLine(
-                        oldLineNumber = oldLine++,
-                        newLineNumber = newLine++,
-                        content = rawLine,
-                        type = DiffLineType.CONTEXT,
-                    ),
-                )
-            }
+        } else {
+            currentLines.add(
+                DiffLine(
+                    oldLineNumber = oldLine++,
+                    newLineNumber = newLine++,
+                    content = rawLine,
+                    type = DiffLineType.CONTEXT,
+                ),
+            )
         }
     }
 
     if (currentHeader != null) {
-        hunks.add(DiffHunk(header = currentHeader, lines = currentLines.toList()))
+        hunks.add(DiffHunk(header = currentHeader, lines = currentLines))
     }
     return hunks
 }
@@ -151,11 +218,17 @@ internal fun GitHubPullRequestFileDto.toDiffFile(isViewed: Boolean): DiffFile = 
     hunks = parseUnifiedDiffPatch(patch),
 )
 
+internal fun GitHubRepoSubscriptionDto.toWatchState(): RepoWatchState = when {
+    ignored -> RepoWatchState.IGNORING
+    subscribed -> RepoWatchState.WATCHING
+    else -> RepoWatchState.NOT_WATCHING
+}
+
 internal fun GitHubRepoDto.toSummary(
     isPinned: Boolean,
     isStarred: Boolean = false,
     readmePreview: String = "",
-    isWatching: Boolean = false,
+    watchState: RepoWatchState = RepoWatchState.NOT_WATCHING,
     readmeError: String? = null,
 ): RepoSummary {
     val lang = language ?: "Unknown"
@@ -176,12 +249,14 @@ internal fun GitHubRepoDto.toSummary(
         isPrivate = private,
         updatedAtRelative = formatRelativeIsoTime(updatedAt),
         readmePreview = readmePreview,
-        isWatching = isWatching,
+        watchState = watchState,
+        watchersCount = subscribersCount,
         ownerAvatarUrl = owner.avatarUrl,
         licenseName = license?.spdxId?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
             ?: license?.name?.takeIf { it.isNotBlank() },
         homepage = homepage?.takeIf { it.isNotBlank() },
         readmeError = readmeError,
+        viewerCanPush = permissions?.let { it.admin || it.maintain || it.push },
     )
 }
 
@@ -213,6 +288,68 @@ internal fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail 
         authorAvatarUrl = user.avatarUrl,
     )
 }
+
+internal fun GitHubSearchIssueItemDto.toIssueSummary(): IssueSummary {
+    val repoFullName = repositoryUrl.substringAfter("/repos/", missingDelimiterValue = "")
+    val owner = repoFullName.substringBefore("/", missingDelimiterValue = "")
+    val repo = repoFullName.substringAfter("/", missingDelimiterValue = "")
+    return IssueSummary(
+        id = id.toString(),
+        owner = owner,
+        repo = repo,
+        number = number,
+        title = title,
+        state = state.uppercase(),
+        author = user.login,
+        authorAvatarUrl = user.avatarUrl,
+        labels = labels.map { it.name },
+        commentsCount = 0,
+        updatedAt = formatRelativeIsoTime(updatedAt.ifBlank { createdAt }),
+        isPullRequest = pullRequest != null,
+    )
+}
+
+internal fun GitHubCodeSearchItemDto.toCodeSearchMatch(index: Int, query: String): CodeSearchMatch {
+    val fragment = textMatches.firstOrNull()?.fragment
+        ?.lineSequence()
+        ?.map { it.trim() }
+        ?.firstOrNull { it.isNotEmpty() }
+        ?: path
+    return CodeSearchMatch(
+        id = "${repository.fullName}:$path:${sha.ifBlank { index.toString() }}",
+        repoFullName = repository.fullName,
+        filePath = path,
+        lineNumber = 1,
+        matchedLine = fragment,
+        matchToken = query,
+        language = path.substringAfterLast('.', missingDelimiterValue = "")
+            .ifBlank { repository.language.orEmpty() },
+    )
+}
+
+internal fun GitHubCommitSearchItemDto.toCommitSearchResult(): CommitSearchResult {
+    val committedDate = commit.committer?.date?.takeIf { it.isNotBlank() } ?: commit.author.date
+    val resolvedRepoFullName = repository.fullName.ifBlank {
+        listOf(repository.owner.login, repository.name).filter { it.isNotBlank() }.joinToString("/")
+    }
+    return CommitSearchResult(
+        sha = sha,
+        message = commit.message.trim(),
+        repoFullName = resolvedRepoFullName,
+        authorName = commit.author.name.ifBlank { author?.login.orEmpty() },
+        authorLogin = author?.login.orEmpty(),
+        authorAvatarUrl = author?.avatarUrl.orEmpty(),
+        committedAt = formatRelativeIsoTime(committedDate).ifBlank { committedDate },
+        htmlUrl = htmlUrl,
+    )
+}
+
+internal fun SearchHistoryEntity.toModel(): SearchHistoryEntry = SearchHistoryEntry(
+    id = id,
+    query = query,
+    scope = scope,
+    updatedAtMs = updatedAtMs,
+)
 
 internal fun GitHubPullRequestDto.toPullRequestDetail(
     repoFullName: String,
@@ -262,6 +399,14 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         viewerCanClose = hasWriteAccess || isAuthor,
         viewerCanReview = !isAuthor && isOpen && (hasReviewAccess || isRequestedReviewer),
         isViewerAuthor = isAuthor,
+        nodeId = nodeId,
+        assignees = assignees.map { it.login },
+        milestone = milestone?.title?.takeIf { it.isNotBlank() },
+        milestoneNumber = milestone?.number?.takeIf { it > 0 },
+        requestedReviewers = requestedReviewers.map { it.login },
+        isDraft = draft,
+        locked = locked,
+        activeLockReason = activeLockReason,
     )
 }
 
@@ -275,35 +420,62 @@ internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = Timeli
         .orEmpty(),
     body = body.orEmpty(),
     createdAtRelative = formatRelativeIsoTime(createdAt),
+    reactions = reactions.toReactionMap(),
     authorAvatarUrl = user.avatarUrl,
+    databaseId = id,
 )
 
 internal fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {
     if (isEmpty()) {
         return PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
     }
-    val runs = map { dto ->
+    var passedCount = 0
+    var hasFailing = false
+    var hasRunning = false
+    var hasPending = false
+    var firstRunningName: String? = null
+    var firstFailingName: String? = null
+
+    val runs = ArrayList<PrCheckRun>(size)
+    for (dto in this) {
         val runStatus = when {
             dto.status != "completed" -> if (dto.status == "in_progress") CheckStatus.RUNNING else CheckStatus.PENDING
-            dto.conclusion in setOf("success", "neutral", "skipped") -> CheckStatus.PASSING
+            dto.conclusion == "success" || dto.conclusion == "neutral" || dto.conclusion == "skipped" -> CheckStatus.PASSING
             else -> CheckStatus.FAILING
         }
-        PrCheckRun(
-            id = dto.id.toString(),
-            name = dto.name,
-            status = runStatus,
-            duration = formatCheckDuration(dto.startedAt, dto.completedAt, runStatus),
+        when (runStatus) {
+            CheckStatus.PASSING -> passedCount++
+            CheckStatus.FAILING -> {
+                hasFailing = true
+                if (firstFailingName == null) firstFailingName = dto.name
+            }
+            CheckStatus.RUNNING -> {
+                hasRunning = true
+                if (firstRunningName == null) firstRunningName = dto.name
+            }
+            CheckStatus.PENDING -> hasPending = true
+        }
+        runs.add(
+            PrCheckRun(
+                id = dto.id.toString(),
+                name = dto.name,
+                status = runStatus,
+                duration = formatCheckDuration(dto.startedAt, dto.completedAt, runStatus),
+                checkRunId = dto.id,
+                appSlug = dto.app?.slug,
+                outputTitle = dto.output?.title,
+                outputSummary = dto.output?.summary,
+            ),
         )
     }
-    val passedCount = runs.count { it.status == CheckStatus.PASSING }
     val overallStatus = when {
-        runs.any { it.status == CheckStatus.FAILING } -> CheckStatus.FAILING
-        runs.any { it.status == CheckStatus.RUNNING } -> CheckStatus.RUNNING
-        runs.any { it.status == CheckStatus.PENDING } -> CheckStatus.PENDING
+        hasFailing -> CheckStatus.FAILING
+        hasRunning -> CheckStatus.RUNNING
+        hasPending -> CheckStatus.PENDING
         else -> CheckStatus.PASSING
     }
-    val activeWorkflow = runs.firstOrNull { it.status == CheckStatus.RUNNING }?.name
-        ?: runs.firstOrNull { it.status == CheckStatus.FAILING }?.name
+    val activeWorkflow = firstRunningName
+        ?: firstFailingName
         ?: runs.firstOrNull()?.name.orEmpty()
 
     return PrCheckSummary(
@@ -361,8 +533,8 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
 internal fun notificationGroupSection(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return "TODAY"
     return runCatching {
-        val hours = Duration.between(Instant.parse(isoTimestamp), Instant.now()).toHours()
-        if (hours < 24) "TODAY" else "EARLIER"
+        val elapsedSeconds = (System.currentTimeMillis() / 1000L) - Instant.parse(isoTimestamp).epochSecond
+        if (elapsedSeconds < 24L * 3600L) "TODAY" else "EARLIER"
     }.getOrDefault("TODAY")
 }
 
@@ -395,15 +567,15 @@ private fun languageColorHex(language: String): Long = when (language.lowercase(
 internal fun formatRelativeIsoTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
     return runCatching {
-        val instant = Instant.parse(isoTimestamp)
-        val duration = Duration.between(instant, Instant.now())
-        val minutes = duration.toMinutes().coerceAtLeast(0)
+        val elapsedSeconds = ((System.currentTimeMillis() / 1000L) - Instant.parse(isoTimestamp).epochSecond)
+            .coerceAtLeast(0L)
+        val minutes = elapsedSeconds / 60L
         when {
-            minutes < 1 -> "Just now"
-            minutes < 60 -> "${minutes}m ago"
-            minutes < 60 * 24 -> "${duration.toHours()}h ago"
-            minutes < 60 * 24 * 30 -> "${duration.toDays()}d ago"
-            else -> "${duration.toDays() / 30}mo ago"
+            minutes < 1L -> "Just now"
+            minutes < 60L -> "${minutes}m ago"
+            minutes < 60L * 24L -> "${minutes / 60L}h ago"
+            minutes < 60L * 24L * 30L -> "${minutes / (60L * 24L)}d ago"
+            else -> "${minutes / (60L * 24L * 30L)}mo ago"
         }
     }.getOrDefault("")
 }
@@ -459,6 +631,94 @@ internal fun NotificationEntity.toModel() = NotificationItem(
     isSaved = isSaved,
     isDone = isDone,
     groupSection = groupSection,
+)
+
+internal fun PullRequestDetail.toActivePrEntity(orderIndex: Int) = ActivePrEntity(
+    id = id,
+    repoFullName = repoFullName,
+    number = number,
+    title = title,
+    body = body,
+    authorLogin = authorLogin,
+    authorAvatarUrl = authorAvatarUrl,
+    state = state.name,
+    sourceBranch = sourceBranch,
+    targetBranch = targetBranch,
+    createdAtRelative = createdAtRelative,
+    additions = additions,
+    deletions = deletions,
+    changedFilesCount = changedFilesCount,
+    checksPassed = checks.passed,
+    checksTotal = checks.total,
+    checksStatus = checks.status.name,
+    labelsJoined = labels.joinToString(separator = "\u001F"),
+    isDraft = isDraft,
+    orderIndex = orderIndex,
+)
+
+internal fun ActivePrEntity.toModel() = PullRequestDetail(
+    id = id,
+    repoFullName = repoFullName,
+    number = number,
+    title = title,
+    body = body,
+    authorLogin = authorLogin,
+    state = runCatching { PrState.valueOf(state) }.getOrDefault(PrState.OPEN),
+    sourceBranch = sourceBranch,
+    targetBranch = targetBranch,
+    createdAtRelative = createdAtRelative,
+    additions = additions,
+    deletions = deletions,
+    changedFilesCount = changedFilesCount,
+    checks = PrCheckSummary(
+        passed = checksPassed,
+        total = checksTotal,
+        status = runCatching { CheckStatus.valueOf(checksStatus) }.getOrDefault(CheckStatus.PENDING),
+    ),
+    labels = if (labelsJoined.isEmpty()) emptyList() else labelsJoined.split("\u001F"),
+    comments = emptyList(),
+    authorAvatarUrl = authorAvatarUrl,
+    isDraft = isDraft,
+)
+
+internal fun ActivityEvent.toEntity(orderIndex: Int) = ActivityEventEntity(
+    id = id,
+    actorLogin = actorLogin,
+    actionSummary = actionSummary,
+    repoFullName = repoFullName,
+    targetRef = targetRef,
+    timestampRelative = timestampRelative,
+    orderIndex = orderIndex,
+)
+
+internal fun ActivityEventEntity.toModel() = ActivityEvent(
+    id = id,
+    actorLogin = actorLogin,
+    actionSummary = actionSummary,
+    repoFullName = repoFullName,
+    targetRef = targetRef,
+    timestampRelative = timestampRelative,
+)
+
+internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) = FollowingEventEntity(
+    id = id,
+    type = type,
+    actorLogin = actorLogin,
+    actorAvatarUrl = actorAvatarUrl,
+    repoFullName = repoFullName,
+    summary = summary,
+    createdAt = createdAt,
+    orderIndex = orderIndex,
+)
+
+internal fun FollowingEventEntity.toModel() = GitHubEventItem(
+    id = id,
+    type = type,
+    actorLogin = actorLogin,
+    actorAvatarUrl = actorAvatarUrl,
+    repoFullName = repoFullName,
+    summary = summary,
+    createdAt = createdAt,
 )
 
 internal fun GitHubUserDto.toUserProfileDetail(
@@ -556,9 +816,10 @@ internal fun GitHubTagDto.toRepoBranchItem(): RepoBranchItem = RepoBranchItem(
 )
 
 internal fun GitHubCommitDto.toCommitSummary(): CommitSummary {
-    val lines = commit.message.trim().lines()
-    val headline = lines.firstOrNull().orEmpty()
-    val body = lines.drop(1).joinToString("\n").trim()
+    val trimmed = commit.message.trim()
+    val newlineIndex = trimmed.indexOf('\n')
+    val headline = if (newlineIndex < 0) trimmed else trimmed.substring(0, newlineIndex).trimEnd('\r')
+    val body = if (newlineIndex < 0) "" else trimmed.substring(newlineIndex + 1).trim()
     return CommitSummary(
         sha = sha,
         shortSha = sha.take(7),
@@ -587,6 +848,7 @@ internal fun GitHubReleaseDto.toReleaseItem(): ReleaseItem = ReleaseItem(
             sizeBytes = asset.size,
             downloadCount = asset.downloadCount,
             downloadUrl = asset.browserDownloadUrl,
+            sha256Digest = com.lithub.android.core.model.DownloadDigestParser.normalizeSha256(asset.digest),
         )
     },
 )
@@ -659,7 +921,7 @@ private const val WORKFLOW_LOG_TRUNCATED_PREFIX = "... (showing last 512 KB of l
 private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[0-9;]*[A-Za-z]")
 
 internal fun stripAnsiEscapeSequences(raw: String): String =
-    ANSI_ESCAPE_REGEX.replace(raw, "")
+    if (raw.indexOf('\u001B') < 0) raw else ANSI_ESCAPE_REGEX.replace(raw, "")
 
 internal fun readWorkflowJobLogs(
     input: InputStream,
@@ -688,18 +950,18 @@ internal fun readWorkflowJobLogs(
         }
     }
     val truncated = totalRead > maxBytes
-    val tailBytes = if (!truncated) {
-        ring.copyOf(totalRead.toInt())
+    val rawText = if (!truncated) {
+        String(ring, 0, totalRead.toInt(), StandardCharsets.UTF_8)
     } else {
-        ByteArray(maxBytes).also { out ->
-            val tailLen = maxBytes - writePos
-            System.arraycopy(ring, writePos, out, 0, tailLen)
-            if (writePos > 0) {
-                System.arraycopy(ring, 0, out, tailLen, writePos)
-            }
+        val out = ByteArray(maxBytes)
+        val tailLen = maxBytes - writePos
+        System.arraycopy(ring, writePos, out, 0, tailLen)
+        if (writePos > 0) {
+            System.arraycopy(ring, 0, out, tailLen, writePos)
         }
+        String(out, StandardCharsets.UTF_8)
     }
-    val decoded = stripAnsiEscapeSequences(String(tailBytes, StandardCharsets.UTF_8))
+    val decoded = stripAnsiEscapeSequences(rawText)
     return if (truncated) WORKFLOW_LOG_TRUNCATED_PREFIX + decoded else decoded
 }
 
@@ -762,5 +1024,388 @@ internal fun GitHubIssueDto.toIssueDetail(
         comments = comments,
         reactions = reactions.toReactionMap(),
         viewerCanEdit = viewerCanEdit,
+        nodeId = nodeId,
+        milestoneNumber = milestone?.number?.takeIf { it > 0 },
+        locked = locked,
+        activeLockReason = activeLockReason,
     )
 }
+
+internal fun GitHubLabelDto.toRepoLabel(): RepoLabel = RepoLabel(
+    name = name,
+    colorHex = color,
+    description = description.orEmpty(),
+)
+
+internal fun GitHubMilestoneDto.toRepoMilestone(): RepoMilestone = RepoMilestone(
+    number = number,
+    title = title,
+    state = state,
+    openIssues = openIssues,
+    closedIssues = closedIssues,
+)
+
+internal fun GitHubUserDto.toSimpleUser(): SimpleUser = SimpleUser(
+    login = login,
+    avatarUrl = avatarUrl,
+)
+
+internal fun GitHubReactionItemDto.toCommentReaction(): CommentReaction = CommentReaction(
+    id = id,
+    content = content,
+    userLogin = user.login,
+)
+
+internal fun GitHubWorkflowDto.toWorkflowSummary(): WorkflowSummary = WorkflowSummary(
+    id = id,
+    name = name,
+    path = path,
+    state = state,
+)
+
+internal fun JsonObject.extractGraphQlErrorMessage(): String? {
+    val errors = this["errors"] as? JsonArray ?: return null
+    if (errors.isEmpty()) return null
+    return errors.firstOrNull()
+        ?.let { runCatching { it.jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+        ?.takeIf { it.isNotBlank() }
+        ?: "GraphQL request failed"
+}
+
+internal fun JsonObject.parsePullRequestReviewThreads(): List<PullRequestReviewThread> {
+    val nodes = runCatching {
+        this["data"]?.jsonObject
+            ?.get("repository")?.jsonObject
+            ?.get("pullRequest")?.jsonObject
+            ?.get("reviewThreads")?.jsonObject
+            ?.get("nodes")?.jsonArray
+    }.getOrNull() ?: return emptyList()
+
+    return nodes.mapNotNull { element ->
+        runCatching { element.jsonObject }.getOrNull()?.parseReviewThreadNode()
+    }
+}
+
+internal fun JsonObject.parseReviewThreadNode(): PullRequestReviewThread? {
+    val threadId = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: return null
+    val isResolved = this["isResolved"]?.jsonPrimitive?.booleanOrNull ?: false
+    val isOutdated = this["isOutdated"]?.jsonPrimitive?.booleanOrNull ?: false
+    val path = this["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val line = this["line"]?.jsonPrimitive?.intOrNull
+        ?: this["originalLine"]?.jsonPrimitive?.intOrNull
+    val startLine = this["startLine"]?.jsonPrimitive?.intOrNull
+        ?: this["originalStartLine"]?.jsonPrimitive?.intOrNull
+    val diffSide = this["diffSide"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "RIGHT"
+
+    val commentNodes = runCatching {
+        this["comments"]?.jsonObject?.get("nodes")?.jsonArray
+    }.getOrNull().orEmpty()
+
+    val comments = commentNodes.mapNotNull { commentEl ->
+        runCatching { commentEl.jsonObject }.getOrNull()?.parseReviewThreadCommentNode()
+    }
+    val commentIds = commentNodes.mapNotNull { commentEl ->
+        runCatching { commentEl.jsonObject["databaseId"]?.jsonPrimitive?.longOrNull }.getOrNull()
+    }
+    return PullRequestReviewThread(
+        threadId = threadId,
+        isResolved = isResolved,
+        commentDatabaseIds = commentIds,
+        path = path,
+        line = line,
+        startLine = startLine,
+        diffSide = diffSide,
+        isOutdated = isOutdated,
+        comments = comments,
+    )
+}
+
+internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
+    val databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull ?: 0L
+    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: databaseId.takeIf { it > 0L }?.toString()
+        ?: return null
+    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
+    val authorLogin = authorObj?.get("login")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt }
+    return PrReviewThreadComment(
+        id = id,
+        databaseId = databaseId,
+        authorLogin = authorLogin,
+        authorAvatarUrl = authorAvatarUrl,
+        body = body,
+        createdAt = createdAt,
+    )
+}
+
+internal fun GitHubCheckRunAnnotationDto.toCheckRunAnnotation(): CheckRunAnnotation = CheckRunAnnotation(
+    path = path,
+    startLine = startLine,
+    endLine = endLine,
+    annotationLevel = annotationLevel,
+    message = message,
+    title = title?.takeIf { it.isNotBlank() },
+)
+
+internal fun GitHubPullRequestReviewDto.toPrReviewSummary(): PrReviewSummary = PrReviewSummary(
+    id = id,
+    reviewerLogin = user.login,
+    reviewerAvatarUrl = user.avatarUrl,
+    state = state,
+    body = body.orEmpty(),
+    submittedAt = formatRelativeIsoTime(submittedAt).ifBlank { submittedAt },
+)
+
+internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
+    val eventType = this["event"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: return null
+    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: this["node_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: this["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: "$eventType-$index"
+    val actorObj = runCatching { this["actor"]?.jsonObject }.getOrNull()
+        ?: runCatching { this["user"]?.jsonObject }.getOrNull()
+    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
+    val committerObj = runCatching { this["committer"]?.jsonObject }.getOrNull()
+    val actorLogin = actorObj?.get("login")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: authorObj?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val actorAvatarUrl = actorObj?.get("avatar_url")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val rawCreatedAt = this["created_at"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: this["submitted_at"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: authorObj?.get("date")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: committerObj?.get("date")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt }
+    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val commitSha = this["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: this["commit_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val commitMessage = this["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val labelObj = runCatching { this["label"]?.jsonObject }.getOrNull()
+    val labelName = labelObj?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val labelColor = labelObj?.get("color")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val reviewState = this["state"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val targetLogin = runCatching { this["assignee"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        ?: runCatching { this["requested_reviewer"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        ?: runCatching { this["requested_team"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }.getOrNull()
+    val renameObj = runCatching { this["rename"]?.jsonObject }.getOrNull()
+    val renameFrom = renameObj?.get("from")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val renameTo = renameObj?.get("to")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val lockReason = this["lock_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    return PrTimelineEvent(
+        id = id,
+        eventType = eventType,
+        actorLogin = actorLogin,
+        actorAvatarUrl = actorAvatarUrl,
+        createdAt = createdAt,
+        body = body,
+        commitSha = commitSha,
+        commitMessage = commitMessage,
+        labelName = labelName,
+        labelColor = labelColor,
+        reviewState = reviewState,
+        targetLogin = targetLogin,
+        renameFrom = renameFrom,
+        renameTo = renameTo,
+        lockReason = lockReason,
+    )
+}
+
+internal fun buildRepoIssuesSearchQuery(
+    owner: String,
+    repo: String,
+    isPullRequest: Boolean,
+    state: String? = null,
+    query: String = "",
+    label: String? = null,
+    author: String? = null,
+): String {
+    val parts = mutableListOf<String>()
+    parts.add("repo:${owner.trim()}/${repo.trim()}")
+    parts.add(if (isPullRequest) "is:pr" else "is:issue")
+    val normalizedState = state?.trim()?.lowercase()
+    if (normalizedState == "open" || normalizedState == "closed") {
+        parts.add("is:$normalizedState")
+    }
+    val cleanLabel = label?.trim().orEmpty()
+    if (cleanLabel.isNotEmpty()) {
+        val escaped = cleanLabel.replace("\"", "")
+        if (escaped.any { it.isWhitespace() }) {
+            parts.add("""label:"$escaped"""")
+        } else {
+            parts.add("label:$escaped")
+        }
+    }
+    val cleanAuthor = author?.trim()?.removePrefix("@").orEmpty()
+    if (cleanAuthor.isNotEmpty()) {
+        parts.add("author:$cleanAuthor")
+    }
+    val cleanQuery = query.trim()
+    if (cleanQuery.isNotEmpty()) {
+        parts.add(cleanQuery)
+    }
+    return parts.joinToString(" ")
+}
+
+// --- Phase 3 Mappers ---
+
+internal fun GitHubCommitCommentDto.toCommitCommentItem(): CommitCommentItem = CommitCommentItem(
+    id = id,
+    authorLogin = user?.login.orEmpty(),
+    authorAvatarUrl = user?.avatarUrl.orEmpty(),
+    body = body,
+    path = path?.takeIf { it.isNotBlank() },
+    line = line ?: position,
+    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+)
+
+internal fun GitHubGistCommentDto.toGistCommentItem(): GistCommentItem = GistCommentItem(
+    id = id,
+    authorLogin = user?.login.orEmpty(),
+    authorAvatarUrl = user?.avatarUrl.orEmpty(),
+    body = body,
+    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+)
+
+internal fun GitHubOwnerDto.toUserSummary(): UserSummary = UserSummary(
+    login = login,
+    name = login,
+    avatarUrl = avatarUrl,
+    type = "User",
+    bio = "",
+)
+
+internal fun GitHubOrgTeamDto.toOrgTeamSummary(): OrgTeamSummary = OrgTeamSummary(
+    id = id,
+    name = name,
+    slug = slug,
+    description = description?.takeIf { it.isNotBlank() },
+    membersCount = membersCount,
+    reposCount = reposCount,
+    privacy = privacy?.takeIf { it.isNotBlank() },
+)
+
+internal fun GitHubContributorDto.toRepoContributor(): RepoContributor = RepoContributor(
+    login = login,
+    avatarUrl = avatarUrl,
+    contributions = contributions,
+    htmlUrl = htmlUrl,
+)
+
+internal fun GitHubWorkflowArtifactDto.toWorkflowArtifact(): WorkflowArtifact = WorkflowArtifact(
+    id = id,
+    name = name,
+    sizeInBytes = sizeInBytes,
+    expired = expired,
+    createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
+    archiveDownloadUrl = archiveDownloadUrl,
+)
+
+internal fun GitHubDependabotAlertDto.toSecurityAlertItem(): SecurityAlertItem {
+    val severity = securityVulnerability?.severity?.takeIf { it.isNotBlank() }
+        ?: securityAdvisory?.severity?.takeIf { it.isNotBlank() }
+        ?: "unknown"
+    val packageName = dependency?.pkg?.name?.takeIf { it.isNotBlank() } ?: "unknown"
+    val summary = securityAdvisory?.summary?.takeIf { it.isNotBlank() } ?: "Security vulnerability"
+    val vulnerableRange = securityVulnerability?.vulnerableVersionRange?.takeIf { it.isNotBlank() }
+    val patchedVersion = securityVulnerability?.firstPatchedVersion?.identifier?.takeIf { it.isNotBlank() }
+    return SecurityAlertItem(
+        number = number,
+        severity = severity,
+        packageName = packageName,
+        summary = summary,
+        vulnerableRange = vulnerableRange,
+        patchedVersion = patchedVersion,
+        htmlUrl = htmlUrl,
+        state = state.ifBlank { "open" },
+    )
+}
+
+internal fun JsonObject.parseDiscussionCategoryNode(): DiscussionCategory? {
+    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val name = this["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    return DiscussionCategory(
+        id = id,
+        name = name,
+        emoji = this["emoji"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        description = this["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        isAnswerable = this["isAnswerable"]?.jsonPrimitive?.booleanOrNull ?: false,
+    )
+}
+
+internal fun JsonObject.parseDiscussionSummaryNode(): DiscussionSummary? {
+    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val number = this["number"]?.jsonPrimitive?.intOrNull ?: return null
+    val title = this["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
+    val categoryObj = runCatching { this["category"]?.jsonObject }.getOrNull()
+    val commentsObj = runCatching { this["comments"]?.jsonObject }.getOrNull()
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val rawUpdatedAt = this["updatedAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val isAnswered = this["isAnswered"]?.jsonPrimitive?.booleanOrNull
+        ?: (this["answer"] is JsonObject)
+    return DiscussionSummary(
+        id = id,
+        number = number,
+        title = title,
+        authorLogin = authorObj?.get("login")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        categoryName = categoryObj?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        categoryEmoji = categoryObj?.get("emoji")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt },
+        updatedAt = formatRelativeIsoTime(rawUpdatedAt).ifBlank { rawUpdatedAt },
+        commentsCount = commentsObj?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0,
+        upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
+        isAnswered = isAnswered,
+    )
+}
+
+internal fun JsonObject.parseDiscussionCommentNode(): DiscussionComment? {
+    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val replyNodes = runCatching {
+        this["replies"]?.jsonObject?.get("nodes")?.jsonArray
+    }.getOrNull().orEmpty()
+    val replies = replyNodes.mapNotNull { el ->
+        runCatching { el.jsonObject }.getOrNull()?.parseDiscussionCommentNode()
+    }
+    return DiscussionComment(
+        id = id,
+        authorLogin = authorObj?.get("login")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        authorAvatarUrl = authorObj?.get("avatarUrl")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt },
+        isAnswer = this["isAnswer"]?.jsonPrimitive?.booleanOrNull ?: false,
+        upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
+        replies = replies,
+    )
+}
+
+internal fun JsonObject.parseDiscussionDetailNode(): DiscussionDetail? {
+    val summary = parseDiscussionSummaryNode() ?: return null
+    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val htmlUrl = this["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val commentNodes = runCatching {
+        this["comments"]?.jsonObject?.get("nodes")?.jsonArray
+    }.getOrNull().orEmpty()
+    val comments = commentNodes.mapNotNull { el ->
+        runCatching { el.jsonObject }.getOrNull()?.parseDiscussionCommentNode()
+    }
+    return DiscussionDetail(
+        summary = summary,
+        body = body,
+        comments = comments,
+        htmlUrl = htmlUrl,
+    )
+}
+
+internal fun JsonObject.parseUserStatusNode(): UserStatus = UserStatus(
+    emoji = this["emoji"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+    message = this["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+    indicatesLimitedAvailability = this["indicatesLimitedAvailability"]?.jsonPrimitive?.booleanOrNull ?: false,
+    expiresAt = this["expiresAt"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+)

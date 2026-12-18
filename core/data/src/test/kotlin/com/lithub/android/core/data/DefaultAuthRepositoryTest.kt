@@ -1,6 +1,7 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.AuthSessionStore
+import com.lithub.android.core.database.FastSessionSnapshot
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
@@ -206,9 +207,51 @@ class DefaultAuthRepositoryTest {
     }
 
     @Test
-    fun `runtime unauthorized event clears session when SignedIn`() = runBlocking {
+    fun `runtime unauthorized event clears session when SignedIn and GET user confirms 401`() = runBlocking {
         val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val store = FakeAuthSessionStore(initialToken = "ghp_valid", initialUser = cachedUser)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val eventBus = UnauthorizedEventBus()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var revoked = false
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    if (revoked) throw http401()
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = eventBus,
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+
+            revoked = true
+            val collectorJob = testScope.launch { repo.observeUnauthorizedEvents() }
+            eventBus.notifyUnauthorized()
+            delay(50)
+            collectorJob.cancel()
+
+            assertEquals(1, store.clearCount)
+            assertEquals(1, clearLocalCount.get())
+            assertEquals(AuthState.Error(DefaultAuthRepository.SESSION_EXPIRED_MESSAGE), repo.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `runtime unauthorized event ignores spurious 401 when GET user still succeeds`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "gho_valid", initialUser = cachedUser)
         val refreshCount = AtomicInteger(0)
         val clearLocalCount = AtomicInteger(0)
         val eventBus = UnauthorizedEventBus()
@@ -236,9 +279,53 @@ class DefaultAuthRepositoryTest {
             delay(50)
             collectorJob.cancel()
 
-            assertEquals(1, store.clearCount)
-            assertEquals(1, clearLocalCount.get())
-            assertEquals(AuthState.Error(DefaultAuthRepository.SESSION_EXPIRED_MESSAGE), repo.authState.value)
+            assertEquals(0, store.clearCount)
+            assertEquals("gho_valid", store.token)
+            assertEquals(0, clearLocalCount.get())
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `runtime unauthorized event preserves session when GET user verification fails with IOException`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "gho_valid", initialUser = cachedUser)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val eventBus = UnauthorizedEventBus()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var networkDown = false
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    if (networkDown) throw IOException("Temporary network error")
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = eventBus,
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+
+            networkDown = true
+            val collectorJob = testScope.launch { repo.observeUnauthorizedEvents() }
+            eventBus.notifyUnauthorized()
+            delay(50)
+            collectorJob.cancel()
+
+            assertEquals(0, store.clearCount)
+            assertEquals("gho_valid", store.token)
+            assertEquals(0, clearLocalCount.get())
+            assertTrue(repo.authState.value is AuthState.SignedIn)
         } finally {
             testScope.cancel()
         }
@@ -374,6 +461,207 @@ class DefaultAuthRepositoryTest {
             repo.signOut()
             assertNull(store.pendingPkce)
             assertEquals(AuthState.SignedOut, repo.authState.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `completePkceCallback with no pending session does not disrupt active SignedIn session`() = runBlocking {
+        val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_active_token", initialUser = signedInUser)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(signedInUser), repo.authState.value)
+
+            repo.completePkceCallback(code = "forged-code", state = "forged-state")
+
+            assertEquals(AuthState.SignedIn(signedInUser), repo.authState.value)
+            assertEquals("ghp_active_token", store.token)
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `completePkceCallback with mismatched state preserves active session and pending PKCE session`() = runBlocking {
+        val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_active_token", initialUser = signedInUser)
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var now = 3_000_000L
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { now },
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(signedInUser), repo.authState.value)
+
+            repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            val validSession = store.pendingPkce!!
+
+            repo.completePkceCallback(code = "forged-code", state = "wrong-state")
+
+            assertEquals(AuthState.SignedIn(signedInUser), repo.authState.value)
+            assertEquals("ghp_active_token", store.token)
+            assertEquals(validSession, store.pendingPkce)
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `buildPkceAuthUri catches keystore errors and transitions to AuthState Error`() = runBlocking {
+        val throwingStore = object : AuthSessionStore {
+            override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
+            override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
+            override suspend fun getAccessToken(): String? = null
+            override suspend fun setAccessToken(token: String?) = Unit
+            override suspend fun setOAuthClientId(clientId: String?) = Unit
+            override suspend fun setCachedUser(user: GitHubUser?) = Unit
+            override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+            override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
+                throw IllegalStateException("Keystore unavailable")
+            }
+            override suspend fun clearAuthSession() = Unit
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API") },
+                preferences = throwingStore,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            val uri = repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            assertNull(uri)
+            assertTrue(repo.authState.value is AuthState.Error)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `restoreSession skips getAccessToken when fast snapshot has no credentials`() = runBlocking {
+        var tokenReads = 0
+        val fastSignedOutStore = object : AuthSessionStore {
+            override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
+            override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
+            override suspend fun getFastSessionSnapshot(): FastSessionSnapshot =
+                FastSessionSnapshot(hasStoredCredentials = false, cachedUser = null)
+            override suspend fun getAccessToken(): String? {
+                tokenReads++
+                return null
+            }
+            override suspend fun setAccessToken(token: String?) = Unit
+            override suspend fun setOAuthClientId(clientId: String?) = Unit
+            override suspend fun setCachedUser(user: GitHubUser?) = Unit
+            override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+            override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
+            override suspend fun clearAuthSession() = Unit
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API") },
+                preferences = fastSignedOutStore,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedOut, repo.authState.value)
+            assertEquals(0, tokenReads)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `restoreSession unblocks SignedIn from fast snapshot before getAccessToken runs`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        var stateObservedDuringTokenRead: AuthState? = null
+        lateinit var repoRef: DefaultAuthRepository
+        val fastSignedInStore = object : AuthSessionStore {
+            override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
+            override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(cachedUser)
+            override suspend fun getFastSessionSnapshot(): FastSessionSnapshot =
+                FastSessionSnapshot(hasStoredCredentials = true, cachedUser = cachedUser)
+            override suspend fun getAccessToken(): String? {
+                stateObservedDuringTokenRead = repoRef.authState.value
+                return "ghp_valid"
+            }
+            override suspend fun setAccessToken(token: String?) = Unit
+            override suspend fun setOAuthClientId(clientId: String?) = Unit
+            override suspend fun setCachedUser(user: GitHubUser?) = Unit
+            override suspend fun getPendingPkceSession(): PendingPkceSession? = null
+            override suspend fun setPendingPkceSession(session: PendingPkceSession?) = Unit
+            override suspend fun clearAuthSession() = Unit
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            repoRef = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = fastSignedInStore,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repoRef.restoreSession()
+            assertEquals(AuthState.SignedIn(cachedUser), stateObservedDuringTokenRead)
+            assertEquals(AuthState.SignedIn(cachedUser), repoRef.authState.value)
         } finally {
             testScope.cancel()
         }

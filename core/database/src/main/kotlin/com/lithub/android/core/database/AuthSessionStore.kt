@@ -4,6 +4,10 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 
 data class PendingPkceSession(
     val clientId: String,
@@ -13,9 +17,219 @@ data class PendingPkceSession(
     val createdAtEpochMs: Long,
 )
 
+data class StoredAccount(
+    val login: String,
+    val displayName: String?,
+    val avatarUrl: String?,
+    val accessToken: String,
+    val authMethod: String,
+    val host: String = DEFAULT_HOST,
+    val apiBaseUrl: String = DEFAULT_API_BASE_URL,
+    val webBaseUrl: String = DEFAULT_WEB_BASE_URL,
+) {
+    companion object {
+        const val DEFAULT_HOST = "github.com"
+        const val DEFAULT_API_BASE_URL = "https://api.github.com/"
+        const val DEFAULT_WEB_BASE_URL = "https://github.com/"
+    }
+}
+
+data class MultiAccountState(
+    val accounts: List<StoredAccount> = emptyList(),
+    val activeAccountLogin: String? = null,
+) {
+    val activeAccount: StoredAccount?
+        get() = activeAccountLogin?.let { active ->
+            accounts.firstOrNull { it.login.equals(active, ignoreCase = true) }
+        }
+}
+
+/**
+ * Pure JVM state transitions & serialization for multi-account storage.
+ * Encrypted at rest by [UserPreferencesDataStore] via [TokenCrypto].
+ */
+object MultiAccountStoreLogic {
+    private const val FIELD_SEP = "|"
+    private const val RECORD_SEP = "\n"
+
+    fun migrateLegacyIfNeeded(
+        state: MultiAccountState,
+        legacyToken: String?,
+        legacyUser: GitHubUser?,
+    ): MultiAccountState {
+        if (state.accounts.isNotEmpty()) {
+            val resolvedActive = state.activeAccount?.login ?: state.accounts.first().login
+            return if (resolvedActive == state.activeAccountLogin) {
+                state
+            } else {
+                state.copy(activeAccountLogin = resolvedActive)
+            }
+        }
+        val token = legacyToken?.trim()?.takeIf { it.isNotEmpty() } ?: return state
+        val login = legacyUser?.login?.trim()?.takeIf { it.isNotEmpty() } ?: return state
+        val migrated = StoredAccount(
+            login = login,
+            displayName = legacyUser.name.trim().takeIf { it.isNotEmpty() },
+            avatarUrl = legacyUser.avatarUrl.trim().takeIf { it.isNotEmpty() },
+            accessToken = token,
+            authMethod = "token",
+        )
+        return MultiAccountState(
+            accounts = listOf(migrated),
+            activeAccountLogin = migrated.login,
+        )
+    }
+
+    fun addOrUpdate(
+        state: MultiAccountState,
+        account: StoredAccount,
+    ): MultiAccountState {
+        val login = account.login.trim()
+        val token = account.accessToken.trim()
+        if (login.isEmpty() || token.isEmpty()) return state
+
+        val normalized = account.copy(
+            login = login,
+            displayName = account.displayName?.trim()?.takeIf { it.isNotEmpty() },
+            avatarUrl = account.avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
+            accessToken = token,
+            authMethod = account.authMethod.trim().ifEmpty { "token" },
+            host = account.host.trim().ifEmpty { StoredAccount.DEFAULT_HOST },
+            apiBaseUrl = account.apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL },
+            webBaseUrl = account.webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL },
+        )
+
+        val existingIndex = state.accounts.indexOfFirst { it.login.equals(login, ignoreCase = true) }
+        val updated = if (existingIndex >= 0) {
+            state.accounts.toMutableList().apply { this[existingIndex] = normalized }
+        } else {
+            state.accounts + normalized
+        }
+
+        return MultiAccountState(
+            accounts = updated,
+            activeAccountLogin = normalized.login,
+        )
+    }
+
+    fun switchAccount(
+        state: MultiAccountState,
+        login: String,
+    ): Pair<MultiAccountState, StoredAccount?> {
+        val target = state.accounts.firstOrNull { it.login.equals(login.trim(), ignoreCase = true) }
+            ?: return state to null
+        return state.copy(activeAccountLogin = target.login) to target
+    }
+
+    fun removeAccount(
+        state: MultiAccountState,
+        login: String,
+    ): Pair<MultiAccountState, StoredAccount?> {
+        val trimmed = login.trim()
+        val remaining = state.accounts.filterNot { it.login.equals(trimmed, ignoreCase = true) }
+        if (remaining.size == state.accounts.size) {
+            return state to state.activeAccount
+        }
+
+        val removedWasActive = state.activeAccountLogin.equals(trimmed, ignoreCase = true)
+        val nextActive = if (removedWasActive) {
+            remaining.firstOrNull()
+        } else {
+            remaining.firstOrNull { it.login.equals(state.activeAccountLogin, ignoreCase = true) }
+                ?: remaining.firstOrNull()
+        }
+        return MultiAccountState(
+            accounts = remaining,
+            activeAccountLogin = nextActive?.login,
+        ) to nextActive
+    }
+
+    fun encode(accounts: List<StoredAccount>): String {
+        if (accounts.isEmpty()) return ""
+        return accounts.joinToString(RECORD_SEP) { account ->
+            listOf(
+                b64Encode(account.login),
+                b64Encode(account.displayName.orEmpty()),
+                b64Encode(account.avatarUrl.orEmpty()),
+                b64Encode(account.accessToken),
+                b64Encode(account.authMethod),
+                if (account.displayName != null) "1" else "0",
+                if (account.avatarUrl != null) "1" else "0",
+                b64Encode(account.host.ifBlank { StoredAccount.DEFAULT_HOST }),
+                b64Encode(account.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }),
+                b64Encode(account.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }),
+            ).joinToString(FIELD_SEP)
+        }
+    }
+
+    fun decode(serialized: String?): List<StoredAccount> {
+        if (serialized.isNullOrBlank()) return emptyList()
+        return serialized.split(RECORD_SEP).mapNotNull { line ->
+            if (line.isBlank()) return@mapNotNull null
+            val parts = line.split(FIELD_SEP)
+            if (parts.size < 7) return@mapNotNull null
+            val login = b64Decode(parts[0])?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val rawDisplayName = b64Decode(parts[1]) ?: return@mapNotNull null
+            val rawAvatarUrl = b64Decode(parts[2]) ?: return@mapNotNull null
+            val accessToken = b64Decode(parts[3])?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val authMethod = b64Decode(parts[4])?.takeIf { it.isNotBlank() } ?: "token"
+            val hasDisplayName = parts[5] == "1"
+            val hasAvatarUrl = parts[6] == "1"
+            val host = if (parts.size >= 8) {
+                b64Decode(parts[7])?.takeIf { it.isNotBlank() } ?: StoredAccount.DEFAULT_HOST
+            } else {
+                StoredAccount.DEFAULT_HOST
+            }
+            val apiBaseUrl = if (parts.size >= 9) {
+                b64Decode(parts[8])?.takeIf { it.isNotBlank() } ?: StoredAccount.DEFAULT_API_BASE_URL
+            } else {
+                StoredAccount.DEFAULT_API_BASE_URL
+            }
+            val webBaseUrl = if (parts.size >= 10) {
+                b64Decode(parts[9])?.takeIf { it.isNotBlank() } ?: StoredAccount.DEFAULT_WEB_BASE_URL
+            } else {
+                StoredAccount.DEFAULT_WEB_BASE_URL
+            }
+            StoredAccount(
+                login = login,
+                displayName = if (hasDisplayName) rawDisplayName else null,
+                avatarUrl = if (hasAvatarUrl) rawAvatarUrl else null,
+                accessToken = accessToken,
+                authMethod = authMethod,
+                host = host,
+                apiBaseUrl = apiBaseUrl,
+                webBaseUrl = webBaseUrl,
+            )
+        }
+    }
+
+    private fun b64Encode(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+
+    private fun b64Decode(encoded: String): String? = runCatching {
+        String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
+    }.getOrNull()
+}
+
+data class FastSessionSnapshot(
+    val hasStoredCredentials: Boolean,
+    val cachedUser: GitHubUser?,
+)
+
 interface AuthSessionStore {
     val oauthClientIdFlow: Flow<String?>
     val cachedUserFlow: Flow<GitHubUser?>
+    val accounts: StateFlow<List<StoredAccount>>
+        get() = MutableStateFlow(emptyList())
+    val activeAccountLogin: StateFlow<String?>
+        get() = MutableStateFlow(null)
+
+    /**
+     * Fast, zero-Keystore startup check returning whether credentials exist and the cached user
+     * from a single DataStore snapshot. Returns null when not supported by a test double.
+     */
+    suspend fun getFastSessionSnapshot(): FastSessionSnapshot? = null
+
     suspend fun getAccessToken(): String?
     suspend fun setAccessToken(token: String?)
     suspend fun setOAuthClientId(clientId: String?)
@@ -23,11 +237,59 @@ interface AuthSessionStore {
     suspend fun getPendingPkceSession(): PendingPkceSession?
     suspend fun setPendingPkceSession(session: PendingPkceSession?)
     suspend fun clearAuthSession()
+    suspend fun addOrUpdateAccount(account: StoredAccount) {}
+    suspend fun switchAccount(login: String): Boolean = false
+    suspend fun removeAccount(login: String): StoredAccount? = null
+    suspend fun setActiveEndpoint(
+        host: String = StoredAccount.DEFAULT_HOST,
+        apiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,
+        webBaseUrl: String = StoredAccount.DEFAULT_WEB_BASE_URL,
+    ) {}
 }
 
 interface UserPreferencesStore : AuthSessionStore {
     val themeMode: Flow<ThemeMode>
     fun observeCodeTheme(): Flow<CodeTheme>
+    fun observeDynamicColor(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
+    val backgroundSyncEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(true)
+    val backgroundSyncIntervalMinutes: Flow<Int>
+        get() = kotlinx.coroutines.flow.flowOf(30)
+    val lastNotifiedTimestampMs: Flow<Long>
+        get() = kotlinx.coroutines.flow.flowOf(0L)
+    val biometricLockEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+    val biometricLockTimeoutSeconds: Flow<Int>
+        get() = kotlinx.coroutines.flow.flowOf(60)
+    val privacyScreenEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+    val codeFontSizeSp: Flow<Int>
+        get() = kotlinx.coroutines.flow.flowOf(13)
+    val codeWordWrapDefault: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+    val appLanguageTag: Flow<String>
+        get() = kotlinx.coroutines.flow.flowOf("")
+    val dohEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(true)
+    val sniDisguiseEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(true)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setCodeTheme(theme: CodeTheme)
+    suspend fun setDynamicColor(enabled: Boolean) {}
+    suspend fun getBackgroundSyncEnabled(): Boolean = true
+    suspend fun setBackgroundSyncEnabled(enabled: Boolean) {}
+    suspend fun getBackgroundSyncIntervalMinutes(): Int = 30
+    suspend fun setBackgroundSyncIntervalMinutes(minutes: Int) {}
+    suspend fun getLastNotifiedTimestampMs(): Long = 0L
+    suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {}
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {}
+    suspend fun setBiometricLockTimeoutSeconds(seconds: Int) {}
+    suspend fun setPrivacyScreenEnabled(enabled: Boolean) {}
+    suspend fun setCodeFontSizeSp(sizeSp: Int) {}
+    suspend fun setCodeWordWrapDefault(enabled: Boolean) {}
+    suspend fun setAppLanguageTag(tag: String) {}
+    suspend fun setDohEnabled(enabled: Boolean) {}
+    suspend fun setSniDisguiseEnabled(enabled: Boolean) {}
+    suspend fun getWidgetRepo(widgetId: Int): String? = null
+    suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
 }

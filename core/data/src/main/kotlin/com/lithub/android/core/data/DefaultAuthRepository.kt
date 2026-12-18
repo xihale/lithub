@@ -2,11 +2,14 @@ package com.lithub.android.core.data
 
 import com.lithub.android.core.database.AuthSessionStore
 import com.lithub.android.core.database.PendingPkceSession
+import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.network.GitHubApiService
+import com.lithub.android.core.network.GitHubEndpointProvider
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.OAuthClientIdProvider
@@ -14,6 +17,7 @@ import com.lithub.android.core.network.PkceHelper
 import com.lithub.android.core.network.UnauthorizedEventBus
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,41 +35,74 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import timber.log.Timber
+import java.security.MessageDigest
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DefaultAuthRepository internal constructor(
+class DefaultAuthRepository private constructor(
     private val oauthApi: Lazy<GitHubOAuthApi>,
-    private val apiService: GitHubApiService,
+    private val apiServiceProvider: () -> GitHubApiService,
     private val preferences: AuthSessionStore,
-    private val litHubRepository: LitHubRepository,
+    private val litHubRepositoryProvider: () -> LitHubRepository,
     private val clientIdProvider: Optional<OAuthClientIdProvider>,
     private val unauthorizedEventBus: UnauthorizedEventBus,
     private val scope: CoroutineScope,
-    autoStart: Boolean,
+    private val autoStart: Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AuthRepository {
+
+    internal constructor(
+        oauthApi: Lazy<GitHubOAuthApi>,
+        apiService: GitHubApiService,
+        preferences: AuthSessionStore,
+        litHubRepository: LitHubRepository,
+        clientIdProvider: Optional<OAuthClientIdProvider>,
+        unauthorizedEventBus: UnauthorizedEventBus,
+        scope: CoroutineScope,
+        autoStart: Boolean,
+        clock: () -> Long = System::currentTimeMillis,
+    ) : this(
+        oauthApi = oauthApi,
+        apiServiceProvider = { apiService },
+        preferences = preferences,
+        litHubRepositoryProvider = { litHubRepository },
+        clientIdProvider = clientIdProvider,
+        unauthorizedEventBus = unauthorizedEventBus,
+        scope = scope,
+        autoStart = autoStart,
+        clock = clock,
+    )
 
     @Inject
     constructor(
         oauthApi: Lazy<GitHubOAuthApi>,
-        apiService: GitHubApiService,
+        apiService: Lazy<GitHubApiService>,
         preferences: UserPreferencesDataStore,
-        litHubRepository: LitHubRepository,
+        litHubRepository: Lazy<LitHubRepository>,
         clientIdProvider: Optional<OAuthClientIdProvider>,
         unauthorizedEventBus: UnauthorizedEventBus,
     ) : this(
         oauthApi = oauthApi,
-        apiService = apiService,
+        apiServiceProvider = { apiService.get() },
         preferences = preferences,
-        litHubRepository = litHubRepository,
+        litHubRepositoryProvider = { litHubRepository.get() },
         clientIdProvider = clientIdProvider,
         unauthorizedEventBus = unauthorizedEventBus,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        scope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+                Timber.e(throwable, "Uncaught exception in AuthRepository background scope")
+            },
+        ),
         autoStart = true,
     )
+
+    private val apiService: GitHubApiService
+        get() = apiServiceProvider()
+
+    private val litHubRepository: LitHubRepository
+        get() = litHubRepositoryProvider()
 
     private val sessionMutex = Mutex()
 
@@ -94,20 +131,44 @@ class DefaultAuthRepository internal constructor(
     internal suspend fun observeUnauthorizedEvents() {
         unauthorizedEventBus.events.collect {
             if (_authState.value is AuthState.SignedIn) {
-                handleUnauthorizedSession()
+                verifyAndHandleUnauthorizedSession()
             }
         }
     }
 
     internal suspend fun restoreSession() {
-        val token = preferences.getAccessToken()
-        if (token.isNullOrBlank()) {
-            _authState.value = AuthState.SignedOut
-            return
-        }
-        val cachedUser = preferences.cachedUserFlow.first()
-        if (cachedUser != null) {
-            _authState.value = AuthState.SignedIn(cachedUser)
+        val fastSnapshot = preferences.getFastSessionSnapshot()
+        val cachedUser = if (fastSnapshot != null) {
+            if (!fastSnapshot.hasStoredCredentials) {
+                _authState.value = AuthState.SignedOut
+                return
+            }
+            val snapshotUser = fastSnapshot.cachedUser
+            if (snapshotUser != null) {
+                // Unblock UI / splash immediately without waiting for AndroidKeyStore IPC.
+                _authState.value = AuthState.SignedIn(snapshotUser)
+                if (autoStart) {
+                    // Let first-frame composition & draw finish before starting Keystore/OkHttp init.
+                    delay(POST_FIRST_FRAME_VALIDATION_DELAY_MS)
+                }
+            }
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                _authState.value = AuthState.SignedOut
+                return
+            }
+            snapshotUser
+        } else {
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                _authState.value = AuthState.SignedOut
+                return
+            }
+            preferences.cachedUserFlow.first().also { user ->
+                if (user != null) {
+                    _authState.value = AuthState.SignedIn(user)
+                }
+            }
         }
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
@@ -125,14 +186,41 @@ class DefaultAuthRepository internal constructor(
         }
     }
 
+    private suspend fun verifyAndHandleUnauthorizedSession() {
+        sessionMutex.withLock {
+            if (_authState.value !is AuthState.SignedIn) return
+            val currentToken = preferences.getAccessToken()
+            if (currentToken.isNullOrBlank()) return
+
+            val verificationError = runCatching {
+                apiService.getAuthenticatedUser()
+            }.exceptionOrNull()
+
+            if (verificationError is CancellationException) throw verificationError
+
+            if (verificationError is HttpException && verificationError.code() == 401) {
+                Timber.w(verificationError, "Confirmed 401 via GET /user; clearing expired session")
+                clearSessionAsExpiredLocked()
+            } else if (verificationError == null) {
+                Timber.w("Ignoring spurious 401: GET /user succeeded with current token")
+            } else {
+                Timber.w(verificationError, "Skipping session clear after 401: GET /user failed with non-401 error")
+            }
+        }
+    }
+
     private suspend fun handleUnauthorizedSession() {
         sessionMutex.withLock {
-            cancelPollingInternal()
-            preferences.setPendingPkceSession(null)
-            preferences.clearAuthSession()
-            litHubRepository.clearLocalData()
-            _authState.value = AuthState.Error(SESSION_EXPIRED_MESSAGE)
+            clearSessionAsExpiredLocked()
         }
+    }
+
+    private suspend fun clearSessionAsExpiredLocked() {
+        cancelPollingInternal()
+        preferences.setPendingPkceSession(null)
+        preferences.clearAuthSession()
+        litHubRepository.clearLocalData()
+        _authState.value = AuthState.Error(SESSION_EXPIRED_MESSAGE)
     }
 
     override suspend fun startDeviceFlow(clientIdOverride: String?) {
@@ -253,36 +341,56 @@ class DefaultAuthRepository internal constructor(
             return null
         }
 
-        val verifier = PkceHelper.generateCodeVerifier()
-        val challenge = PkceHelper.generateCodeChallenge(verifier)
-        val state = PkceHelper.generateState()
+        return runCatching {
+            val verifier = PkceHelper.generateCodeVerifier()
+            val challenge = PkceHelper.generateCodeChallenge(verifier)
+            val state = PkceHelper.generateState()
 
-        preferences.setPendingPkceSession(
-            PendingPkceSession(
+            preferences.setPendingPkceSession(
+                PendingPkceSession(
+                    clientId = clientId,
+                    codeVerifier = verifier,
+                    state = state,
+                    redirectUri = AuthRepository.DEFAULT_REDIRECT_URI,
+                    createdAtEpochMs = clock(),
+                ),
+            )
+
+            PkceHelper.buildAuthorizeUrl(
                 clientId = clientId,
-                codeVerifier = verifier,
-                state = state,
                 redirectUri = AuthRepository.DEFAULT_REDIRECT_URI,
-                createdAtEpochMs = clock(),
-            ),
-        )
-
-        return PkceHelper.buildAuthorizeUrl(
-            clientId = clientId,
-            redirectUri = AuthRepository.DEFAULT_REDIRECT_URI,
-            codeChallenge = challenge,
-            state = state,
-        )
+                codeChallenge = challenge,
+                state = state,
+            )
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to build PKCE authorization URI")
+            _authState.value = AuthState.Error("Unable to start GitHub sign-in. Please try again.")
+            null
+        }
     }
 
     override suspend fun completePkceCallback(code: String, state: String) {
-        val session = preferences.getPendingPkceSession()
-        preferences.setPendingPkceSession(null)
-        val isExpired = session == null || (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
-        if (session == null || isExpired || session.state != state) {
-            _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
+        val session = preferences.getPendingPkceSession() ?: return
+        val isExpired = (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
+        if (isExpired) {
+            preferences.setPendingPkceSession(null)
+            if (_authState.value !is AuthState.SignedIn) {
+                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
+            }
             return
         }
+        val stateMatches = MessageDigest.isEqual(
+            session.state.toByteArray(Charsets.UTF_8),
+            state.toByteArray(Charsets.UTF_8),
+        )
+        if (!stateMatches) {
+            if (_authState.value !is AuthState.SignedIn) {
+                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
+            }
+            return
+        }
+        preferences.setPendingPkceSession(null)
         _authState.value = AuthState.SigningIn
 
         val tokenResponse = runCatching {
@@ -324,6 +432,66 @@ class DefaultAuthRepository internal constructor(
         completeSignInWithToken(trimmed)
     }
 
+    override suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> {
+        val endpoint = GitHubEndpointProvider.normalizeHost(host)
+            ?: return Result.failure<AuthSession>(
+                IllegalArgumentException("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."),
+            ).also {
+                _authState.value = AuthState.Error("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com).")
+            }
+        val trimmedToken = token.trim()
+        if (trimmedToken.isEmpty()) {
+            val error = IllegalArgumentException("Personal access token cannot be empty.")
+            _authState.value = AuthState.Error(error.message ?: "Personal access token cannot be empty.")
+            return Result.failure(error)
+        }
+        if (!trimmedToken.all { it in '\u0021'..'\u007e' }) {
+            val error = IllegalArgumentException("Personal access token contains invalid characters.")
+            _authState.value = AuthState.Error(error.message ?: "Personal access token contains invalid characters.")
+            return Result.failure(error)
+        }
+
+        cancelPollingInternal()
+        _authState.value = AuthState.SigningIn
+        return runCatching {
+            preferences.setActiveEndpoint(
+                host = endpoint.host,
+                apiBaseUrl = endpoint.apiBaseUrl,
+                webBaseUrl = endpoint.webBaseUrl,
+            )
+            preferences.setAccessToken(trimmedToken)
+            val user = apiService.getAuthenticatedUser().toModel()
+            preferences.addOrUpdateAccount(
+                StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = trimmedToken,
+                    authMethod = if (endpoint.host == StoredAccount.DEFAULT_HOST) "token" else "enterprise_pat",
+                    host = endpoint.host,
+                    apiBaseUrl = endpoint.apiBaseUrl,
+                    webBaseUrl = endpoint.webBaseUrl,
+                ),
+            )
+            preferences.setCachedUser(user)
+            _authState.value = AuthState.SignedIn(user)
+            scope.launch {
+                litHubRepository.refreshAll()
+            }
+            AuthSession(
+                user = user,
+                host = endpoint.host,
+                apiBaseUrl = endpoint.apiBaseUrl,
+                webBaseUrl = endpoint.webBaseUrl,
+            )
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to validate GitHub Enterprise access token")
+            preferences.clearAuthSession()
+            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+        }
+    }
+
     override suspend fun saveCustomClientId(clientId: String) {
         preferences.setOAuthClientId(clientId)
     }
@@ -341,6 +509,11 @@ class DefaultAuthRepository internal constructor(
     private suspend fun completeSignInWithToken(accessToken: String) {
         _authState.value = AuthState.SigningIn
         runCatching {
+            preferences.setActiveEndpoint(
+                host = StoredAccount.DEFAULT_HOST,
+                apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
+            )
             preferences.setAccessToken(accessToken)
             val user = apiService.getAuthenticatedUser().toModel()
             preferences.setCachedUser(user)
@@ -374,6 +547,7 @@ class DefaultAuthRepository internal constructor(
         const val SESSION_EXPIRED_MESSAGE: String =
             "Your GitHub session has expired or was revoked. Please sign in again."
         internal const val PKCE_SESSION_TTL_MS: Long = 10L * 60L * 1_000L
+        private const val POST_FIRST_FRAME_VALIDATION_DELAY_MS: Long = 250L
     }
 }
 

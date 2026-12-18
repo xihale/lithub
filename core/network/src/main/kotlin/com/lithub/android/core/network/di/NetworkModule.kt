@@ -2,24 +2,37 @@ package com.lithub.android.core.network.di
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import com.lithub.android.core.network.DohGitHubDns
+import com.lithub.android.core.network.DynamicBaseUrlInterceptor
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubAuthInterceptor
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubOAuthRetrofit
+import com.lithub.android.core.network.HttpCacheController
+import com.lithub.android.core.network.HttpCachePolicyInterceptor
+import com.lithub.android.core.network.NetworkAccelerationConfigProvider
+import com.lithub.android.core.network.NetworkAccelerationController
+import com.lithub.android.core.network.NetworkAccelerationEventListenerFactory
 import com.lithub.android.core.network.OAuthClientIdProvider
+import com.lithub.android.core.network.SniDisguiseSocketFactory
 import dagger.BindsOptionalOf
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -29,6 +42,9 @@ object NetworkModule {
 
     private const val GITHUB_API_BASE_URL = "https://api.github.com/"
     private const val GITHUB_OAUTH_BASE_URL = "https://github.com/"
+    private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024L * 1024L
+    private const val MAX_REQUESTS = 64
+    private const val MAX_REQUESTS_PER_HOST = 10
 
     @Provides
     @Singleton
@@ -40,13 +56,72 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideHttpCache(
+        @ApplicationContext context: Context,
+    ): Cache = Cache(File(context.cacheDir, "http_cache"), HTTP_CACHE_SIZE_BYTES)
+
+    @Provides
+    @Singleton
+    fun provideHttpCacheController(
+        httpCache: Lazy<Cache>,
+    ): HttpCacheController = HttpCacheController(cacheProvider = { httpCache.get() })
+
+    @Provides
+    @Singleton
+    fun provideConnectionPool(): ConnectionPool = ConnectionPool(8, 5, TimeUnit.MINUTES)
+
+    @Provides
+    @Singleton
+    fun provideDohGitHubDns(
+        configProvider: NetworkAccelerationConfigProvider,
+        json: Json,
+    ): DohGitHubDns = DohGitHubDns(
+        configProvider = configProvider,
+        json = json,
+    )
+
+    @Provides
+    @Singleton
+    fun provideNetworkAccelerationController(
+        dohGitHubDns: Lazy<DohGitHubDns>,
+        connectionPool: Lazy<ConnectionPool>,
+    ): NetworkAccelerationController = NetworkAccelerationController(
+        dnsProvider = { dohGitHubDns.get() },
+        connectionPoolProvider = { connectionPool.get() },
+    )
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
+        dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor,
         authInterceptor: GitHubAuthInterceptor,
+        httpCache: Cache,
+        httpCacheController: HttpCacheController,
+        connectionPool: ConnectionPool,
+        dohGitHubDns: DohGitHubDns,
+        accelerationConfigProvider: NetworkAccelerationConfigProvider,
         @ApplicationContext context: Context,
     ): OkHttpClient {
         val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val dispatcher = Dispatcher().apply {
+            maxRequests = MAX_REQUESTS
+            maxRequestsPerHost = MAX_REQUESTS_PER_HOST
+        }
+        val trustManager = SniDisguiseSocketFactory.createPlatformTrustManager()
+        val sniSocketFactory = SniDisguiseSocketFactory(
+            delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
+            configProvider = accelerationConfigProvider,
+        )
         return OkHttpClient.Builder()
+            .cache(httpCache)
+            .dispatcher(dispatcher)
+            .connectionPool(connectionPool)
+            .dns(dohGitHubDns)
+            .sslSocketFactory(sniSocketFactory, trustManager)
+            .eventListenerFactory(NetworkAccelerationEventListenerFactory(dohGitHubDns))
+            .addInterceptor(dynamicBaseUrlInterceptor)
             .addInterceptor(authInterceptor)
+            .addInterceptor(HttpCachePolicyInterceptor(httpCacheController))
             .apply {
                 if (isDebug) {
                     addInterceptor(
@@ -56,9 +131,10 @@ object NetworkModule {
                     )
                 }
             }
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 
@@ -93,6 +169,7 @@ object NetworkModule {
             chain.proceed(request)
         }
         val oauthClient = baseOkHttpClient.newBuilder()
+            .cache(null)
             .apply {
                 interceptors().clear()
                 addInterceptor(acceptJsonInterceptor)

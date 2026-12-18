@@ -53,7 +53,7 @@ interface GitHubOAuthApi {
     ): OAuthTokenDto
 
     companion object {
-        const val DEFAULT_OAUTH_SCOPE = "repo read:user notifications"
+        const val DEFAULT_OAUTH_SCOPE = "repo user notifications gist read:org write:discussion"
         const val DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
     }
 }

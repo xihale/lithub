@@ -8,6 +8,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.Headers
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -68,6 +69,7 @@ data class GitHubRepoDto(
     val description: String? = null,
     val language: String? = null,
     @SerialName("stargazers_count") val stargazersCount: Int = 0,
+    @SerialName("subscribers_count") val subscribersCount: Int = 0,
     @SerialName("forks_count") val forksCount: Int = 0,
     @SerialName("open_issues_count") val openIssuesCount: Int = 0,
     @SerialName("default_branch") val defaultBranch: String = "main",
@@ -106,11 +108,13 @@ data class GitHubPullRequestBranchDto(
 data class GitHubLabelDto(
     val name: String = "",
     val color: String = "",
+    val description: String? = null,
 )
 
 @Serializable
 data class GitHubPullRequestDto(
     val id: Long = 0,
+    @SerialName("node_id") val nodeId: String = "",
     val number: Int = 0,
     val title: String = "",
     val body: String? = null,
@@ -126,7 +130,11 @@ data class GitHubPullRequestDto(
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
     val labels: List<GitHubLabelDto> = emptyList(),
+    val assignees: List<GitHubOwnerDto> = emptyList(),
+    val milestone: GitHubMilestoneDto? = null,
     @SerialName("requested_reviewers") val requestedReviewers: List<GitHubUserDto> = emptyList(),
+    val locked: Boolean = false,
+    @SerialName("active_lock_reason") val activeLockReason: String? = null,
 )
 
 @Serializable
@@ -182,11 +190,24 @@ data class GitHubIssueCommentDto(
     @SerialName("author_association") val authorAssociation: String = "",
     val body: String? = null,
     @SerialName("created_at") val createdAt: String = "",
+    val reactions: GitHubReactionsDto? = null,
 )
 
 @Serializable
 data class GitHubCreateCommentRequestDto(
     val body: String,
+)
+
+@Serializable
+data class GitHubCheckRunAppDto(
+    val slug: String? = null,
+    val name: String? = null,
+)
+
+@Serializable
+data class GitHubCheckRunOutputDto(
+    val title: String? = null,
+    val summary: String? = null,
 )
 
 @Serializable
@@ -197,6 +218,18 @@ data class GitHubCheckRunDto(
     val conclusion: String? = null,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
+    val app: GitHubCheckRunAppDto? = null,
+    val output: GitHubCheckRunOutputDto? = null,
+)
+
+@Serializable
+data class GitHubCheckRunAnnotationDto(
+    val path: String = "",
+    @SerialName("start_line") val startLine: Int = 0,
+    @SerialName("end_line") val endLine: Int = 0,
+    @SerialName("annotation_level") val annotationLevel: String = "notice",
+    val message: String = "",
+    val title: String? = null,
 )
 
 @Serializable
@@ -265,7 +298,7 @@ data class GraphQlRequestDto(
 
 @Serializable
 data class GitHubMarkNotificationsReadRequestDto(
-    val read: Boolean = true,
+    val read: Boolean,
 )
 
 @Serializable
@@ -277,13 +310,15 @@ data class GitHubCreateReviewRequestDto(
 @Serializable
 data class GitHubPullRequestReviewDto(
     val id: Long = 0,
+    val user: GitHubOwnerDto = GitHubOwnerDto(),
     val state: String = "",
     val body: String? = null,
+    @SerialName("submitted_at") val submittedAt: String = "",
 )
 
 @Serializable
 data class GitHubMergePullRequestRequestDto(
-    @SerialName("merge_method") val mergeMethod: String = "squash",
+    @SerialName("merge_method") val mergeMethod: String,
     @SerialName("commit_title") val commitTitle: String? = null,
 )
 
@@ -374,6 +409,23 @@ data class GitHubCommitAuthorDto(
 data class GitHubCommitInnerDto(
     val message: String = "",
     val author: GitHubCommitAuthorDto = GitHubCommitAuthorDto(),
+    val committer: GitHubCommitAuthorDto? = null,
+)
+
+@Serializable
+data class GitHubCommitSearchItemDto(
+    val sha: String = "",
+    @SerialName("html_url") val htmlUrl: String = "",
+    val commit: GitHubCommitInnerDto = GitHubCommitInnerDto(),
+    val author: GitHubOwnerDto? = null,
+    val committer: GitHubOwnerDto? = null,
+    val repository: GitHubRepoDto = GitHubRepoDto(),
+)
+
+@Serializable
+data class GitHubSearchCommitsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val items: List<GitHubCommitSearchItemDto> = emptyList(),
 )
 
 @Serializable
@@ -398,6 +450,7 @@ data class GitHubReleaseAssetDto(
     val size: Long = 0L,
     @SerialName("download_count") val downloadCount: Int = 0,
     @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    val digest: String? = null,
 )
 
 @Serializable
@@ -476,7 +529,7 @@ data class GitHubRepoSubscriptionDto(
 @Serializable
 data class GitHubRepoSubscriptionRequestDto(
     val subscribed: Boolean,
-    val ignored: Boolean = false,
+    val ignored: Boolean,
 )
 
 @Serializable
@@ -486,7 +539,11 @@ data class GitHubThreadSubscriptionRequestDto(
 
 @Serializable
 data class GitHubMilestoneDto(
+    val number: Int = 0,
     val title: String = "",
+    val state: String = "open",
+    @SerialName("open_issues") val openIssues: Int = 0,
+    @SerialName("closed_issues") val closedIssues: Int = 0,
 )
 
 @Serializable
@@ -504,6 +561,7 @@ data class GitHubReactionsDto(
 @Serializable
 data class GitHubIssueDto(
     val id: Long = 0,
+    @SerialName("node_id") val nodeId: String = "",
     val number: Int = 0,
     val title: String = "",
     val body: String? = null,
@@ -517,6 +575,13 @@ data class GitHubIssueDto(
     @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("pull_request") val pullRequest: JsonObject? = null,
     val reactions: GitHubReactionsDto? = null,
+    val locked: Boolean = false,
+    @SerialName("active_lock_reason") val activeLockReason: String? = null,
+)
+
+@Serializable
+data class LockIssueRequestDto(
+    @SerialName("lock_reason") val lockReason: String? = null,
 )
 
 @Serializable
@@ -524,6 +589,68 @@ data class GitHubUpdateIssueRequestDto(
     val title: String? = null,
     val body: String? = null,
     val state: String? = null,
+    val assignees: List<String>? = null,
+    val milestone: Int? = null,
+)
+
+@Serializable
+data class GitHubSetLabelsRequestDto(
+    val labels: List<String>,
+)
+
+@Serializable
+data class GitHubUpdateIssueAssigneesRequestDto(
+    val assignees: List<String>,
+)
+
+@Serializable
+data class GitHubUpdateIssueMilestoneRequestDto(
+    val milestone: Int?,
+)
+
+@Serializable
+data class GitHubRequestedReviewersRequestDto(
+    val reviewers: List<String>,
+)
+
+@Serializable
+data class GitHubUpdateCommentRequestDto(
+    val body: String,
+)
+
+@Serializable
+data class GitHubReactionItemDto(
+    val id: Long = 0,
+    val content: String = "",
+    val user: GitHubOwnerDto = GitHubOwnerDto(),
+)
+
+@Serializable
+data class GitHubCreatePullRequestRequestDto(
+    val title: String,
+    val body: String? = null,
+    val head: String,
+    val base: String,
+    val draft: Boolean,
+)
+
+@Serializable
+data class GitHubWorkflowDto(
+    val id: Long = 0,
+    val name: String = "",
+    val path: String = "",
+    val state: String = "active",
+)
+
+@Serializable
+data class GitHubWorkflowsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val workflows: List<GitHubWorkflowDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubWorkflowDispatchRequestDto(
+    val ref: String,
 )
 
 @Serializable
@@ -565,6 +692,220 @@ data class GitHubCreateRepoRequestDto(
     @SerialName("auto_init") val autoInit: Boolean,
 )
 
+// --- Phase 3: File Tree/CRUD, Git Refs, Commit/Gist Comments, Org Teams, Repo Governance, Artifacts & Dependabot ---
+
+@Serializable
+data class GitHubGitTreeEntryDto(
+    val path: String = "",
+    val mode: String = "",
+    val type: String = "",
+    val sha: String = "",
+    val size: Long? = null,
+)
+
+@Serializable
+data class GitHubGitTreeResponseDto(
+    val sha: String = "",
+    val truncated: Boolean = false,
+    val tree: List<GitHubGitTreeEntryDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubUpsertFileRequestDto(
+    val message: String,
+    val content: String,
+    val branch: String,
+    val sha: String? = null,
+)
+
+@Serializable
+data class GitHubDeleteFileRequestDto(
+    val message: String,
+    val sha: String,
+    val branch: String,
+)
+
+@Serializable
+data class GitHubFileCommitResultDto(
+    val content: GitHubContentItemDto? = null,
+    val commit: GitHubCommitDto? = null,
+)
+
+@Serializable
+data class GitHubGitRefObjectDto(
+    val sha: String = "",
+    val type: String = "",
+)
+
+@Serializable
+data class GitHubGitRefDto(
+    val ref: String = "",
+    @SerialName("object") val obj: GitHubGitRefObjectDto = GitHubGitRefObjectDto(),
+)
+
+@Serializable
+data class GitHubCreateGitRefRequestDto(
+    val ref: String,
+    val sha: String,
+)
+
+@Serializable
+data class GitHubCommitCommentDto(
+    val id: Long = 0L,
+    val user: GitHubOwnerDto? = null,
+    val body: String = "",
+    val path: String? = null,
+    val line: Int? = null,
+    val position: Int? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class GitHubCreateCommitCommentRequestDto(
+    val body: String,
+    val path: String? = null,
+    val line: Int? = null,
+)
+
+@Serializable
+data class GitHubGistFileContentDto(
+    val content: String,
+)
+
+@Serializable
+data class GitHubCreateGistRequestDto(
+    val description: String = "",
+    val public: Boolean = false,
+    val files: Map<String, GitHubGistFileContentDto>,
+)
+
+@Serializable
+data class GitHubUpdateGistRequestDto(
+    val description: String? = null,
+    val files: Map<String, GitHubGistFileContentDto?>,
+)
+
+@Serializable
+data class GitHubGistCommentDto(
+    val id: Long = 0L,
+    val user: GitHubOwnerDto? = null,
+    val body: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class GitHubOrgTeamDto(
+    val id: Long = 0L,
+    val name: String = "",
+    val slug: String = "",
+    val description: String? = null,
+    @SerialName("members_count") val membersCount: Int = 0,
+    @SerialName("repos_count") val reposCount: Int = 0,
+    val privacy: String? = null,
+)
+
+@Serializable
+data class GitHubContributorDto(
+    val login: String = "",
+    @SerialName("avatar_url") val avatarUrl: String = "",
+    val contributions: Int = 0,
+    @SerialName("html_url") val htmlUrl: String = "",
+)
+
+@Serializable
+data class GitHubReplaceTopicsRequestDto(
+    val names: List<String>,
+)
+
+@Serializable
+data class GitHubTopicsResponseDto(
+    val names: List<String> = emptyList(),
+)
+
+@Serializable
+data class GitHubCreateReleaseRequestDto(
+    @SerialName("tag_name") val tagName: String,
+    val name: String = "",
+    val body: String = "",
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+)
+
+@Serializable
+data class GitHubUpdateReleaseRequestDto(
+    @SerialName("tag_name") val tagName: String? = null,
+    val name: String? = null,
+    val body: String? = null,
+    val draft: Boolean? = null,
+    val prerelease: Boolean? = null,
+)
+
+@Serializable
+data class GitHubGenerateReleaseNotesRequestDto(
+    @SerialName("tag_name") val tagName: String,
+)
+
+@Serializable
+data class GitHubGeneratedReleaseNotesDto(
+    val name: String = "",
+    val body: String = "",
+)
+
+@Serializable
+data class GitHubWorkflowArtifactDto(
+    val id: Long = 0L,
+    val name: String = "",
+    @SerialName("size_in_bytes") val sizeInBytes: Long = 0L,
+    val expired: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("archive_download_url") val archiveDownloadUrl: String = "",
+)
+
+@Serializable
+data class GitHubWorkflowArtifactsResponseDto(
+    @SerialName("total_count") val totalCount: Int = 0,
+    val artifacts: List<GitHubWorkflowArtifactDto> = emptyList(),
+)
+
+@Serializable
+data class GitHubDependabotPackageDto(
+    val ecosystem: String = "",
+    val name: String = "",
+)
+
+@Serializable
+data class GitHubDependabotDependencyDto(
+    @SerialName("package") val pkg: GitHubDependabotPackageDto? = null,
+)
+
+@Serializable
+data class GitHubDependabotFirstPatchedVersionDto(
+    val identifier: String = "",
+)
+
+@Serializable
+data class GitHubDependabotVulnerabilityDto(
+    val severity: String = "",
+    @SerialName("vulnerable_version_range") val vulnerableVersionRange: String? = null,
+    @SerialName("first_patched_version") val firstPatchedVersion: GitHubDependabotFirstPatchedVersionDto? = null,
+)
+
+@Serializable
+data class GitHubDependabotAdvisoryDto(
+    val summary: String = "",
+    val severity: String = "",
+)
+
+@Serializable
+data class GitHubDependabotAlertDto(
+    val number: Int = 0,
+    val state: String = "open",
+    val dependency: GitHubDependabotDependencyDto? = null,
+    @SerialName("security_advisory") val securityAdvisory: GitHubDependabotAdvisoryDto? = null,
+    @SerialName("security_vulnerability") val securityVulnerability: GitHubDependabotVulnerabilityDto? = null,
+    @SerialName("html_url") val htmlUrl: String = "",
+)
+
 interface GitHubApiService {
     @GET("user")
     suspend fun getAuthenticatedUser(): GitHubUserDto
@@ -599,7 +940,17 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("state") state: String = "open",
         @Query("per_page") perPage: Int = 10,
+        @Query("page") page: Int = 1,
     ): List<GitHubPullRequestDto>
+
+    @GET("repos/{owner}/{repo}/pulls")
+    suspend fun getPullRequestsPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("state") state: String = "open",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubPullRequestDto>>
 
     @GET("repos/{owner}/{repo}/pulls/{pull_number}")
     suspend fun getPullRequest(
@@ -638,34 +989,101 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path("pull_number") pullNumber: Int,
         @Query("per_page") perPage: Int = 50,
+        @Query("page") page: Int = 1,
     ): List<GitHubPullRequestFileDto>
+
+    @GET("repos/{owner}/{repo}/pulls/{pull_number}/files")
+    suspend fun getPullRequestFilesPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Query("per_page") perPage: Int = 50,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubPullRequestFileDto>>
 
     @GET("search/repositories")
     suspend fun searchRepositories(
         @Query("q") query: String,
         @Query("per_page") perPage: Int = 20,
         @Query("sort") sort: String? = null,
+        @Query("page") page: Int = 1,
     ): GitHubSearchReposResponseDto
+
+    @GET("search/repositories")
+    suspend fun searchRepositoriesPaged(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("order") order: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchReposResponseDto>
 
     @GET("search/users")
     suspend fun searchUsers(
         @Query("q") query: String,
         @Query("sort") sort: String? = null,
         @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
     ): GitHubSearchUsersResponseDto
+
+    @GET("search/users")
+    suspend fun searchUsersPaged(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("order") order: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchUsersResponseDto>
 
     @Headers("Accept: application/vnd.github.text-match+json")
     @GET("search/code")
     suspend fun searchCode(
         @Query("q") query: String,
         @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
     ): GitHubSearchCodeResponseDto
+
+    @Headers("Accept: application/vnd.github.text-match+json")
+    @GET("search/code")
+    suspend fun searchCodePaged(
+        @Query("q") query: String,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchCodeResponseDto>
 
     @GET("search/issues")
     suspend fun searchIssues(
         @Query("q") query: String,
         @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
     ): GitHubSearchIssuesResponseDto
+
+    @GET("search/issues")
+    suspend fun searchIssuesPaged(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("order") order: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchIssuesResponseDto>
+
+    @GET("search/commits")
+    suspend fun searchCommits(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("order") order: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): GitHubSearchCommitsResponseDto
+
+    @GET("search/commits")
+    suspend fun searchCommitsPaged(
+        @Query("q") query: String,
+        @Query("sort") sort: String? = null,
+        @Query("order") order: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubSearchCommitsResponseDto>
 
     @GET("users/{username}/events")
     suspend fun getUserEvents(
@@ -696,9 +1114,19 @@ interface GitHubApiService {
         @Path("thread_id") threadId: String,
     )
 
+    @DELETE("notifications/threads/{thread_id}")
+    suspend fun markNotificationThreadDone(
+        @Path("thread_id") threadId: String,
+    ): Response<Unit>
+
+    @DELETE("notifications/threads/{thread_id}/subscription")
+    suspend fun unsubscribeNotificationThread(
+        @Path("thread_id") threadId: String,
+    ): Response<Unit>
+
     @PUT("notifications")
     suspend fun markAllNotificationsRead(
-        @Body request: GitHubMarkNotificationsReadRequestDto = GitHubMarkNotificationsReadRequestDto(),
+        @Body request: GitHubMarkNotificationsReadRequestDto = GitHubMarkNotificationsReadRequestDto(read = true),
     )
 
     @POST("repos/{owner}/{repo}/pulls/{pull_number}/reviews")
@@ -714,7 +1142,7 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Path("pull_number") pullNumber: Int,
-        @Body request: GitHubMergePullRequestRequestDto = GitHubMergePullRequestRequestDto(),
+        @Body request: GitHubMergePullRequestRequestDto = GitHubMergePullRequestRequestDto(mergeMethod = "squash"),
     ): GitHubMergePullRequestResponseDto
 
     @POST("repos/{owner}/{repo}/issues")
@@ -764,29 +1192,68 @@ interface GitHubApiService {
         @Path("username") username: String,
         @Query("sort") sort: String = "updated",
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubRepoDto>
+
+    @GET("users/{username}/repos")
+    suspend fun getPublicUserReposPaged(
+        @Path("username") username: String,
+        @Query("sort") sort: String = "updated",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubRepoDto>>
 
     @GET("users/{username}/starred")
     suspend fun getUserStarredRepos(
         @Path("username") username: String,
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubRepoDto>
+
+    @GET("users/{username}/starred")
+    suspend fun getUserStarredReposPaged(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubRepoDto>>
 
     @GET("users/{username}/followers")
     suspend fun getUserFollowers(
         @Path("username") username: String,
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubUserDto>
+
+    @GET("users/{username}/followers")
+    suspend fun getUserFollowersPaged(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubUserDto>>
 
     @GET("users/{username}/following")
     suspend fun getUserFollowing(
         @Path("username") username: String,
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubUserDto>
+
+    @GET("users/{username}/following")
+    suspend fun getUserFollowingPaged(
+        @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubUserDto>>
 
     @GET("users/{username}/events/public")
     suspend fun getUserPublicEvents(
         @Path("username") username: String,
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubEventDto>
+
+    @GET("orgs/{org}/events")
+    suspend fun getOrgPublicEvents(
+        @Path("org") org: String,
         @Query("per_page") perPage: Int = 30,
     ): List<GitHubEventDto>
 
@@ -825,7 +1292,14 @@ interface GitHubApiService {
     @GET("user/starred")
     suspend fun getAuthenticatedUserStarredRepos(
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubRepoDto>
+
+    @GET("user/starred")
+    suspend fun getAuthenticatedUserStarredReposPaged(
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubRepoDto>>
 
     @POST("user/repos")
     suspend fun createRepository(
@@ -854,7 +1328,19 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("sha") sha: String? = null,
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+        @Query("path") path: String? = null,
     ): List<GitHubCommitDto>
+
+    @GET("repos/{owner}/{repo}/commits")
+    suspend fun getRepoCommitsPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("sha") sha: String? = null,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+        @Query("path") path: String? = null,
+    ): Response<List<GitHubCommitDto>>
 
     @GET("repos/{owner}/{repo}/commits/{ref}")
     suspend fun getRepoCommit(
@@ -868,14 +1354,32 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
     ): List<GitHubReleaseDto>
+
+    @GET("repos/{owner}/{repo}/releases")
+    suspend fun getRepoReleasesPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubReleaseDto>>
 
     @GET("repos/{owner}/{repo}/actions/runs")
     suspend fun getRepoWorkflowRuns(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 25,
+        @Query("page") page: Int = 1,
     ): GitHubWorkflowRunsResponseDto
+
+    @GET("repos/{owner}/{repo}/actions/runs")
+    suspend fun getRepoWorkflowRunsPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 25,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubWorkflowRunsResponseDto>
 
     @GET("repos/{owner}/{repo}/actions/runs/{runId}/jobs")
     suspend fun getWorkflowRunJobs(
@@ -917,7 +1421,10 @@ interface GitHubApiService {
     suspend fun setRepoSubscription(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Body request: GitHubRepoSubscriptionRequestDto = GitHubRepoSubscriptionRequestDto(subscribed = true),
+        @Body request: GitHubRepoSubscriptionRequestDto = GitHubRepoSubscriptionRequestDto(
+            subscribed = true,
+            ignored = false,
+        ),
     ): GitHubRepoSubscriptionDto
 
     @DELETE("repos/{owner}/{repo}/subscription")
@@ -938,7 +1445,17 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("state") state: String = "open",
         @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
     ): List<GitHubIssueDto>
+
+    @GET("repos/{owner}/{repo}/issues")
+    suspend fun getRepoIssuesPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("state") state: String = "open",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubIssueDto>>
 
     // --- Issues & PR Write Actions ---
 
@@ -994,4 +1511,370 @@ interface GitHubApiService {
         @Path("thread_id") threadId: String,
         @Body request: GitHubThreadSubscriptionRequestDto = GitHubThreadSubscriptionRequestDto(ignored = true),
     ): Response<Unit>
+
+    // --- Triage Metadata & PR Reviewers ---
+
+    @GET("repos/{owner}/{repo}/labels")
+    suspend fun getRepoLabels(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubLabelDto>
+
+    @GET("repos/{owner}/{repo}/assignees")
+    suspend fun getRepoAssignees(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubUserDto>
+
+    @GET("repos/{owner}/{repo}/milestones")
+    suspend fun getRepoMilestones(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("state") state: String = "open",
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubMilestoneDto>
+
+    @PUT("repos/{owner}/{repo}/issues/{issue_number}/labels")
+    suspend fun setIssueLabels(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: GitHubSetLabelsRequestDto,
+    ): List<GitHubLabelDto>
+
+    @PATCH("repos/{owner}/{repo}/issues/{issue_number}")
+    suspend fun updateIssueAssignees(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: GitHubUpdateIssueAssigneesRequestDto,
+    ): GitHubIssueDto
+
+    @PATCH("repos/{owner}/{repo}/issues/{issue_number}")
+    suspend fun updateIssueMilestone(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: GitHubUpdateIssueMilestoneRequestDto,
+    ): GitHubIssueDto
+
+    @POST("repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers")
+    suspend fun requestPullRequestReviewers(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Body request: GitHubRequestedReviewersRequestDto,
+    ): GitHubPullRequestDto
+
+    @HTTP(
+        method = "DELETE",
+        path = "repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers",
+        hasBody = true,
+    )
+    suspend fun removePullRequestReviewers(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Body request: GitHubRequestedReviewersRequestDto,
+    ): GitHubPullRequestDto
+
+    // --- Comment Edit, Delete & Per-Comment Reactions ---
+
+    @PATCH("repos/{owner}/{repo}/issues/comments/{comment_id}")
+    suspend fun updateIssueComment(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("comment_id") commentId: Long,
+        @Body request: GitHubUpdateCommentRequestDto,
+    ): GitHubIssueCommentDto
+
+    @DELETE("repos/{owner}/{repo}/issues/comments/{comment_id}")
+    suspend fun deleteIssueComment(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("comment_id") commentId: Long,
+    ): Response<Unit>
+
+    @GET("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions")
+    suspend fun getIssueCommentReactions(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("comment_id") commentId: Long,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubReactionItemDto>
+
+    @POST("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions")
+    suspend fun createIssueCommentReaction(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("comment_id") commentId: Long,
+        @Body request: GitHubCreateReactionRequestDto,
+    ): GitHubReactionItemDto
+
+    @DELETE("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions/{reaction_id}")
+    suspend fun deleteIssueCommentReaction(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("comment_id") commentId: Long,
+        @Path("reaction_id") reactionId: Long,
+    ): Response<Unit>
+
+    // --- Create Pull Request ---
+
+    @POST("repos/{owner}/{repo}/pulls")
+    suspend fun createPullRequest(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubCreatePullRequestRequestDto,
+    ): GitHubPullRequestDto
+
+    // --- GitHub Actions Write Controls ---
+
+    @POST("repos/{owner}/{repo}/actions/runs/{run_id}/rerun")
+    suspend fun rerunWorkflowRun(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+    ): Response<Unit>
+
+    @POST("repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs")
+    suspend fun rerunWorkflowFailedJobs(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+    ): Response<Unit>
+
+    @POST("repos/{owner}/{repo}/actions/runs/{run_id}/cancel")
+    suspend fun cancelWorkflowRun(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+    ): Response<Unit>
+
+    @GET("repos/{owner}/{repo}/actions/workflows")
+    suspend fun getRepoWorkflows(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 50,
+    ): GitHubWorkflowsResponseDto
+
+    @POST("repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches")
+    suspend fun dispatchWorkflow(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("workflow_id") workflowId: Long,
+        @Body request: GitHubWorkflowDispatchRequestDto,
+    ): Response<Unit>
+
+    // --- Phase 2: PR Timeline, Reviews, Check Annotations & Issue Lock ---
+
+    @GET("repos/{owner}/{repo}/issues/{issue_number}/timeline")
+    suspend fun getIssueTimeline(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Query("per_page") perPage: Int = 100,
+        @Query("page") page: Int = 1,
+    ): List<JsonObject>
+
+    @GET("repos/{owner}/{repo}/pulls/{pull_number}/reviews")
+    suspend fun getPullRequestReviews(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Query("per_page") perPage: Int = 100,
+        @Query("page") page: Int = 1,
+    ): List<GitHubPullRequestReviewDto>
+
+    @GET("repos/{owner}/{repo}/check-runs/{check_run_id}/annotations")
+    suspend fun getCheckRunAnnotations(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("check_run_id") checkRunId: Long,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubCheckRunAnnotationDto>
+
+    @PUT("repos/{owner}/{repo}/issues/{issue_number}/lock")
+    suspend fun lockIssue(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+        @Body request: LockIssueRequestDto? = null,
+    ): Response<Unit>
+
+    @DELETE("repos/{owner}/{repo}/issues/{issue_number}/lock")
+    suspend fun unlockIssue(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("issue_number") issueNumber: Int,
+    ): Response<Unit>
+
+    // --- Phase 3: File Tree, File CRUD, Branches, Commit/Gist Comments, Org Teams, Releases, Artifacts & Security ---
+
+    @GET("repos/{owner}/{repo}/git/trees/{tree_sha}")
+    suspend fun getRepoGitTree(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "tree_sha", encoded = true) treeSha: String,
+        @Query("recursive") recursive: Int = 1,
+    ): GitHubGitTreeResponseDto
+
+    @PUT("repos/{owner}/{repo}/contents/{path}")
+    suspend fun upsertRepoFile(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "path", encoded = true) path: String,
+        @Body request: GitHubUpsertFileRequestDto,
+    ): GitHubFileCommitResultDto
+
+    @HTTP(
+        method = "DELETE",
+        path = "repos/{owner}/{repo}/contents/{path}",
+        hasBody = true,
+    )
+    suspend fun deleteRepoFile(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "path", encoded = true) path: String,
+        @Body request: GitHubDeleteFileRequestDto,
+    ): Response<Unit>
+
+    @GET("repos/{owner}/{repo}/git/ref/heads/{branch}")
+    suspend fun getGitBranchRef(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "branch", encoded = true) branch: String,
+    ): GitHubGitRefDto
+
+    @POST("repos/{owner}/{repo}/git/refs")
+    suspend fun createGitRef(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubCreateGitRefRequestDto,
+    ): GitHubGitRefDto
+
+    @DELETE("repos/{owner}/{repo}/git/refs/heads/{branch}")
+    suspend fun deleteGitBranchRef(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "branch", encoded = true) branch: String,
+    ): Response<Unit>
+
+    @GET("repos/{owner}/{repo}/commits/{commit_sha}/comments")
+    suspend fun getCommitComments(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("commit_sha") commitSha: String,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubCommitCommentDto>
+
+    @POST("repos/{owner}/{repo}/commits/{commit_sha}/comments")
+    suspend fun createCommitComment(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("commit_sha") commitSha: String,
+        @Body request: GitHubCreateCommitCommentRequestDto,
+    ): GitHubCommitCommentDto
+
+    @POST("gists")
+    suspend fun createGist(
+        @Body request: GitHubCreateGistRequestDto,
+    ): GitHubGistDto
+
+    @PATCH("gists/{gist_id}")
+    suspend fun updateGist(
+        @Path("gist_id") gistId: String,
+        @Body request: GitHubUpdateGistRequestDto,
+    ): GitHubGistDto
+
+    @DELETE("gists/{gist_id}")
+    suspend fun deleteGist(
+        @Path("gist_id") gistId: String,
+    ): Response<Unit>
+
+    @GET("gists/{gist_id}/comments")
+    suspend fun getGistComments(
+        @Path("gist_id") gistId: String,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubGistCommentDto>
+
+    @POST("gists/{gist_id}/comments")
+    suspend fun createGistComment(
+        @Path("gist_id") gistId: String,
+        @Body request: GitHubCreateCommentRequestDto,
+    ): GitHubGistCommentDto
+
+    @GET("orgs/{org}/members")
+    suspend fun getOrgMembersPaged(
+        @Path("org") org: String,
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubOwnerDto>>
+
+    @GET("orgs/{org}/teams")
+    suspend fun getOrgTeams(
+        @Path("org") org: String,
+        @Query("per_page") perPage: Int = 100,
+    ): List<GitHubOrgTeamDto>
+
+    @GET("repos/{owner}/{repo}/contributors")
+    suspend fun getRepoContributorStats(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubContributorDto>
+
+    @PUT("repos/{owner}/{repo}/topics")
+    suspend fun replaceRepoTopics(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubReplaceTopicsRequestDto,
+    ): GitHubTopicsResponseDto
+
+    @POST("repos/{owner}/{repo}/releases")
+    suspend fun createRelease(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubCreateReleaseRequestDto,
+    ): GitHubReleaseDto
+
+    @PATCH("repos/{owner}/{repo}/releases/{release_id}")
+    suspend fun updateRelease(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("release_id") releaseId: Long,
+        @Body request: GitHubUpdateReleaseRequestDto,
+    ): GitHubReleaseDto
+
+    @DELETE("repos/{owner}/{repo}/releases/{release_id}")
+    suspend fun deleteRelease(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("release_id") releaseId: Long,
+    ): Response<Unit>
+
+    @POST("repos/{owner}/{repo}/releases/generate-notes")
+    suspend fun generateReleaseNotes(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Body request: GitHubGenerateReleaseNotesRequestDto,
+    ): GitHubGeneratedReleaseNotesDto
+
+    @GET("repos/{owner}/{repo}/actions/runs/{run_id}/artifacts")
+    suspend fun getWorkflowRunArtifacts(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+        @Query("per_page") perPage: Int = 50,
+    ): GitHubWorkflowArtifactsResponseDto
+
+    @GET("repos/{owner}/{repo}/dependabot/alerts")
+    suspend fun getDependabotAlerts(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("state") state: String? = null,
+        @Query("per_page") perPage: Int = 50,
+    ): List<GitHubDependabotAlertDto>
 }

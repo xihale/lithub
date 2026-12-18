@@ -2,19 +2,31 @@ package com.lithub.android.core.database
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.network.GitHubEndpointProvider
+import com.lithub.android.core.network.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.TokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,13 +35,23 @@ import javax.inject.Singleton
 
 private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "lithub_user_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 @Singleton
-class UserPreferencesDataStore @Inject constructor(
-    @ApplicationContext private val context: Context,
+class UserPreferencesDataStore internal constructor(
+    private val dataStore: DataStore<Preferences>,
     private val tokenCrypto: TokenCrypto,
-) : TokenProvider, UserPreferencesStore {
+) : TokenProvider, GitHubEndpointProvider, NetworkAccelerationConfigProvider, UserPreferencesStore {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tokenCrypto: TokenCrypto,
+    ) : this(
+        dataStore = context.litHubDataStore,
+        tokenCrypto = tokenCrypto,
+    )
 
     private val tokenMutex = Mutex()
 
@@ -39,11 +61,57 @@ class UserPreferencesDataStore @Inject constructor(
     @Volatile
     private var tokenLoaded: Boolean = false
 
-    private object Keys {
+    @Volatile
+    private var accountsLoaded: Boolean = false
+
+    @Volatile
+    private var cachedHost: String = StoredAccount.DEFAULT_HOST
+
+    @Volatile
+    private var cachedApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL
+
+    @Volatile
+    private var cachedWebBaseUrl: String = StoredAccount.DEFAULT_WEB_BASE_URL
+
+    @Volatile
+    private var cachedDohEnabled: Boolean = NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+
+    @Volatile
+    private var cachedSniDisguiseEnabled: Boolean = NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+
+    override val isDohEnabled: Boolean
+        get() = cachedDohEnabled
+
+    override val isSniDisguiseEnabled: Boolean
+        get() = cachedSniDisguiseEnabled
+
+    override val host: String
+        get() = cachedHost
+
+    override val apiBaseUrl: String
+        get() = cachedApiBaseUrl
+
+    override val webBaseUrl: String
+        get() = cachedWebBaseUrl
+
+    override val allowedApiHost: String
+        get() = GitHubEndpointProvider.extractAllowedHttpsHost(cachedApiBaseUrl)
+            ?: GitHubEndpointProvider.DEFAULT_API_HOST
+
+    private val _accounts = MutableStateFlow<List<StoredAccount>>(emptyList())
+    override val accounts: StateFlow<List<StoredAccount>> = _accounts.asStateFlow()
+
+    private val _activeAccountLogin = MutableStateFlow<String?>(null)
+    override val activeAccountLogin: StateFlow<String?> = _activeAccountLogin.asStateFlow()
+
+    internal object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val CODE_THEME = stringPreferencesKey("code_theme")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ENCRYPTED_ACCESS_TOKEN = stringPreferencesKey("encrypted_access_token")
         val LEGACY_ACCESS_TOKEN = stringPreferencesKey("github_access_token")
+        val ENCRYPTED_ACCOUNTS = stringPreferencesKey("encrypted_accounts")
+        val ACTIVE_ACCOUNT_LOGIN = stringPreferencesKey("active_account_login")
         val OAUTH_CLIENT_ID = stringPreferencesKey("oauth_client_id")
         val USER_LOGIN = stringPreferencesKey("github_user_login")
         val USER_NAME = stringPreferencesKey("github_user_name")
@@ -56,34 +124,57 @@ class UserPreferencesDataStore @Inject constructor(
         val PKCE_STATE = stringPreferencesKey("pkce_state")
         val PKCE_REDIRECT_URI = stringPreferencesKey("pkce_redirect_uri")
         val PKCE_CREATED_AT_EPOCH_MS = longPreferencesKey("pkce_created_at_epoch_ms")
+        val WIDGET_CONTRIBUTION_CACHE = stringPreferencesKey("widget_contribution_cache")
+        val WIDGET_SPOTLIGHT_REPO_INDEX = intPreferencesKey("widget_spotlight_repo_index")
+        val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
+        val BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("background_sync_interval_minutes")
+        val LAST_NOTIFIED_TIMESTAMP_MS = longPreferencesKey("last_notified_timestamp_ms")
+        val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
+        val BIOMETRIC_LOCK_TIMEOUT_SECONDS = intPreferencesKey("biometric_lock_timeout_seconds")
+        val PRIVACY_SCREEN_ENABLED = booleanPreferencesKey("privacy_screen_enabled")
+        val CODE_FONT_SIZE_SP = intPreferencesKey("code_font_size_sp")
+        val CODE_WORD_WRAP_DEFAULT = booleanPreferencesKey("code_word_wrap_default")
+        val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
+        val DOH_ENABLED = booleanPreferencesKey("network_doh_enabled")
+        val SNI_DISGUISE_ENABLED = booleanPreferencesKey("network_sni_disguise_enabled")
+        fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
     }
 
-    override val themeMode: Flow<ThemeMode> = context.litHubDataStore.data.map { prefs ->
+    override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
         runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
-    }
+    }.distinctUntilChanged()
 
-    val codeTheme: Flow<CodeTheme> = context.litHubDataStore.data.map { prefs ->
+    val codeTheme: Flow<CodeTheme> = dataStore.data.map { prefs ->
         val raw = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
         runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
-    }
+    }.distinctUntilChanged()
 
     override fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
 
-    val accessTokenFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
-        val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
-        if (!encrypted.isNullOrBlank()) {
-            tokenCrypto.decrypt(encrypted)
-        } else {
-            null
+    val dynamicColor: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.DYNAMIC_COLOR] ?: false
+    }.distinctUntilChanged()
+
+    override fun observeDynamicColor(): Flow<Boolean> = dynamicColor
+
+    val accessTokenFlow: Flow<String?> = dataStore.data
+        .map { prefs -> prefs[Keys.ENCRYPTED_ACCESS_TOKEN] }
+        .distinctUntilChanged()
+        .map { encrypted ->
+            if (!encrypted.isNullOrBlank()) {
+                tokenCrypto.decrypt(encrypted, PURPOSE_ACCESS_TOKEN)
+            } else {
+                null
+            }
         }
-    }
+        .distinctUntilChanged()
 
-    override val oauthClientIdFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
+    override val oauthClientIdFlow: Flow<String?> = dataStore.data.map { prefs ->
         prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
-    }
+    }.distinctUntilChanged()
 
-    override val cachedUserFlow: Flow<GitHubUser?> = context.litHubDataStore.data.map { prefs ->
+    override val cachedUserFlow: Flow<GitHubUser?> = dataStore.data.map { prefs ->
         val login = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() } ?: return@map null
         GitHubUser(
             login = login,
@@ -93,16 +184,203 @@ class UserPreferencesDataStore @Inject constructor(
             publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
             followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
         )
+    }.distinctUntilChanged()
+
+    fun observeCachedContributionCalendar(login: String): Flow<ContributionCalendar?> {
+        val normalized = login.trim()
+        if (normalized.isEmpty()) return flowOf(null)
+        return dataStore.data.map { prefs ->
+            ContributionCalendarCacheCodec.decode(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
+        }.distinctUntilChanged()
+    }
+
+    suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
+        val normalized = login.trim()
+        if (normalized.isEmpty()) return
+        val encoded = ContributionCalendarCacheCodec.encode(normalized, calendar)
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_CONTRIBUTION_CACHE] = encoded
+        }
+    }
+
+    val spotlightRepoIndex: Flow<Int> = dataStore.data.map { prefs ->
+        prefs[Keys.WIDGET_SPOTLIGHT_REPO_INDEX] ?: 0
+    }.distinctUntilChanged()
+
+    suspend fun setSpotlightRepoIndex(index: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_SPOTLIGHT_REPO_INDEX] = index.coerceAtLeast(0)
+        }
+    }
+
+    override val backgroundSyncEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true
+    }.distinctUntilChanged()
+
+    override val backgroundSyncIntervalMinutes: Flow<Int> = dataStore.data.map { prefs ->
+        (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15)
+    }.distinctUntilChanged()
+
+    override val lastNotifiedTimestampMs: Flow<Long> = dataStore.data.map { prefs ->
+        (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
+    }.distinctUntilChanged()
+
+    override suspend fun getBackgroundSyncEnabled(): Boolean = backgroundSyncEnabled.first()
+
+    override suspend fun setBackgroundSyncEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_SYNC_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun getBackgroundSyncIntervalMinutes(): Int = backgroundSyncIntervalMinutes.first()
+
+    override suspend fun setBackgroundSyncIntervalMinutes(minutes: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] = minutes.coerceAtLeast(15)
+        }
+    }
+
+    override suspend fun getLastNotifiedTimestampMs(): Long = lastNotifiedTimestampMs.first()
+
+    override suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    override val biometricLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    override val biometricLockTimeoutSeconds: Flow<Int> = dataStore.data.map { prefs ->
+        (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0)
+    }.distinctUntilChanged()
+
+    override val privacyScreenEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    override val codeFontSizeSp: Flow<Int> = dataStore.data.map { prefs ->
+        (prefs[Keys.CODE_FONT_SIZE_SP] ?: 13).coerceIn(10, 24)
+    }.distinctUntilChanged()
+
+    override val codeWordWrapDefault: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false
+    }.distinctUntilChanged()
+
+    override val appLanguageTag: Flow<String> = dataStore.data.map { prefs ->
+        prefs[Keys.APP_LANGUAGE_TAG].orEmpty()
+    }.distinctUntilChanged()
+
+    override val dohEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        val enabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+        cachedDohEnabled = enabled
+        enabled
+    }.distinctUntilChanged()
+
+    override val sniDisguiseEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        val enabled = prefs[Keys.SNI_DISGUISE_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+        cachedSniDisguiseEnabled = enabled
+        enabled
+    }.distinctUntilChanged()
+
+    override suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BIOMETRIC_LOCK_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setBiometricLockTimeoutSeconds(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] = seconds.coerceAtLeast(0)
+        }
+    }
+
+    override suspend fun setPrivacyScreenEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PRIVACY_SCREEN_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setCodeFontSizeSp(sizeSp: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.CODE_FONT_SIZE_SP] = sizeSp.coerceIn(10, 24)
+        }
+    }
+
+    override suspend fun setCodeWordWrapDefault(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.CODE_WORD_WRAP_DEFAULT] = enabled
+        }
+    }
+
+    override suspend fun setAppLanguageTag(tag: String) {
+        dataStore.edit { prefs ->
+            val trimmed = tag.trim()
+            if (trimmed.isEmpty()) {
+                prefs.remove(Keys.APP_LANGUAGE_TAG)
+            } else {
+                prefs[Keys.APP_LANGUAGE_TAG] = trimmed
+            }
+        }
+    }
+
+    override suspend fun setDohEnabled(enabled: Boolean) {
+        cachedDohEnabled = enabled
+        dataStore.edit { prefs ->
+            prefs[Keys.DOH_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setSniDisguiseEnabled(enabled: Boolean) {
+        cachedSniDisguiseEnabled = enabled
+        dataStore.edit { prefs ->
+            prefs[Keys.SNI_DISGUISE_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun getWidgetRepo(widgetId: Int): String? {
+        val prefs = dataStore.data.first()
+        return prefs[Keys.widgetRepoKey(widgetId)]?.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {
+        val trimmed = repoFullName?.trim()
+        dataStore.edit { prefs ->
+            val key = Keys.widgetRepoKey(widgetId)
+            if (trimmed.isNullOrEmpty()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = trimmed
+            }
+        }
+    }
+
+    override suspend fun setActiveEndpoint(
+        host: String,
+        apiBaseUrl: String,
+        webBaseUrl: String,
+    ) {
+        cachedHost = host.trim().ifEmpty { StoredAccount.DEFAULT_HOST }
+        cachedApiBaseUrl = apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }
+        cachedWebBaseUrl = webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
-        context.litHubDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
+    override suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DYNAMIC_COLOR] = enabled
+        }
+    }
+
     override suspend fun setCodeTheme(theme: CodeTheme) {
-        context.litHubDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.CODE_THEME] = theme.name
         }
     }
@@ -110,12 +388,12 @@ class UserPreferencesDataStore @Inject constructor(
     override suspend fun setAccessToken(token: String?) {
         val normalized = token?.takeIf { it.isNotBlank() }
         tokenMutex.withLock {
-            context.litHubDataStore.edit { prefs ->
+            dataStore.edit { prefs ->
                 prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
                 if (normalized == null) {
                     prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
                 } else {
-                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized)
+                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized, PURPOSE_ACCESS_TOKEN)
                 }
             }
             cachedToken = normalized
@@ -125,7 +403,7 @@ class UserPreferencesDataStore @Inject constructor(
 
     override suspend fun setOAuthClientId(clientId: String?) {
         val trimmed = clientId?.trim()
-        context.litHubDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (trimmed.isNullOrEmpty()) {
                 prefs.remove(Keys.OAUTH_CLIENT_ID)
             } else {
@@ -135,7 +413,7 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     override suspend fun setCachedUser(user: GitHubUser?) {
-        context.litHubDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (user == null) {
                 prefs.remove(Keys.USER_LOGIN)
                 prefs.remove(Keys.USER_NAME)
@@ -152,13 +430,40 @@ class UserPreferencesDataStore @Inject constructor(
                 prefs[Keys.USER_FOLLOWERS] = user.followers
             }
         }
+        if (user != null) {
+            tokenMutex.withLock {
+                ensureAccountsLoadedLocked()
+                val activeToken = cachedToken
+                if (!activeToken.isNullOrBlank()) {
+                    val existing = _accounts.value.firstOrNull {
+                        it.login.equals(user.login, ignoreCase = true)
+                    }
+                    val account = StoredAccount(
+                        login = user.login,
+                        displayName = user.name.takeIf { it.isNotBlank() },
+                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                        accessToken = activeToken,
+                        authMethod = existing?.authMethod ?: "token",
+                        host = existing?.host ?: cachedHost,
+                        apiBaseUrl = existing?.apiBaseUrl ?: cachedApiBaseUrl,
+                        webBaseUrl = existing?.webBaseUrl ?: cachedWebBaseUrl,
+                    )
+                    val nextState = MultiAccountStoreLogic.addOrUpdate(
+                        MultiAccountState(_accounts.value, _activeAccountLogin.value),
+                        account,
+                    )
+                    persistAccountRegistryLocked(nextState)
+                }
+            }
+        }
     }
 
     override suspend fun getPendingPkceSession(): PendingPkceSession? {
-        val prefs = context.litHubDataStore.data.first()
+        val prefs = dataStore.data.first()
         val clientId = prefs[Keys.PKCE_CLIENT_ID]?.takeIf { it.isNotBlank() } ?: return null
         val encryptedVerifier = prefs[Keys.PKCE_CODE_VERIFIER]?.takeIf { it.isNotBlank() } ?: return null
-        val verifier = tokenCrypto.decrypt(encryptedVerifier)?.takeIf { it.isNotBlank() } ?: return null
+        val verifier = tokenCrypto.decrypt(encryptedVerifier, PURPOSE_PKCE_VERIFIER)?.takeIf { it.isNotBlank() }
+            ?: return null
         val state = prefs[Keys.PKCE_STATE]?.takeIf { it.isNotBlank() } ?: return null
         val redirectUri = prefs[Keys.PKCE_REDIRECT_URI]?.takeIf { it.isNotBlank() } ?: return null
         val createdAt = prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] ?: return null
@@ -172,7 +477,7 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
-        context.litHubDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (session == null) {
                 prefs.remove(Keys.PKCE_CLIENT_ID)
                 prefs.remove(Keys.PKCE_CODE_VERIFIER)
@@ -181,7 +486,7 @@ class UserPreferencesDataStore @Inject constructor(
                 prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
             } else {
                 prefs[Keys.PKCE_CLIENT_ID] = session.clientId
-                prefs[Keys.PKCE_CODE_VERIFIER] = tokenCrypto.encrypt(session.codeVerifier)
+                prefs[Keys.PKCE_CODE_VERIFIER] = tokenCrypto.encrypt(session.codeVerifier, PURPOSE_PKCE_VERIFIER)
                 prefs[Keys.PKCE_STATE] = session.state
                 prefs[Keys.PKCE_REDIRECT_URI] = session.redirectUri
                 prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] = session.createdAtEpochMs
@@ -198,9 +503,17 @@ class UserPreferencesDataStore @Inject constructor(
     private suspend fun clearAuthSessionLocked() {
         cachedToken = null
         tokenLoaded = true
-        context.litHubDataStore.edit { prefs ->
+        accountsLoaded = true
+        _accounts.value = emptyList()
+        _activeAccountLogin.value = null
+        cachedHost = StoredAccount.DEFAULT_HOST
+        cachedApiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL
+        cachedWebBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL
+        dataStore.edit { prefs ->
             prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+            prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
+            prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
             prefs.remove(Keys.USER_LOGIN)
             prefs.remove(Keys.USER_NAME)
             prefs.remove(Keys.USER_AVATAR_URL)
@@ -212,6 +525,8 @@ class UserPreferencesDataStore @Inject constructor(
             prefs.remove(Keys.PKCE_STATE)
             prefs.remove(Keys.PKCE_REDIRECT_URI)
             prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
+            prefs.remove(Keys.WIDGET_CONTRIBUTION_CACHE)
+            prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
         }
     }
 
@@ -219,25 +534,296 @@ class UserPreferencesDataStore @Inject constructor(
 
     override fun isTokenCacheReady(): Boolean = tokenLoaded
 
+    /**
+     * Triggers an asynchronous read of the preferences file into DataStore's in-memory cache
+     * without touching AndroidKeyStore. Safe to call on Dispatchers.IO during Application.onCreate
+     * so Activity startup reads hit warm in-memory state.
+     */
+    suspend fun preload() {
+        runCatching {
+            val prefs = dataStore.data.first()
+            cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+            cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
+                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+        }
+    }
+
+    override suspend fun getFastSessionSnapshot(): FastSessionSnapshot {
+        val prefs = dataStore.data.first()
+        val hasStoredCredentials = !prefs[Keys.ENCRYPTED_ACCESS_TOKEN].isNullOrBlank() ||
+            !prefs[Keys.LEGACY_ACCESS_TOKEN].isNullOrBlank() ||
+            !prefs[Keys.ENCRYPTED_ACCOUNTS].isNullOrBlank()
+        val cachedUser = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
+            GitHubUser(
+                login = login,
+                name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+                avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+                bio = prefs[Keys.USER_BIO].orEmpty(),
+                publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+                followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+            )
+        }
+        return FastSessionSnapshot(
+            hasStoredCredentials = hasStoredCredentials,
+            cachedUser = cachedUser,
+        )
+    }
+
     override suspend fun getAccessToken(): String? {
-        if (tokenLoaded) return cachedToken
+        if (tokenLoaded && accountsLoaded) return cachedToken
         return tokenMutex.withLock {
+            ensureAccountsLoadedLocked()
+            if (!accountsLoaded) return@withLock null
             if (tokenLoaded) return@withLock cachedToken
-            val prefs = context.litHubDataStore.data.first()
+            val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
             val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
             if (encrypted.isNullOrBlank()) {
                 cachedToken = null
                 tokenLoaded = true
                 return@withLock null
             }
-            val decrypted = tokenCrypto.decrypt(encrypted)
-            if (decrypted == null) {
+            when (val decrypted = tokenCrypto.decryptResult(encrypted, PURPOSE_ACCESS_TOKEN)) {
+                is TokenDecryptResult.Success -> {
+                    cachedToken = decrypted.plaintext
+                    tokenLoaded = true
+                    decrypted.plaintext
+                }
+                TokenDecryptResult.PermanentFailure -> {
+                    clearAuthSessionLocked()
+                    null
+                }
+                is TokenDecryptResult.TransientFailure -> {
+                    // Keep persisted ciphertext intact and leave tokenLoaded = false so a later call can retry.
+                    null
+                }
+            }
+        }
+    }
+
+    override suspend fun addOrUpdateAccount(account: StoredAccount) {
+        tokenMutex.withLock {
+            ensureAccountsLoadedLocked()
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
+            val nextState = MultiAccountStoreLogic.addOrUpdate(currentState, account)
+            val active = nextState.activeAccount ?: return@withLock
+            persistAccountRegistryLocked(nextState)
+            applyActiveAccountLocked(active, clearProfileStats = !currentState.activeAccountLogin.equals(active.login, ignoreCase = true))
+        }
+    }
+
+    override suspend fun switchAccount(login: String): Boolean {
+        return tokenMutex.withLock {
+            ensureAccountsLoadedLocked()
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
+            val (nextState, target) = MultiAccountStoreLogic.switchAccount(currentState, login)
+            if (target == null) return@withLock false
+            val changed = !currentState.activeAccountLogin.equals(target.login, ignoreCase = true)
+            persistAccountRegistryLocked(nextState)
+            applyActiveAccountLocked(target, clearProfileStats = changed)
+            true
+        }
+    }
+
+    override suspend fun removeAccount(login: String): StoredAccount? {
+        return tokenMutex.withLock {
+            ensureAccountsLoadedLocked()
+            val currentState = MultiAccountState(_accounts.value, _activeAccountLogin.value)
+            val removedWasActive = currentState.activeAccountLogin.equals(login.trim(), ignoreCase = true)
+            val (nextState, nextActive) = MultiAccountStoreLogic.removeAccount(currentState, login)
+            persistAccountRegistryLocked(nextState)
+            when {
+                nextActive == null -> clearAuthSessionLocked()
+                removedWasActive -> applyActiveAccountLocked(nextActive, clearProfileStats = true)
+            }
+            nextActive
+        }
+    }
+
+    private suspend fun migrateLegacyPlaintextTokenLocked(initialPrefs: Preferences): Preferences {
+        if (!initialPrefs.contains(Keys.LEGACY_ACCESS_TOKEN)) return initialPrefs
+        val legacyPlaintext = initialPrefs[Keys.LEGACY_ACCESS_TOKEN]?.takeIf { it.isNotBlank() }
+        val existingEncrypted = initialPrefs[Keys.ENCRYPTED_ACCESS_TOKEN]?.takeIf { it.isNotBlank() }
+        val encryptedLegacy = if (existingEncrypted == null && legacyPlaintext != null) {
+            runCatching { tokenCrypto.encrypt(legacyPlaintext, PURPOSE_ACCESS_TOKEN) }.getOrNull()
+        } else {
+            null
+        }
+        return dataStore.edit { mutablePrefs ->
+            if (existingEncrypted == null && encryptedLegacy != null) {
+                mutablePrefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedLegacy
+            }
+            mutablePrefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+        }
+    }
+
+    private suspend fun ensureAccountsLoadedLocked() {
+        if (accountsLoaded) return
+        val prefs = migrateLegacyPlaintextTokenLocked(dataStore.data.first())
+        val encryptedAccounts = prefs[Keys.ENCRYPTED_ACCOUNTS]
+        val decodedAccounts = if (!encryptedAccounts.isNullOrBlank()) {
+            when (val result = tokenCrypto.decryptResult(encryptedAccounts, PURPOSE_ACCOUNTS)) {
+                is TokenDecryptResult.Success -> MultiAccountStoreLogic.decode(result.plaintext)
+                TokenDecryptResult.PermanentFailure -> emptyList()
+                is TokenDecryptResult.TransientFailure -> return
+            }
+        } else {
+            emptyList()
+        }
+        val storedActive = prefs[Keys.ACTIVE_ACCOUNT_LOGIN]?.takeIf { it.isNotBlank() }
+
+        val encryptedToken = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
+        val initialState = MultiAccountState(
+            accounts = decodedAccounts,
+            activeAccountLogin = storedActive,
+        )
+        // Only decrypt ENCRYPTED_ACCESS_TOKEN if multi-account registry does not already provide
+        // an active account token — avoids a redundant AndroidKeyStore TEE IPC on every cold start.
+        val legacyToken = if (initialState.accounts.isEmpty() && !encryptedToken.isNullOrBlank()) {
+            when (val result = tokenCrypto.decryptResult(encryptedToken, PURPOSE_ACCESS_TOKEN)) {
+                is TokenDecryptResult.Success -> result.plaintext
+                TokenDecryptResult.PermanentFailure -> null
+                is TokenDecryptResult.TransientFailure -> return
+            }
+        } else {
+            null
+        }
+        val legacyUser = if (initialState.accounts.isEmpty()) {
+            prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() }?.let { login ->
+                GitHubUser(
+                    login = login,
+                    name = prefs[Keys.USER_NAME].orEmpty().ifBlank { login },
+                    avatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+                    bio = prefs[Keys.USER_BIO].orEmpty(),
+                    publicRepos = prefs[Keys.USER_PUBLIC_REPOS] ?: 0,
+                    followers = prefs[Keys.USER_FOLLOWERS] ?: 0,
+                )
+            }
+        } else {
+            null
+        }
+        val migrated = MultiAccountStoreLogic.migrateLegacyIfNeeded(
+            state = initialState,
+            legacyToken = legacyToken,
+            legacyUser = legacyUser,
+        )
+
+        accountsLoaded = true
+        _accounts.value = migrated.accounts
+        _activeAccountLogin.value = migrated.activeAccountLogin
+        migrated.activeAccount?.let { active ->
+            cachedHost = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
+            cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
+            cachedWebBaseUrl = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+        }
+
+        if (migrated != initialState && migrated.accounts.isNotEmpty()) {
+            runCatching { persistAccountRegistryLocked(migrated) }
+        }
+
+        if (!tokenLoaded) {
+            val activeToken = migrated.activeAccount?.accessToken ?: legacyToken
+            if (activeToken == null && !encryptedToken.isNullOrBlank()) {
                 clearAuthSessionLocked()
             } else {
-                cachedToken = decrypted
+                cachedToken = activeToken
                 tokenLoaded = true
             }
-            decrypted
         }
+    }
+
+    private suspend fun persistAccountRegistryLocked(state: MultiAccountState) {
+        _accounts.value = state.accounts
+        _activeAccountLogin.value = state.activeAccountLogin
+        val encoded = MultiAccountStoreLogic.encode(state.accounts)
+        dataStore.edit { prefs ->
+            if (encoded.isEmpty()) {
+                prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
+            } else {
+                prefs[Keys.ENCRYPTED_ACCOUNTS] = tokenCrypto.encrypt(encoded, PURPOSE_ACCOUNTS)
+            }
+            val active = state.activeAccountLogin
+            if (active.isNullOrBlank()) {
+                prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
+            } else {
+                prefs[Keys.ACTIVE_ACCOUNT_LOGIN] = active
+            }
+        }
+    }
+
+    private suspend fun applyActiveAccountLocked(
+        account: StoredAccount,
+        clearProfileStats: Boolean,
+    ) {
+        cachedToken = account.accessToken
+        tokenLoaded = true
+        cachedHost = account.host.ifBlank { StoredAccount.DEFAULT_HOST }
+        cachedApiBaseUrl = account.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
+        cachedWebBaseUrl = account.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+            prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(account.accessToken, PURPOSE_ACCESS_TOKEN)
+            prefs[Keys.USER_LOGIN] = account.login
+            prefs[Keys.USER_NAME] = account.displayName.orEmpty().ifBlank { account.login }
+            prefs[Keys.USER_AVATAR_URL] = account.avatarUrl.orEmpty()
+            if (clearProfileStats) {
+                prefs.remove(Keys.USER_BIO)
+                prefs.remove(Keys.USER_PUBLIC_REPOS)
+                prefs.remove(Keys.USER_FOLLOWERS)
+                prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+            }
+        }
+    }
+
+    private companion object {
+        const val PURPOSE_ACCESS_TOKEN = "access_token"
+        const val PURPOSE_PKCE_VERIFIER = "pkce_code_verifier"
+        const val PURPOSE_ACCOUNTS = "accounts_registry"
+    }
+}
+
+object ContributionCalendarCacheCodec {
+    fun encode(login: String, calendar: ContributionCalendar): String {
+        val cleanLogin = login.trim().replace("|", "")
+        val weeksEncoded = calendar.weeks.joinToString(";") { week ->
+            week.joinToString(",") { day ->
+                "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+            }
+        }
+        return "$cleanLogin|${calendar.totalContributions}|$weeksEncoded"
+    }
+
+    fun decode(raw: String?, expectedLogin: String): ContributionCalendar? {
+        if (raw.isNullOrBlank()) return null
+        val parts = raw.split("|", limit = 3)
+        if (parts.size != 3) return null
+        val storedLogin = parts[0].trim()
+        if (!storedLogin.equals(expectedLogin.trim(), ignoreCase = true)) return null
+        val total = parts[1].toIntOrNull() ?: return null
+        val body = parts[2]
+        if (body.isBlank()) {
+            return ContributionCalendar(totalContributions = total, weeks = emptyList())
+        }
+        val weeks: List<List<ContributionDay>> = if (body.contains(';')) {
+            body.split(";").mapNotNull { weekRaw ->
+                if (weekRaw.isBlank()) return@mapNotNull emptyList()
+                weekRaw.split(",").mapNotNull(::parseDay)
+            }
+        } else {
+            body.split(",").mapNotNull(::parseDay).chunked(7)
+        }
+        return ContributionCalendar(
+            totalContributions = total,
+            weeks = weeks,
+        )
+    }
+
+    private fun parseDay(token: String): ContributionDay? {
+        val segs = token.split(":")
+        if (segs.size != 3) return null
+        val date = segs[0].trim()
+        val count = segs[1].toIntOrNull() ?: return null
+        val level = segs[2].toIntOrNull()?.coerceIn(0, 4) ?: return null
+        if (date.isEmpty()) return null
+        return ContributionDay(date = date, count = count, level = level)
     }
 }

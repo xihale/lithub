@@ -3,15 +3,24 @@ package com.lithub.android.core.database
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "repos")
+@Entity(
+    tableName = "repos",
+    indices = [
+        Index(value = ["owner", "name"]),
+        Index(value = ["isPinned", "starsCount"]),
+    ],
+)
 data class RepoEntity(
     @PrimaryKey val id: String,
     val owner: String,
@@ -31,7 +40,12 @@ data class RepoEntity(
     val readmePreview: String,
 )
 
-@Entity(tableName = "notifications")
+@Entity(
+    tableName = "notifications",
+    indices = [
+        Index(value = ["isDone", "isUnread"]),
+    ],
+)
 data class NotificationEntity(
     @PrimaryKey val id: String,
     val repoFullName: String,
@@ -58,6 +72,12 @@ interface RepoDao {
     @Query("SELECT * FROM repos WHERE owner = :owner AND name = :name LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
 
+    @Query("SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC")
+    suspend fun getAllOnce(): List<RepoEntity>
+
+    @Query("SELECT * FROM repos WHERE owner = :owner AND name = :name LIMIT 1")
+    suspend fun getByFullName(owner: String, name: String): RepoEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(repos: List<RepoEntity>)
 
@@ -83,6 +103,9 @@ interface RepoDao {
 interface NotificationDao {
     @Query("SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC")
     fun observeAll(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC")
+    suspend fun getAllOnce(): List<NotificationEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(notifications: List<NotificationEntity>)
@@ -114,12 +137,462 @@ interface NotificationDao {
     }
 }
 
+@Entity(
+    tableName = "active_pull_requests",
+    indices = [
+        Index(value = ["orderIndex"]),
+    ],
+)
+data class ActivePrEntity(
+    @PrimaryKey val id: String,
+    val repoFullName: String,
+    val number: Int,
+    val title: String,
+    val body: String,
+    val authorLogin: String,
+    val authorAvatarUrl: String,
+    val state: String,
+    val sourceBranch: String,
+    val targetBranch: String,
+    val createdAtRelative: String,
+    val additions: Int,
+    val deletions: Int,
+    val changedFilesCount: Int,
+    val checksPassed: Int,
+    val checksTotal: Int,
+    val checksStatus: String,
+    val labelsJoined: String,
+    val isDraft: Boolean,
+    val orderIndex: Int,
+)
+
+@Entity(
+    tableName = "activity_events",
+    indices = [
+        Index(value = ["orderIndex"]),
+    ],
+)
+data class ActivityEventEntity(
+    @PrimaryKey val id: String,
+    val actorLogin: String,
+    val actionSummary: String,
+    val repoFullName: String,
+    val targetRef: String,
+    val timestampRelative: String,
+    val orderIndex: Int,
+)
+
+@Entity(
+    tableName = "following_events",
+    indices = [
+        Index(value = ["orderIndex"]),
+    ],
+)
+data class FollowingEventEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val actorLogin: String,
+    val actorAvatarUrl: String,
+    val repoFullName: String,
+    val summary: String,
+    val createdAt: String,
+    val orderIndex: Int,
+)
+
+@Entity(tableName = "cache_metadata")
+data class CacheMetadataEntity(
+    @PrimaryKey val key: String,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface HomeCacheDao {
+    @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
+    fun observeActivePrs(): Flow<List<ActivePrEntity>>
+
+    @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
+    suspend fun getActivePrsOnce(): List<ActivePrEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertActivePrs(items: List<ActivePrEntity>)
+
+    @Query("DELETE FROM active_pull_requests")
+    suspend fun deleteAllActivePrs()
+
+    @Transaction
+    suspend fun replaceActivePrs(items: List<ActivePrEntity>) {
+        deleteAllActivePrs()
+        if (items.isNotEmpty()) {
+            upsertActivePrs(items)
+        }
+    }
+
+    @Query("SELECT * FROM activity_events ORDER BY orderIndex ASC")
+    fun observeActivityEvents(): Flow<List<ActivityEventEntity>>
+
+    @Query("SELECT * FROM activity_events ORDER BY orderIndex ASC")
+    suspend fun getActivityEventsOnce(): List<ActivityEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertActivityEvents(items: List<ActivityEventEntity>)
+
+    @Query("DELETE FROM activity_events")
+    suspend fun deleteAllActivityEvents()
+
+    @Transaction
+    suspend fun replaceActivityEvents(items: List<ActivityEventEntity>) {
+        deleteAllActivityEvents()
+        if (items.isNotEmpty()) {
+            upsertActivityEvents(items)
+        }
+    }
+
+    @Query("SELECT * FROM following_events ORDER BY orderIndex ASC")
+    fun observeFollowingEvents(): Flow<List<FollowingEventEntity>>
+
+    @Query("SELECT * FROM following_events ORDER BY orderIndex ASC")
+    suspend fun getFollowingEventsOnce(): List<FollowingEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFollowingEvents(items: List<FollowingEventEntity>)
+
+    @Query("DELETE FROM following_events")
+    suspend fun deleteAllFollowingEvents()
+
+    @Transaction
+    suspend fun replaceFollowingEvents(items: List<FollowingEventEntity>) {
+        deleteAllFollowingEvents()
+        if (items.isNotEmpty()) {
+            upsertFollowingEvents(items)
+        }
+    }
+
+    @Query("SELECT * FROM cache_metadata WHERE `key` = :key LIMIT 1")
+    suspend fun getMetadata(key: String): CacheMetadataEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMetadata(entity: CacheMetadataEntity)
+
+    @Query("DELETE FROM cache_metadata")
+    suspend fun deleteAllMetadata()
+}
+
+@Entity(
+    tableName = "search_history",
+    indices = [
+        Index(value = ["query", "scope"], unique = true),
+    ],
+)
+data class SearchHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val query: String,
+    val scope: String,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface SearchHistoryDao {
+    @Query("SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 20): Flow<List<SearchHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: SearchHistoryEntity): Long
+
+    @Query("DELETE FROM search_history WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM search_history")
+    suspend fun clearAll()
+}
+
+@Entity(tableName = "saved_replies")
+data class SavedReplyEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val body: String,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface SavedReplyDao {
+    @Query("SELECT * FROM saved_replies ORDER BY updatedAtMs DESC, id DESC")
+    fun observeAll(): Flow<List<SavedReplyEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SavedReplyEntity): Long
+
+    @Query("DELETE FROM saved_replies WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_replies")
+    suspend fun deleteAll()
+}
+
+@Entity(
+    tableName = "offline_pending_actions",
+    indices = [
+        Index(value = ["accountLogin", "status", "createdAtMs"]),
+    ],
+)
+data class OfflinePendingActionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val accountLogin: String,
+    val actionType: String,
+    val targetKey: String,
+    val payloadJson: String,
+    val status: String,
+    val retryCount: Int,
+    val createdAtMs: Long,
+)
+
+@Dao
+interface OfflinePendingActionDao {
+    @Query("SELECT * FROM offline_pending_actions ORDER BY createdAtMs ASC, id ASC")
+    fun observeAll(): Flow<List<OfflinePendingActionEntity>>
+
+    @Query("SELECT * FROM offline_pending_actions WHERE status = :status ORDER BY createdAtMs ASC, id ASC")
+    suspend fun getByStatus(status: String = "PENDING"): List<OfflinePendingActionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: OfflinePendingActionEntity): Long
+
+    @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, retryCount: Int)
+
+    @Query("DELETE FROM offline_pending_actions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM offline_pending_actions")
+    suspend fun deleteAll()
+}
+
+fun interface DatabaseCleaner {
+    fun clearAllUserData()
+}
+
 @Database(
-    entities = [RepoEntity::class, NotificationEntity::class],
-    version = 1,
+    entities = [
+        RepoEntity::class,
+        NotificationEntity::class,
+        ActivePrEntity::class,
+        ActivityEventEntity::class,
+        FollowingEventEntity::class,
+        CacheMetadataEntity::class,
+        SearchHistoryEntity::class,
+        SavedReplyEntity::class,
+        OfflinePendingActionEntity::class,
+        DownloadTaskEntity::class,
+        DownloadChunkEntity::class,
+    ],
+    version = 7,
     exportSchema = false,
 )
-abstract class LitHubDatabase : RoomDatabase() {
+abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
     abstract fun repoDao(): RepoDao
     abstract fun notificationDao(): NotificationDao
+    abstract fun homeCacheDao(): HomeCacheDao
+    abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun savedReplyDao(): SavedReplyDao
+    abstract fun offlinePendingActionDao(): OfflinePendingActionDao
+    abstract fun downloadDao(): DownloadDao
+
+    /**
+     * Wipes all Room tables and truncates the WAL journal so signed-out user data
+     * does not linger on disk. Must be called off the main thread.
+     */
+    override fun clearAllUserData() {
+        clearAllTables()
+        runCatching {
+            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+        }
+    }
+
+    companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_owner_name` ON `repos` (`owner`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_repos_isPinned_starsCount` ON `repos` (`isPinned`, `starsCount`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_isDone_isUnread` ON `notifications` (`isDone`, `isUnread`)")
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_pull_requests` (
+                        `id` TEXT NOT NULL,
+                        `repoFullName` TEXT NOT NULL,
+                        `number` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `authorLogin` TEXT NOT NULL,
+                        `authorAvatarUrl` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `sourceBranch` TEXT NOT NULL,
+                        `targetBranch` TEXT NOT NULL,
+                        `createdAtRelative` TEXT NOT NULL,
+                        `additions` INTEGER NOT NULL,
+                        `deletions` INTEGER NOT NULL,
+                        `changedFilesCount` INTEGER NOT NULL,
+                        `checksPassed` INTEGER NOT NULL,
+                        `checksTotal` INTEGER NOT NULL,
+                        `checksStatus` TEXT NOT NULL,
+                        `labelsJoined` TEXT NOT NULL,
+                        `isDraft` INTEGER NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `activity_events` (
+                        `id` TEXT NOT NULL,
+                        `actorLogin` TEXT NOT NULL,
+                        `actionSummary` TEXT NOT NULL,
+                        `repoFullName` TEXT NOT NULL,
+                        `targetRef` TEXT NOT NULL,
+                        `timestampRelative` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_events_orderIndex` ON `activity_events` (`orderIndex`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `following_events` (
+                        `id` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `actorLogin` TEXT NOT NULL,
+                        `actorAvatarUrl` TEXT NOT NULL,
+                        `repoFullName` TEXT NOT NULL,
+                        `summary` TEXT NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_following_events_orderIndex` ON `following_events` (`orderIndex`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cache_metadata` (
+                        `key` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`key`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `search_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `query` TEXT NOT NULL,
+                        `scope` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query_scope` ON `search_history` (`query`, `scope`)",
+                )
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_replies` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `offline_pending_actions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountLogin` TEXT NOT NULL,
+                        `actionType` TEXT NOT NULL,
+                        `targetKey` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `retryCount` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_offline_pending_actions_accountLogin_status_createdAtMs` ON `offline_pending_actions` (`accountLogin`, `status`, `createdAtMs`)",
+                )
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `download_tasks` (
+                        `id` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `resolvedUrl` TEXT,
+                        `fileName` TEXT NOT NULL,
+                        `partFilePath` TEXT NOT NULL,
+                        `savedUri` TEXT,
+                        `mimeType` TEXT,
+                        `etag` TEXT,
+                        `lastModified` TEXT,
+                        `totalBytes` INTEGER NOT NULL,
+                        `downloadedBytes` INTEGER NOT NULL,
+                        `threadCount` INTEGER NOT NULL,
+                        `supportsRange` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `errorMessage` TEXT,
+                        `notificationId` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_url` ON `download_tasks` (`url`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status_updatedAtMs` ON `download_tasks` (`status`, `updatedAtMs`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `download_chunks` (
+                        `taskId` TEXT NOT NULL,
+                        `chunkIndex` INTEGER NOT NULL,
+                        `startByte` INTEGER NOT NULL,
+                        `endByte` INTEGER NOT NULL,
+                        `downloadedBytes` INTEGER NOT NULL,
+                        PRIMARY KEY(`taskId`, `chunkIndex`),
+                        FOREIGN KEY(`taskId`) REFERENCES `download_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_chunks_taskId` ON `download_chunks` (`taskId`)")
+            }
+        }
+
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `expectedSha256` TEXT")
+                db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `overwriteExisting` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+    }
 }
