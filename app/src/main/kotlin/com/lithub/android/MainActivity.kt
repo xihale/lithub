@@ -94,21 +94,29 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
+import com.lithub.android.core.designsystem.component.isLikelyImageUrl
 import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.resolveGitHubBlobToRawImageUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -834,10 +842,14 @@ private fun LitHubAppShell(
             pushDetail(LitHubRoute.CommitDetail(owner, repo, sha))
         }
     }
+    var activeImagePreview by remember { mutableStateOf<MediaPreviewRequest?>(null) }
+    val openImagePreview: (MediaPreviewRequest) -> Unit = remember {
+        { request -> activeImagePreview = request }
+    }
     val openExternalUrl: (String) -> Unit = remember(context, openLinksInCustomTabs) {
         { url: String -> openUrl(context, url, useCustomTabs = openLinksInCustomTabs) }
     }
-    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute, openLinksInCustomTabs) {
+    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute, openLinksInCustomTabs, openImagePreview) {
         { rawUrl: String ->
             val trimmed = rawUrl.trim()
             val normalized = when {
@@ -847,11 +859,30 @@ private fun LitHubAppShell(
                 !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
                 else -> null
             }
-            val parsedRoute = normalized?.let(GitHubDeepLinkParser::parse)
-            if (parsedRoute != null) {
-                navigateToRoute(parsedRoute)
+            val blobRawImageUrl = normalized?.let(::resolveGitHubBlobToRawImageUrl)
+            if (blobRawImageUrl != null) {
+                openImagePreview(
+                    MediaPreviewRequest(
+                        imageUrl = blobRawImageUrl,
+                        title = extractMediaTitleFromUrl(blobRawImageUrl),
+                        sourceUrl = normalized,
+                    ),
+                )
+            } else if (normalized != null && isLikelyImageUrl(normalized)) {
+                openImagePreview(
+                    MediaPreviewRequest(
+                        imageUrl = normalized,
+                        title = extractMediaTitleFromUrl(normalized),
+                        sourceUrl = normalized,
+                    ),
+                )
             } else {
-                openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)
+                val parsedRoute = normalized?.let(GitHubDeepLinkParser::parse)
+                if (parsedRoute != null) {
+                    navigateToRoute(parsedRoute)
+                } else {
+                    openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)
+                }
             }
         }
     }
@@ -916,7 +947,14 @@ private fun LitHubAppShell(
     CompositionLocalProvider(
         LocalUriHandler provides appUriHandler,
         LocalExternalUrlOpener provides openExternalUrl,
+        LocalImagePreviewer provides openImagePreview,
     ) {
+        activeImagePreview?.let { request ->
+            LitHubImageViewerDialog(
+                request = request,
+                onDismiss = { activeImagePreview = null },
+            )
+        }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1103,6 +1141,10 @@ private fun LitHubAppShell(
                 backStack = detailBackStack,
                 onBack = popBack,
                 modifier = navModifier,
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
                 transitionSpec = {
                     LitHubMotion.screenPushTransform(fromTabsHost = initialState.isTabsHost())
                 },

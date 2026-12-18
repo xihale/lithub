@@ -21,15 +21,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,10 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -254,7 +254,7 @@ internal fun EditUserStatusDialog(
             !currentStatus.message.isNullOrBlank() ||
             currentStatus.indicatesLimitedAvailability)
 
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -274,7 +274,7 @@ internal fun EditUserStatusDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     StatusEmojiPresets.forEach { (presetEmoji, label) ->
-                        FilterChip(
+                        LitHubFilterChip(
                             selected = emoji == presetEmoji,
                             onClick = { emoji = if (emoji == presetEmoji) "" else presetEmoji },
                             label = { Text("$presetEmoji $label", maxLines = 1) },
@@ -283,7 +283,7 @@ internal fun EditUserStatusDialog(
                     }
                 }
 
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = emoji,
                     onValueChange = { emoji = it },
                     label = { Text("Emoji or shortcode") },
@@ -293,7 +293,7 @@ internal fun EditUserStatusDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = message,
                     onValueChange = { message = it },
                     label = { Text("Status message") },
@@ -401,7 +401,7 @@ internal fun GistEditorDialog(
         mutableStateOf(existingGist?.isPublic ?: true)
     }
 
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -416,7 +416,7 @@ internal fun GistEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description (optional)") },
@@ -424,7 +424,7 @@ internal fun GistEditorDialog(
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = filename,
                     onValueChange = { filename = it },
                     label = { Text("Filename") },
@@ -433,7 +433,7 @@ internal fun GistEditorDialog(
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text("Content") },
@@ -515,7 +515,7 @@ internal fun DeleteGistConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
-    AlertDialog(
+    LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -655,7 +655,7 @@ internal fun GistCommentsSection(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 placeholder = { Text("Add a comment…") },

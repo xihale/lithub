@@ -36,9 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -71,6 +68,8 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
@@ -509,11 +508,9 @@ private fun TodaySheetsHost(
 
     if (sheetState.isQuickActionSheetOpen) {
         val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissQuickActions,
             sheetState = modalState,
-            containerColor = MaterialTheme.colorScheme.background,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             TodayQuickActionSheetContent(
                 topRepo = topRepo,
@@ -533,11 +530,9 @@ private fun TodaySheetsHost(
 
     if (sheetState.isCreateRepoSheetOpen) {
         val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissCreateRepoSheet,
             sheetState = modalState,
-            containerColor = LitHubTheme.extendedColors.cardSurface,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             CreateRepoSheetContent(
                 name = sheetState.repoNameDraft,
@@ -566,11 +561,9 @@ private fun TodaySheetsHost(
                 ?.takeIf { sel -> allRepos.any { it.fullName.equals(sel, ignoreCase = true) } }
                 ?: allRepos.firstOrNull()?.fullName.orEmpty()
         }
-        ModalBottomSheet(
+        LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissNewIssueSheet,
             sheetState = modalState,
-            containerColor = LitHubTheme.extendedColors.cardSurface,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             NewIssueSheetContent(
                 repos = allRepos,
@@ -1094,7 +1087,7 @@ private fun NewIssueSheetContent(
             }
         }
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = title,
             onValueChange = onTitleChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1102,14 +1095,9 @@ private fun NewIssueSheetContent(
             placeholder = { Text("Brief summary of the issue") },
             singleLine = true,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = extended.hairline,
-            ),
         )
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = body,
             onValueChange = onBodyChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1118,11 +1106,6 @@ private fun NewIssueSheetContent(
             minLines = 3,
             maxLines = 6,
             enabled = !isSubmitting,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = extended.hairline,
-            ),
         )
 
         Row(
@@ -1190,7 +1173,7 @@ private fun CreateRepoSheetContent(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = name,
             onValueChange = onNameChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1198,14 +1181,9 @@ private fun CreateRepoSheetContent(
             placeholder = { Text("e.g. awesome-kotlin-app") },
             singleLine = true,
             enabled = !isCreating,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = extended.hairline,
-            ),
         )
 
-        OutlinedTextField(
+        LitHubOutlinedTextField(
             value = description,
             onValueChange = onDescriptionChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1214,11 +1192,6 @@ private fun CreateRepoSheetContent(
             minLines = 2,
             maxLines = 4,
             enabled = !isCreating,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = extended.hairline,
-            ),
         )
 
         Row(

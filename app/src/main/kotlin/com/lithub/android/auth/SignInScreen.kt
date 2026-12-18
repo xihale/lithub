@@ -50,9 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -89,6 +87,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -418,7 +418,7 @@ fun SignInScreen(
                                                 ),
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
-                                            OutlinedTextField(
+                                            LitHubOutlinedTextField(
                                                 value = enterpriseHost,
                                                 onValueChange = { enterpriseHost = it },
                                                 label = { Text("Server host") },
@@ -429,9 +429,8 @@ fun SignInScreen(
                                                     autoCorrectEnabled = false,
                                                 ),
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(8.dp),
                                             )
-                                            OutlinedTextField(
+                                            LitHubOutlinedTextField(
                                                 value = enterpriseToken,
                                                 onValueChange = { enterpriseToken = it },
                                                 label = { Text("Personal Access Token") },
@@ -463,7 +462,6 @@ fun SignInScreen(
                                                     }
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(8.dp),
                                             )
                                             Button(
                                                 onClick = {
@@ -848,10 +846,9 @@ private fun MoreSignInOptionsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(
             modifier = Modifier
@@ -927,10 +924,9 @@ private fun ClientIdBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var clientId by rememberSaveable(initialClientId) { mutableStateOf(initialClientId) }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = LitHubTheme.extendedColors.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -944,14 +940,13 @@ private fun ClientIdBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = clientId,
                 onValueChange = { clientId = it },
                 label = { Text("Client ID") },
                 placeholder = { Text("Ov23li...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
             )
             Button(
                 onClick = { onSaveAndContinue(clientId.trim()) },
@@ -987,10 +982,9 @@ private fun PersonalAccessTokenBottomSheet(
     var token by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = LitHubTheme.extendedColors.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -1004,7 +998,7 @@ private fun PersonalAccessTokenBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
                 label = { Text("GitHub Token") },
@@ -1024,7 +1018,6 @@ private fun PersonalAccessTokenBottomSheet(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
             )
             Button(
                 onClick = { onSubmit(token.trim()) },

@@ -40,7 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,12 +71,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
@@ -86,6 +89,7 @@ import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -170,6 +174,12 @@ internal fun UserProfileHeroCard(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
     ) {
         // Identity Row: 56dp Avatar + Deduplicated Name + Follow Button
+        val imagePreviewer = LocalImagePreviewer.current
+        val previewableAvatarUrl = remember(profile.avatarUrl, profile.login) {
+            val raw = profile.avatarUrl.takeIf { it.isNotBlank() }
+                ?: profile.login.takeIf { it.isNotBlank() }?.let { "https://github.com/$it.png?size=512" }
+            raw?.let(::upgradeAvatarUrlForPreview)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -179,6 +189,20 @@ internal fun UserProfileHeroCard(
                 avatarUrl = profile.avatarUrl,
                 fallbackName = displayName,
                 size = 56.dp,
+                onClick = if (imagePreviewer != null && previewableAvatarUrl != null) {
+                    {
+                        imagePreviewer(
+                            MediaPreviewRequest(
+                                imageUrl = previewableAvatarUrl,
+                                title = displayName,
+                                sourceUrl = previewableAvatarUrl,
+                                applySvgDarkModeAdaptation = false,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
             )
 
             Column(
@@ -1665,10 +1689,9 @@ internal fun GistDetailBottomSheet(
     val primaryTitle = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "Gist"
     val scrollState = rememberScrollState()
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -1831,7 +1854,7 @@ private fun GistFileCodeSection(
             )
         }
     }
-    val codeSurfaceShape = RoundedCornerShape(10.dp)
+    val codeSurfaceShape = LitHubCodeShape
 
     Column(
         modifier = Modifier

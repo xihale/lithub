@@ -23,6 +23,7 @@ material3 = "1.5.0-alpha10"
 
 # Navigation 3
 navigation3 = "1.0.0"
+androidxLifecycleNavigation3 = "2.10.0"
 
 # Glance AppWidgets
 glance = "1.1.1"
@@ -75,6 +76,7 @@ androidx-compose-material-icons-core = { group = "androidx.compose.material", na
 # Navigation 3
 androidx-navigation3-runtime = { group = "androidx.navigation3", name = "navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { group = "androidx.navigation3", name = "navigation3-ui", version.ref = "navigation3" }
+androidx-lifecycle-viewmodel-navigation3 = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-navigation3", version.ref = "androidxLifecycleNavigation3" }
 
 # Glance AppWidgets
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }

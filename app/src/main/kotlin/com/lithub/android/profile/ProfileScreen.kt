@@ -2,7 +2,6 @@ package com.lithub.android.profile
 
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,8 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -72,8 +69,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -129,10 +131,6 @@ fun ProfileScreen(
         val message = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearStatusMessage()
-    }
-
-    BackHandler(enabled = showSettings) {
-        showSettings = false
     }
 
     val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -507,15 +505,36 @@ private fun EditorialIdentityHeader(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val imagePreviewer = LocalImagePreviewer.current
+                val rawAvatarUrl = detail?.avatarUrl?.takeIf { it.isNotBlank() } ?: user.avatarUrl
+                val previewableAvatarUrl = remember(rawAvatarUrl, user.login) {
+                    val resolved = rawAvatarUrl.takeIf { it.isNotBlank() }
+                        ?: user.login.takeIf { it.isNotBlank() }?.let { "https://github.com/$it.png?size=512" }
+                    resolved?.let(::upgradeAvatarUrlForPreview)
+                }
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LitHubAvatar(
-                        avatarUrl = detail?.avatarUrl?.takeIf { it.isNotBlank() } ?: user.avatarUrl,
+                        avatarUrl = rawAvatarUrl,
                         fallbackName = displayName,
                         size = 56.dp,
+                        onClick = if (imagePreviewer != null && previewableAvatarUrl != null) {
+                            {
+                                imagePreviewer(
+                                    MediaPreviewRequest(
+                                        imageUrl = previewableAvatarUrl,
+                                        title = displayName,
+                                        sourceUrl = previewableAvatarUrl,
+                                        applySvgDarkModeAdaptation = false,
+                                    ),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
 
                     Column(
@@ -990,10 +1009,9 @@ private fun SavedRepliesBottomSheet(
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
 
-    ModalBottomSheet(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier
@@ -1100,16 +1118,15 @@ private fun SavedRepliesBottomSheet(
 
             LitHubHairlineDivider()
 
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("Reply title") },
                 placeholder = { Text("e.g. LGTM / Request logs") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
             )
-            OutlinedTextField(
+            LitHubOutlinedTextField(
                 value = body,
                 onValueChange = { body = it },
                 label = { Text("Reply body") },
@@ -1117,7 +1134,6 @@ private fun SavedRepliesBottomSheet(
                 minLines = 2,
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
             )
             Button(
                 onClick = {
