@@ -676,6 +676,52 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
+    fun `parseCodeFenceNode and parseCodeBlockNode strip list item indentation while preserving relative indent`() {
+        val parser = MarkdownParser(GFMFlavourDescriptor())
+
+        fun findFirstNode(node: org.intellij.markdown.ast.ASTNode, type: org.intellij.markdown.IElementType): org.intellij.markdown.ast.ASTNode? {
+            if (node.type == type) return node
+            for (child in node.children) {
+                findFirstNode(child, type)?.let { return it }
+            }
+            return null
+        }
+
+        val listFenceMd = """
+            5. Set up environment variable for ASAN:
+               ```bash
+               export ASAN_OPTIONS=new_delete_type_mismatch=0
+               if true; then
+                   echo ok
+               fi
+               ```
+        """.trimIndent()
+        val listFenceTree = parser.buildMarkdownTreeFromString(listFenceMd)
+        val listFenceNode = requireNotNull(findFirstNode(listFenceTree, MarkdownElementTypes.CODE_FENCE))
+        val parsedListFence = parseCodeFenceNode(listFenceMd, listFenceNode)
+        assertEquals("bash", parsedListFence.language)
+        assertEquals(
+            "export ASAN_OPTIONS=new_delete_type_mismatch=0\nif true; then\n    echo ok\nfi",
+            parsedListFence.code,
+        )
+
+        val listIndentedCodeMd = """
+            6. Set up environment variable for ASAN:
+
+                   set ASAN_OPTIONS=new_delete_type_mismatch=0
+                     echo nested
+        """.trimIndent()
+        val listIndentedTree = parser.buildMarkdownTreeFromString(listIndentedCodeMd)
+        val listBlockNode = requireNotNull(findFirstNode(listIndentedTree, MarkdownElementTypes.CODE_BLOCK))
+        val parsedListBlock = parseCodeBlockNode(listIndentedCodeMd, listBlockNode)
+        assertNull(parsedListBlock.language)
+        assertEquals(
+            "set ASAN_OPTIONS=new_delete_type_mismatch=0\n  echo nested",
+            parsedListBlock.code,
+        )
+    }
+
+    @Test
     fun `pathological backticks and unclosed html tags complete in linear time`() {
         // Warm up JVM before timing pathological inputs.
         preprocessGitHubMarkdownSections("`warmup` <a href=\"https://example.com\">link</a>")

@@ -116,6 +116,7 @@ private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
 private const val MAX_MARKDOWN_CACHE_ENTRIES = 48
 private val CopyButtonShape = RoundedCornerShape(6.dp)
+private val NestedCodeBlockShape = RoundedCornerShape(8.dp)
 private val TableScreenshotShape = RoundedCornerShape(4.dp)
 private val TableBadgeShape = RoundedCornerShape(3.dp)
 
@@ -753,6 +754,74 @@ internal data class ParsedCodeBlock(
     val language: String?,
 )
 
+private fun lineStartOffset(content: String, offset: Int): Int {
+    if (offset <= 0) return 0
+    val prevNewline = content.lastIndexOf('\n', offset - 1)
+    return if (prevNewline < 0) 0 else prevNewline + 1
+}
+
+private fun visualColumn(content: String, lineStart: Int, endOffset: Int): Int {
+    var col = 0
+    val safeEnd = endOffset.coerceAtMost(content.length)
+    for (i in lineStart until safeEnd) {
+        col = if (content[i] == '\t') col + (4 - (col % 4)) else col + 1
+    }
+    return col
+}
+
+private fun leadingSpaceColumns(line: String, startColumn: Int = 0): Int {
+    var col = startColumn
+    var added = 0
+    for (ch in line) {
+        when (ch) {
+            ' ' -> {
+                col += 1
+                added += 1
+            }
+
+            '\t' -> {
+                val tabWidth = 4 - (col % 4)
+                col += tabWidth
+                added += tabWidth
+            }
+
+            else -> break
+        }
+    }
+    return added
+}
+
+private fun stripLeadingColumns(line: String, columnsToStrip: Int, startColumn: Int = 0): String {
+    if (columnsToStrip <= 0 || line.isEmpty()) return line
+    var stripped = 0
+    var col = startColumn
+    var index = 0
+    while (index < line.length && stripped < columnsToStrip) {
+        when (line[index]) {
+            ' ' -> {
+                stripped += 1
+                col += 1
+                index += 1
+            }
+
+            '\t' -> {
+                val tabWidth = 4 - (col % 4)
+                val remaining = columnsToStrip - stripped
+                if (tabWidth <= remaining) {
+                    stripped += tabWidth
+                    col += tabWidth
+                    index += 1
+                } else {
+                    return " ".repeat(tabWidth - remaining) + line.substring(index + 1)
+                }
+            }
+
+            else -> break
+        }
+    }
+    return if (index == 0) line else line.substring(index)
+}
+
 internal fun parseCodeFenceNode(content: String, node: ASTNode): ParsedCodeBlock {
     val children = node.children
     val lang = children
@@ -767,13 +836,28 @@ internal fun parseCodeFenceNode(content: String, node: ASTNode): ParsedCodeBlock
     if (firstEolIndex < 0 || firstEolIndex + 1 >= children.size) {
         return ParsedCodeBlock(code = "", language = lang)
     }
+    val fenceStartNode = children.firstOrNull { it.type == MarkdownTokenTypes.CODE_FENCE_START }
+    val fenceColumn = if (fenceStartNode != null) {
+        val fenceLineStart = lineStartOffset(content, fenceStartNode.startOffset)
+        visualColumn(content, fenceLineStart, fenceStartNode.startOffset)
+    } else {
+        0
+    }
+
     val endFenceIndex = children.indexOfLast { it.type == MarkdownTokenTypes.CODE_FENCE_END }
     val limit = if (endFenceIndex > firstEolIndex) endFenceIndex else children.size
     val sb = StringBuilder()
     for (i in (firstEolIndex + 1) until limit) {
         val child = children[i]
         when (child.type) {
-            MarkdownTokenTypes.CODE_FENCE_CONTENT -> sb.append(child.getTextInNode(content))
+            MarkdownTokenTypes.CODE_FENCE_CONTENT -> {
+                val raw = child.getTextInNode(content).toString()
+                val childLineStart = lineStartOffset(content, child.startOffset)
+                val childColumn = visualColumn(content, childLineStart, child.startOffset)
+                val indentToStrip = (fenceColumn - childColumn).coerceAtLeast(0)
+                sb.append(stripLeadingColumns(raw, indentToStrip, childColumn))
+            }
+
             MarkdownTokenTypes.EOL -> sb.append('\n')
         }
     }
@@ -782,17 +866,36 @@ internal fun parseCodeFenceNode(content: String, node: ASTNode): ParsedCodeBlock
 }
 
 internal fun parseCodeBlockNode(content: String, node: ASTNode): ParsedCodeBlock {
+    val isTopLevel = node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE
+    val targetColumn = if (isTopLevel) {
+        4
+    } else {
+        var minTotalColumn = Int.MAX_VALUE
+        for (child in node.children) {
+            if (child.type == MarkdownTokenTypes.CODE_LINE) {
+                val line = child.getTextInNode(content).toString()
+                if (line.isNotBlank()) {
+                    val lineStart = lineStartOffset(content, child.startOffset)
+                    val childColumn = visualColumn(content, lineStart, child.startOffset)
+                    val totalIndent = childColumn + leadingSpaceColumns(line, childColumn)
+                    if (totalIndent < minTotalColumn) {
+                        minTotalColumn = totalIndent
+                    }
+                }
+            }
+        }
+        if (minTotalColumn == Int.MAX_VALUE) 4 else minTotalColumn
+    }
+
     val sb = StringBuilder()
     for (child in node.children) {
         when (child.type) {
             MarkdownTokenTypes.CODE_LINE -> {
                 val line = child.getTextInNode(content).toString()
-                val stripped = when {
-                    line.startsWith("    ") -> line.substring(4)
-                    line.startsWith("\t") -> line.substring(1)
-                    else -> line
-                }
-                sb.append(stripped)
+                val lineStart = lineStartOffset(content, child.startOffset)
+                val childColumn = visualColumn(content, lineStart, child.startOffset)
+                val indentToStrip = (targetColumn - childColumn).coerceAtLeast(0)
+                sb.append(stripLeadingColumns(line, indentToStrip, childColumn))
             }
 
             MarkdownTokenTypes.EOL -> sb.append('\n')
@@ -866,77 +969,136 @@ private fun LitHubMarkdownCodeBlock(
         }
     }
 
-    Column(
-        modifier = Modifier
+    val isFullBleed = bleedHorizontal > 0.dp
+    val contentHorizontalPad = if (isFullBleed) edgeHorizontalPadding else 12.dp
+    val hasLanguage = !parsed.language.isNullOrBlank()
+    val isSingleLine = !parsed.code.contains('\n')
+
+    val containerModifier = if (isFullBleed) {
+        Modifier
             .fillMaxWidth()
             .bleedHorizontal(bleedHorizontal)
             .clip(RectangleShape)
-            .background(extended.codeWell, RectangleShape),
-    ) {
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+            .background(extended.codeWell, RectangleShape)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(NestedCodeBlockShape)
+            .background(extended.codeWell, NestedCodeBlockShape)
+            .border(0.5.dp, extended.hairline, NestedCodeBlockShape)
+    }
+
+    @Composable
+    fun CopyCodeButton() {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = edgeHorizontalPadding, vertical = 4.dp),
+                .clip(CopyButtonShape)
+                .clickable(enabled = parsed.code.isNotEmpty()) {
+                    if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        copied = true
+                    }
+                }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (!parsed.language.isNullOrBlank()) {
+            Icon(
+                imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                contentDescription = if (copied) "Copied" else "Copy code",
+                modifier = Modifier.size(16.dp),
+                tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (copied) {
                 Text(
-                    text = parsed.language,
+                    text = "Copied",
+                    style = LitHubMonoMetaTextStyle,
+                    color = extended.emerald,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+
+    Column(modifier = containerModifier) {
+        if (isFullBleed) {
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+        }
+        if (hasLanguage) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = contentHorizontalPad, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = parsed.language.orEmpty(),
                     style = LitHubMonoMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
-            } else {
-                Spacer(modifier = Modifier.width(1.dp))
+                CopyCodeButton()
             }
-            Row(
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+            Box(
                 modifier = Modifier
-                    .clip(CopyButtonShape)
-                    .clickable(enabled = parsed.code.isNotEmpty()) {
-                        if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            copied = true
-                        }
-                    }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = contentHorizontalPad,
+                        vertical = if (isFullBleed) 12.dp else 10.dp,
+                    ),
             ) {
-                Icon(
-                    imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                    contentDescription = if (copied) "Copied" else "Copy code",
-                    modifier = Modifier.size(16.dp),
-                    tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (copied) {
+                SelectionContainer {
                     Text(
-                        text = "Copied",
-                        style = LitHubMonoMetaTextStyle,
-                        color = extended.emerald,
-                        maxLines = 1,
+                        text = highlighted,
+                        style = LitHubCodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = false,
                     )
                 }
             }
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = edgeHorizontalPadding, vertical = 12.dp),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = highlighted,
-                    style = LitHubCodeTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false,
-                )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = if (isSingleLine) Alignment.CenterVertically else Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(
+                            start = contentHorizontalPad,
+                            top = if (isFullBleed) 12.dp else 10.dp,
+                            bottom = if (isFullBleed) 12.dp else 10.dp,
+                            end = 8.dp,
+                        ),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = highlighted,
+                            style = LitHubCodeTextStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier.padding(
+                        top = if (isSingleLine) 4.dp else 6.dp,
+                        bottom = if (isSingleLine) 4.dp else 6.dp,
+                        end = (contentHorizontalPad - 6.dp).coerceAtLeast(4.dp),
+                    ),
+                ) {
+                    CopyCodeButton()
+                }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+        if (isFullBleed) {
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+        }
     }
 }
 
