@@ -58,7 +58,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -66,8 +69,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val StatusPillShape = RoundedCornerShape(4.dp)
-private val CodeBlockShape = RoundedCornerShape(6.dp)
-private val SnackbarShape = RoundedCornerShape(6.dp)
+private val CodeBlockShape = LitHubCodeShape
+private val SnackbarShape = LitHubCardShape
 
 enum class LitHubStatusTone {
     OPEN,
@@ -565,14 +568,22 @@ fun LitHubSnackbar(
     snackbarData: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
+    val isDark = LitHubTheme.extendedColors.isDark
+    val isPureBlack = LitHubTheme.isPureBlack
+    val containerColor = when {
+        isPureBlack -> Color(0xFF1A1E26)
+        isDark -> Color(0xFF212632)
+        else -> Color(0xFF161B24)
+    }
+    val contentColor = Color(0xFFF4F6FA)
+    val actionColor = Color(0xFF58A6FF)
     Snackbar(
         snackbarData = snackbarData,
         modifier = modifier,
         shape = SnackbarShape,
-        containerColor = MaterialTheme.colorScheme.onSurface,
-        contentColor = extended.cardSurface,
-        actionColor = MaterialTheme.colorScheme.primaryContainer,
-        dismissActionContentColor = extended.cardSurface,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        actionColor = actionColor,
+        dismissActionContentColor = contentColor,
     )
 }

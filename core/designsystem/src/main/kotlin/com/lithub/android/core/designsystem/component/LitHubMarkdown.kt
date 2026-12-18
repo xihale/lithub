@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -607,9 +608,26 @@ private fun LitHubMarkdownCore(
 ) {
     val extended = LitHubTheme.extendedColors
     val fallbackUriHandler = LocalUriHandler.current
+    val externalImagePreviewer = LocalImagePreviewer.current
+    var localPreviewRequest by remember { mutableStateOf<MediaPreviewRequest?>(null) }
 
-    val uriHandler = remember(onLinkClick, onUserClick, fallbackUriHandler) {
-        createMarkdownUriHandler(onLinkClick, onUserClick, fallbackUriHandler)
+    val imagePreviewer: (MediaPreviewRequest) -> Unit = remember(externalImagePreviewer) {
+        { request ->
+            if (externalImagePreviewer != null) {
+                externalImagePreviewer(request)
+            } else {
+                localPreviewRequest = request
+            }
+        }
+    }
+
+    val uriHandler = remember(onLinkClick, onUserClick, fallbackUriHandler, imagePreviewer) {
+        createMarkdownUriHandler(
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+            fallbackUriHandler = fallbackUriHandler,
+            onImagePreview = imagePreviewer,
+        )
     }
 
     val colors = markdownColor(
@@ -708,7 +726,10 @@ private fun LitHubMarkdownCore(
         )
     }
 
-    CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+    CompositionLocalProvider(
+        LocalUriHandler provides uriHandler,
+        LocalImagePreviewer provides imagePreviewer,
+    ) {
         Markdown(
             content = content,
             colors = colors,
@@ -719,6 +740,13 @@ private fun LitHubMarkdownCore(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = contentHorizontalPadding),
+        )
+    }
+
+    localPreviewRequest?.let { request ->
+        LitHubImageViewerDialog(
+            request = request,
+            onDismiss = { localPreviewRequest = null },
         )
     }
 }
@@ -1577,6 +1605,7 @@ private fun TableCellImage(
     val context = LocalContext.current
     val isDark = LitHubTheme.extendedColors.isDark
     val svgAdaptationMode = LocalSvgAdaptationMode.current
+    val imagePreviewer = LocalImagePreviewer.current
     val iconPx = with(LocalDensity.current) { TABLE_ICON_HEIGHT.roundToPx().coerceAtLeast(18) }
     val isAllowedUrl = remember(image.url) { isAllowedRemoteImageUrl(image.url) }
     var loadFailed by remember(image.url) { mutableStateOf(false) }
@@ -1584,10 +1613,23 @@ private fun TableCellImage(
     val safeLinkUrl = remember(image.linkUrl) {
         image.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
     }
-    val clickModifier = if (safeLinkUrl != null) {
+    val fallbackClickModifier = if (safeLinkUrl != null) {
         Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
     } else {
         Modifier
+    }
+    val imageClickModifier = when {
+        imagePreviewer != null -> Modifier.clickable {
+            imagePreviewer(
+                MediaPreviewRequest(
+                    imageUrl = image.url,
+                    title = image.alt.ifBlank { extractMediaTitleFromUrl(image.url) },
+                    sourceUrl = safeLinkUrl,
+                ),
+            )
+        }
+        safeLinkUrl != null -> Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
+        else -> Modifier
     }
 
     if (!isAllowedUrl || loadFailed) {
@@ -1596,7 +1638,7 @@ private fun TableCellImage(
                 text = image.alt,
                 style = fallbackStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = clickModifier,
+                modifier = fallbackClickModifier,
             )
         }
         return
@@ -1650,7 +1692,7 @@ private fun TableCellImage(
         },
         modifier = sizeModifier
             .clip(clipShape)
-            .then(clickModifier),
+            .then(imageClickModifier),
     )
 }
 
@@ -1763,6 +1805,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         val context = LocalContext.current
         val isDark = LitHubTheme.extendedColors.isDark
         val svgAdaptationMode = LocalSvgAdaptationMode.current
+        val imagePreviewer = LocalImagePreviewer.current
         val request = remember(link, context, isDark, svgAdaptationMode) {
             ImageRequest.Builder(context)
                 .data(link)
@@ -1770,9 +1813,26 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
                 .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
                 .build()
         }
+        val imageModifier = if (imagePreviewer != null) {
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember(link) { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    imagePreviewer(
+                        MediaPreviewRequest(
+                            imageUrl = link,
+                            title = extractMediaTitleFromUrl(link),
+                        ),
+                    )
+                }
+        } else {
+            Modifier.fillMaxWidth()
+        }
         return ImageData(
             painter = rememberAsyncImagePainter(model = request),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = imageModifier,
             contentScale = ContentScale.Fit,
         )
     }
@@ -1798,6 +1858,7 @@ internal fun createMarkdownUriHandler(
     onLinkClick: ((String) -> Unit)?,
     onUserClick: ((String) -> Unit)?,
     fallbackUriHandler: UriHandler,
+    onImagePreview: ((MediaPreviewRequest) -> Unit)? = null,
 ): UriHandler = object : UriHandler {
     override fun openUri(uri: String) {
         val trimmed = uri.trim()
@@ -1811,6 +1872,29 @@ internal fun createMarkdownUriHandler(
                 onLinkClick?.invoke(profileUrl) ?: runCatching { fallbackUriHandler.openUri(profileUrl) }
             }
         } else if (isAllowedMarkdownUri(trimmed)) {
+            if (onImagePreview != null) {
+                val blobRawImageUrl = resolveGitHubBlobToRawImageUrl(trimmed)
+                if (blobRawImageUrl != null) {
+                    onImagePreview(
+                        MediaPreviewRequest(
+                            imageUrl = blobRawImageUrl,
+                            title = extractMediaTitleFromUrl(blobRawImageUrl),
+                            sourceUrl = trimmed,
+                        ),
+                    )
+                    return
+                }
+                if (isLikelyImageUrl(trimmed)) {
+                    onImagePreview(
+                        MediaPreviewRequest(
+                            imageUrl = trimmed,
+                            title = extractMediaTitleFromUrl(trimmed),
+                            sourceUrl = trimmed,
+                        ),
+                    )
+                    return
+                }
+            }
             onLinkClick?.invoke(trimmed) ?: runCatching { fallbackUriHandler.openUri(trimmed) }
         }
     }

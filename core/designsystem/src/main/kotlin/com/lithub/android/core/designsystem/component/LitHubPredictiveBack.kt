@@ -1,6 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,6 +27,22 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/**
+ * Standardized system-back interceptor for in-screen transient modes (e.g., active search mode,
+ * multi-select triage mode, diff line-range selection) that are not separate Navigation 3 entries
+ * and should exit cleanly without shrinking/revealing a parent screen.
+ *
+ * For full-screen in-screen subpages or overlays that reveal parent content during edge-swipe
+ * gestures, use [LitHubPredictiveBackContainer] instead.
+ */
+@Composable
+fun LitHubBackHandler(
+    enabled: Boolean = true,
+    onBack: () -> Unit,
+) {
+    BackHandler(enabled = enabled, onBack = onBack)
+}
 
 /**
  * Predictive-back container for full-screen overlays and in-screen subpages that are not

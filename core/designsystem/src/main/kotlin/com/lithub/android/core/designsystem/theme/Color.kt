@@ -105,6 +105,7 @@ val LitHubLightColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFDDE4EE),
     outline = ThingsLightMutedInk,
     outlineVariant = ThingsLightHairline,
+    surfaceTint = Color.Transparent,
 )
 
 val LitHubDarkColorScheme = darkColorScheme(
@@ -137,6 +138,7 @@ val LitHubDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B3340),
     outline = ThingsDarkMutedInk,
     outlineVariant = ThingsDarkHairline,
+    surfaceTint = Color.Transparent,
 )
 
 @Immutable
