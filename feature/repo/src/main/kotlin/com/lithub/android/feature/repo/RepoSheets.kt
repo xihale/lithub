@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -48,7 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -327,15 +334,16 @@ internal fun CodeBrowserSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
+        val selectedFile = browserState.selectedFile
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (selectedFile != null) Modifier.fillMaxHeight(0.88f) else Modifier)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val selectedFile = browserState.selectedFile
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -415,7 +423,10 @@ internal fun CodeBrowserSheet(
                 selectedFile != null -> {
                     CodeFileViewerCard(
                         codeFile = selectedFile,
-                        onOpenUrl = onOpenInBrowser,
+                        onCopyFile = { onCopyFile(selectedFile.lines.joinToString("\n")) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                     )
                 }
 
@@ -569,30 +580,187 @@ private fun CodeDirectoryRow(
 @Composable
 private fun CodeFileViewerCard(
     codeFile: CodeFile,
-    onOpenUrl: (String) -> Unit,
+    onCopyFile: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val fencedMarkdown = remember(codeFile.path, codeFile.language, codeFile.lines) {
-        val rawContent = codeFile.lines.joinToString("\n")
-        val ext = codeFile.language
+    val extended = LitHubTheme.extendedColors
+    val shape = RoundedCornerShape(14.dp)
+    val horizontalScrollState = rememberScrollState()
+    val languageLabel = remember(codeFile.path, codeFile.language) {
+        codeFile.language
             .takeIf { it.isNotBlank() && !it.equals("text", ignoreCase = true) }
-            ?: codeFile.path.substringAfterLast('.', missingDelimiterValue = "")
-        // Choose a fence longer than any backtick run in content
-        val fence = if (rawContent.contains("```")) "````" else "```"
-        "$fence$ext\n$rawContent\n$fence"
+            ?: codeFile.path.substringAfterLast('.', missingDelimiterValue = "").ifBlank { "text" }
+    }
+    val lineCount = codeFile.lines.size
+    val gutterWidth = remember(lineCount) {
+        when {
+            lineCount >= 10000 -> 52.dp
+            lineCount >= 1000 -> 44.dp
+            lineCount >= 100 -> 36.dp
+            else -> 28.dp
+        }
     }
 
-    LitHubGroupedCard(
-        contentPadding = PaddingValues(12.dp),
+    val keywordColor = MaterialTheme.colorScheme.primary
+    val stringColor = extended.emerald
+    val commentColor = extended.textTertiary
+    val numberColor = extended.amber
+    val annotationColor = extended.purple
+    val defaultColor = MaterialTheme.colorScheme.onSurface
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(extended.codeWell)
+            .border(0.5.dp, extended.hairline, shape),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 480.dp)
-                .verticalScroll(rememberScrollState()),
+                .background(extended.surfaceInset)
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            LitHubMarkdown(
-                markdown = fencedMarkdown,
-                onLinkClick = onOpenUrl,
+            Text(
+                text = "${languageLabel.uppercase(Locale.US)} · $lineCount ${if (lineCount == 1) "line" else "lines"}",
+                style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onCopyFile,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Copy",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+            itemsIndexed(
+                items = codeFile.lines,
+                key = { index, _ -> index },
+            ) { index, line ->
+                val highlighted = remember(
+                    line,
+                    languageLabel,
+                    keywordColor,
+                    stringColor,
+                    commentColor,
+                    numberColor,
+                    annotationColor,
+                    defaultColor,
+                ) {
+                    highlightCodeLine(
+                        line = line,
+                        keywordColor = keywordColor,
+                        stringColor = stringColor,
+                        commentColor = commentColor,
+                        numberColor = numberColor,
+                        annotationColor = annotationColor,
+                        defaultColor = defaultColor,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 1.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = (index + 1).toString(),
+                        style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                        color = extended.textTertiary,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .widthIn(min = gutterWidth)
+                            .padding(start = 10.dp, end = 10.dp, top = 1.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(horizontalScrollState)
+                            .padding(end = 14.dp),
+                    ) {
+                        Text(
+                            text = highlighted,
+                            style = LitHubCodeTextStyle,
+                            color = defaultColor,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val CodeKeywords = setOf(
+    "fun", "val", "var", "class", "object", "interface", "enum", "sealed", "data",
+    "private", "public", "internal", "protected", "override", "suspend", "inline",
+    "return", "if", "else", "when", "for", "while", "try", "catch", "finally", "throw",
+    "import", "package", "true", "false", "null", "this", "super", "companion",
+    "const", "let", "function", "async", "await", "export", "default", "from", "type",
+    "def", "lambda", "pass", "yield", "with", "as", "in", "is", "not", "and", "or",
+    "struct", "impl", "fn", "pub", "mod", "use", "match", "mut", "static", "void",
+    "int", "long", "boolean", "string", "float", "double", "new", "extends", "implements",
+)
+
+private val CodeTokenRegex = Regex(
+    """(//.*$|#.*$|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[A-Za-z_][A-Za-z0-9_]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)""",
+)
+
+private fun highlightCodeLine(
+    line: String,
+    keywordColor: Color,
+    stringColor: Color,
+    commentColor: Color,
+    numberColor: Color,
+    annotationColor: Color,
+    defaultColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    if (line.isEmpty()) return@buildAnnotatedString
+    append(line)
+    addStyle(SpanStyle(color = defaultColor), 0, line.length)
+    CodeTokenRegex.findAll(line).forEach { match ->
+        val token = match.value
+        val range = match.range
+        val color = when {
+            token.startsWith("//") || token.startsWith("#") || token.startsWith("/*") -> commentColor
+            token.startsWith("\"") || token.startsWith("'") -> stringColor
+            token.startsWith("@") -> annotationColor
+            token.first().isDigit() -> numberColor
+            token in CodeKeywords -> keywordColor
+            else -> null
+        }
+        if (color != null) {
+            addStyle(
+                style = SpanStyle(
+                    color = color,
+                    fontWeight = if (color == keywordColor) FontWeight.Medium else null,
+                ),
+                start = range.first,
+                end = range.last + 1,
             )
         }
     }
@@ -1649,6 +1817,9 @@ internal fun RepoActionsSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoReleasesSheet(
+    owner: String,
+    repoName: String,
+    branch: String,
     state: RepoReleasesSheetState,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -1656,6 +1827,14 @@ internal fun RepoReleasesSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val baseRawImageUrl = remember(owner, repoName, branch) {
+        val ref = branch.ifBlank { "HEAD" }
+        "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
+    }
+    val baseWebUrl = remember(owner, repoName, branch) {
+        val ref = branch.ifBlank { "HEAD" }
+        "https://github.com/$owner/$repoName/blob/$ref/"
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1704,6 +1883,8 @@ internal fun RepoReleasesSheet(
                             ReleaseCard(
                                 release = release,
                                 isLatest = release.id == latestReleaseId,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
                                 onOpenUrl = onOpenUrl,
                                 onUserClick = onUserClick,
                             )
@@ -1719,6 +1900,8 @@ internal fun RepoReleasesSheet(
 private fun ReleaseCard(
     release: ReleaseItem,
     isLatest: Boolean,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
 ) {
@@ -1755,13 +1938,12 @@ private fun ReleaseCard(
                 if (release.htmlUrl.isNotBlank()) {
                     IconButton(
                         onClick = { onOpenUrl(release.htmlUrl) },
-                        modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.OpenInNew,
                             contentDescription = "Open release in browser",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -1790,6 +1972,8 @@ private fun ReleaseCard(
                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 LitHubMarkdown(
                     markdown = release.body,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
                     onLinkClick = onOpenUrl,
                     onUserClick = onUserClick,
                 )

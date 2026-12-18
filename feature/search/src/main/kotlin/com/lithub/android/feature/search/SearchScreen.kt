@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -122,7 +124,7 @@ fun SearchScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchCodeScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
@@ -188,50 +190,66 @@ fun SearchCodeScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (uiState.query.isBlank()) {
-                ExploreDiscoveryFeed(
-                    recentSearches = uiState.recentSearches,
-                    trendingRepos = uiState.trendingRepos,
-                    isTrendingLoading = uiState.isTrendingLoading,
-                    trendingError = uiState.trendingError,
-                    onSelectRecent = { term ->
-                        focusManager.clearFocus()
-                        viewModel.submitQuery(term)
-                    },
-                    onRemoveRecent = viewModel::removeRecentSearch,
-                    onClearRecent = viewModel::clearRecentSearches,
-                    onSelectTopic = { topic ->
-                        focusManager.clearFocus()
-                        viewModel.submitQuery(topic, forceReposScope = true)
-                    },
-                    onOpenRepo = onOpenRepo,
-                    onUserClick = onUserClick,
-                    onRetryTrending = viewModel::retryTrending,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+            val isPullRefreshing = if (uiState.query.isBlank()) {
+                uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
             } else {
-                ActiveSearchResultsPane(
-                    uiState = uiState,
-                    onRetry = viewModel::retrySearch,
-                    onClearQuery = viewModel::clearQuery,
-                    onOpenRepo = onOpenRepo,
-                    onUserClick = onUserClick,
-                    onIssueClick = { issue ->
-                        if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
-                            onIssueClick(issue.owner, issue.repo, issue.number)
-                        } else {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Unable to open issue #${issue.number}")
+                uiState.isLoading && uiState.hasSearched
+            }
+
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing,
+                onRefresh = {
+                    if (uiState.query.isBlank()) {
+                        viewModel.retryTrending()
+                    } else {
+                        viewModel.retrySearch()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (uiState.query.isBlank()) {
+                    ExploreDiscoveryFeed(
+                        recentSearches = uiState.recentSearches,
+                        trendingRepos = uiState.trendingRepos,
+                        isTrendingLoading = uiState.isTrendingLoading,
+                        trendingError = uiState.trendingError,
+                        onSelectRecent = { term ->
+                            focusManager.clearFocus()
+                            viewModel.submitQuery(term)
+                        },
+                        onRemoveRecent = viewModel::removeRecentSearch,
+                        onClearRecent = viewModel::clearRecentSearches,
+                        onSelectTopic = { topic ->
+                            focusManager.clearFocus()
+                            viewModel.submitQuery(topic, forceReposScope = true)
+                        },
+                        onOpenRepo = onOpenRepo,
+                        onUserClick = onUserClick,
+                        onRetryTrending = viewModel::retryTrending,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ActiveSearchResultsPane(
+                        uiState = uiState,
+                        onRetry = viewModel::retrySearch,
+                        onClearQuery = viewModel::clearQuery,
+                        onOpenRepo = onOpenRepo,
+                        onUserClick = onUserClick,
+                        onIssueClick = { issue ->
+                            if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
+                                onIssueClick(issue.owner, issue.repo, issue.number)
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Unable to open issue #${issue.number}")
+                                }
                             }
-                        }
-                    },
-                    onOpenPr = onOpenPr,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+                        },
+                        onOpenPr = onOpenPr,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 

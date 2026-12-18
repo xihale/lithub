@@ -91,6 +91,8 @@ fun DiffReviewScreen(
     repoFullName: String,
     prNumber: Int,
     onBack: () -> Unit = {},
+    onUserClick: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DiffReviewViewModel = hiltViewModel(),
 ) {
@@ -213,12 +215,24 @@ fun DiffReviewScreen(
                                 key = { idx, hunk -> "${currentFile.path}-hunk-$idx-${hunk.header}" },
                                 contentType = { _, _ -> "diff-hunk" },
                             ) { _, hunk ->
+                                val baseRawImageUrl = remember(repoFullName) {
+                                    repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://raw.githubusercontent.com/$it/HEAD/"
+                                    }
+                                }
+                                val baseWebUrl = remember(repoFullName) {
+                                    repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://github.com/$it/blob/HEAD/"
+                                    }
+                                }
                                 DiffHunkCard(
                                     hunk = hunk,
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
                                     activeComposerLine = uiState.activeComposerLine,
                                     composerDraft = uiState.composerDraft,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
                                     onLineClick = { lineNum -> viewModel.openLineComposer(lineNum) },
                                     onReplyToComment = { comment ->
                                         viewModel.openLineComposer(comment.lineNumber, replyTo = comment.authorLogin)
@@ -227,6 +241,8 @@ fun DiffReviewScreen(
                                     onComposerDraftChange = viewModel::updateComposerDraft,
                                     onDismissComposer = viewModel::dismissLineComposer,
                                     onSubmitInlineComment = viewModel::submitInlineComment,
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
                                 )
                             }
                         }
@@ -568,12 +584,16 @@ private fun DiffHunkCard(
     wrapLines: Boolean,
     activeComposerLine: Int?,
     composerDraft: String,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     onLineClick: (Int) -> Unit,
     onReplyToComment: (InlineReviewComment) -> Unit,
     onToggleResolve: (String) -> Unit,
     onComposerDraftChange: (String) -> Unit,
     onDismissComposer: () -> Unit,
     onSubmitInlineComment: () -> Unit,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val shape = MaterialTheme.shapes.medium
@@ -671,8 +691,12 @@ private fun DiffHunkCard(
                             segment.comments.forEach { comment ->
                                 InlineReviewCommentCard(
                                     comment = comment,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
                                     onReply = { onReplyToComment(comment) },
                                     onToggleResolve = { onToggleResolve(comment.id) },
+                                    onUserClick = onUserClick,
+                                    onOpenUrl = onOpenUrl,
                                 )
                             }
                         }
@@ -932,8 +956,12 @@ private fun pairLinesForSplitView(lines: List<DiffLine>): List<SplitRow> {
 @Composable
 private fun InlineReviewCommentCard(
     comment: InlineReviewComment,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     onReply: () -> Unit,
     onToggleResolve: () -> Unit,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(comment.createdAtRelative) {
@@ -967,11 +995,13 @@ private fun InlineReviewCommentCard(
                         avatarUrl = githubAvatarUrl(comment.authorLogin),
                         fallbackName = comment.authorLogin,
                         size = 24.dp,
+                        onClick = { onUserClick(comment.authorLogin) },
                     )
                     Text(
                         text = comment.authorLogin,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.clickable { onUserClick(comment.authorLogin) },
                     )
                     if (relativeTime.isNotBlank()) {
                         Text(
@@ -999,6 +1029,10 @@ private fun InlineReviewCommentCard(
 
             LitHubMarkdown(
                 markdown = comment.body,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
             )
 
             Row(

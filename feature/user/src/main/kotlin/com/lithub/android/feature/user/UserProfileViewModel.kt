@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
@@ -275,7 +276,7 @@ class UserProfileViewModel @Inject constructor(
                         it.copy(
                             profile = currentProfile,
                             isFollowPending = false,
-                            snackbarMessage = error.message ?: "Unable to update follow status",
+                            snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }
                 },
@@ -313,7 +314,7 @@ class UserProfileViewModel @Inject constructor(
                         if (it.selectedGist?.id == gist.id) {
                             it.copy(
                                 isLoadingGistDetail = false,
-                                gistDetailError = error.message ?: "Failed to load gist files",
+                                gistDetailError = GitHubErrorFormatter.format(error),
                             )
                         } else {
                             it
@@ -468,7 +469,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingProfile = false,
-                        profileError = error.message ?: "Failed to load user profile",
+                        profileError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -497,7 +498,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingRepos = false,
-                        reposError = error.message ?: "Failed to load repositories",
+                        reposError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -525,7 +526,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingEvents = false,
-                        eventsError = error.message ?: "Failed to load public activity",
+                        eventsError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -553,7 +554,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingStarred = false,
-                        starredError = error.message ?: "Failed to load starred repositories",
+                        starredError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -581,7 +582,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingFollowers = false,
-                        followersError = error.message ?: "Failed to load followers",
+                        followersError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -609,7 +610,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingFollowing = false,
-                        followingError = error.message ?: "Failed to load following",
+                        followingError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -637,7 +638,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingGists = false,
-                        gistsError = error.message ?: "Failed to load public gists",
+                        gistsError = GitHubErrorFormatter.format(error),
                     )
                 }
             },

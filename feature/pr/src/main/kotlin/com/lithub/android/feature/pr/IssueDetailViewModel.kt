@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,12 +96,12 @@ class IssueDetailViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = if (state.issue == null) {
-                                error.message ?: "Could not load issue #$issueNumber"
+                                GitHubErrorFormatter.format(error)
                             } else {
                                 null
                             },
                             snackbarMessage = if (state.issue != null) {
-                                error.message ?: "Unable to refresh issue #$issueNumber"
+                                GitHubErrorFormatter.format(error)
                             } else {
                                 null
                             },
@@ -153,7 +154,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarMessage = error.message ?: "Failed to post comment",
+                            snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }
                 }
@@ -191,7 +192,7 @@ class IssueDetailViewModel @Inject constructor(
                         current.copy(
                             reactionCounts = reverted,
                             userReactedContents = current.userReactedContents - content,
-                            snackbarMessage = error.message ?: "Failed to add reaction",
+                            snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }
                 }
@@ -252,7 +253,7 @@ class IssueDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isSavingEdit = false,
-                        snackbarMessage = error.message ?: "Failed to update issue",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }
@@ -292,7 +293,7 @@ class IssueDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarMessage = error.message ?: "Failed to update issue state",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }

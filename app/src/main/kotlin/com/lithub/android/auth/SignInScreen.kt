@@ -49,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -220,6 +221,60 @@ fun SignInScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                if (authState is AuthState.Error) {
+                                    val extended = LitHubTheme.extendedColors
+                                    val isSessionExpired = authState.message.contains("expired", ignoreCase = true) ||
+                                        authState.message.contains("session", ignoreCase = true) ||
+                                        authState.message.contains("sign in again", ignoreCase = true) ||
+                                        authState.message.contains("401", ignoreCase = true)
+                                    val bannerAccent = if (isSessionExpired) extended.amber else MaterialTheme.colorScheme.error
+                                    val bannerBg = if (isSessionExpired) {
+                                        extended.amberContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                    }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = bannerBg,
+                                        border = BorderStroke(0.5.dp, bannerAccent.copy(alpha = 0.35f)),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = LitHubIcons.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = bannerAccent,
+                                                modifier = Modifier
+                                                    .padding(top = 1.dp)
+                                                    .size(18.dp),
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = if (isSessionExpired) "Session expired" else "Sign-in needed",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Text(
+                                                    text = authState.message,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Button(
                                     onClick = {
                                         if (effectiveClientId.isNotBlank()) {
@@ -240,16 +295,6 @@ fun SignInScreen(
                                     Text(
                                         text = "Sign in with GitHub",
                                         style = MaterialTheme.typography.titleSmall,
-                                    )
-                                }
-
-                                if (authState is AuthState.Error) {
-                                    Text(
-                                        text = authState.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 8.dp),
                                     )
                                 }
                             }

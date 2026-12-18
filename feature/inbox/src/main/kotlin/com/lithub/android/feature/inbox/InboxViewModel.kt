@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -107,11 +108,12 @@ class InboxViewModel @Inject constructor(
                     statusState.update { it.copy(isRefreshing = false, errorMessage = null) }
                 }
                 .onFailure { error ->
+                    val message = GitHubErrorFormatter.format(error)
                     statusState.update {
                         it.copy(
                             isRefreshing = false,
-                            errorMessage = error.message ?: "Unable to refresh notifications",
-                            snackbarMessage = error.message ?: "Refresh failed",
+                            errorMessage = message,
+                            snackbarMessage = message,
                         )
                     }
                 }
@@ -127,7 +129,7 @@ class InboxViewModel @Inject constructor(
             repository.markNotificationReadResult(notificationId)
                 .onFailure { error ->
                     statusState.update {
-                        it.copy(snackbarMessage = error.message ?: "Failed to mark notification read")
+                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                     }
                 }
         }
@@ -142,7 +144,7 @@ class InboxViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     statusState.update {
-                        it.copy(snackbarMessage = error.message ?: "Failed to mark all notifications read")
+                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                     }
                 }
         }
@@ -176,7 +178,7 @@ class InboxViewModel @Inject constructor(
                 .onFailure { error ->
                     pendingDoneIds.update { it - notificationId }
                     statusState.update {
-                        it.copy(snackbarMessage = error.message ?: "Failed to mark notification done")
+                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                     }
                 }
         }
@@ -192,7 +194,7 @@ class InboxViewModel @Inject constructor(
                 .onFailure { error ->
                     pendingDoneIds.update { it - item.id }
                     statusState.update {
-                        it.copy(snackbarMessage = error.message ?: "Failed to mute thread")
+                        it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                     }
                 }
         }

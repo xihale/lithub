@@ -14,6 +14,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,7 +27,9 @@ private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataSt
 class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tokenCrypto: TokenCrypto,
-) : TokenProvider {
+) : TokenProvider, AuthSessionStore {
+
+    private val tokenMutex = Mutex()
 
     @Volatile
     private var cachedToken: String? = null
@@ -60,11 +64,11 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
-    val oauthClientIdFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
+    override val oauthClientIdFlow: Flow<String?> = context.litHubDataStore.data.map { prefs ->
         prefs[Keys.OAUTH_CLIENT_ID]?.takeIf { it.isNotBlank() }
     }
 
-    val cachedUserFlow: Flow<GitHubUser?> = context.litHubDataStore.data.map { prefs ->
+    override val cachedUserFlow: Flow<GitHubUser?> = context.litHubDataStore.data.map { prefs ->
         val login = prefs[Keys.USER_LOGIN]?.takeIf { it.isNotBlank() } ?: return@map null
         GitHubUser(
             login = login,
@@ -82,21 +86,23 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun setAccessToken(token: String?) {
+    override suspend fun setAccessToken(token: String?) {
         val normalized = token?.takeIf { it.isNotBlank() }
-        context.litHubDataStore.edit { prefs ->
-            prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
-            if (normalized == null) {
-                prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
-            } else {
-                prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized)
+        tokenMutex.withLock {
+            context.litHubDataStore.edit { prefs ->
+                prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
+                if (normalized == null) {
+                    prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
+                } else {
+                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized)
+                }
             }
+            cachedToken = normalized
+            tokenLoaded = true
         }
-        cachedToken = normalized
-        tokenLoaded = true
     }
 
-    suspend fun setOAuthClientId(clientId: String?) {
+    override suspend fun setOAuthClientId(clientId: String?) {
         val trimmed = clientId?.trim()
         context.litHubDataStore.edit { prefs ->
             if (trimmed.isNullOrEmpty()) {
@@ -107,7 +113,7 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun setCachedUser(user: GitHubUser?) {
+    override suspend fun setCachedUser(user: GitHubUser?) {
         context.litHubDataStore.edit { prefs ->
             if (user == null) {
                 prefs.remove(Keys.USER_LOGIN)
@@ -127,7 +133,13 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
-    suspend fun clearAuthSession() {
+    override suspend fun clearAuthSession() {
+        tokenMutex.withLock {
+            clearAuthSessionLocked()
+        }
+    }
+
+    private suspend fun clearAuthSessionLocked() {
         cachedToken = null
         tokenLoaded = true
         context.litHubDataStore.edit { prefs ->
@@ -148,20 +160,23 @@ class UserPreferencesDataStore @Inject constructor(
 
     override suspend fun getAccessToken(): String? {
         if (tokenLoaded) return cachedToken
-        val prefs = context.litHubDataStore.data.first()
-        val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
-        if (encrypted.isNullOrBlank()) {
-            cachedToken = null
-            tokenLoaded = true
-            return null
+        return tokenMutex.withLock {
+            if (tokenLoaded) return@withLock cachedToken
+            val prefs = context.litHubDataStore.data.first()
+            val encrypted = prefs[Keys.ENCRYPTED_ACCESS_TOKEN]
+            if (encrypted.isNullOrBlank()) {
+                cachedToken = null
+                tokenLoaded = true
+                return@withLock null
+            }
+            val decrypted = tokenCrypto.decrypt(encrypted)
+            if (decrypted == null) {
+                clearAuthSessionLocked()
+            } else {
+                cachedToken = decrypted
+                tokenLoaded = true
+            }
+            decrypted
         }
-        val decrypted = tokenCrypto.decrypt(encrypted)
-        if (decrypted == null) {
-            clearAuthSession()
-        } else {
-            cachedToken = decrypted
-            tokenLoaded = true
-        }
-        return decrypted
     }
 }

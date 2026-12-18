@@ -310,8 +310,20 @@ fun PrDetailScreen(
                             }
 
                             item(key = "pr-description", contentType = "pr-description") {
+                                val baseRawImageUrl = remember(loadedPr.repoFullName) {
+                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://raw.githubusercontent.com/$it/HEAD/"
+                                    }
+                                }
+                                val baseWebUrl = remember(loadedPr.repoFullName) {
+                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://github.com/$it/blob/HEAD/"
+                                    }
+                                }
                                 PrDescriptionCard(
                                     pr = loadedPr,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
                                     reactions = uiState.descriptionReactions,
                                     isReactedByUser = { emoji ->
                                         uiState.isReactedByUser(
@@ -337,8 +349,20 @@ fun PrDetailScreen(
                                 contentType = { "timeline-comment" },
                             ) { comment ->
                                 val reactions = uiState.reactionsFor(comment.id, comment.reactions)
+                                val baseRawImageUrl = remember(loadedPr.repoFullName) {
+                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://raw.githubusercontent.com/$it/HEAD/"
+                                    }
+                                }
+                                val baseWebUrl = remember(loadedPr.repoFullName) {
+                                    loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                        "https://github.com/$it/blob/HEAD/"
+                                    }
+                                }
                                 TimelineCommentCard(
                                     comment = comment,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
                                     reactions = reactions,
                                     isReactedByUser = { emoji ->
                                         uiState.isReactedByUser(comment.id, emoji)
@@ -661,8 +685,11 @@ private fun PrHeaderBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
+                pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+            }
             LitHubAvatar(
-                avatarUrl = githubAvatarUrl(pr.authorLogin),
+                avatarUrl = prAvatarUrl,
                 fallbackName = pr.authorLogin,
                 size = 24.dp,
                 onClick = { onUserClick(pr.authorLogin) },
@@ -874,6 +901,8 @@ private fun CheckRunRow(item: PrCheckRunItem) {
 @Composable
 private fun PrDescriptionCard(
     pr: PullRequestDetail,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     reactions: Map<String, Int>,
     isReactedByUser: (String) -> Boolean,
     onToggleReaction: (String) -> Unit,
@@ -883,6 +912,9 @@ private fun PrDescriptionCard(
     val extended = LitHubTheme.extendedColors
     val relativeCreatedAt = remember(pr.createdAtRelative) {
         formatRelativeTime(pr.createdAtRelative)
+    }
+    val authorAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
+        pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
     }
 
     LitHubGroupedCard(
@@ -899,7 +931,7 @@ private fun PrDescriptionCard(
                 modifier = Modifier.weight(1f),
             ) {
                 LitHubAvatar(
-                    avatarUrl = githubAvatarUrl(pr.authorLogin),
+                    avatarUrl = authorAvatarUrl,
                     fallbackName = pr.authorLogin,
                     size = 28.dp,
                     onClick = { onUserClick(pr.authorLogin) },
@@ -933,6 +965,8 @@ private fun PrDescriptionCard(
         } else {
             LitHubMarkdown(
                 markdown = pr.body,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
             )
@@ -964,6 +998,8 @@ private fun PrDescriptionCard(
 @Composable
 private fun TimelineCommentCard(
     comment: TimelineComment,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     reactions: Map<String, Int>,
     isReactedByUser: (String) -> Boolean,
     onToggleReaction: (String) -> Unit,
@@ -975,6 +1011,9 @@ private fun TimelineCommentCard(
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(comment.createdAtRelative) {
         formatRelativeTime(comment.createdAtRelative)
+    }
+    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
+        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }
 
     LitHubGroupedCard(
@@ -992,7 +1031,7 @@ private fun TimelineCommentCard(
                 modifier = Modifier.weight(1f),
             ) {
                 LitHubAvatar(
-                    avatarUrl = githubAvatarUrl(comment.authorLogin),
+                    avatarUrl = commentAvatarUrl,
                     fallbackName = comment.authorLogin,
                     size = 28.dp,
                     onClick = { onUserClick(comment.authorLogin) },
@@ -1030,6 +1069,8 @@ private fun TimelineCommentCard(
 
         LitHubMarkdown(
             markdown = comment.body,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
             onLinkClick = onOpenUrl,
             onUserClick = onUserClick,
         )

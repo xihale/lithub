@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CreateRepoRequest
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -155,11 +156,12 @@ class TodayViewModel @Inject constructor(
                     localState.update { it.copy(isRefreshing = false, errorMessage = null) }
                 }
                 .onFailure { error ->
+                    val message = GitHubErrorFormatter.format(error)
                     localState.update {
                         it.copy(
                             isRefreshing = false,
-                            errorMessage = error.message ?: "Unable to refresh from GitHub",
-                            quickFeedbackMessage = error.message ?: "Refresh failed",
+                            errorMessage = message,
+                            quickFeedbackMessage = message,
                         )
                     }
                 }
@@ -252,7 +254,7 @@ class TodayViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isSubmittingIssue = false,
-                        quickFeedbackMessage = error.message ?: "Failed to create issue",
+                        quickFeedbackMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }
@@ -321,7 +323,7 @@ class TodayViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isCreatingRepo = false,
-                        quickFeedbackMessage = error.message ?: "Failed to create repository",
+                        quickFeedbackMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }

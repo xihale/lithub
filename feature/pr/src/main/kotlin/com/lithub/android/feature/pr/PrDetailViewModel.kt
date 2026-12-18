@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -236,7 +237,7 @@ class PrDetailViewModel @Inject constructor(
                         content = apiContent,
                     ).onFailure { error ->
                         localState.update {
-                            it.copy(snackbarMessage = error.message ?: "Failed to sync reaction")
+                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                         }
                     }
                 }
@@ -290,7 +291,7 @@ class PrDetailViewModel @Inject constructor(
                 .onFailure { error ->
                     localState.update {
                         it.copy(
-                            snackbarMessage = error.message ?: "Failed to post comment",
+                            snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }
                 }
@@ -337,7 +338,7 @@ class PrDetailViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
-                        snackbarMessage = error.message ?: "Failed to merge PR #$number",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }
@@ -377,7 +378,7 @@ class PrDetailViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarMessage = error.message ?: "Failed to update PR #$number",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }
@@ -410,7 +411,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isLoadingCommits = false,
-                            commitsError = error.message ?: "Unable to load commits",
+                            commitsError = GitHubErrorFormatter.format(error),
                         )
                     }
                 }
@@ -448,7 +449,7 @@ class PrDetailViewModel @Inject constructor(
                         }
                     }.onFailure { error ->
                         localState.update {
-                            it.copy(snackbarMessage = error.message ?: "Failed to approve PR #$number")
+                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                         }
                     }
                 }
@@ -469,7 +470,7 @@ class PrDetailViewModel @Inject constructor(
                         }
                     }.onFailure { error ->
                         localState.update {
-                            it.copy(snackbarMessage = error.message ?: "Failed to request changes on #$number")
+                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                         }
                     }
                 }

@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by repository.observeThemeMode()
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
+                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val isDark = when (themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
@@ -231,13 +231,20 @@ private fun LitHubApp(authRepository: AuthRepository) {
 
 private fun openUrl(context: Context, rawUrl: String) {
     val trimmed = rawUrl.trim()
-    if (trimmed.isEmpty()) return
-    val normalized = if (trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true)
-    ) {
-        trimmed
-    } else {
-        "https://$trimmed"
+    if (trimmed.isEmpty() || trimmed.startsWith("#")) return
+    if (trimmed.startsWith("mailto:", ignoreCase = true)) {
+        runCatching {
+            val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(emailIntent)
+        }
+        return
+    }
+    val normalized = when {
+        trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
+        else -> return
     }
     val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return
     try {
@@ -515,6 +522,12 @@ private fun LitHubAppShell() {
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
                                 onBack = popBack,
+                                onUserClick = { username ->
+                                    if (username.isNotBlank()) {
+                                        pushDetail(UserProfileRoute(username))
+                                    }
+                                },
+                                onOpenUrl = { url -> openUrl(context, url) },
                             )
                         }
                     }

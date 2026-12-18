@@ -1,5 +1,7 @@
 package com.lithub.android.feature.repo
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +92,7 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -145,21 +149,39 @@ fun RepoOverviewScreen(
     val coroutineScope = rememberCoroutineScope()
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
-    val openUrl: (String) -> Unit = remember(onOpenUrl, uriHandler) {
+    val openUrl: (String) -> Unit = remember(onOpenUrl, context, uriHandler) {
         { rawUrl ->
             val trimmed = rawUrl.trim()
-            if (trimmed.isNotEmpty()) {
-                val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-                    trimmed
-                } else {
-                    "https://$trimmed"
-                }
-                if (onOpenUrl === DefaultOpenUrl) {
-                    runCatching { uriHandler.openUri(normalized) }
-                } else {
-                    onOpenUrl(normalized)
+            if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                when {
+                    trimmed.startsWith("mailto:", ignoreCase = true) -> {
+                        if (onOpenUrl === DefaultOpenUrl) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed)))
+                            }
+                        } else {
+                            onOpenUrl(trimmed)
+                        }
+                    }
+                    trimmed.startsWith("http://", ignoreCase = true) ||
+                        trimmed.startsWith("https://", ignoreCase = true) -> {
+                        if (onOpenUrl === DefaultOpenUrl) {
+                            runCatching { uriHandler.openUri(trimmed) }
+                        } else {
+                            onOpenUrl(trimmed)
+                        }
+                    }
+                    !trimmed.contains("://") && !trimmed.contains(":") -> {
+                        val normalized = "https://$trimmed"
+                        if (onOpenUrl === DefaultOpenUrl) {
+                            runCatching { uriHandler.openUri(normalized) }
+                        } else {
+                            onOpenUrl(normalized)
+                        }
+                    }
                 }
             }
         }
@@ -338,9 +360,13 @@ fun RepoOverviewScreen(
                     val baseRawImageUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
                         "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${uiState.activeBranch}/"
                     }
+                    val baseWebUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
+                        "https://github.com/${repo.owner}/${repo.name}/blob/${uiState.activeBranch}/"
+                    }
                     val readmeBlocks = rememberParsedMarkdown(
                         markdown = uiState.effectiveReadme,
                         baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
                     )
 
                     LazyColumn(
@@ -384,7 +410,7 @@ fun RepoOverviewScreen(
                                                     )
                                                 }.onFailure { error ->
                                                     snackbarHostState.showSnackbar(
-                                                        error.message ?: "Failed to update watch status",
+                                                        GitHubErrorFormatter.format(error),
                                                     )
                                                 }
                                             }
@@ -428,8 +454,33 @@ fun RepoOverviewScreen(
                                 onLinkClick = openUrl,
                                 onUserClick = onUserClick,
                                 baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 4.dp),
                             )
+                        } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
+                            item(key = "repo_readme_error", contentType = "readme_error") {
+                                LitHubGroupedCard(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "Couldn't load README",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = repo.readmeError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(onClick = viewModel::refresh) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                }
+                            }
                         } else if (!uiState.isLoadingReadme && uiState.effectiveReadme.isBlank()) {
                             item(key = "repo_readme_empty", contentType = "readme_empty") {
                                 LitHubGroupedCard(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp)) {
@@ -488,7 +539,7 @@ fun RepoOverviewScreen(
                                     }
                                 }.onFailure { error ->
                                     snackbarHostState.showSnackbar(
-                                        error.message ?: "Failed to fork repository",
+                                        GitHubErrorFormatter.format(error),
                                     )
                                 }
                             }
@@ -568,7 +619,7 @@ fun RepoOverviewScreen(
                         result.onSuccess { number ->
                             snackbarHostState.showSnackbar("Created issue #$number")
                         }.onFailure { error ->
-                            snackbarHostState.showSnackbar(error.message ?: "Failed to create issue")
+                            snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
                         }
                     }
                 }
@@ -625,6 +676,9 @@ fun RepoOverviewScreen(
 
     if (uiState.releasesSheet.isOpen) {
         RepoReleasesSheet(
+            owner = resolvedOwner,
+            repoName = resolvedName,
+            branch = uiState.activeBranch,
             state = uiState.releasesSheet,
             onRetry = viewModel::loadReleases,
             onOpenUrl = openUrl,

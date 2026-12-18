@@ -17,6 +17,7 @@ interface TokenProvider {
 @Singleton
 class GitHubAuthInterceptor @Inject constructor(
     private val tokenProvider: TokenProvider,
+    private val unauthorizedEventBus: UnauthorizedEventBus,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val token = if (tokenProvider.isTokenCacheReady()) {
@@ -25,13 +26,25 @@ class GitHubAuthInterceptor @Inject constructor(
             tokenProvider.getCachedAccessToken()
                 ?: runBlocking { tokenProvider.getAccessToken() }
         }
-        val requestBuilder = chain.request().newBuilder()
-            .header("Accept", "application/vnd.github+json")
+        val originalRequest = chain.request()
+        val requestBuilder = originalRequest.newBuilder()
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "LitHub-Android/1.0")
-        if (!token.isNullOrBlank()) {
-            requestBuilder.header("Authorization", "Bearer $token")
+        if (originalRequest.header("Accept") == null) {
+            requestBuilder.header("Accept", "application/vnd.github+json")
         }
-        return chain.proceed(requestBuilder.build())
+        val sanitizedToken = token?.trim()?.takeIf { candidate ->
+            candidate.isNotEmpty() && candidate.all { it in '\u0021'..'\u007e' }
+        }
+        if (sanitizedToken != null) {
+            requestBuilder.header("Authorization", "Bearer $sanitizedToken")
+        }
+        val request = requestBuilder.build()
+        val hadAuthorization = !request.header("Authorization").isNullOrBlank()
+        val response = chain.proceed(request)
+        if (hadAuthorization && response.code == 401) {
+            unauthorizedEventBus.notifyUnauthorized()
+        }
+        return response
     }
 }

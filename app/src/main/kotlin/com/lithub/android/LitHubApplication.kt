@@ -9,6 +9,7 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.svg.SvgDecoder
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
@@ -43,6 +44,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .components {
+                add(SvgDecoder.Factory())
                 add(
                     OkHttpNetworkFetcherFactory(
                         callFactory = {

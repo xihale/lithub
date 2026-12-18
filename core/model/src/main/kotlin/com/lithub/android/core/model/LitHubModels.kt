@@ -64,6 +64,7 @@ data class RepoSummary(
     val ownerAvatarUrl: String = "",
     val licenseName: String? = null,
     val homepage: String? = null,
+    val readmeError: String? = null,
 ) {
     val fullName: String get() = "$owner/$name"
 }
@@ -95,6 +96,7 @@ data class TimelineComment(
     val createdAtRelative: String,
     val reactions: Map<String, Int> = emptyMap(),
     val isPendingSync: Boolean = false,
+    val authorAvatarUrl: String = "",
 )
 
 @Serializable
@@ -116,6 +118,7 @@ data class PullRequestDetail(
     val labels: List<String> = emptyList(),
     val comments: List<TimelineComment> = emptyList(),
     val isReviewRequested: Boolean = false,
+    val authorAvatarUrl: String = "",
 )
 
 @Serializable

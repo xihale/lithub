@@ -7,6 +7,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.ReleaseItem
@@ -362,8 +363,9 @@ class RepoViewModel @Inject constructor(
                 val branchesResult = branchesDeferred.await()
                 val tagsResult = tagsDeferred.await()
 
-                val error = branchesResult.exceptionOrNull()?.message
-                    ?: tagsResult.exceptionOrNull()?.message
+                val error = (branchesResult.exceptionOrNull() ?: tagsResult.exceptionOrNull())?.let {
+                    GitHubErrorFormatter.format(it)
+                }
 
                 sheetStates.update {
                     it.copy(
@@ -476,7 +478,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Failed to load directory",
+                            errorMessage = GitHubErrorFormatter.format(error),
                         ),
                     )
                 }
@@ -520,7 +522,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Failed to load file",
+                            errorMessage = GitHubErrorFormatter.format(error),
                         ),
                     )
                 }
@@ -612,7 +614,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         issuesSheet = it.issuesSheet.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Failed to load issues",
+                            errorMessage = GitHubErrorFormatter.format(error),
                         ),
                     )
                 }
@@ -716,7 +718,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         pullRequestsSheet = it.pullRequestsSheet.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Failed to load pull requests",
+                            errorMessage = GitHubErrorFormatter.format(error),
                         ),
                     )
                 }
@@ -788,7 +790,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         commitsSheet = it.commitsSheet.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "Failed to load commits",
+                            errorMessage = GitHubErrorFormatter.format(error),
                         ),
                     )
                 }
@@ -826,7 +828,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             commitsSheet = it.commitsSheet.copy(
                                 isLoadingDetail = false,
-                                detailErrorMessage = error.message ?: "Failed to load commit diff",
+                                detailErrorMessage = GitHubErrorFormatter.format(error),
                             ),
                         )
                     }
@@ -884,7 +886,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             releasesSheet = it.releasesSheet.copy(
                                 isLoading = false,
-                                errorMessage = error.message ?: "Failed to load releases",
+                                errorMessage = GitHubErrorFormatter.format(error),
                             ),
                         )
                     }
@@ -949,7 +951,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(
                                 isLoadingContributors = false,
-                                errorMessage = error.message ?: "Failed to load contributors",
+                                errorMessage = GitHubErrorFormatter.format(error),
                             ),
                         )
                     }
@@ -980,7 +982,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(
                                 isLoadingStargazers = false,
-                                errorMessage = error.message ?: "Failed to load stargazers",
+                                errorMessage = GitHubErrorFormatter.format(error),
                             ),
                         )
                     }

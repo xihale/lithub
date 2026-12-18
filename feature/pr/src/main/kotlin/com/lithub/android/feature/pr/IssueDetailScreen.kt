@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -215,8 +216,16 @@ fun IssueDetailScreen(
                         }
 
                         item(key = "issue-body") {
+                            val baseRawImageUrl = remember(owner, repo) {
+                                "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                            }
+                            val baseWebUrl = remember(owner, repo) {
+                                "https://github.com/$owner/$repo/blob/HEAD/"
+                            }
                             IssueBodyCard(
                                 issue = issue,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
                                 reactionCounts = uiState.reactionCounts,
                                 userReactedContents = uiState.userReactedContents,
                                 onUserClick = onUserClick,
@@ -250,8 +259,16 @@ fun IssueDetailScreen(
                                 items = issue.comments,
                                 key = { it.id },
                             ) { comment ->
+                                val baseRawImageUrl = remember(owner, repo) {
+                                    "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                                }
+                                val baseWebUrl = remember(owner, repo) {
+                                    "https://github.com/$owner/$repo/blob/HEAD/"
+                                }
                                 IssueCommentCard(
                                     comment = comment,
+                                    baseRawImageUrl = baseRawImageUrl,
+                                    baseWebUrl = baseWebUrl,
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                     onReplyClick = { viewModel.startReply(comment.authorLogin) },
@@ -539,6 +556,8 @@ private fun IssueHeaderCard(
 @Composable
 private fun IssueBodyCard(
     issue: IssueDetail,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     reactionCounts: Map<String, Int>,
     userReactedContents: Set<String>,
     onUserClick: (String) -> Unit,
@@ -557,6 +576,8 @@ private fun IssueBodyCard(
         } else {
             LitHubMarkdown(
                 markdown = issue.body,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
             )
@@ -569,42 +590,51 @@ private fun IssueBodyCard(
                 .height(0.5.dp)
                 .background(extended.hairline),
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             IssueReactionSpecs.forEach { spec ->
                 val count = reactionCounts[spec.apiContent] ?: reactionCounts[spec.emoji] ?: 0
                 val reacted = spec.apiContent in userReactedContents
-                Surface(
-                    onClick = { onReact(spec.apiContent) },
-                    shape = CircleShape,
-                    color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
-                    border = BorderStroke(
-                        width = 0.5.dp,
-                        color = if (reacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else extended.cardBorder,
-                    ),
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "React with ${spec.emoji}",
+                        ) { onReact(spec.apiContent) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 30.dp)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Surface(
+                        shape = CircleShape,
+                        color = if (reacted) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
+                        border = BorderStroke(
+                            width = 0.5.dp,
+                            color = if (reacted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else extended.cardBorder,
+                        ),
                     ) {
-                        Text(text = spec.emoji, fontSize = 13.sp)
-                        if (count > 0) {
-                            Text(
-                                text = count.toString(),
-                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                                color = if (reacted) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 32.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(text = spec.emoji, fontSize = 13.sp)
+                            if (count > 0) {
+                                Text(
+                                    text = count.toString(),
+                                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                    color = if (reacted) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -616,12 +646,17 @@ private fun IssueBodyCard(
 @Composable
 private fun IssueCommentCard(
     comment: TimelineComment,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onReplyClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = remember(comment.createdAtRelative) { formatRelativeTime(comment.createdAtRelative) }
+    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
+        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
+    }
 
     LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
         Row(
@@ -630,7 +665,7 @@ private fun IssueCommentCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LitHubAvatar(
-                avatarUrl = githubAvatarUrl(comment.authorLogin),
+                avatarUrl = commentAvatarUrl,
                 fallbackName = comment.authorLogin,
                 size = 28.dp,
                 onClick = { onUserClick(comment.authorLogin) },
@@ -688,6 +723,8 @@ private fun IssueCommentCard(
 
         LitHubMarkdown(
             markdown = comment.body,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
             onLinkClick = onOpenUrl,
             onUserClick = onUserClick,
         )

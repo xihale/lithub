@@ -1,13 +1,16 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.AuthSessionStore
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.OAuthClientIdProvider
 import com.lithub.android.core.network.PkceHelper
+import com.lithub.android.core.network.UnauthorizedEventBus
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,19 +26,44 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import retrofit2.HttpException
 import timber.log.Timber
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DefaultAuthRepository @Inject constructor(
+class DefaultAuthRepository internal constructor(
     private val oauthApi: Lazy<GitHubOAuthApi>,
     private val apiService: GitHubApiService,
-    private val preferences: UserPreferencesDataStore,
+    private val preferences: AuthSessionStore,
     private val litHubRepository: LitHubRepository,
     private val clientIdProvider: Optional<OAuthClientIdProvider>,
+    private val unauthorizedEventBus: UnauthorizedEventBus,
+    private val scope: CoroutineScope,
+    autoStart: Boolean,
 ) : AuthRepository {
+
+    @Inject
+    constructor(
+        oauthApi: Lazy<GitHubOAuthApi>,
+        apiService: GitHubApiService,
+        preferences: UserPreferencesDataStore,
+        litHubRepository: LitHubRepository,
+        clientIdProvider: Optional<OAuthClientIdProvider>,
+        unauthorizedEventBus: UnauthorizedEventBus,
+    ) : this(
+        oauthApi = oauthApi,
+        apiService = apiService,
+        preferences = preferences,
+        litHubRepository = litHubRepository,
+        clientIdProvider = clientIdProvider,
+        unauthorizedEventBus = unauthorizedEventBus,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        autoStart = true,
+    )
 
     private data class PendingPkceSession(
         val clientId: String,
@@ -44,7 +72,7 @@ class DefaultAuthRepository @Inject constructor(
         val redirectUri: String,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sessionMutex = Mutex()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Restoring)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -61,12 +89,25 @@ class DefaultAuthRepository @Inject constructor(
     private var pendingPkce: PendingPkceSession? = null
 
     init {
-        scope.launch {
-            restoreSession()
+        if (autoStart) {
+            scope.launch {
+                restoreSession()
+            }
+            scope.launch {
+                observeUnauthorizedEvents()
+            }
         }
     }
 
-    private suspend fun restoreSession() {
+    internal suspend fun observeUnauthorizedEvents() {
+        unauthorizedEventBus.events.collect {
+            if (_authState.value is AuthState.SignedIn) {
+                handleUnauthorizedSession()
+            }
+        }
+    }
+
+    internal suspend fun restoreSession() {
         val token = preferences.getAccessToken()
         if (token.isNullOrBlank()) {
             _authState.value = AuthState.SignedOut
@@ -75,22 +116,32 @@ class DefaultAuthRepository @Inject constructor(
         val cachedUser = preferences.cachedUserFlow.first()
         if (cachedUser != null) {
             _authState.value = AuthState.SignedIn(cachedUser)
-            scope.launch { litHubRepository.refreshAll() }
         }
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
             preferences.setCachedUser(remoteUser)
             _authState.value = AuthState.SignedIn(remoteUser)
-            if (cachedUser == null) {
-                scope.launch { litHubRepository.refreshAll() }
-            }
+            scope.launch { litHubRepository.refreshAll() }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             Timber.w(error, "Unable to refresh GitHub user profile on startup")
-            if (cachedUser == null) {
+            if (error is HttpException && error.code() == 401) {
+                handleUnauthorizedSession()
+            } else if (cachedUser == null) {
                 preferences.clearAuthSession()
                 litHubRepository.clearLocalData()
                 _authState.value = AuthState.SignedOut
             }
+        }
+    }
+
+    private suspend fun handleUnauthorizedSession() {
+        sessionMutex.withLock {
+            cancelPollingInternal()
+            pendingPkce = null
+            preferences.clearAuthSession()
+            litHubRepository.clearLocalData()
+            _authState.value = AuthState.Error(SESSION_EXPIRED_MESSAGE)
         }
     }
 
@@ -110,7 +161,7 @@ class DefaultAuthRepository @Inject constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Device code request failed")
-            _authState.value = AuthState.Error(error.message ?: "Failed to start GitHub Device Flow.")
+            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
             return
         }
 
@@ -251,7 +302,7 @@ class DefaultAuthRepository @Inject constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "PKCE token exchange failed")
-            _authState.value = AuthState.Error(error.message ?: "Failed to exchange OAuth code.")
+            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
             return
         }
 
@@ -270,6 +321,10 @@ class DefaultAuthRepository @Inject constructor(
         val trimmed = token.trim()
         if (trimmed.isEmpty()) {
             _authState.value = AuthState.Error("Personal access token cannot be empty.")
+            return
+        }
+        if (!trimmed.all { it in '\u0021'..'\u007e' }) {
+            _authState.value = AuthState.Error("Personal access token contains invalid characters.")
             return
         }
         cancelPollingInternal()
@@ -302,9 +357,7 @@ class DefaultAuthRepository @Inject constructor(
             if (error is CancellationException) throw error
             Timber.w(error, "Failed to validate GitHub access token")
             preferences.clearAuthSession()
-            _authState.value = AuthState.Error(
-                error.message ?: "Unable to verify GitHub credentials.",
-            )
+            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
         }
     }
 
@@ -320,6 +373,11 @@ class DefaultAuthRepository @Inject constructor(
     private fun cancelPollingInternal() {
         pollingJob?.cancel()
         pollingJob = null
+    }
+
+    companion object {
+        const val SESSION_EXPIRED_MESSAGE: String =
+            "Your GitHub session has expired or was revoked. Please sign in again."
     }
 }
 

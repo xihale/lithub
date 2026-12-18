@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -297,7 +298,7 @@ class DiffReviewViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isSubmittingInlineComment = false,
-                        snackbarMessage = error.message ?: "Failed to post inline comment",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }
@@ -369,7 +370,7 @@ class DiffReviewViewModel @Inject constructor(
             }.onFailure { error ->
                 localState.update {
                     it.copy(
-                        snackbarMessage = error.message ?: "Failed to submit review",
+                        snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
             }

@@ -20,6 +20,7 @@ import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
@@ -79,6 +80,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import retrofit2.HttpException
 import timber.log.Timber
 import java.nio.charset.StandardCharsets
 import java.time.Duration
@@ -219,11 +221,17 @@ class DefaultLitHubRepository @Inject constructor(
             val readmeDeferred = async {
                 runCatching {
                     val dto = apiService.getRepoReadme(owner, name)
-                    decodeGitHubBase64(dto.content, dto.encoding)
-                }.onFailure { error ->
+                    decodeGitHubBase64(dto.content, dto.encoding) to (null as String?)
+                }.getOrElse { error ->
                     if (error is CancellationException) throw error
-                    Timber.d(error, "No README available for %s/%s", owner, name)
-                }.getOrNull()
+                    if (error is HttpException && error.code() == 404) {
+                        Timber.d(error, "No README available for %s/%s", owner, name)
+                        null to null
+                    } else {
+                        Timber.w(error, "Failed to fetch README for %s/%s", owner, name)
+                        null to GitHubErrorFormatter.format(error)
+                    }
+                }
             }
             val subscriptionDeferred = async {
                 if (!hasToken) {
@@ -245,7 +253,9 @@ class DefaultLitHubRepository @Inject constructor(
                 subscriptionDeferred.cancel()
                 return@coroutineScope existing?.toModel()
             }
-            val readmeText = readmeDeferred.await() ?: existing?.readmePreview.orEmpty()
+            val (fetchedReadme, fetchedReadmeError) = readmeDeferred.await()
+            val readmeText = fetchedReadme ?: existing?.readmePreview.orEmpty()
+            val readmeError = if (readmeText.isBlank()) fetchedReadmeError else null
             val isWatching = subscriptionDeferred.await()
 
             val summary = remoteRepo.toSummary(
@@ -253,6 +263,7 @@ class DefaultLitHubRepository @Inject constructor(
                 isStarred = existing?.isStarred ?: false,
                 readmePreview = readmeText,
                 isWatching = isWatching,
+                readmeError = readmeError,
             )
             repoDao.upsertAll(listOf(summary.toEntity()))
             summary
@@ -511,7 +522,8 @@ class DefaultLitHubRepository @Inject constructor(
         )
 
         if (body.isNotBlank()) {
-            val cachedLogin = preferences.cachedUserFlow.first()?.login ?: "you"
+            val cachedUser = preferences.cachedUserFlow.first()
+            val cachedLogin = cachedUser?.login ?: "you"
             val reviewComment = TimelineComment(
                 id = "review-${System.currentTimeMillis()}",
                 authorLogin = cachedLogin,
@@ -522,6 +534,7 @@ class DefaultLitHubRepository @Inject constructor(
                 },
                 body = body.trim(),
                 createdAtRelative = "Just now",
+                authorAvatarUrl = cachedUser?.avatarUrl.orEmpty(),
             )
             val key = prCacheKey(repoFullName, prNumber)
             prDetailsCache.update { cache ->
@@ -1404,6 +1417,7 @@ private fun GitHubRepoDto.toSummary(
     isStarred: Boolean = false,
     readmePreview: String = "",
     isWatching: Boolean = false,
+    readmeError: String? = null,
 ): RepoSummary {
     val lang = language ?: "Unknown"
     return RepoSummary(
@@ -1428,10 +1442,11 @@ private fun GitHubRepoDto.toSummary(
         licenseName = license?.spdxId?.takeIf { it.isNotBlank() && it != "NOASSERTION" }
             ?: license?.name?.takeIf { it.isNotBlank() },
         homepage = homepage?.takeIf { it.isNotBlank() },
+        readmeError = readmeError,
     )
 }
 
-private fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail {
+internal fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail {
     val repoFullName = repositoryUrl.substringAfter("/repos/", missingDelimiterValue = "")
     val prState = when {
         draft -> PrState.DRAFT
@@ -1456,10 +1471,11 @@ private fun GitHubSearchIssueItemDto.toPullRequestSummary(): PullRequestDetail {
         labels = labels.map { it.name },
         comments = emptyList(),
         isReviewRequested = false,
+        authorAvatarUrl = user.avatarUrl,
     )
 }
 
-private fun GitHubPullRequestDto.toPullRequestDetail(
+internal fun GitHubPullRequestDto.toPullRequestDetail(
     repoFullName: String,
     comments: List<TimelineComment>,
     checks: PrCheckSummary,
@@ -1488,10 +1504,11 @@ private fun GitHubPullRequestDto.toPullRequestDetail(
         labels = labels.map { it.name },
         comments = comments,
         isReviewRequested = false,
+        authorAvatarUrl = user.avatarUrl,
     )
 }
 
-private fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = TimelineComment(
+internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = TimelineComment(
     id = id.toString(),
     authorLogin = user.login,
     authorRole = authorAssociation
@@ -1501,6 +1518,7 @@ private fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = Timelin
         .orEmpty(),
     body = body.orEmpty(),
     createdAtRelative = formatRelativeIsoTime(createdAt),
+    authorAvatarUrl = user.avatarUrl,
 )
 
 private fun List<GitHubCheckRunDto>.toCheckSummary(): PrCheckSummary {

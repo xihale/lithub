@@ -9,14 +9,19 @@ import com.lithub.android.core.network.GitHubEventPayloadDto
 import com.lithub.android.core.network.GitHubEventRepoDto
 import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubGistFileDto
+import com.lithub.android.core.network.GitHubIssueCommentDto
 import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubLabelDto
 import com.lithub.android.core.network.GitHubMilestoneDto
 import com.lithub.android.core.network.GitHubOwnerDto
+import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseAssetDto
 import com.lithub.android.core.network.GitHubReleaseDto
+import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.PrCheckSummary
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +106,39 @@ class GitHubMappersTest {
         assertEquals(listOf("maintainer"), detail.assignees)
         assertEquals("v1.2", detail.milestone)
         assertEquals(mapOf("+1" to 4, "heart" to 2), detail.reactions)
+        assertEquals("https://avatars.example/dev.png", detail.authorAvatarUrl)
+    }
+
+    @Test
+    fun `plumbs authorAvatarUrl into PR detail, PR summary, and timeline comments`() {
+        val prDetail = GitHubPullRequestDto(
+            id = 55,
+            number = 12,
+            title = "Add avatar support",
+            user = GitHubOwnerDto(login = "alice", avatarUrl = "https://avatars.example/alice.png"),
+        ).toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+        )
+        assertEquals("https://avatars.example/alice.png", prDetail.authorAvatarUrl)
+
+        val prSummary = GitHubSearchIssueItemDto(
+            id = 56,
+            number = 13,
+            title = "Fix 401 loop",
+            user = GitHubOwnerDto(login = "bob", avatarUrl = "https://avatars.example/bob.png"),
+            repositoryUrl = "https://api.github.com/repos/org/repo",
+        ).toPullRequestSummary()
+        assertEquals("https://avatars.example/bob.png", prSummary.authorAvatarUrl)
+
+        val comment = GitHubIssueCommentDto(
+            id = 77,
+            user = GitHubOwnerDto(login = "carol", avatarUrl = "https://avatars.example/carol.png"),
+            authorAssociation = "MEMBER",
+            body = "LGTM!",
+        ).toTimelineComment()
+        assertEquals("https://avatars.example/carol.png", comment.authorAvatarUrl)
     }
 
     @Test

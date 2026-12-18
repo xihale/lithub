@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.network.GitHubApiService
@@ -238,8 +239,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isTrendingLoading = false,
-                        trendingError = e.message?.takeIf { msg -> msg.isNotBlank() }
-                            ?: "Unable to load trending repositories.",
+                        trendingError = GitHubErrorFormatter.format(e),
                     )
                 }
             }
@@ -339,8 +339,7 @@ class SearchViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         hasSearched = true,
-                        errorMessage = e.message?.takeIf { msg -> msg.isNotBlank() }
-                            ?: "Search failed. Check your connection and try again.",
+                        errorMessage = GitHubErrorFormatter.format(e),
                     )
                 }
             }

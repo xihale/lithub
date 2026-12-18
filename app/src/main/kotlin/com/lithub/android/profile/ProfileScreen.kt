@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,11 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -55,7 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -68,6 +68,7 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UserProfileDetail
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     onOpenUserProfile: (username: String) -> Unit = {},
@@ -90,88 +91,91 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "profile-title", contentType = "header") {
-                Text(
-                    text = "Profile",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.4).sp,
+        Column(modifier = Modifier.fillMaxSize()) {
+            LitHubScreenHeader(
+                title = "Profile",
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
+            PullToRefreshBox(
+                isRefreshing = uiState.isSyncing,
+                onRefresh = viewModel::syncNow,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = 24.dp,
                     ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                )
-            }
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // Tier 1 — Elevated Identity Hero Card
+                    item(key = "identity-card") {
+                        when (val authState = uiState.authState) {
+                            is AuthState.SignedIn -> IdentityHeroCard(
+                                user = authState.user,
+                                detail = uiState.profileDetail,
+                                onOpenUserProfile = { onOpenUserProfile(authState.user.login) },
+                                onOpenUrl = onOpenUrl,
+                            )
+                            AuthState.Restoring,
+                            AuthState.SignedOut,
+                            AuthState.RequestingCode,
+                            is AuthState.AwaitingDeviceApproval,
+                            AuthState.SigningIn,
+                            is AuthState.Error,
+                            -> Unit
+                        }
+                    }
 
-            // Tier 1 — Elevated Identity Hero Card
-            item(key = "identity-card") {
-                when (val authState = uiState.authState) {
-                    is AuthState.SignedIn -> IdentityHeroCard(
-                        user = authState.user,
-                        detail = uiState.profileDetail,
-                        onOpenUserProfile = { onOpenUserProfile(authState.user.login) },
-                        onOpenUrl = onOpenUrl,
-                    )
-                    AuthState.Restoring,
-                    AuthState.SignedOut,
-                    AuthState.RequestingCode,
-                    is AuthState.AwaitingDeviceApproval,
-                    AuthState.SigningIn,
-                    is AuthState.Error,
-                    -> Unit
-                }
-            }
+                    // Tier 2 — Recent Repositories
+                    if (uiState.recentRepos.isNotEmpty()) {
+                        item(key = "recent-repos-section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileSectionLabel(title = "RECENT REPOSITORIES")
+                                RecentReposCard(
+                                    repos = uiState.recentRepos,
+                                    onOpenRepo = onOpenRepo,
+                                    onOpenUserProfile = onOpenUserProfile,
+                                )
+                            }
+                        }
+                    }
 
-            // Tier 2 — Recent Repositories
-            if (uiState.recentRepos.isNotEmpty()) {
-                item(key = "recent-repos-section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileSectionLabel(title = "RECENT REPOSITORIES")
-                        RecentReposCard(
-                            repos = uiState.recentRepos,
-                            onOpenRepo = onOpenRepo,
-                        )
+                    // Tier 3 — Preferences
+                    item(key = "preferences-section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileSectionLabel(title = "PREFERENCES")
+                            PreferencesCard(
+                                themeMode = uiState.themeMode,
+                                onSelectTheme = viewModel::setThemeMode,
+                            )
+                        }
+                    }
+
+                    // Tier 4 — Sync & Cache
+                    item(key = "sync-cache-section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileSectionLabel(title = "SYNC & CACHE")
+                            SyncAndCacheCard(
+                                isSyncing = uiState.isSyncing,
+                                cachedRepoCount = uiState.cachedRepoCount,
+                                unreadNotificationCount = uiState.unreadNotificationCount,
+                                onSyncNow = viewModel::syncNow,
+                            )
+                        }
+                    }
+
+                    // Tier 5 — Destructive Account Action
+                    item(key = "sign-out-action") {
+                        SignOutCard(onSignOut = viewModel::signOut)
                     }
                 }
-            }
-
-            // Tier 3 — Preferences
-            item(key = "preferences-section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileSectionLabel(title = "PREFERENCES")
-                    PreferencesCard(
-                        themeMode = uiState.themeMode,
-                        onSelectTheme = viewModel::setThemeMode,
-                    )
-                }
-            }
-
-            // Tier 4 — Sync & Cache
-            item(key = "sync-cache-section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileSectionLabel(title = "SYNC & CACHE")
-                    SyncAndCacheCard(
-                        isSyncing = uiState.isSyncing,
-                        cachedRepoCount = uiState.cachedRepoCount,
-                        unreadNotificationCount = uiState.unreadNotificationCount,
-                        onSyncNow = viewModel::syncNow,
-                    )
-                }
-            }
-
-            // Tier 5 — Destructive Account Action
-            item(key = "sign-out-action") {
-                SignOutCard(onSignOut = viewModel::signOut)
             }
         }
 
@@ -411,138 +415,25 @@ private fun VerticalStatHairline() {
 private fun RecentReposCard(
     repos: List<RepoSummary>,
     onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenUserProfile: (username: String) -> Unit,
 ) {
     LitHubGroupedCard {
         repos.forEachIndexed { index, repo ->
             if (index > 0) {
                 LitHubHairlineDivider(startIndent = 16.dp)
             }
-            val language = repo.primaryLanguage.trim()
-            val showLanguage = language.isNotBlank() && !language.equals("Unknown", ignoreCase = true)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenRepo(repo.owner, repo.name) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LitHubAvatar(
-                        avatarUrl = repo.ownerAvatarUrl,
-                        fallbackName = repo.owner,
-                        size = 20.dp,
-                    )
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            ) {
-                                append(repo.owner)
-                                append(" / ")
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                            ) {
-                                append(repo.name)
-                            }
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (repo.description.isNotBlank()) {
-                    Text(
-                        text = repo.description.trim(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showLanguage) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                LitHubLanguageDot(language = language, size = 8.dp)
-                                Text(
-                                    text = language,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Star,
-                                contentDescription = null,
-                                tint = LitHubTheme.extendedColors.amber,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = formatCompactCount(repo.starsCount),
-                                style = LitHubNumericTextStyle.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        if (repo.forksCount > 0) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.CallSplit,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = formatCompactCount(repo.forksCount),
-                                    style = LitHubNumericTextStyle.copy(fontSize = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-
-                    if (repo.updatedAtRelative.isNotBlank()) {
-                        Text(
-                            text = repo.updatedAtRelative,
-                            style = LitHubMonoMetaTextStyle,
-                            color = LitHubTheme.extendedColors.textTertiary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            LitHubRepoRow(
+                owner = repo.owner,
+                name = repo.name,
+                ownerAvatarUrl = repo.ownerAvatarUrl,
+                description = repo.description,
+                language = repo.primaryLanguage,
+                starsCount = repo.starsCount,
+                forksCount = repo.forksCount,
+                updatedAt = repo.updatedAtRelative,
+                onClick = { onOpenRepo(repo.owner, repo.name) },
+                onOwnerClick = { onOpenUserProfile(repo.owner) },
+            )
         }
     }
 }
