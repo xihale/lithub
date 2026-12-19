@@ -936,6 +936,7 @@ fun RepoOverviewScreen(
                                     canManageReleases = uiState.canManageActions,
                                     downloadsByUrlFlow = viewModel.downloadsByUrl,
                                     onRetry = viewModel::loadReleases,
+                                    onLoadMore = viewModel::loadMoreReleases,
                                     onDownloadAsset = { asset ->
                                         startManagedDownload(
                                             asset.downloadUrl,
@@ -1020,12 +1021,6 @@ fun RepoOverviewScreen(
                                     )
                                 }
                             }
-                            RepoPaginationFooterBar(
-                                hasMore = uiState.releasesSheet.hasMore,
-                                isLoadingMore = uiState.releasesSheet.isLoadingMore,
-                                label = "Load more releases",
-                                onLoadMore = viewModel::loadMoreReleases,
-                            )
                         }
                     }
                 }

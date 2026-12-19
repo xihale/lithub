@@ -218,6 +218,7 @@ data class RepoReleasesSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: String? = null,
     val selectedRelease: ReleaseItem? = null,
     val isComposerOpen: Boolean = false,
     val editingRelease: ReleaseItem? = null,
@@ -3272,6 +3273,7 @@ class RepoViewModel @Inject constructor(
                     releasesSheet = it.releasesSheet.copy(
                         isLoading = true,
                         isLoadingMore = false,
+                        loadMoreError = null,
                         errorMessage = null,
                     ),
                 )
@@ -3288,6 +3290,7 @@ class RepoViewModel @Inject constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = null,
                             ),
                         )
@@ -3301,6 +3304,7 @@ class RepoViewModel @Inject constructor(
                                 isLoading = false,
                                 hasMore = false,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                                 errorMessage = GitHubErrorFormatter.format(error),
                             ),
                         )
@@ -3316,7 +3320,12 @@ class RepoViewModel @Inject constructor(
         val nextPage = current.page + 1
         viewModelScope.launch {
             sheetStates.update {
-                it.copy(releasesSheet = it.releasesSheet.copy(isLoadingMore = true))
+                it.copy(
+                    releasesSheet = it.releasesSheet.copy(
+                        isLoadingMore = true,
+                        loadMoreError = null,
+                    ),
+                )
             }
             repository.getRepoReleasesPaged(key.owner, key.name, page = nextPage)
                 .onSuccess { paged ->
@@ -3334,14 +3343,20 @@ class RepoViewModel @Inject constructor(
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
+                                loadMoreError = null,
                             ),
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (repoKey.value != key) return@onFailure
                     sheetStates.update {
-                        it.copy(releasesSheet = it.releasesSheet.copy(isLoadingMore = false))
+                        it.copy(
+                            releasesSheet = it.releasesSheet.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.format(error),
+                            ),
+                        )
                     }
                 }
         }

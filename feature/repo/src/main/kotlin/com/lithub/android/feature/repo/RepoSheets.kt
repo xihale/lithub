@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,6 +124,7 @@ import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 private fun RepoMicroTag(
@@ -2831,6 +2834,7 @@ internal fun RepoReleasesScreen(
     canManageReleases: Boolean = false,
     downloadsByUrlFlow: StateFlow<ImmutableMap<String, DownloadTask>>,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onDownloadAsset: (ReleaseAsset) -> Unit,
     onPauseDownload: (String) -> Unit = {},
     onResumeDownload: (String) -> Unit = {},
@@ -2850,6 +2854,7 @@ internal fun RepoReleasesScreen(
 ) {
     val downloadsByUrl by downloadsByUrlFlow.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState()
     val baseRawImageUrl = remember(owner, repoName, branch) {
         val ref = branch.ifBlank { "HEAD" }
         "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
@@ -2860,6 +2865,35 @@ internal fun RepoReleasesScreen(
     }
     val latestReleaseId = remember(state.releases) {
         state.releases.firstOrNull { !it.isPrerelease && !it.isDraft }?.id
+    }
+
+    LaunchedEffect(
+        listState,
+        state.releases.size,
+        state.hasMore,
+        state.isLoading,
+        state.isLoadingMore,
+        state.loadMoreError,
+    ) {
+        if (
+            !state.hasMore ||
+            state.isLoading ||
+            state.isLoadingMore ||
+            state.loadMoreError != null ||
+            state.releases.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= (state.releases.size - 3).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    onLoadMore()
+                }
+            }
     }
 
     Scaffold(
@@ -2952,6 +2986,7 @@ internal fun RepoReleasesScreen(
                 }
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -2979,6 +3014,60 @@ internal fun RepoReleasesScreen(
                             )
                             if (index < state.releases.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            }
+                        }
+                        if (state.isLoadingMore || state.loadMoreError != null) {
+                            item(key = "releases-pagination-footer", contentType = "pagination-footer") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (state.isLoadingMore) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = "Loading more…",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    } else if (state.loadMoreError != null) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = state.loadMoreError,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            TextButton(
+                                                onClick = onLoadMore,
+                                                shape = LitHubControlShape,
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Retry",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
