@@ -107,7 +107,20 @@ class DefaultAuthRepository private constructor(
 
     private val sessionMutex = Mutex()
 
-    private val _authState = MutableStateFlow<AuthState>(AuthState.Restoring)
+    private val _authState = MutableStateFlow<AuthState>(
+        if (autoStart) {
+            val snapshot = preferences.getCachedFastSessionSnapshot()
+            val cachedUser = snapshot?.cachedUser
+            when {
+                snapshot == null -> AuthState.Restoring
+                !snapshot.hasStoredCredentials -> AuthState.SignedOut
+                cachedUser != null -> AuthState.SignedIn(cachedUser)
+                else -> AuthState.Restoring
+            }
+        } else {
+            AuthState.Restoring
+        },
+    )
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->

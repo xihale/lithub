@@ -773,7 +773,11 @@ fun RepoSettingsScreen(
                         .fillMaxWidth()
                         .heightIn(max = 320.dp),
                 ) {
-                    items(uiState.branches, key = { it.name }) { branch ->
+                    items(
+                        items = uiState.branches,
+                        key = { it.name },
+                        contentType = { "branch_option" },
+                    ) { branch ->
                         val isCurrent = branch.name == settings.defaultBranch
                         Row(
                             modifier = Modifier

@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,13 +40,10 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshState
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,36 +102,151 @@ fun litHubFloatingBarContainerColor(): Color = when {
 }
 
 /**
- * Unified pull-to-refresh container using LitHub's overlay container color and primary accent
- * indicator across Light, Dark, Pure Black AMOLED, and Dynamic Color themes.
+ * Lightweight pull-to-refresh container using LitHub's overlay container color and primary accent
+ * spinner without initializing Material 3's heavy `LoadingIndicatorDefaults` / `RoundedPolygon`
+ * tables on the startup critical path.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LitHubPullToRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    state: PullToRefreshState = rememberPullToRefreshState(),
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
-        state = state,
-        contentAlignment = contentAlignment,
-        indicator = {
-            PullToRefreshDefaults.Indicator(
-                state = state,
-                isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = litHubOverlayContainerColor(),
-                color = MaterialTheme.colorScheme.primary,
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 80.dp.toPx() }
+    val maxPullPx = thresholdPx * 1.45f
+    val refreshingOffsetPx = with(density) { 56.dp.toPx() }
+    val indicatorSize = 40.dp
+    val indicatorStartOffsetPx = with(density) { (-48).dp.toPx() }
+
+    val scope = rememberCoroutineScope()
+    val pullOffset = remember { Animatable(0f) }
+    val currentRefreshing by rememberUpdatedState(isRefreshing)
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
+            pullOffset.animateTo(
+                targetValue = refreshingOffsetPx,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
             )
-        },
-        content = content,
-    )
+        } else if (pullOffset.value > 0f) {
+            pullOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+
+    val nestedScrollConnection = remember(thresholdPx, maxPullPx, refreshingOffsetPx, scope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || currentRefreshing) {
+                    return Offset.Zero
+                }
+                val current = pullOffset.value
+                if (current <= 0f) return Offset.Zero
+                val consumed = available.y.coerceAtLeast(-current)
+                scope.launch { pullOffset.snapTo((current + consumed).coerceAtLeast(0f)) }
+                return Offset(0f, consumed)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
+                    return Offset.Zero
+                }
+                val current = pullOffset.value
+                val dampedDelta = available.y * 0.5f
+                val next = (current + dampedDelta).coerceAtMost(maxPullPx)
+                scope.launch { pullOffset.snapTo(next) }
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (currentRefreshing) return Velocity.Zero
+                val current = pullOffset.value
+                if (current <= 0f) return Velocity.Zero
+                return if (current >= thresholdPx) {
+                    currentOnRefresh()
+                    pullOffset.animateTo(
+                        targetValue = refreshingOffsetPx,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    )
+                    Velocity(0f, available.y.coerceAtLeast(0f))
+                } else {
+                    pullOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    )
+                    Velocity.Zero
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.nestedScroll(nestedScrollConnection),
+        contentAlignment = contentAlignment,
+    ) {
+        content()
+        val offsetPx = pullOffset.value
+        if (isRefreshing || offsetPx > 0.5f) {
+            val progress = (offsetPx / thresholdPx).coerceIn(0f, 1f)
+            Surface(
+                shape = CircleShape,
+                color = litHubOverlayContainerColor(),
+                shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 3.dp,
+                border = if (LitHubTheme.extendedColors.isDark) {
+                    BorderStroke(0.5.dp, LitHubTheme.extendedColors.hairline)
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(indicatorSize)
+                    .graphicsLayer {
+                        translationY = indicatorStartOffsetPx + offsetPx
+                        alpha = if (isRefreshing) 1f else progress.coerceIn(0f, 1f)
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.2.dp,
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            progress = { progress * 0.85f },
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.2.dp,
+                            trackColor = Color.Transparent,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

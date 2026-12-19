@@ -223,7 +223,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -261,7 +261,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -284,7 +284,7 @@ fun TodayScreen(
                                 .padding(horizontal = 16.dp)
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -297,7 +297,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp, bottom = 2.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -324,7 +324,7 @@ fun TodayScreen(
                         }
                         Column(
                             modifier = Modifier.animateItem(
-                                fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                fadeInSpec = null,
                                 placementSpec = LitHubMotion.ListItemPlacementSpec,
                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                             ),
@@ -350,7 +350,7 @@ fun TodayScreen(
                                 onToggle = { otherPrsExpanded = !otherPrsExpanded },
                                 countText = "${tuckedPrs.size}",
                                 modifier = Modifier.animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -367,7 +367,7 @@ fun TodayScreen(
                                 }
                                 Column(
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -389,7 +389,7 @@ fun TodayScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     )
@@ -416,7 +416,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -443,7 +443,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -462,7 +462,7 @@ fun TodayScreen(
                         }
                         Column(
                             modifier = Modifier.animateItem(
-                                fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                fadeInSpec = null,
                                 placementSpec = LitHubMotion.ListItemPlacementSpec,
                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                             ),
@@ -498,7 +498,7 @@ fun TodayScreen(
                                 modifier = Modifier
                                     .padding(top = 12.dp)
                                     .animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -512,7 +512,7 @@ fun TodayScreen(
                                 modifier = Modifier
                                     .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
                                     .animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -623,7 +623,7 @@ fun TodayScreen(
                                 }
                                 Column(
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -653,7 +653,7 @@ fun TodayScreen(
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -684,7 +684,7 @@ fun TodayScreen(
                         }
                         Column(
                             modifier = Modifier.animateItem(
-                                fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                fadeInSpec = null,
                                 placementSpec = LitHubMotion.ListItemPlacementSpec,
                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                             ),
@@ -933,7 +933,7 @@ private fun FollowingActivitySubpage(
                             }
                             Column(
                                 modifier = Modifier.animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),

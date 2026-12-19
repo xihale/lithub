@@ -393,7 +393,7 @@ fun InboxScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -431,7 +431,7 @@ fun InboxScreen(
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -449,7 +449,7 @@ fun InboxScreen(
                                 .padding(horizontal = 16.dp)
                                 .padding(top = 16.dp)
                                 .animateItem(
-                                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                    fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
@@ -492,7 +492,7 @@ fun InboxScreen(
                                 modifier = Modifier
                                     .padding(top = 14.dp)
                                     .animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -517,7 +517,7 @@ fun InboxScreen(
                                 modifier = Modifier
                                     .padding(top = 8.dp)
                                     .animateItem(
-                                        fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                                        fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
                                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                     ),
@@ -1225,7 +1225,7 @@ private fun LazyListScope.notificationGroupSection(
             modifier = Modifier
                 .padding(top = 14.dp, bottom = 2.dp)
                 .animateItem(
-                    fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                    fadeInSpec = null,
                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                 ),
@@ -1258,7 +1258,7 @@ private fun LazyListScope.notificationGroupSection(
         val onItemEnterSelection = remember(item, onEnterSelection) { { onEnterSelection(item) } }
         Column(
             modifier = Modifier.animateItem(
-                fadeInSpec = LitHubMotion.ListItemFadeSpec,
+                fadeInSpec = null,
                 placementSpec = LitHubMotion.ListItemPlacementSpec,
                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
             ),

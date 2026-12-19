@@ -145,7 +145,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.browser)
 
     implementation(libs.androidx.navigation3.runtime)

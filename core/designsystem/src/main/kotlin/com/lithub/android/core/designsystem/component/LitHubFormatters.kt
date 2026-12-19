@@ -11,6 +11,11 @@ import java.util.Locale
 
 private val ShortDateSameYearFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 private val ShortDateOtherYearFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private const val INSTANT_CACHE_MAX_SIZE = 512
+private val parsedInstantCache = object : LinkedHashMap<String, Instant>(128, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Instant>?): Boolean =
+        size > INSTANT_CACHE_MAX_SIZE
+}
 
 /**
  * Formats integer counts compactly for GitHub stats:
@@ -98,17 +103,35 @@ private fun formatShortDate(instant: Instant, now: Instant, zoneId: ZoneId): Str
 private fun parseIsoInstantOrNull(text: String): Instant? {
     // Fast-path reject strings that clearly aren't ISO-8601 timestamps (e.g. "2h ago")
     if (text.length < 10 || !text[0].isDigit() || text[4] != '-') return null
-    return try {
-        Instant.parse(text)
+    synchronized(parsedInstantCache) {
+        parsedInstantCache[text]?.let { return it }
+    }
+    val parsed = try {
+        val last = text[text.length - 1]
+        when {
+            last == 'Z' || last == 'z' -> Instant.parse(text)
+            text.indexOf('[') >= 0 -> ZonedDateTime.parse(text).toInstant()
+            else -> OffsetDateTime.parse(text).toInstant()
+        }
     } catch (_: DateTimeParseException) {
         try {
-            OffsetDateTime.parse(text).toInstant()
+            Instant.parse(text)
         } catch (_: DateTimeParseException) {
             try {
-                ZonedDateTime.parse(text).toInstant()
+                OffsetDateTime.parse(text).toInstant()
             } catch (_: DateTimeParseException) {
-                null
+                try {
+                    ZonedDateTime.parse(text).toInstant()
+                } catch (_: DateTimeParseException) {
+                    null
+                }
             }
         }
     }
+    if (parsed != null) {
+        synchronized(parsedInstantCache) {
+            parsedInstantCache[text] = parsed
+        }
+    }
+    return parsed
 }

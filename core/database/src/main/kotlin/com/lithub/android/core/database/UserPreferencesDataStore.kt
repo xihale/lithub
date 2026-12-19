@@ -82,6 +82,12 @@ class UserPreferencesDataStore internal constructor(
     @Volatile
     private var cachedSniDisguiseEnabled: Boolean = NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
 
+    @Volatile
+    private var cachedFastSessionSnapshot: FastSessionSnapshot? = null
+
+    @Volatile
+    private var cachedRootThemeSnapshot: RootThemeSnapshot? = null
+
     override val isDohEnabled: Boolean
         get() = cachedDohEnabled
 
@@ -764,17 +770,64 @@ class UserPreferencesDataStore internal constructor(
      * without touching AndroidKeyStore. Safe to call on Dispatchers.IO during Application.onCreate
      * so Activity startup reads hit warm in-memory state.
      */
-    suspend fun preload() {
-        runCatching {
-            val prefs = dataStore.data.first()
-            cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
-            cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
-                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+    val rootThemeSnapshot: Flow<RootThemeSnapshot> = dataStore.data
+        .map { prefs ->
+            extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it }
         }
+        .distinctUntilChanged()
+
+    val profilePrefsSnapshot: Flow<ProfilePrefsSnapshot> = dataStore.data
+        .map { prefs ->
+            val doh = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+            val sni = prefs[Keys.SNI_DISGUISE_ENABLED]
+                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+            cachedDohEnabled = doh
+            cachedSniDisguiseEnabled = sni
+            ProfilePrefsSnapshot(
+                rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it },
+                biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+                biometricLockTimeoutSeconds = (prefs[Keys.BIOMETRIC_LOCK_TIMEOUT_SECONDS] ?: 60).coerceAtLeast(0),
+                privacyScreenEnabled = prefs[Keys.PRIVACY_SCREEN_ENABLED] ?: false,
+                backgroundSyncEnabled = prefs[Keys.BACKGROUND_SYNC_ENABLED] ?: true,
+                backgroundSyncIntervalMinutes = (prefs[Keys.BACKGROUND_SYNC_INTERVAL_MINUTES] ?: 30).coerceAtLeast(15),
+                appLanguageTag = prefs[Keys.APP_LANGUAGE_TAG].orEmpty(),
+                codeFontSizeSp = (prefs[Keys.CODE_FONT_SIZE_SP] ?: 13).coerceIn(10, 24),
+                codeWordWrapDefault = prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false,
+                dohEnabled = doh,
+                sniDisguiseEnabled = sni,
+            )
+        }
+        .distinctUntilChanged()
+
+    fun getCachedRootThemeSnapshot(): RootThemeSnapshot? = cachedRootThemeSnapshot
+
+    override fun getCachedFastSessionSnapshot(): FastSessionSnapshot? = cachedFastSessionSnapshot
+
+    private fun extractRootThemeSnapshot(prefs: Preferences): RootThemeSnapshot {
+        val rawThemeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
+        val rawCodeTheme = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
+        return RootThemeSnapshot(
+            themeMode = runCatching { ThemeMode.valueOf(rawThemeMode) }.getOrDefault(ThemeMode.LIGHT),
+            codeTheme = runCatching { CodeTheme.valueOf(rawCodeTheme) }.getOrDefault(CodeTheme.VITESSE),
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            pureBlackDarkMode = prefs[Keys.PURE_BLACK_DARK_MODE] ?: false,
+            themeContrast = normalizeThemeContrast(prefs[Keys.THEME_CONTRAST]),
+            reducedMotionEnabled = prefs[Keys.REDUCED_MOTION_ENABLED] ?: false,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
+            svgDarkModeAdaptation = normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION]),
+            openLinksInCustomTabs = prefs[Keys.OPEN_LINKS_IN_CUSTOM_TABS] ?: true,
+            defaultStartTab = normalizeStartTab(prefs[Keys.DEFAULT_START_TAB]),
+            zenMode = ZenModeConfig(
+                enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
+                hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
+                minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
+                immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
+                focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
+            ),
+        )
     }
 
-    override suspend fun getFastSessionSnapshot(): FastSessionSnapshot {
-        val prefs = dataStore.data.first()
+    private fun extractFastSessionSnapshot(prefs: Preferences): FastSessionSnapshot {
         val hasStoredCredentials = !prefs[Keys.ENCRYPTED_ACCESS_TOKEN].isNullOrBlank() ||
             !prefs[Keys.LEGACY_ACCESS_TOKEN].isNullOrBlank() ||
             !prefs[Keys.ENCRYPTED_ACCOUNTS].isNullOrBlank()
@@ -792,6 +845,22 @@ class UserPreferencesDataStore internal constructor(
             hasStoredCredentials = hasStoredCredentials,
             cachedUser = cachedUser,
         )
+    }
+
+    suspend fun preload() {
+        runCatching {
+            val prefs = dataStore.data.first()
+            cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+            cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
+                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+            cachedRootThemeSnapshot = extractRootThemeSnapshot(prefs)
+            cachedFastSessionSnapshot = extractFastSessionSnapshot(prefs)
+        }
+    }
+
+    override suspend fun getFastSessionSnapshot(): FastSessionSnapshot {
+        val prefs = dataStore.data.first()
+        return extractFastSessionSnapshot(prefs).also { cachedFastSessionSnapshot = it }
     }
 
     override suspend fun getAccessToken(): String? = when (val result = readAccessToken()) {

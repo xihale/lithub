@@ -1,6 +1,7 @@
 package com.lithub.android.profile
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
@@ -25,6 +26,7 @@ import com.lithub.android.widget.LitHubWidgetUpdater
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,12 +35,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
+@Immutable
 data class ProfileUiState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
@@ -85,31 +89,7 @@ data class ProfileUiState(
     val activeApiBaseUrl: String = StoredAccount.DEFAULT_API_BASE_URL,
 )
 
-private data class ExperiencePrefsBundle(
-    val pureBlackDarkMode: Boolean,
-    val svgDarkModeAdaptation: String,
-    val hapticFeedbackEnabled: Boolean,
-    val openLinksInCustomTabs: Boolean,
-    val reducedMotionEnabled: Boolean,
-)
-
-private data class NavigationAndContrastBundle(
-    val themeContrast: String,
-    val defaultStartTab: String,
-)
-
-private data class SecurityAndSyncBundle(
-    val biometricLockEnabled: Boolean,
-    val biometricLockTimeoutSeconds: Int,
-    val privacyScreenEnabled: Boolean,
-    val backgroundSyncEnabled: Boolean,
-    val backgroundSyncIntervalMinutes: Int,
-)
-
-private data class ReadingAndLocalBundle(
-    val appLanguageTag: String,
-    val codeFontSizeSp: Int,
-    val codeWordWrapDefault: Boolean,
+private data class LocalDataBundle(
     val savedReplies: List<SavedReply>,
     val pendingActionsCount: Int,
 )
@@ -271,26 +251,19 @@ class ProfileViewModel @Inject constructor(
         job.join()
     }
 
-    private val recentReposFlow = combine(
+    private val metaBundleFlow = combine(
         repository.observePinnedRepos(),
         repository.observeAllRepos(),
-    ) { pinned, all ->
-        val source = if (pinned.isNotEmpty()) pinned else all
-        source.take(5)
-    }
-
-    private val metaBundleFlow = combine(
-        repository.observeAllRepos().map { it.size },
         repository.observeActivePullRequests(),
-        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } },
-        recentReposFlow,
-    ) { repos, prs, unread, recent ->
+        repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
+    ) { pinned, allRepos, prs, unread ->
+        val recentSource = if (pinned.isNotEmpty()) pinned else allRepos
         ProfileMetaBundle(
-            cachedRepoCount = repos,
+            cachedRepoCount = allRepos.size,
             cachedPrCount = prs.size,
             activePullRequests = prs.take(3),
             unreadNotificationCount = unread,
-            recentRepos = recent,
+            recentRepos = recentSource.take(5),
         )
     }
 
@@ -308,39 +281,11 @@ class ProfileViewModel @Inject constructor(
         )
     }
 
-    private val themePrefsFlow = combine(
-        repository.observeThemeMode(),
-        repository.observeCodeTheme(),
-        repository.observeDynamicColor(),
-    ) { themeMode, codeTheme, dynamicColor -> Triple(themeMode, codeTheme, dynamicColor) }
-
-    private val securityAndSyncFlow = combine(
-        userPreferences.biometricLockEnabled,
-        userPreferences.biometricLockTimeoutSeconds,
-        userPreferences.privacyScreenEnabled,
-        userPreferences.backgroundSyncEnabled,
-        userPreferences.backgroundSyncIntervalMinutes,
-    ) { biometricEnabled, biometricTimeout, privacyScreen, bgSyncEnabled, bgSyncInterval ->
-        SecurityAndSyncBundle(
-            biometricLockEnabled = biometricEnabled,
-            biometricLockTimeoutSeconds = biometricTimeout,
-            privacyScreenEnabled = privacyScreen,
-            backgroundSyncEnabled = bgSyncEnabled,
-            backgroundSyncIntervalMinutes = bgSyncInterval,
-        )
-    }
-
-    private val readingAndLocalFlow = combine(
-        userPreferences.appLanguageTag,
-        userPreferences.codeFontSizeSp,
-        userPreferences.codeWordWrapDefault,
+    private val localDataFlow = combine(
         repository.observeSavedReplies(),
-        repository.observePendingActions().map { it.size },
-    ) { languageTag, codeFontSizeSp, wordWrap, savedReplies, pendingCount ->
-        ReadingAndLocalBundle(
-            appLanguageTag = languageTag,
-            codeFontSizeSp = codeFontSizeSp,
-            codeWordWrapDefault = wordWrap,
+        repository.observePendingActions().map { it.size }.distinctUntilChanged(),
+    ) { savedReplies, pendingCount ->
+        LocalDataBundle(
             savedReplies = savedReplies,
             pendingActionsCount = pendingCount,
         )
@@ -360,87 +305,23 @@ class ProfileViewModel @Inject constructor(
         )
     }
 
-    private val networkAccelFlow = combine(
-        userPreferences.dohEnabled,
-        userPreferences.sniDisguiseEnabled,
-    ) { doh, sni -> doh to sni }
+    private val prefsAndLocalFlow = combine(
+        userPreferences.profilePrefsSnapshot,
+        localDataFlow,
+    ) { prefs, local -> prefs to local }
 
-    private val experiencePrefsFlow = combine(
-        userPreferences.pureBlackDarkMode,
-        userPreferences.svgDarkModeAdaptation,
-        userPreferences.hapticFeedbackEnabled,
-        userPreferences.openLinksInCustomTabs,
-        userPreferences.reducedMotionEnabled,
-    ) { pureBlack, svgMode, haptics, customTabs, reducedMotion ->
-        ExperiencePrefsBundle(
-            pureBlackDarkMode = pureBlack,
-            svgDarkModeAdaptation = svgMode,
-            hapticFeedbackEnabled = haptics,
-            openLinksInCustomTabs = customTabs,
-            reducedMotionEnabled = reducedMotion,
-        )
-    }
-
-    private val navigationAndContrastFlow = combine(
-        userPreferences.themeContrast,
-        userPreferences.defaultStartTab,
-    ) { contrast, startTab ->
-        NavigationAndContrastBundle(
-            themeContrast = contrast,
-            defaultStartTab = startTab,
-        )
-    }
-
-    private val extraPrefsFlow = combine(
-        networkAccelFlow,
-        experiencePrefsFlow,
-        navigationAndContrastFlow,
-        userPreferences.zenModeConfig,
-    ) { networkAccel, experience, navContrast, zenMode ->
-        ExtraPrefsBundle(
-            dohEnabled = networkAccel.first,
-            sniDisguiseEnabled = networkAccel.second,
-            experience = experience,
-            navContrast = navContrast,
-            zenMode = zenMode,
-        )
-    }
-
-    private data class ExtraPrefsBundle(
-        val dohEnabled: Boolean,
-        val sniDisguiseEnabled: Boolean,
-        val experience: ExperiencePrefsBundle,
-        val navContrast: NavigationAndContrastBundle,
-        val zenMode: ZenModeConfig,
-    )
-
-    private val settingsBundleFlow = combine(
-        themePrefsFlow,
-        securityAndSyncFlow,
-        readingAndLocalFlow,
-        extraPrefsFlow,
-    ) { themeTriple, securitySync, readingLocal, extraPrefs ->
-        listOf(themeTriple, securitySync, readingLocal, extraPrefs)
-    }
-
-    @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<ProfileUiState> = combine(
-        settingsBundleFlow,
+        prefsAndLocalFlow,
         accountBundleFlow,
         metaBundleFlow,
         remoteBundleFlow,
         syncStatusFlow,
-    ) { settingsList, accountBundle, meta, remote, syncStatus ->
-        val (themeMode, codeTheme, dynamicColor) = settingsList[0] as Triple<ThemeMode, CodeTheme, Boolean>
-        val securitySync = settingsList[1] as SecurityAndSyncBundle
-        val readingLocal = settingsList[2] as ReadingAndLocalBundle
-        val extraPrefs = settingsList[3] as ExtraPrefsBundle
-        val experience = extraPrefs.experience
-        val navContrast = extraPrefs.navContrast
+    ) { (prefs, local), accountBundle, meta, remote, syncStatus ->
+        val rootTheme = prefs.rootTheme
         ProfileUiState(
-            themeMode = themeMode,
-            codeTheme = codeTheme,
-            dynamicColor = dynamicColor,
+            themeMode = rootTheme.themeMode,
+            codeTheme = rootTheme.codeTheme,
+            dynamicColor = rootTheme.dynamicColor,
             cacheStorageStats = syncStatus.cacheStorageStats,
             authState = accountBundle.authState,
             signedInUser = accountBundle.signedInUser,
@@ -459,30 +340,33 @@ class ProfileViewModel @Inject constructor(
             isSyncing = syncStatus.isSyncing,
             isReplayingPending = syncStatus.isReplayingPending,
             statusMessage = syncStatus.statusMessage,
-            biometricLockEnabled = securitySync.biometricLockEnabled,
-            biometricLockTimeoutSeconds = securitySync.biometricLockTimeoutSeconds,
-            privacyScreenEnabled = securitySync.privacyScreenEnabled,
-            backgroundSyncEnabled = securitySync.backgroundSyncEnabled,
-            backgroundSyncIntervalMinutes = securitySync.backgroundSyncIntervalMinutes,
-            pendingActionsCount = readingLocal.pendingActionsCount,
-            appLanguageTag = readingLocal.appLanguageTag,
-            codeFontSizeSp = readingLocal.codeFontSizeSp,
-            codeWordWrapDefault = readingLocal.codeWordWrapDefault,
-            savedReplies = readingLocal.savedReplies,
-            dohEnabled = extraPrefs.dohEnabled,
-            sniDisguiseEnabled = extraPrefs.sniDisguiseEnabled,
-            pureBlackDarkMode = experience.pureBlackDarkMode,
-            svgDarkModeAdaptation = experience.svgDarkModeAdaptation,
-            hapticFeedbackEnabled = experience.hapticFeedbackEnabled,
-            openLinksInCustomTabs = experience.openLinksInCustomTabs,
-            reducedMotionEnabled = experience.reducedMotionEnabled,
-            themeContrast = navContrast.themeContrast,
-            defaultStartTab = navContrast.defaultStartTab,
-            zenMode = extraPrefs.zenMode,
+            biometricLockEnabled = prefs.biometricLockEnabled,
+            biometricLockTimeoutSeconds = prefs.biometricLockTimeoutSeconds,
+            privacyScreenEnabled = prefs.privacyScreenEnabled,
+            backgroundSyncEnabled = prefs.backgroundSyncEnabled,
+            backgroundSyncIntervalMinutes = prefs.backgroundSyncIntervalMinutes,
+            pendingActionsCount = local.pendingActionsCount,
+            appLanguageTag = prefs.appLanguageTag,
+            codeFontSizeSp = prefs.codeFontSizeSp,
+            codeWordWrapDefault = prefs.codeWordWrapDefault,
+            savedReplies = local.savedReplies,
+            dohEnabled = prefs.dohEnabled,
+            sniDisguiseEnabled = prefs.sniDisguiseEnabled,
+            pureBlackDarkMode = rootTheme.pureBlackDarkMode,
+            svgDarkModeAdaptation = rootTheme.svgDarkModeAdaptation,
+            hapticFeedbackEnabled = rootTheme.hapticFeedbackEnabled,
+            openLinksInCustomTabs = rootTheme.openLinksInCustomTabs,
+            reducedMotionEnabled = rootTheme.reducedMotionEnabled,
+            themeContrast = rootTheme.themeContrast,
+            defaultStartTab = rootTheme.defaultStartTab,
+            zenMode = rootTheme.zenMode,
             activeHost = accountBundle.activeHost,
             activeApiBaseUrl = accountBundle.activeApiBaseUrl,
         )
-    }.stateIn(
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ProfileUiState(

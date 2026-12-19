@@ -69,12 +69,14 @@ import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class RepoSecurityUiState(
@@ -134,14 +136,16 @@ class RepoSecurityViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             repository.getDependabotAlerts(owner, repo).fold(
                 onSuccess = { items ->
-                    val sorted = items.sortedWith(
-                        compareBy<SecurityAlertItem> { severityRank(it.severity) }
-                            .thenByDescending { it.number },
-                    )
+                    val sorted = withContext(Dispatchers.Default) {
+                        items.sortedWith(
+                            compareBy<SecurityAlertItem> { severityRank(it.severity) }
+                                .thenByDescending { it.number },
+                        ).toImmutableList()
+                    }
                     _uiState.update {
                         if (it.owner != owner || it.repo != repo) return@update it
                         it.copy(
-                            alerts = sorted.toImmutableList(),
+                            alerts = sorted,
                             isLoading = false,
                             hasLoaded = true,
                             errorMessage = null,

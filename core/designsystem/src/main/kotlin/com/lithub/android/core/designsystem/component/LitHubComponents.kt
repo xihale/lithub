@@ -191,15 +191,13 @@ fun LitHubGroupedCard(
             Column(modifier = contentModifier, content = content)
         }
     } else {
-        Surface(
-            modifier = modifier.fillMaxWidth(),
-            shape = RectangleShape,
-            color = MaterialTheme.colorScheme.background,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
-        ) {
-            Column(modifier = contentModifier, content = content)
-        }
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(contentPadding),
+            content = content,
+        )
     }
 }
 

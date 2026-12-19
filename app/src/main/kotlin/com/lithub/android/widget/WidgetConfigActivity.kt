@@ -302,7 +302,11 @@ private fun WidgetConfigScreen(
                     )
                 }
 
-                items(items = repos, key = { it.fullName }) { repo ->
+                items(
+                    items = repos,
+                    key = { it.fullName },
+                    contentType = { "widget_repo_option" },
+                ) { repo ->
                     val isSelected = currentConfiguredRepo != null &&
                         currentConfiguredRepo.equals(repo.fullName, ignoreCase = true)
                     RepoOptionCard(

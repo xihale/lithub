@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -230,7 +231,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
             errorMessage = status.errorMessage,
             snackbarMessage = status.snackbarMessage,
         )
-    }.flowOn(computeDispatcher).stateIn(
+    }
+        .flowOn(computeDispatcher)
+        .distinctUntilChanged()
+        .stateIn(
         scope = scope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = InboxUiState(),

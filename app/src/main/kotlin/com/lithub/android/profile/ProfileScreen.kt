@@ -1120,6 +1120,7 @@ private fun SavedRepliesScreen(
                             items(
                                 count = savedReplies.size,
                                 key = { index -> savedReplies[index].id },
+                                contentType = { "saved_reply" },
                             ) { index ->
                                 val reply = savedReplies[index]
                                 Surface(

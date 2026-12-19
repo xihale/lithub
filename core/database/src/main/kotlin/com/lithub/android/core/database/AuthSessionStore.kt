@@ -328,6 +328,34 @@ data class FastSessionSnapshot(
     val cachedUser: GitHubUser?,
 )
 
+data class RootThemeSnapshot(
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val codeTheme: CodeTheme = CodeTheme.VITESSE,
+    val dynamicColor: Boolean = false,
+    val pureBlackDarkMode: Boolean = false,
+    val themeContrast: String = "STANDARD",
+    val reducedMotionEnabled: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
+    val svgDarkModeAdaptation: String = "AUTO",
+    val openLinksInCustomTabs: Boolean = true,
+    val defaultStartTab: String = "TODAY",
+    val zenMode: ZenModeConfig = ZenModeConfig.Default,
+)
+
+data class ProfilePrefsSnapshot(
+    val rootTheme: RootThemeSnapshot = RootThemeSnapshot(),
+    val biometricLockEnabled: Boolean = false,
+    val biometricLockTimeoutSeconds: Int = 60,
+    val privacyScreenEnabled: Boolean = false,
+    val backgroundSyncEnabled: Boolean = true,
+    val backgroundSyncIntervalMinutes: Int = 30,
+    val appLanguageTag: String = "",
+    val codeFontSizeSp: Int = 13,
+    val codeWordWrapDefault: Boolean = false,
+    val dohEnabled: Boolean = true,
+    val sniDisguiseEnabled: Boolean = true,
+)
+
 sealed interface TokenReadResult {
     data class Present(val token: String) : TokenReadResult
     data object Missing : TokenReadResult
@@ -343,6 +371,12 @@ interface AuthSessionStore {
         get() = MutableStateFlow(null)
     val activeAccountKey: StateFlow<String?>
         get() = MutableStateFlow(null)
+
+    /**
+     * Returns a previously preloaded [FastSessionSnapshot] without disk or Keystore IO, or null
+     * if preload has not completed yet.
+     */
+    fun getCachedFastSessionSnapshot(): FastSessionSnapshot? = null
 
     /**
      * Fast, zero-Keystore startup check returning whether credentials exist and the cached user

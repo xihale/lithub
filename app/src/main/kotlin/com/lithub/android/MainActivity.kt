@@ -25,7 +25,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -114,7 +113,6 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -179,6 +177,7 @@ import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -206,22 +205,6 @@ private data class RootThemeState(
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
     val isLoaded: Boolean = false,
-)
-
-private data class RootVisualPrefs(
-    val themeMode: ThemeMode,
-    val codeTheme: CodeTheme,
-    val dynamicColor: Boolean,
-    val pureBlackDarkMode: Boolean,
-    val themeContrast: String,
-)
-
-private data class RootBehaviorPrefs(
-    val reducedMotionEnabled: Boolean,
-    val hapticFeedbackEnabled: Boolean,
-    val svgDarkModeAdaptation: String,
-    val openLinksInCustomTabs: Boolean,
-    val defaultStartTab: String,
 )
 
 private data class SecondaryPrefsState(
@@ -345,7 +328,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
         super.onCreate(savedInstanceState)
         appLockManager.attachToProcessLifecycle()
         val initialSystemDark =
@@ -369,43 +351,45 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            val themeStateFlow = remember {
-                val prefs = userPreferencesDataStore.get()
-                val visualFlow = combine(
-                    prefs.themeMode,
-                    prefs.codeTheme,
-                    prefs.dynamicColor,
-                    prefs.pureBlackDarkMode,
-                    prefs.themeContrast,
-                    ::RootVisualPrefs,
-                )
-                val behaviorFlow = combine(
-                    prefs.reducedMotionEnabled,
-                    prefs.hapticFeedbackEnabled,
-                    prefs.svgDarkModeAdaptation,
-                    prefs.openLinksInCustomTabs,
-                    prefs.defaultStartTab,
-                    ::RootBehaviorPrefs,
-                )
-                combine(visualFlow, behaviorFlow, prefs.zenModeConfig) { visual, behavior, zenMode ->
+            val prefs = remember { userPreferencesDataStore.get() }
+            val initialThemeState = remember(prefs) {
+                prefs.getCachedRootThemeSnapshot()?.let { snap ->
                     RootThemeState(
-                        themeMode = visual.themeMode,
-                        codeTheme = visual.codeTheme,
-                        dynamicColor = visual.dynamicColor,
-                        pureBlackDarkMode = visual.pureBlackDarkMode,
-                        themeContrast = visual.themeContrast,
-                        reducedMotionEnabled = behavior.reducedMotionEnabled,
-                        hapticFeedbackEnabled = behavior.hapticFeedbackEnabled,
-                        svgDarkModeAdaptation = behavior.svgDarkModeAdaptation,
-                        openLinksInCustomTabs = behavior.openLinksInCustomTabs,
-                        defaultStartTab = behavior.defaultStartTab,
-                        zenMode = zenMode,
+                        themeMode = snap.themeMode,
+                        codeTheme = snap.codeTheme,
+                        dynamicColor = snap.dynamicColor,
+                        pureBlackDarkMode = snap.pureBlackDarkMode,
+                        themeContrast = snap.themeContrast,
+                        reducedMotionEnabled = snap.reducedMotionEnabled,
+                        hapticFeedbackEnabled = snap.hapticFeedbackEnabled,
+                        svgDarkModeAdaptation = snap.svgDarkModeAdaptation,
+                        openLinksInCustomTabs = snap.openLinksInCustomTabs,
+                        defaultStartTab = snap.defaultStartTab,
+                        zenMode = snap.zenMode,
+                        isLoaded = true,
+                    )
+                } ?: RootThemeState(themeMode = ThemeMode.LIGHT)
+            }
+            val themeStateFlow = remember(prefs) {
+                prefs.rootThemeSnapshot.map { snap ->
+                    RootThemeState(
+                        themeMode = snap.themeMode,
+                        codeTheme = snap.codeTheme,
+                        dynamicColor = snap.dynamicColor,
+                        pureBlackDarkMode = snap.pureBlackDarkMode,
+                        themeContrast = snap.themeContrast,
+                        reducedMotionEnabled = snap.reducedMotionEnabled,
+                        hapticFeedbackEnabled = snap.hapticFeedbackEnabled,
+                        svgDarkModeAdaptation = snap.svgDarkModeAdaptation,
+                        openLinksInCustomTabs = snap.openLinksInCustomTabs,
+                        defaultStartTab = snap.defaultStartTab,
+                        zenMode = snap.zenMode,
                         isLoaded = true,
                     )
                 }.distinctUntilChanged()
             }
             val themeState by themeStateFlow.collectAsStateWithLifecycle(
-                initialValue = RootThemeState(),
+                initialValue = initialThemeState,
             )
             val isDark = when (themeState.themeMode) {
                 ThemeMode.LIGHT -> false
@@ -599,49 +583,43 @@ private fun LitHubApp(
         else -> "signed-out"
     }
 
-    AnimatedContent(
-        targetState = screenKey,
-        transitionSpec = { LitHubMotion.skeletonToContentTransform() },
-        label = "auth-state",
-    ) { key ->
-        when (key) {
-            "restoring" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                )
-            }
+    when (screenKey) {
+        "restoring" -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
 
-            "signed-in" -> {
-                LitHubAppShell(
-                    repository = repository,
-                    pendingDeepLinkRoute = pendingDeepLinkRoute,
-                    screenshotEvents = screenshotEvents,
-                    openLinksInCustomTabs = openLinksInCustomTabs,
-                    defaultStartTab = defaultStartTab,
-                    hasLoadedPrefs = hasLoadedPrefs,
-                    onConsumeDeepLink = onConsumeDeepLink,
-                    onAddAccount = {
-                        startingAccountKey = activeAccountKey
-                        isAddingAccount = true
-                    },
-                )
-            }
+        "signed-in" -> {
+            LitHubAppShell(
+                repository = repository,
+                pendingDeepLinkRoute = pendingDeepLinkRoute,
+                screenshotEvents = screenshotEvents,
+                openLinksInCustomTabs = openLinksInCustomTabs,
+                defaultStartTab = defaultStartTab,
+                hasLoadedPrefs = hasLoadedPrefs,
+                onConsumeDeepLink = onConsumeDeepLink,
+                onAddAccount = {
+                    startingAccountKey = activeAccountKey
+                    isAddingAccount = true
+                },
+            )
+        }
 
-            "add-account" -> {
-                SignInScreen(
-                    isAddingAccount = true,
-                    onCancelAddAccount = {
-                        isAddingAccount = false
-                        startingAccountKey = null
-                    },
-                )
-            }
+        "add-account" -> {
+            SignInScreen(
+                isAddingAccount = true,
+                onCancelAddAccount = {
+                    isAddingAccount = false
+                    startingAccountKey = null
+                },
+            )
+        }
 
-            else -> {
-                SignInScreen()
-            }
+        else -> {
+            SignInScreen()
         }
     }
 }
@@ -792,17 +770,28 @@ private fun LitHubAppShell(
     }
     val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     val shellSnackbarHostState = remember { SnackbarHostState() }
-    var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(false) }
-    var selectedTabName by rememberSaveable { mutableStateOf(TopLevelTab.TODAY.name) }
+    var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(hasLoadedPrefs) }
+    var selectedTabName by rememberSaveable {
+        mutableStateOf(
+            if (hasLoadedPrefs && pendingDeepLinkRoute.value == null) {
+                TopLevelTab.entries.find { it.name == defaultStartTab }?.name ?: TopLevelTab.TODAY.name
+            } else {
+                TopLevelTab.TODAY.name
+            },
+        )
+    }
     val selectedTab = TopLevelTab.entries.find { it.name == selectedTabName } ?: TopLevelTab.TODAY
     val saveableStateHolder = rememberSaveableStateHolder()
     val detailBackStack = rememberNavBackStack(TabsHostKey)
     val isShowingDetail = detailBackStack.size > 1
     var isPostFirstFrame by remember { mutableStateOf(false) }
+    var isNavReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
         isPostFirstFrame = true
+        delay(450)
+        isNavReady = true
     }
 
     LaunchedEffect(defaultStartTab, hasLoadedPrefs) {
@@ -1483,7 +1472,7 @@ private fun LitHubAppShell(
                         .windowInsetsPadding(topSafeInsets)
                         .padding(bottom = bottomBarPadding),
                 )
-                if (isPostFirstFrame || isShowingDetail) {
+                if (isNavReady || isShowingDetail) {
                     detailNavDisplay(Modifier.fillMaxSize())
                 }
             }
