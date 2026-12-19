@@ -96,10 +96,19 @@ class NetworkAccelerationController(
     private val dnsProvider: () -> DohGitHubDns,
     private val connectionPoolProvider: () -> ConnectionPool,
     private val clearSniFallbacks: () -> Unit = {},
+    private val configProvider: NetworkAccelerationConfigProvider = NetworkAccelerationConfigProvider.Default,
 ) {
+    @Volatile
+    private var lastSniDisguiseEnabled: Boolean = configProvider.isSniDisguiseEnabled
+
     fun onSettingsChanged() {
+        val currentSniDisguiseEnabled = configProvider.isSniDisguiseEnabled
+        val sniSettingsChanged = currentSniDisguiseEnabled != lastSniDisguiseEnabled
+        lastSniDisguiseEnabled = currentSniDisguiseEnabled
         runCatching { dnsProvider().clearCache() }
-        runCatching { clearSniFallbacks() }
-        runCatching { connectionPoolProvider().evictAll() }
+        if (sniSettingsChanged) {
+            runCatching { clearSniFallbacks() }
+            runCatching { connectionPoolProvider().evictAll() }
+        }
     }
 }

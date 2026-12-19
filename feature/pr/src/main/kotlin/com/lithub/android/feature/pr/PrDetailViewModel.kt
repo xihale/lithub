@@ -32,18 +32,21 @@ import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 enum class PrReviewAction(val label: String) {
@@ -230,6 +233,7 @@ class PrDetailViewModel @Inject constructor(
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
+    private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
     private val observedPr = prKey
         .filterNotNull()
@@ -362,13 +366,35 @@ class PrDetailViewModel @Inject constructor(
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
+            val snapshot = prSnapshots[next]
             prKey.value = next
             localState.update {
-                PrLocalOverrides(isLoading = true)
+                PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
             detailJob = viewModelScope.launch {
-                val loaded = repository.getPullRequestDetail(repoFullName, prNumber)
+                val cachedFromRepository = repository.observePullRequest(repoFullName, prNumber).first()
                 if (prKey.value != next) return@launch
+                val seeded = cachedFromRepository ?: snapshot
+                if (seeded != null) {
+                    prSnapshots[next] = seeded
+                    localState.update {
+                        it.copy(loadedPr = seeded, isLoading = false, errorMessage = null)
+                    }
+                }
+                val deferred = async { repository.getPullRequestDetail(repoFullName, prNumber) }
+                if (seeded == null) {
+                    yield()
+                    if (!deferred.isCompleted) {
+                        if (prKey.value != next) {
+                            deferred.cancel()
+                            return@launch
+                        }
+                        localState.update { it.copy(isLoading = true, errorMessage = null) }
+                    }
+                }
+                val loaded = deferred.await()
+                if (prKey.value != next) return@launch
+                if (loaded != null) prSnapshots[next] = loaded
                 localState.update {
                     it.copy(
                         loadedPr = loaded ?: it.loadedPr,
@@ -391,6 +417,7 @@ class PrDetailViewModel @Inject constructor(
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
             }
             if (prKey.value != key) return@launch
+            if (loaded != null) prSnapshots[key] = loaded
             localState.update {
                 it.copy(
                     loadedPr = loaded ?: it.loadedPr,

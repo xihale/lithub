@@ -28,6 +28,7 @@ import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
+import okhttp3.Protocol
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -46,7 +47,10 @@ object NetworkModule {
     private const val GITHUB_OAUTH_BASE_URL = "https://github.com/"
     private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024L * 1024L
     private const val MAX_REQUESTS = 64
-    private const val MAX_REQUESTS_PER_HOST = 10
+    private const val MAX_REQUESTS_PER_HOST = 20
+    private const val CONNECTION_POOL_MAX_IDLE = 16
+    private const val CONNECTION_POOL_KEEP_ALIVE_MINUTES = 10L
+    private const val PING_INTERVAL_SECONDS = 30L
 
     @Provides
     @Singleton
@@ -70,7 +74,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideConnectionPool(): ConnectionPool = ConnectionPool(8, 5, TimeUnit.MINUTES)
+    fun provideConnectionPool(): ConnectionPool =
+        ConnectionPool(CONNECTION_POOL_MAX_IDLE, CONNECTION_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES)
 
     @Provides
     @Singleton
@@ -109,10 +114,12 @@ object NetworkModule {
         dohGitHubDns: Lazy<DohGitHubDns>,
         connectionPool: Lazy<ConnectionPool>,
         sniSocketFactory: Lazy<SniDisguiseSocketFactory>,
+        configProvider: NetworkAccelerationConfigProvider,
     ): NetworkAccelerationController = NetworkAccelerationController(
         dnsProvider = { dohGitHubDns.get() },
         connectionPoolProvider = { connectionPool.get() },
         clearSniFallbacks = { sniSocketFactory.get().clearFallbacks() },
+        configProvider = configProvider,
     )
 
     @Provides
@@ -138,6 +145,8 @@ object NetworkModule {
             .cache(httpCache)
             .dispatcher(dispatcher)
             .connectionPool(connectionPool)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .pingInterval(PING_INTERVAL_SECONDS, TimeUnit.SECONDS)
             .dns(dohGitHubDns)
             .sslSocketFactory(sniSocketFactory, trustManager)
             .eventListenerFactory(NetworkAccelerationEventListenerFactory(dohGitHubDns))

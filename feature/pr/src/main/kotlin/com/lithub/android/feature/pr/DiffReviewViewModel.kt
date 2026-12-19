@@ -22,18 +22,21 @@ import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 enum class DiffViewMode(val label: String) {
@@ -110,6 +113,12 @@ private data class DiffDraftState(
     val reviewSummaryDraft: String = "",
 )
 
+private data class DiffSnapshot(
+    val files: List<DiffFile> = emptyList(),
+    val threads: List<PullRequestReviewThread> = emptyList(),
+    val headCommitSha: String? = null,
+)
+
 private data class MergedDiffDomainState(
     val key: DiffKey?,
     val mergedFiles: ImmutableList<DiffFile>,
@@ -161,6 +170,7 @@ class DiffReviewViewModel @Inject constructor(
     private var filesMetadataJob: Job? = null
     private var commitsMetadataJob: Job? = null
     private var threadsMetadataJob: Job? = null
+    private val diffSnapshots = mutableMapOf<DiffKey, DiffSnapshot>()
 
     private val observedFiles = diffKey
         .filterNotNull()
@@ -308,21 +318,25 @@ class DiffReviewViewModel @Inject constructor(
             filesMetadataJob?.cancel()
             commitsMetadataJob?.cancel()
             threadsMetadataJob?.cancel()
+            val snapshot = diffSnapshots[next]
+            val seededFiles = snapshot?.files.orEmpty()
+            val seededThreads = snapshot?.threads.orEmpty()
+            val hasCachedFiles = seededFiles.isNotEmpty()
             diffKey.value = next
             draftState.value = DiffDraftState()
             localState.update {
                 it.copy(
                     selectedFileIndex = 0,
-                    isLoading = true,
-                    loadedFilesKey = null,
-                    loadedFiles = emptyList(),
+                    isLoading = !hasCachedFiles,
+                    loadedFilesKey = if (hasCachedFiles) next else null,
+                    loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
                     snackbarMessage = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
-                    headCommitSha = null,
-                    reviewThreads = emptyList(),
+                    headCommitSha = snapshot?.headCommitSha,
+                    reviewThreads = seededThreads,
                     threadResolvedOverrides = emptyMap(),
                     resolvingThreadIds = emptySet(),
                     viewedOverrides = emptyMap(),
@@ -352,11 +366,46 @@ class DiffReviewViewModel @Inject constructor(
         loadDiffMetadata(key.repoFullName, key.prNumber)
     }
 
+    private fun rememberDiffSnapshot(key: DiffKey) {
+        if (diffKey.value != key) return
+        val state = localState.value
+        diffSnapshots[key] = DiffSnapshot(
+            files = if (state.loadedFilesKey == key) state.loadedFiles else emptyList(),
+            threads = state.reviewThreads,
+            headCommitSha = state.headCommitSha,
+        )
+    }
+
     private fun loadDiffMetadata(repoFullName: String, prNumber: Int) {
         val expectedKey = DiffKey(repoFullName, prNumber)
         filesMetadataJob?.cancel()
         filesMetadataJob = viewModelScope.launch {
-            repository.getPullRequestFilesPaged(repoFullName, prNumber, page = 1)
+            val cachedFilesDeferred = async {
+                repository.observeDiffFiles(repoFullName, prNumber).first()
+            }
+            val pagedDeferred = async {
+                repository.getPullRequestFilesPaged(repoFullName, prNumber, page = 1)
+            }
+            yield()
+            if (cachedFilesDeferred.isCompleted && diffKey.value == expectedKey) {
+                val cachedFiles = cachedFilesDeferred.getCompleted()
+                if (cachedFiles.isNotEmpty()) {
+                    localState.update { state ->
+                        if (state.loadedFilesKey == expectedKey && state.loadedFiles.isNotEmpty()) {
+                            state
+                        } else {
+                            state.copy(
+                                loadedFilesKey = expectedKey,
+                                loadedFiles = cachedFiles,
+                                isLoading = false,
+                            )
+                        }
+                    }
+                    rememberDiffSnapshot(expectedKey)
+                }
+            }
+            cachedFilesDeferred.cancel()
+            pagedDeferred.await()
                 .onSuccess { paged ->
                     if (diffKey.value != expectedKey) return@launch
                     localState.update {
@@ -369,21 +418,25 @@ class DiffReviewViewModel @Inject constructor(
                             isLoadingMoreFiles = false,
                         )
                     }
+                    rememberDiffSnapshot(expectedKey)
                 }
                 .onFailure {
                     if (diffKey.value != expectedKey) return@launch
                     val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
                     if (diffKey.value != expectedKey) return@launch
-                    localState.update {
-                        it.copy(
+                    localState.update { state ->
+                        val cachedFiles = if (state.loadedFilesKey == expectedKey) state.loadedFiles else emptyList()
+                        val resolvedFiles = fallbackFiles.ifEmpty { cachedFiles }
+                        state.copy(
                             loadedFilesKey = expectedKey,
-                            loadedFiles = fallbackFiles,
+                            loadedFiles = resolvedFiles,
                             isLoading = false,
                             filesPage = 1,
                             hasMoreFiles = false,
                             isLoadingMoreFiles = false,
                         )
                     }
+                    rememberDiffSnapshot(expectedKey)
                 }
         }
         commitsMetadataJob?.cancel()
@@ -394,6 +447,7 @@ class DiffReviewViewModel @Inject constructor(
                     val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
                     if (headSha != null) {
                         localState.update { it.copy(headCommitSha = headSha) }
+                        rememberDiffSnapshot(expectedKey)
                     }
                 }
         }
@@ -407,6 +461,7 @@ class DiffReviewViewModel @Inject constructor(
                         localState.update { state ->
                             state.copy(reviewThreads = threads)
                         }
+                        rememberDiffSnapshot(expectedKey)
                     }
             }
         }

@@ -5,9 +5,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.io.IOException
 import java.net.Inet4Address
@@ -15,7 +17,11 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.UnknownHostException
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -61,6 +67,7 @@ class DohGitHubDns(
     }
 
     private val hostLocks = ConcurrentHashMap<String, HostLock>()
+    private val refreshingHosts = ConcurrentHashMap.newKeySet<String>()
     private val dohFailureCooldownUntilMs = AtomicLong(0L)
 
     override fun lookup(hostname: String): List<InetAddress> {
@@ -71,23 +78,36 @@ class DohGitHubDns(
 
         val now = clockMs()
         val cached = cache[normalized]
-        if (cached != null && now < cached.expiresAtMs && cached.addresses.isNotEmpty()) {
+        if (cached != null && cached.addresses.isNotEmpty()) {
+            if (now < cached.expiresAtMs) {
+                return orderByHealth(cached.addresses, now)
+            }
+            // Stale-while-revalidate: expire immediately to caller while refreshing in background.
+            if (now >= dohFailureCooldownUntilMs.get()) {
+                scheduleBackgroundRefresh(normalized)
+            }
             return orderByHealth(cached.addresses, now)
         }
 
         if (now < dohFailureCooldownUntilMs.get()) {
-            if (cached != null && cached.addresses.isNotEmpty()) {
-                return orderByHealth(cached.addresses, now)
-            }
             return fallbackDns.lookup(hostname)
         }
 
+        val resolved = resolveAndCache(normalized)
+        if (resolved != null && resolved.addresses.isNotEmpty()) {
+            return orderByHealth(resolved.addresses, clockMs())
+        }
+
+        return fallbackDns.lookup(hostname)
+    }
+
+    private fun resolveAndCache(normalized: String): CacheEntry? {
         val hostLock = hostLocks.compute(normalized) { _, existing ->
             val entry = existing ?: HostLock()
             entry.refs += 1
             entry
         }!!
-        val resolved = try {
+        return try {
             synchronized(hostLock) {
                 val lockedNow = clockMs()
                 val refreshedCache = cache[normalized]
@@ -121,17 +141,24 @@ class DohGitHubDns(
                 }
             }
         }
+    }
 
-        if (resolved != null && resolved.addresses.isNotEmpty()) {
-            return orderByHealth(resolved.addresses, clockMs())
+    private fun scheduleBackgroundRefresh(normalized: String) {
+        if (!refreshingHosts.add(normalized)) return
+        val submitted = runCatching {
+            dohExecutor.execute {
+                try {
+                    resolveAndCache(normalized)
+                } catch (_: Throwable) {
+                    // Background refresh must never crash shared threads.
+                } finally {
+                    refreshingHosts.remove(normalized)
+                }
+            }
+        }.isSuccess
+        if (!submitted) {
+            refreshingHosts.remove(normalized)
         }
-
-        val stale = cache[normalized]
-        if (stale != null && stale.addresses.isNotEmpty()) {
-            return orderByHealth(stale.addresses, clockMs())
-        }
-
-        return fallbackDns.lookup(hostname)
     }
 
     /**
@@ -158,17 +185,67 @@ class DohGitHubDns(
     }
 
     private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
-        for (endpoint in dohEndpoints) {
-            if (clockMs() >= deadlineMs) break
-            val url = "$endpoint?name=$hostname&type=A"
-            val body = runCatching { dohFetcher(url) }.getOrNull() ?: continue
-            val parsed = parseDohJson(body, nowMs)
-            if (parsed != null && parsed.addresses.isNotEmpty()) {
-                return parsed
+        val endpoints = dohEndpoints.take(DOH_RACED_ENDPOINT_COUNT)
+        if (endpoints.isEmpty()) return null
+
+        val startNanos = System.nanoTime()
+        val hedgeNanos = TimeUnit.MILLISECONDS.toNanos(DOH_HEDGE_DELAY_MS)
+        val hardDeadlineNanos = startNanos + TimeUnit.MILLISECONDS.toNanos(DOH_OVERALL_DEADLINE_MS)
+        val first = submitDohEndpoint(endpoints[0], hostname, nowMs)
+        var second: Future<CacheEntry?>? = null
+        var firstConsumed = false
+        var secondConsumed = false
+        var firstFailed = false
+        var secondFailed = false
+
+        try {
+            while (true) {
+                if (clockMs() >= deadlineMs || System.nanoTime() >= hardDeadlineNanos) return null
+
+                if (!firstConsumed && first.isDone) {
+                    firstConsumed = true
+                    val result = runCatching { first.get() }.getOrNull()
+                    if (result != null && result.addresses.isNotEmpty()) return result
+                    firstFailed = true
+                    if (endpoints.size > 1 && second == null) {
+                        second = submitDohEndpoint(endpoints[1], hostname, nowMs)
+                    } else if (second == null) {
+                        return null
+                    }
+                }
+
+                if (second == null && endpoints.size > 1 && System.nanoTime() - startNanos >= hedgeNanos) {
+                    second = submitDohEndpoint(endpoints[1], hostname, nowMs)
+                }
+
+                if (second != null && !secondConsumed && second.isDone) {
+                    secondConsumed = true
+                    val result = runCatching { second.get() }.getOrNull()
+                    if (result != null && result.addresses.isNotEmpty()) return result
+                    secondFailed = true
+                }
+
+                if (firstFailed && (second == null || secondFailed)) return null
+
+                try {
+                    Thread.sleep(DOH_RACE_POLL_MS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return null
+                }
             }
+        } finally {
+            first.cancel(true)
+            second?.cancel(true)
         }
-        return null
     }
+
+    private fun submitDohEndpoint(endpoint: String, hostname: String, nowMs: Long): Future<CacheEntry?> =
+        dohExecutor.submit(Callable {
+            val url = "$endpoint?name=$hostname&type=A"
+            val body = runCatching { dohFetcher(url) }.getOrNull() ?: return@Callable null
+            parseDohJson(body, nowMs)
+        })
 
     internal fun parseDohJson(rawJson: String, nowMs: Long): CacheEntry? {
         val response = runCatching { json.decodeFromString<DohJsonResponse>(rawJson) }.getOrNull()
@@ -220,10 +297,17 @@ class DohGitHubDns(
         private const val MAX_TTL_SECONDS = 600L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
         private const val DOH_OVERALL_DEADLINE_MS = 4_000L
+        private const val DOH_HEDGE_DELAY_MS = 150L
+        private const val DOH_RACE_POLL_MS = 5L
+        private const val DOH_RACED_ENDPOINT_COUNT = 2
         private const val DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS = 1_500L
         private const val DOH_PER_ENDPOINT_READ_TIMEOUT_MS = 1_500L
         private const val DOH_PER_ENDPOINT_CALL_TIMEOUT_MS = 2_000L
         internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
+
+        private val dohExecutor: ExecutorService = Executors.newFixedThreadPool(4) { runnable ->
+            Thread(runnable, "lithub-doh").apply { isDaemon = true }
+        }
 
         val DEFAULT_DOH_ENDPOINTS = listOf(
             "https://223.5.5.5/resolve",
@@ -236,6 +320,9 @@ class DohGitHubDns(
             val bootstrapClient by lazy {
                 OkHttpClient.Builder()
                     .dns(Dns.SYSTEM)
+                    .connectionPool(ConnectionPool(2, 5, TimeUnit.MINUTES))
+                    .pingInterval(30, TimeUnit.SECONDS)
+                    .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
                     .connectTimeout(DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                     .readTimeout(DOH_PER_ENDPOINT_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                     .callTimeout(DOH_PER_ENDPOINT_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)

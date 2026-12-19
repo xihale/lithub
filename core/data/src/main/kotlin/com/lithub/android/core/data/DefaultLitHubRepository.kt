@@ -119,6 +119,7 @@ import com.lithub.android.core.network.GitHubUpdateReleaseRequestDto
 import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.GitHubUpsertFileRequestDto
 import com.lithub.android.core.network.GitHubWorkflowDispatchRequestDto
+import com.lithub.android.core.network.RepoPermissionsDto
 import com.lithub.android.core.network.GraphQlRequestDto
 import com.lithub.android.core.network.LockIssueRequestDto
 import okhttp3.OkHttpClient
@@ -257,6 +258,7 @@ class DefaultLitHubRepository private constructor(
     private val diffFilesCacheLock = Any()
     private val diffFilesCache = MutableStateFlow<Map<String, List<DiffFile>>>(emptyMap())
     private val diffFilesStoredAtMs = ConcurrentHashMap<String, Long>()
+    private val repoPermissionsCache = ConcurrentHashMap<String, RepoPermissionsDto>()
     private val activityEventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
     private val followingEventsFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val refreshSingleFlight = SingleFlight<String>()
@@ -403,8 +405,9 @@ class DefaultLitHubRepository private constructor(
     }
 
     private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary? {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
         return coroutineScope {
+            val hasTokenDeferred = async { !preferences.getAccessToken().isNullOrBlank() }
             val existingDeferred = async(Dispatchers.IO) {
                 repoDao.getByFullName(owner, name)
             }
@@ -435,7 +438,7 @@ class DefaultLitHubRepository private constructor(
                 }
             }
             val subscriptionDeferred = async {
-                if (!hasToken) {
+                if (!hasTokenDeferred.await()) {
                     RepoWatchState.NOT_WATCHING
                 } else {
                     runCatching {
@@ -452,7 +455,7 @@ class DefaultLitHubRepository private constructor(
                 }
             }
             val starredDeferred = async {
-                if (!hasToken) {
+                if (!hasTokenDeferred.await()) {
                     null
                 } else {
                     runCatching {
@@ -471,11 +474,14 @@ class DefaultLitHubRepository private constructor(
             val remoteRepo = repoDeferred.await()
             val existing = existingDeferred.await()
             if (remoteRepo == null) {
+                hasTokenDeferred.cancel()
                 readmeDeferred.cancel()
                 subscriptionDeferred.cancel()
                 starredDeferred.cancel()
                 return@coroutineScope existing?.toModel()
             }
+            remoteRepo.permissions?.let { repoPermissionsCache[cacheKey] = it }
+                ?: repoPermissionsCache.remove(cacheKey)
             val (fetchedReadme, fetchedReadmeError) = readmeDeferred.await()
             val readmeText = fetchedReadme ?: existing?.readmePreview.orEmpty()
             val readmeError = if (readmeText.isBlank()) fetchedReadmeError else null
@@ -496,8 +502,10 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? {
         val (owner, repo) = splitRepoFullName(repoFullName) ?: return null
+        val repoKey = "${owner.lowercase()}/${repo.lowercase()}"
         val cacheKey = prCacheKey("$owner/$repo", number)
-        if (!httpCacheController.isForceRefreshActive) {
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        if (!forceRefresh) {
             val storedAt = prDetailsStoredAtMs[cacheKey]
             val cached = prDetailsCache.value[cacheKey]
             if (cached != null && storedAt != null && clock() - storedAt <= PR_DETAIL_TTL_MS) {
@@ -505,6 +513,13 @@ class DefaultLitHubRepository private constructor(
             }
         }
         return coroutineScope {
+            val cachedOverview = if (!forceRefresh) memoryCache.repoOverviews.getFresh(repoKey) else null
+            val cachedPermissions = if (!forceRefresh && cachedOverview != null) {
+                repoPermissionsCache[repoKey] ?: cachedOverview.toCachedPermissions()
+            } else {
+                null
+            }
+
             val prDeferred = async {
                 runCatching { apiService.getPullRequest(owner, repo, number) }
                     .onFailure { error ->
@@ -522,27 +537,37 @@ class DefaultLitHubRepository private constructor(
                     Timber.w(error, "Failed to fetch comments")
                 }.getOrDefault(emptyList())
             }
-            val repoDeferred = async {
-                runCatching { apiService.getRepo(owner, repo) }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch repo permissions")
-                    }
-                    .getOrNull()
+            val repoDeferred = if (cachedPermissions != null) {
+                null
+            } else {
+                async {
+                    runCatching { apiService.getRepo(owner, repo) }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            Timber.w(error, "Failed to fetch repo permissions")
+                        }
+                        .getOrNull()
+                }
             }
-            val viewerLoginDeferred = async {
-                runCatching { preferences.cachedUserFlow.first()?.login }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                    }
-                    .getOrNull()
+            val inMemoryViewerLogin = preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
+                ?: preferences.getCachedFastSessionSnapshot()?.cachedUser?.login?.takeIf { it.isNotBlank() }
+            val viewerLoginDeferred = if (inMemoryViewerLogin != null) {
+                null
+            } else {
+                async {
+                    runCatching { preferences.cachedUserFlow.first()?.login }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                        }
+                        .getOrNull()
+                }
             }
 
             val prDto = prDeferred.await()
             if (prDto == null) {
                 commentsDeferred.cancel()
-                repoDeferred.cancel()
-                viewerLoginDeferred.cancel()
+                repoDeferred?.cancel()
+                viewerLoginDeferred?.cancel()
                 return@coroutineScope prDetailsCache.value[prCacheKey(repoFullName, number)]
             }
 
@@ -562,8 +587,12 @@ class DefaultLitHubRepository private constructor(
 
             val comments = commentsDeferred.await()
             val checkSummary = checkSummaryDeferred.await()
-            val repoPermissions = repoDeferred.await()?.permissions
-            val viewerLogin = viewerLoginDeferred.await()
+            val fetchedRepo = repoDeferred?.await()
+            val repoPermissions = cachedPermissions ?: fetchedRepo?.permissions
+            if (repoDeferred != null && repoPermissions != null) {
+                repoPermissionsCache[repoKey] = repoPermissions
+            }
+            val viewerLogin = inMemoryViewerLogin ?: viewerLoginDeferred?.await()
 
             val detail = prDto.toPullRequestDetail(
                 repoFullName = "$owner/$repo",
@@ -1345,6 +1374,7 @@ class DefaultLitHubRepository private constructor(
         followingEventsFlow.value = emptyList()
         lastRefreshAllAtMs = 0L
         refreshSingleFlight.clear()
+        repoPermissionsCache.clear()
         memoryCache.clearAll()
         preferences.clearStarListsCache()
         httpCacheController.evictAll()
@@ -1355,6 +1385,7 @@ class DefaultLitHubRepository private constructor(
         memoryCache.trimMemory(level)
         when {
             level >= RepositoryMemoryCache.TRIM_MEMORY_COMPLETE -> {
+                repoPermissionsCache.clear()
                 pullRequestsFlow.value = emptyList()
                 synchronized(prDetailsCacheLock) {
                     prDetailsCache.value = emptyMap()
@@ -1440,6 +1471,7 @@ class DefaultLitHubRepository private constructor(
 
     private suspend fun invalidateRepoCaches(owner: String, repo: String) {
         memoryCache.invalidateRepo(owner, repo)
+        repoPermissionsCache.remove("${owner.lowercase()}/${repo.lowercase()}")
         val repoPath = "/repos/${owner.lowercase()}/${repo.lowercase()}"
         httpCacheController.evictUrlsMatching { url -> url.lowercase().contains(repoPath) }
     }
@@ -3288,50 +3320,81 @@ class DefaultLitHubRepository private constructor(
         prNumber: Int,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<DiffFile>> = runCatching {
+    ): Result<PagedResult<DiffFile>> {
         val (owner, repo) = splitRepoFullName(repoFullName)
-            ?: error("Invalid repository name: $repoFullName")
+            ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
         val safePage = page.coerceAtLeast(1)
         val key = prCacheKey("$owner/$repo", prNumber)
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        if (safePage == 1 && !forceRefresh) {
+            val storedAt = diffFilesStoredAtMs[key]
+            val cached = diffFilesCache.value[key]
+            if (cached != null && storedAt != null && clock() - storedAt <= DIFF_FILES_TTL_MS) {
+                return Result.success(
+                    PagedResult(
+                        items = cached,
+                        page = 1,
+                        hasNextPage = perPage > 0 && cached.size >= perPage,
+                    ),
+                )
+            }
+        }
         val existingViewed = diffFilesCache.value[key]
             ?.filter { it.isViewed }
             ?.map { it.path }
             ?.toSet()
             .orEmpty()
-        val response = apiService.getPullRequestFilesPaged(
-            owner = owner,
-            repo = repo,
-            pullNumber = prNumber,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val files = withContext(Dispatchers.Default) {
-            dtos.map { dto -> dto.toDiffFile(isViewed = dto.filename in existingViewed) }
-        }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        if (safePage == 1) {
-            putDiffFilesCached(key, files)
-        } else if (files.isNotEmpty()) {
-            synchronized(diffFilesCacheLock) {
-                diffFilesCache.update { cache ->
-                    val current = cache[key].orEmpty()
-                    val existingPaths = current.mapTo(HashSet()) { it.path }
-                    val merged = current + files.filterNot { it.path in existingPaths }
-                    cache.putLru(key, merged)
+        val result = runCatching {
+            val response = apiService.getPullRequestFilesPaged(
+                owner = owner,
+                repo = repo,
+                pullNumber = prNumber,
+                perPage = perPage,
+                page = safePage,
+            )
+            val dtos = response.requireBody()
+            val files = withContext(Dispatchers.Default) {
+                dtos.map { dto -> dto.toDiffFile(isViewed = dto.filename in existingViewed) }
+            }
+            val hasNext = GitHubLinkHeaderParser.hasNextPage(
+                linkHeader = response.headers()["Link"],
+                itemCount = dtos.size,
+                perPage = perPage,
+            )
+            if (safePage == 1) {
+                putDiffFilesCached(key, files)
+            } else if (files.isNotEmpty()) {
+                synchronized(diffFilesCacheLock) {
+                    diffFilesCache.update { cache ->
+                        val current = cache[key].orEmpty()
+                        val existingPaths = current.mapTo(HashSet()) { it.path }
+                        val merged = current + files.filterNot { it.path in existingPaths }
+                        cache.putLru(key, merged)
+                    }
+                    diffFilesStoredAtMs[key] = clock()
+                    pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
                 }
-                diffFilesStoredAtMs[key] = clock()
-                pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
+            }
+            PagedResult(items = files, page = safePage, hasNextPage = hasNext)
+        }
+        val error = result.exceptionOrNull()
+        if (error != null) {
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch paged PR files for %s#%d", repoFullName, prNumber)
+            if (safePage == 1) {
+                val stale = diffFilesCache.value[key]
+                if (stale != null) {
+                    return Result.success(
+                        PagedResult(
+                            items = stale,
+                            page = 1,
+                            hasNextPage = perPage > 0 && stale.size >= perPage,
+                        ),
+                    )
+                }
             }
         }
-        PagedResult(items = files, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged PR files for %s#%d", repoFullName, prNumber)
+        return result
     }
 
     // --- Paged User Lists ---
@@ -5544,6 +5607,20 @@ private fun decodeRepoNodeIds(raw: String): PersistedRepoNodeIds? = runCatching 
     }
     PersistedRepoNodeIds(accountKey = accountKey, entries = entries)
 }.getOrNull()
+
+private fun RepoSummary.toCachedPermissions(): RepoPermissionsDto? {
+    val canPush = viewerCanPush
+    val isAdmin = viewerIsAdmin
+    if (canPush == null && isAdmin == null) return null
+    val push = isAdmin == true || canPush == true
+    return RepoPermissionsDto(
+        admin = isAdmin == true,
+        maintain = push,
+        push = push,
+        triage = push,
+        pull = true,
+    )
+}
 
 private const val MAX_PR_CACHE_ENTRIES = 20
 private const val VIEWER_STAR_LISTS_CACHE_KEY = "viewer"

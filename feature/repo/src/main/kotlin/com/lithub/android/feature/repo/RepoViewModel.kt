@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 enum class RepoActiveSubpage {
@@ -400,6 +401,15 @@ class RepoViewModel @Inject constructor(
     private var repoLabelsLoadJob: Job? = null
     private var labelsLoadedForKey: RepoKey? = null
     private val slotJobs = mutableMapOf<String, Job>()
+    private val codeFileCache = mutableMapOf<String, CodeFile>()
+    private val directoryCache = mutableMapOf<String, ImmutableList<RepoContentItem>>()
+    private var codeBrowserRequestId = 0L
+
+    private fun fileCacheKey(key: RepoKey, branch: String?, path: String): String =
+        "${key.owner.lowercase()}/${key.name.lowercase()}:${branch.orEmpty()}:$path"
+
+    private fun directoryCacheKey(key: RepoKey, branch: String?, path: String): String =
+        "${key.owner.lowercase()}/${key.name.lowercase()}:${branch.orEmpty()}:dir:$path"
 
     private fun launchLatest(slot: String, block: suspend CoroutineScope.() -> Unit): Job {
         slotJobs.remove(slot)?.cancel()
@@ -579,7 +589,6 @@ class RepoViewModel @Inject constructor(
                 }
                 isFetching.value = false
             }
-            loadWorkflowRuns()
         }
 
         if (initialDestination != RepoInitialDestination.Overview &&
@@ -1348,47 +1357,85 @@ class RepoViewModel @Inject constructor(
         val branch = refOverride?.ifBlank { null }
             ?: localOverrides.value.activeBranch?.ifBlank { null }
             ?: uiState.value.activeBranch.ifBlank { null }
+        val cacheKey = fileCacheKey(key, branch, cleanPath)
+        val cachedFile = codeFileCache[cacheKey]
+        val requestId = ++codeBrowserRequestId
         launchLatest("codeBrowser") {
-            sheetStates.update {
-                it.copy(
-                    activeSubpage = RepoActiveSubpage.CODE,
-                    codeBrowser = it.codeBrowser.copy(
-                        currentPath = parentPath,
-                        selectedFile = null,
-                        selectedFileSize = 0L,
-                        isLoading = true,
-                        errorMessage = null,
-                    ),
-                )
-            }
-            repository.getRepoFileContent(
-                owner = key.owner,
-                repo = key.name,
-                path = cleanPath,
-                ref = branch,
-            ).onSuccess { codeFile ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != parentPath) return@onSuccess
+            if (cachedFile != null) {
                 sheetStates.update {
                     it.copy(
+                        activeSubpage = RepoActiveSubpage.CODE,
                         codeBrowser = it.codeBrowser.copy(
-                            selectedFile = codeFile,
+                            currentPath = parentPath,
+                            selectedFile = cachedFile,
                             selectedFileSize = 0L,
                             isLoading = false,
                             errorMessage = null,
                         ),
                     )
                 }
-            }.onFailure { error ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != parentPath) return@onFailure
-                sheetStates.update {
-                    it.copy(
-                        codeBrowser = it.codeBrowser.copy(
-                            isLoading = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
-                        ),
-                    )
+            }
+            val deferred = async {
+                repository.getRepoFileContent(
+                    owner = key.owner,
+                    repo = key.name,
+                    path = cleanPath,
+                    ref = branch,
+                )
+            }
+            if (cachedFile == null) {
+                yield()
+                if (!deferred.isCompleted) {
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) {
+                        deferred.cancel()
+                        return@launchLatest
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            activeSubpage = RepoActiveSubpage.CODE,
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = parentPath,
+                                selectedFile = null,
+                                selectedFileSize = 0L,
+                                isLoading = true,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
                 }
             }
+            deferred.await()
+                .onSuccess { codeFile ->
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    codeFileCache[cacheKey] = codeFile
+                    sheetStates.update {
+                        it.copy(
+                            activeSubpage = RepoActiveSubpage.CODE,
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = parentPath,
+                                selectedFile = codeFile,
+                                selectedFileSize = 0L,
+                                isLoading = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    sheetStates.update {
+                        it.copy(
+                            activeSubpage = RepoActiveSubpage.CODE,
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = parentPath,
+                                selectedFile = cachedFile,
+                                selectedFileSize = 0L,
+                                isLoading = false,
+                                errorMessage = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
         }
     }
 
@@ -1410,45 +1457,86 @@ class RepoViewModel @Inject constructor(
             ?: localOverrides.value.activeBranch?.ifBlank { null }
             ?: uiState.value.activeBranch.ifBlank { null }
         val cleanPath = path.trim().trim('/')
+        val cacheKey = directoryCacheKey(key, branch, cleanPath)
+        val cachedEntries = directoryCache[cacheKey]
+        val requestId = ++codeBrowserRequestId
         launchLatest("codeBrowser") {
-            sheetStates.update {
-                it.copy(
-                    codeBrowser = it.codeBrowser.copy(
-                        currentPath = cleanPath,
-                        selectedFile = null,
-                        selectedFileSize = 0L,
-                        isLoading = true,
-                        errorMessage = null,
-                    ),
-                )
-            }
-            repository.getRepoDirectoryContents(
-                owner = key.owner,
-                repo = key.name,
-                path = cleanPath,
-                ref = branch,
-            ).onSuccess { items ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != cleanPath) return@onSuccess
+            if (cachedEntries != null) {
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
-                            entries = items.toImmutableList(),
+                            currentPath = cleanPath,
+                            entries = cachedEntries,
+                            selectedFile = null,
+                            selectedFileSize = 0L,
                             isLoading = false,
                             errorMessage = null,
                         ),
                     )
                 }
-            }.onFailure { error ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != cleanPath) return@onFailure
-                sheetStates.update {
-                    it.copy(
-                        codeBrowser = it.codeBrowser.copy(
-                            isLoading = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
-                        ),
-                    )
+            }
+            val deferred = async {
+                repository.getRepoDirectoryContents(
+                    owner = key.owner,
+                    repo = key.name,
+                    path = cleanPath,
+                    ref = branch,
+                )
+            }
+            if (cachedEntries == null) {
+                yield()
+                if (!deferred.isCompleted) {
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) {
+                        deferred.cancel()
+                        return@launchLatest
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = cleanPath,
+                                entries = persistentListOf(),
+                                selectedFile = null,
+                                selectedFileSize = 0L,
+                                isLoading = true,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
                 }
             }
+            deferred.await()
+                .onSuccess { items ->
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    val immutable = items.toImmutableList()
+                    directoryCache[cacheKey] = immutable
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = cleanPath,
+                                entries = immutable,
+                                selectedFile = null,
+                                selectedFileSize = 0L,
+                                isLoading = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key || requestId != codeBrowserRequestId) return@launchLatest
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                currentPath = cleanPath,
+                                entries = cachedEntries ?: persistentListOf(),
+                                selectedFile = null,
+                                selectedFileSize = 0L,
+                                isLoading = false,
+                                errorMessage = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
         }
     }
 
@@ -1460,43 +1548,88 @@ class RepoViewModel @Inject constructor(
         val key = repoKey.value ?: return
         val branch = uiState.value.activeBranch.ifBlank { null }
         val expectedPath = sheetStates.value.codeBrowser.currentPath
+        val cacheKey = fileCacheKey(key, branch, item.path)
+        val cachedFile = codeFileCache[cacheKey]
+        val requestId = ++codeBrowserRequestId
         launchLatest("codeBrowser") {
-            sheetStates.update {
-                it.copy(
-                    codeBrowser = it.codeBrowser.copy(
-                        isLoading = true,
-                        errorMessage = null,
-                    ),
-                )
-            }
-            repository.getRepoFileContent(
-                owner = key.owner,
-                repo = key.name,
-                path = item.path,
-                ref = branch,
-            ).onSuccess { codeFile ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != expectedPath) return@onSuccess
+            if (cachedFile != null) {
                 sheetStates.update {
                     it.copy(
                         codeBrowser = it.codeBrowser.copy(
-                            selectedFile = codeFile,
+                            selectedFile = cachedFile,
                             selectedFileSize = item.size,
                             isLoading = false,
                             errorMessage = null,
                         ),
                     )
                 }
-            }.onFailure { error ->
-                if (repoKey.value != key || sheetStates.value.codeBrowser.currentPath != expectedPath) return@onFailure
-                sheetStates.update {
-                    it.copy(
-                        codeBrowser = it.codeBrowser.copy(
-                            isLoading = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
-                        ),
-                    )
+            }
+            val deferred = async {
+                repository.getRepoFileContent(
+                    owner = key.owner,
+                    repo = key.name,
+                    path = item.path,
+                    ref = branch,
+                )
+            }
+            if (cachedFile == null) {
+                yield()
+                if (!deferred.isCompleted) {
+                    if (repoKey.value != key ||
+                        requestId != codeBrowserRequestId ||
+                        sheetStates.value.codeBrowser.currentPath != expectedPath
+                    ) {
+                        deferred.cancel()
+                        return@launchLatest
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                isLoading = true,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
                 }
             }
+            deferred.await()
+                .onSuccess { codeFile ->
+                    if (repoKey.value != key ||
+                        requestId != codeBrowserRequestId ||
+                        sheetStates.value.codeBrowser.currentPath != expectedPath
+                    ) {
+                        return@launchLatest
+                    }
+                    codeFileCache[cacheKey] = codeFile
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                selectedFile = codeFile,
+                                selectedFileSize = item.size,
+                                isLoading = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (repoKey.value != key ||
+                        requestId != codeBrowserRequestId ||
+                        sheetStates.value.codeBrowser.currentPath != expectedPath
+                    ) {
+                        return@launchLatest
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                selectedFile = cachedFile ?: it.codeBrowser.selectedFile,
+                                selectedFileSize = if (cachedFile != null) item.size else it.codeBrowser.selectedFileSize,
+                                isLoading = false,
+                                errorMessage = GitHubErrorFormatter.format(error),
+                            ),
+                        )
+                    }
+                }
         }
     }
 

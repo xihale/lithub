@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -102,6 +103,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             // Prewarm the token cache asynchronously so cold-start request bursts hit the
             // interceptor's non-blocking cached-token fast path instead of tokenMutex.
             launch { runCatching { prefs.getAccessToken() } }
+            // Warm DNS/TCP/TLS (including HTTP/2) for the hottest GitHub hosts in the background.
+            launch {
+                PRECONNECT_HOSTS.forEach { url ->
+                    launch { runCatching { preconnect(url) } }
+                }
+            }
             delay(POST_STARTUP_SYNC_DELAY_MS)
             val onboardingCompleted = runCatching { prefs.getOnboardingCompleted() }
                 .getOrDefault(false)
@@ -118,6 +125,17 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 syncScheduler.get().cancelPeriodicSync()
             }
         }
+    }
+
+    private fun preconnect(url: String) {
+        val call = okHttpClient.get().newCall(
+            Request.Builder()
+                .url(url)
+                .head()
+                .build(),
+        )
+        call.timeout().timeout(PRECONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        call.execute().close()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -186,7 +204,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         private const val IMAGE_POOL_MAX_IDLE_CONNECTIONS = 5
         private const val IMAGE_POOL_KEEP_ALIVE_MINUTES = 5L
         private const val IMAGE_MAX_REQUESTS = 32
-        private const val IMAGE_MAX_REQUESTS_PER_HOST = 5
+        private const val IMAGE_MAX_REQUESTS_PER_HOST = 8
         private const val POST_STARTUP_SYNC_DELAY_MS = 5_000L
+        private const val PRECONNECT_TIMEOUT_SECONDS = 5L
+        private val PRECONNECT_HOSTS = listOf(
+            "https://api.github.com/",
+            "https://raw.githubusercontent.com/",
+        )
     }
 }
