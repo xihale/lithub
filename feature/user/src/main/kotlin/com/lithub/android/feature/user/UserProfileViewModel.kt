@@ -12,7 +12,6 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -104,12 +103,6 @@ data class UserProfileUiState(
     val hasMoreFollowing: Boolean = false,
     val isLoadingMoreFollowing: Boolean = false,
 
-    // User status (B6)
-    val userStatus: UserStatus? = null,
-    val isStatusDialogVisible: Boolean = false,
-    val isUpdatingStatus: Boolean = false,
-    val statusUpdateError: String? = null,
-
     // Gists & Gist detail sheet (B5)
     val gists: ImmutableList<GistSummary> = persistentListOf(),
     val isLoadingGists: Boolean = false,
@@ -185,7 +178,6 @@ class UserProfileViewModel @Inject constructor(
     private var gistsJob: Job? = null
     private var gistDetailJob: Job? = null
     private var gistCommentsJob: Job? = null
-    private var statusJob: Job? = null
     private var orgMembersJob: Job? = null
     private var orgTeamsJob: Job? = null
 
@@ -227,13 +219,6 @@ class UserProfileViewModel @Inject constructor(
         initialLoadJob = viewModelScope.launch {
             coroutineScope {
                 val profileDeferred = async { fetchProfile(clean) }
-                launch {
-                    val profile = profileDeferred.await()
-                    val isOrg = profile?.type.equals("Organization", ignoreCase = true)
-                    if (profile != null && !isOrg) {
-                        fetchUserStatus(clean)
-                    }
-                }
                 when (initialTab) {
                     UserProfileTab.OVERVIEW -> {
                         launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
@@ -283,12 +268,6 @@ class UserProfileViewModel @Inject constructor(
                 repository.withForceRefresh {
                     coroutineScope {
                         val profileDeferred = async { fetchProfile(username) }
-                        val statusDeferred = async {
-                            val profile = profileDeferred.await() ?: _uiState.value.profile
-                            if (profile != null && !isOrgProfile(profile)) {
-                                fetchUserStatus(username)
-                            }
-                        }
                         val tabDeferred = async {
                             when (_uiState.value.selectedTab) {
                                 UserProfileTab.OVERVIEW -> {
@@ -326,7 +305,6 @@ class UserProfileViewModel @Inject constructor(
                             }
                         }
                         profileDeferred.await()
-                        statusDeferred.await()
                         tabDeferred.await()
                     }
                 }
@@ -487,94 +465,6 @@ class UserProfileViewModel @Inject constructor(
                 },
             )
         }
-    }
-
-    // --- B6: User Status ---
-
-    fun openStatusDialog() {
-        val profile = _uiState.value.profile ?: return
-        if (!profile.isCurrentUser || isOrgProfile(profile)) return
-        _uiState.update {
-            it.copy(
-                isStatusDialogVisible = true,
-                statusUpdateError = null,
-            )
-        }
-    }
-
-    fun dismissStatusDialog() {
-        if (_uiState.value.isUpdatingStatus) return
-        _uiState.update {
-            it.copy(
-                isStatusDialogVisible = false,
-                statusUpdateError = null,
-            )
-        }
-    }
-
-    fun updateUserStatus(
-        emoji: String?,
-        message: String?,
-        busy: Boolean,
-    ) {
-        if (_uiState.value.isUpdatingStatus) return
-        val cleanEmoji = emoji?.trim()?.takeIf { it.isNotEmpty() }
-        val cleanMessage = message?.trim()?.takeIf { it.isNotEmpty() }
-        val isClearing = cleanEmoji == null && cleanMessage == null && !busy
-
-        _uiState.update {
-            it.copy(
-                isUpdatingStatus = true,
-                statusUpdateError = null,
-            )
-        }
-
-        val username = activeUsername
-        statusJob?.cancel()
-        statusJob = viewModelScope.launch {
-            repository.updateUserStatus(
-                emoji = cleanEmoji,
-                message = cleanMessage,
-                busy = busy,
-            ).fold(
-                onSuccess = { updated ->
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    val resolvedStatus = if (
-                        isClearing ||
-                        (updated.emoji.isNullOrBlank() &&
-                            updated.message.isNullOrBlank() &&
-                            !updated.indicatesLimitedAvailability)
-                    ) {
-                        null
-                    } else {
-                        updated
-                    }
-                    _uiState.update {
-                        it.copy(
-                            userStatus = resolvedStatus,
-                            isStatusDialogVisible = false,
-                            isUpdatingStatus = false,
-                            statusUpdateError = null,
-                            snackbarMessage = if (resolvedStatus == null) "Status cleared" else "Status updated",
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    _uiState.update {
-                        it.copy(
-                            isUpdatingStatus = false,
-                            statusUpdateError = GitHubErrorFormatter.format(error),
-                        )
-                    }
-                },
-            )
-        }
-    }
-
-    fun clearUserStatus() {
-        updateUserStatus(emoji = null, message = null, busy = false)
     }
 
     // --- B5: Gist Detail, Comments & CRUD ---
@@ -1516,16 +1406,6 @@ class UserProfileViewModel @Inject constructor(
         )
     }
 
-    private suspend fun fetchUserStatus(username: String) {
-        repository.getUserStatus(username).onSuccess { status ->
-            if (!activeUsername.equals(username, ignoreCase = true)) return
-            val resolved = status?.takeIf {
-                !it.emoji.isNullOrBlank() || !it.message.isNullOrBlank() || it.indicatesLimitedAvailability
-            }
-            _uiState.update { it.copy(userStatus = resolved) }
-        }
-    }
-
     private suspend fun fetchGistComments(gistId: String) {
         _uiState.update {
             if (it.selectedGist?.id == gistId) {
@@ -1668,7 +1548,6 @@ class UserProfileViewModel @Inject constructor(
         gistsJob?.cancel()
         gistDetailJob?.cancel()
         gistCommentsJob?.cancel()
-        statusJob?.cancel()
         orgMembersJob?.cancel()
         orgTeamsJob?.cancel()
     }

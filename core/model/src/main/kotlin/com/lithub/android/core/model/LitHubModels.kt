@@ -727,14 +727,6 @@ data class GistCommentItem(
 )
 
 @Serializable
-data class UserStatus(
-    val emoji: String? = null,
-    val message: String? = null,
-    val indicatesLimitedAvailability: Boolean = false,
-    val expiresAt: String? = null,
-)
-
-@Serializable
 data class OrgTeamSummary(
     val id: Long,
     val name: String,

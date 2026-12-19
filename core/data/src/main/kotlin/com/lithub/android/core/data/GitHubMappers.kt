@@ -54,7 +54,6 @@ import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -1432,10 +1431,3 @@ internal fun JsonObject.parseDiscussionDetailNode(): DiscussionDetail? {
         htmlUrl = htmlUrl,
     )
 }
-
-internal fun JsonObject.parseUserStatusNode(): UserStatus = UserStatus(
-    emoji = this["emoji"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
-    message = this["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
-    indicatesLimitedAvailability = this["indicatesLimitedAvailability"]?.jsonPrimitive?.booleanOrNull ?: false,
-    expiresAt = this["expiresAt"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
-)

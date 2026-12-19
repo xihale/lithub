@@ -24,7 +24,6 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CancellationException
@@ -126,7 +125,6 @@ class RepositoryMemoryCache internal constructor(
     val repoMilestones = TtlLruCache<String, List<RepoMilestone>>(maxSize = 40, ttlMs = 15 * MINUTE_MS, clock = clock)
     val orgTeams = TtlLruCache<String, List<OrgTeamSummary>>(maxSize = 30, ttlMs = 6 * HOUR_MS, clock = clock)
     val repoContributorStats = TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
-    val userStatuses = TtlLruCache<String, UserStatus>(maxSize = 50, ttlMs = 10 * MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
@@ -168,7 +166,6 @@ class RepositoryMemoryCache internal constructor(
         repoMilestones,
         orgTeams,
         repoContributorStats,
-        userStatuses,
     )
 
     /**

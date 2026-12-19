@@ -346,12 +346,6 @@ fun UserProfileScreen(
                                 onToggleFollow = viewModel::toggleFollow,
                                 onOpenUrl = onOpenUrl,
                                 onOpenSocial = viewModel::openSocial,
-                                userStatus = uiState.userStatus,
-                                onEditStatus = if (profile.isCurrentUser && !profile.type.equals("Organization", ignoreCase = true)) {
-                                    viewModel::openStatusDialog
-                                } else {
-                                    null
-                                },
                             )
                         }
 
@@ -469,17 +463,6 @@ fun UserProfileScreen(
                 )
             }
         }
-    }
-
-    if (uiState.isStatusDialogVisible) {
-        EditUserStatusDialog(
-            currentStatus = uiState.userStatus,
-            isSubmitting = uiState.isUpdatingStatus,
-            errorMessage = uiState.statusUpdateError,
-            onSave = viewModel::updateUserStatus,
-            onClear = viewModel::clearUserStatus,
-            onDismiss = viewModel::dismissStatusDialog,
-        )
     }
 
     if (uiState.isCreateGistDialogVisible) {

@@ -101,7 +101,6 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -121,8 +120,6 @@ internal fun UserProfileHeroCard(
     onOpenUrl: (String) -> Unit,
     onOpenSocial: (UserSocialSegment) -> Unit,
     modifier: Modifier = Modifier,
-    userStatus: UserStatus? = null,
-    onEditStatus: (() -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var bioExpanded by remember(profile.login) { mutableStateOf(false) }
@@ -257,25 +254,6 @@ internal fun UserProfileHeroCard(
                     isPending = isFollowPending,
                     onClick = onToggleFollow,
                 )
-            }
-        }
-
-        // B6: User Status Pill / Set Status Chip
-        if (!isOrganization) {
-            val hasVisibleStatus = userStatus != null &&
-                (!userStatus.emoji.isNullOrBlank() ||
-                    !userStatus.message.isNullOrBlank() ||
-                    userStatus.indicatesLimitedAvailability)
-            if (userStatus != null && hasVisibleStatus) {
-                Spacer(modifier = Modifier.height(10.dp))
-                UserStatusPill(
-                    status = userStatus,
-                    canEdit = profile.isCurrentUser && onEditStatus != null,
-                    onEdit = { onEditStatus?.invoke() },
-                )
-            } else if (profile.isCurrentUser && onEditStatus != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                SetUserStatusChip(onClick = onEditStatus)
             }
         }
 

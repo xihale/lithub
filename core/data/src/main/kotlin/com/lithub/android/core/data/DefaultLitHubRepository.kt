@@ -80,7 +80,6 @@ import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -4140,65 +4139,7 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to add comment to gist %s", gistId)
     }
 
-    // --- Phase 3: User Status, Star Lists Write, Org Members & Teams (B6, B7, B8) ---
-
-    override suspend fun getUserStatus(login: String): Result<UserStatus?> = runCatching {
-        val cleanLogin = login.trim()
-        memoryCache.getOrFetchNullable(
-            namespace = "user_status",
-            cache = memoryCache.userStatuses,
-            key = cleanLogin.lowercase(),
-            forceRefresh = httpCacheController.isForceRefreshActive,
-        ) {
-            val response = executeGraphQlChecked(
-                query = GRAPHQL_FETCH_USER_STATUS,
-                variables = buildJsonObject {
-                    put("login", cleanLogin)
-                },
-            )
-            val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-            val userObj = data["user"] as? JsonObject ?: return@getOrFetchNullable null
-            val statusObj = userObj["status"] as? JsonObject ?: return@getOrFetchNullable null
-            statusObj.parseUserStatusNode()
-        }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch user status for %s", login)
-    }
-
-    override suspend fun updateUserStatus(
-        emoji: String?,
-        message: String?,
-        busy: Boolean,
-        expiresAt: String?,
-    ): Result<UserStatus> = runCatching {
-        requireSignedIn("update your status")
-        val response = executeGraphQlChecked(
-            query = GRAPHQL_CHANGE_USER_STATUS,
-            variables = buildJsonObject {
-                emoji?.trim()?.takeIf { it.isNotEmpty() }?.let { put("emoji", it) }
-                message?.trim()?.let { put("message", it) }
-                put("limitedAvailability", busy)
-                expiresAt?.trim()?.takeIf { it.isNotEmpty() }?.let { put("expiresAt", it) }
-            },
-        )
-        val data = response["data"] as? JsonObject ?: error("Missing GraphQL data")
-        val payload = data["changeUserStatus"] as? JsonObject ?: error("Missing changeUserStatus payload")
-        val statusObj = payload["status"] as? JsonObject
-        val updated = statusObj?.parseUserStatusNode() ?: UserStatus(
-            emoji = emoji?.trim()?.takeIf { it.isNotEmpty() },
-            message = message?.trim()?.takeIf { it.isNotEmpty() },
-            indicatesLimitedAvailability = busy,
-            expiresAt = expiresAt?.trim()?.takeIf { it.isNotEmpty() },
-        )
-        preferences.activeAccountLogin.value?.trim()?.takeIf { it.isNotEmpty() }?.let { activeLogin ->
-            memoryCache.userStatuses.put(activeLogin.lowercase(), updated)
-        }
-        updated
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update user status")
-    }
+    // --- Phase 3: Star Lists Write, Org Members & Teams (B7, B8) ---
 
     override suspend fun createStarList(
         name: String,
@@ -5308,32 +5249,6 @@ mutation(${'$'}id: ID!) {
   unmarkDiscussionCommentAsAnswer(input: { id: ${'$'}id }) {
     discussion {
       id
-    }
-  }
-}
-"""
-
-private const val GRAPHQL_FETCH_USER_STATUS = """
-query(${'$'}login: String!) {
-  user(login: ${'$'}login) {
-    status {
-      emoji
-      message
-      indicatesLimitedAvailability
-      expiresAt
-    }
-  }
-}
-"""
-
-private const val GRAPHQL_CHANGE_USER_STATUS = """
-mutation(${'$'}emoji: String, ${'$'}message: String, ${'$'}limitedAvailability: Boolean!, ${'$'}expiresAt: DateTime) {
-  changeUserStatus(input: { emoji: ${'$'}emoji, message: ${'$'}message, limitedAvailability: ${'$'}limitedAvailability, expiresAt: ${'$'}expiresAt }) {
-    status {
-      emoji
-      message
-      indicatesLimitedAvailability
-      expiresAt
     }
   }
 }

@@ -56,7 +56,6 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
-import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -711,20 +710,7 @@ interface LitHubRepository {
     ): Result<GistCommentItem> =
         Result.failure(UnsupportedOperationException("Add gist comment not supported"))
 
-    // --- Phase 3: User Status, Star Lists Write, Org Members & Teams (B6, B7, B8) ---
-
-    suspend fun getUserStatus(
-        login: String,
-    ): Result<UserStatus?> =
-        Result.failure(UnsupportedOperationException("User status not supported"))
-
-    suspend fun updateUserStatus(
-        emoji: String?,
-        message: String?,
-        busy: Boolean,
-        expiresAt: String? = null,
-    ): Result<UserStatus> =
-        Result.failure(UnsupportedOperationException("Update user status not supported"))
+    // --- Phase 3: Star Lists Write, Org Members & Teams (B7, B8) ---
 
     suspend fun createStarList(
         name: String,

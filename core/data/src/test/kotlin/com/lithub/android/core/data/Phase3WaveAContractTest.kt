@@ -511,44 +511,12 @@ class Phase3WaveAContractTest {
     }
 
     @Test
-    fun `user status, star lists write, org members and org teams work`() = runBlocking {
-        var lastBusyVar: Boolean? = null
+    fun `star lists write, org members and org teams work`() = runBlocking {
         val api = fakeApi { methodName, args ->
             when (methodName) {
                 "executeGraphQl" -> {
                     val req = args!![0] as GraphQlRequestDto
                     val payload = when {
-                        req.query.contains("user(login:") -> """
-                            {
-                              "data": {
-                                "user": {
-                                  "status": {
-                                    "emoji": ":rocket:",
-                                    "message": "Shipping Phase 3",
-                                    "indicatesLimitedAvailability": true,
-                                    "expiresAt": "2026-12-31T00:00:00Z"
-                                  }
-                                }
-                              }
-                            }
-                        """.trimIndent()
-                        req.query.contains("changeUserStatus") -> {
-                            lastBusyVar = req.variables?.get("limitedAvailability")?.jsonPrimitive?.boolean
-                            """
-                            {
-                              "data": {
-                                "changeUserStatus": {
-                                  "status": {
-                                    "emoji": ":coffee:",
-                                    "message": "Focusing",
-                                    "indicatesLimitedAvailability": true,
-                                    "expiresAt": null
-                                  }
-                                }
-                              }
-                            }
-                            """.trimIndent()
-                        }
                         req.query.contains("createUserList") -> """
                             { "data": { "createUserList": { "list": { "id": "UL_1", "name": "Android", "description": "Libs", "isPrivate": false } } } }
                         """.trimIndent()
@@ -583,14 +551,6 @@ class Phase3WaveAContractTest {
         }
 
         val repo = newRepo(api)
-        val status = repo.getUserStatus("alice").getOrThrow()!!
-        assertEquals(":rocket:", status.emoji)
-        assertTrue(status.indicatesLimitedAvailability)
-
-        val updatedStatus = repo.updateUserStatus(":coffee:", "Focusing", busy = true).getOrThrow()
-        assertEquals(":coffee:", updatedStatus.emoji)
-        assertEquals(true, lastBusyVar)
-
         val createdList = repo.createStarList("Android", "Libs").getOrThrow()
         assertEquals("UL_1", createdList.id)
         assertTrue(repo.deleteStarList("UL_1").isSuccess)
