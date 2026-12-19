@@ -400,7 +400,7 @@ class MultiThreadDownloadEngine(
                     else -> throw IOException("HTTP ${response.code} ${response.message}")
                 }
 
-                val body = response.body ?: throw IOException("Empty response body")
+                val body = response.body
                 val inputStream = body.byteStream()
                 val buffer = ByteArray(IO_BUFFER_SIZE)
 
@@ -495,7 +495,7 @@ class MultiThreadDownloadEngine(
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code} ${response.message}")
                 }
-                val body = response.body ?: throw IOException("Empty response body")
+                val body = response.body
                 val inputStream = body.byteStream()
                 val buffer = ByteArray(IO_BUFFER_SIZE)
 

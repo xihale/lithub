@@ -40,7 +40,7 @@ import javax.inject.Singleton
 
 @Singleton
 class AndroidFileDownloadController @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val downloadDao: DownloadDao,
     okHttpClient: OkHttpClient,
     private val exporter: DownloadStorageExporter,

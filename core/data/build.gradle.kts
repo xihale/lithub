@@ -17,6 +17,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    androidResources {
+        enable = false
+    }
 }
 
 kotlin {
@@ -27,6 +31,7 @@ dependencies {
     api(project(":core:model"))
     implementation(project(":core:network"))
     implementation(project(":core:database"))
+    implementation(libs.retrofit)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.hilt.android)

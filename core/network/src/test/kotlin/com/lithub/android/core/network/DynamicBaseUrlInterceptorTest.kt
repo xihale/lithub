@@ -1,5 +1,6 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.GitHubEndpointProvider
 import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.Interceptor

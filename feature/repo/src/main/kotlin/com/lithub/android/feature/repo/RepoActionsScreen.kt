@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -1397,7 +1398,7 @@ private fun workflowJobStatusVisual(
             conclusion.equals("skipped", ignoreCase = true) ||
             conclusion.equals("neutral", ignoreCase = true) ||
             conclusion.equals("stale", ignoreCase = true) -> Triple(
-            conclusion.orEmpty().replaceFirstChar { it.titlecase(Locale.getDefault()) },
+            conclusion.orEmpty().replaceFirstChar { it.titlecase(LocalLocale.current.platformLocale) },
             LitHubIcons.Schedule,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )

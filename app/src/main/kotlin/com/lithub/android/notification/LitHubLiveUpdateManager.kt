@@ -26,7 +26,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class LitHubLiveUpdateManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

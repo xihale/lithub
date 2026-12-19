@@ -23,7 +23,7 @@ import javax.inject.Singleton
 
 @Singleton
 class DownloadStorageExporter @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : DownloadFileExporter {
 
     suspend fun inspectExistingFile(

@@ -18,6 +18,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    androidResources {
+        enable = false
+    }
 }
 
 kotlin {
@@ -28,7 +32,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
-    api(libs.retrofit)
+    implementation(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx.serialization)
     api(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)

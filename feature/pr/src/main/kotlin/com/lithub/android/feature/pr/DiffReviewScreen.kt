@@ -1120,7 +1120,7 @@ private fun DiffHunkCard(
                         threadsHere.forEach { placedThreadIds.add(it.threadId) }
                         add(HunkSegment.ReviewThreads(threadsHere))
                     }
-                    if (hasComposerHere && activeComposerLine != null) {
+                    if (hasComposerHere) {
                         composerPlaced = true
                         add(
                             HunkSegment.Composer(

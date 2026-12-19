@@ -1,19 +1,13 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.TokenProvider
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-
-interface TokenProvider {
-    suspend fun getAccessToken(): String?
-
-    fun getCachedAccessToken(): String? = null
-
-    fun isTokenCacheReady(): Boolean = false
-}
 
 @Singleton
 class GitHubAuthInterceptor @Inject constructor(

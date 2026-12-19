@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/widget_card_surface"
@@ -50,7 +51,8 @@
             android:layout_marginStart="6dp"
             android:contentDescription="@string/widget_spotlight_label"
             android:src="@drawable/ic_widget_star"
-            android:tint="@color/widget_amber" />
+            android:tint="@color/widget_amber"
+            tools:ignore="UseAppTint" />
     </LinearLayout>
 
     <LinearLayout

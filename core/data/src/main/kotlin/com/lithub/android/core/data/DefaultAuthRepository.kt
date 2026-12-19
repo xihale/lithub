@@ -7,10 +7,10 @@ import com.lithub.android.core.database.TokenReadResult
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.network.GitHubApiService
-import com.lithub.android.core.network.GitHubEndpointProvider
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.OAuthClientIdProvider

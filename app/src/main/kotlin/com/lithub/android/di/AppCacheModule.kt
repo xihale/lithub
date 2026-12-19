@@ -15,7 +15,7 @@ import javax.inject.Singleton
 
 @Singleton
 class CoilImageCacheCleaner @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ImageCacheCleaner {
     override suspend fun clear() {
         withContext(Dispatchers.IO) {

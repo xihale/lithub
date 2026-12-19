@@ -13,9 +13,9 @@ import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.network.GitHubEndpointProvider
-import com.lithub.android.core.network.NetworkAccelerationConfigProvider
-import com.lithub.android.core.network.TokenProvider
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import com.lithub.android.core.model.TokenProvider
 import dagger.Binds
 import dagger.Module
 import dagger.Provides

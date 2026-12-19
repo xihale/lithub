@@ -19,9 +19,9 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
-import com.lithub.android.core.network.GitHubEndpointProvider
-import com.lithub.android.core.network.NetworkAccelerationConfigProvider
-import com.lithub.android.core.network.TokenProvider
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import com.lithub.android.core.model.TokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

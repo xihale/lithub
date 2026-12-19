@@ -17,6 +17,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    androidResources {
+        enable = false
+    }
+
     buildFeatures {
         compose = true
     }

@@ -393,7 +393,7 @@ fun LitHubRepoRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        LitHubLanguageDot(language = language!!, size = 8.dp)
+                        LitHubLanguageDot(language = language, size = 8.dp)
                         Text(
                             text = language,
                             style = LitHubMetaTextStyle,

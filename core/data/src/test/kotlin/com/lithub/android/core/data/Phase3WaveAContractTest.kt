@@ -368,7 +368,7 @@ class Phase3WaveAContractTest {
                 )
                 "createGitRef" -> {
                     capturedRefCreate = args!![2] as GitHubCreateGitRefRequestDto
-                    GitHubGitRefDto(ref = capturedRefCreate!!.ref, obj = GitHubGitRefObjectDto(sha = "abc1234"))
+                    GitHubGitRefDto(ref = capturedRefCreate.ref, obj = GitHubGitRefObjectDto(sha = "abc1234"))
                 }
                 "deleteGitBranchRef" -> {
                     deletedBranch = args!![2] as String
@@ -394,7 +394,7 @@ class Phase3WaveAContractTest {
         assertEquals("commit_sha_2", commitSha)
         val decoded = String(Base64.getDecoder().decode(capturedUpsert!!.content), StandardCharsets.UTF_8)
         assertEquals("Hello 世界\n", decoded)
-        assertEquals("old_sha", capturedUpsert!!.sha)
+        assertEquals("old_sha", capturedUpsert.sha)
 
         assertTrue(
             repo.deleteRepoFile("octo", "repo", "docs/notes.md", "Remove notes", "main", "blob_sha_2").isSuccess,
@@ -403,7 +403,7 @@ class Phase3WaveAContractTest {
 
         assertTrue(repo.createBranch("octo", "repo", "feat/phase3", "main").isSuccess)
         assertEquals("refs/heads/feat/phase3", capturedRefCreate!!.ref)
-        assertEquals("abc1234", capturedRefCreate!!.sha)
+        assertEquals("abc1234", capturedRefCreate.sha)
 
         assertTrue(repo.deleteBranch("octo", "repo", "feat/phase3").isSuccess)
         assertEquals("feat/phase3", deletedBranch)
@@ -447,23 +447,23 @@ class Phase3WaveAContractTest {
                     GitHubCommitCommentDto(
                         id = 12L,
                         user = GitHubOwnerDto(login = "alice"),
-                        body = capturedCreateCommitComment!!.body,
-                        path = capturedCreateCommitComment!!.path,
-                        line = capturedCreateCommitComment!!.line,
+                        body = capturedCreateCommitComment.body,
+                        path = capturedCreateCommitComment.path,
+                        line = capturedCreateCommitComment.line,
                     )
                 }
                 "createGist" -> {
                     capturedCreateGist = args!![0] as GitHubCreateGistRequestDto
                     GitHubGistDto(
                         id = "gist_1",
-                        description = capturedCreateGist!!.description,
-                        public = capturedCreateGist!!.public,
+                        description = capturedCreateGist.description,
+                        public = capturedCreateGist.public,
                         files = mapOf("a.kt" to GitHubGistFileDto(filename = "a.kt", content = "fun main() {}")),
                     )
                 }
                 "updateGist" -> {
                     capturedUpdateGist = args!![1] as GitHubUpdateGistRequestDto
-                    GitHubGistDto(id = "gist_1", description = capturedUpdateGist!!.description)
+                    GitHubGistDto(id = "gist_1", description = capturedUpdateGist.description)
                 }
                 "deleteGist" -> Response.success(Unit)
                 "getGistComments" -> listOf(
@@ -502,7 +502,7 @@ class Phase3WaveAContractTest {
         assertEquals("Updated", updatedGist.description)
         assertNull(capturedUpdateGist!!.files["old.kt"])
         // Verify null file deletion serializes as JSON null for GitHub API
-        val serializedUpdate = Json.encodeToString(capturedUpdateGist!!)
+        val serializedUpdate = Json.encodeToString(capturedUpdateGist)
         assertTrue(serializedUpdate.contains("\"old.kt\":null"))
 
         assertTrue(repo.deleteGist("gist_1").isSuccess)
@@ -582,7 +582,7 @@ class Phase3WaveAContractTest {
                 }
                 "createRelease" -> {
                     capturedCreateRelease = args!![2] as GitHubCreateReleaseRequestDto
-                    GitHubReleaseDto(id = 700L, tagName = capturedCreateRelease!!.tagName, name = capturedCreateRelease!!.name, body = capturedCreateRelease!!.body)
+                    GitHubReleaseDto(id = 700L, tagName = capturedCreateRelease.tagName, name = capturedCreateRelease.name, body = capturedCreateRelease.body)
                 }
                 "updateRelease" -> {
                     capturedUpdateRelease = args!![3] as GitHubUpdateReleaseRequestDto

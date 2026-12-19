@@ -16,7 +16,7 @@ import javax.inject.Singleton
 
 @Singleton
 class LitHubSyncScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     fun schedulePeriodicSync(
         intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES,

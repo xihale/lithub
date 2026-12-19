@@ -1,5 +1,6 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback

@@ -10,7 +10,7 @@ import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubOAuthRetrofit
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.HttpCachePolicyInterceptor
-import com.lithub.android.core.network.NetworkAccelerationConfigProvider
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.network.NetworkAccelerationEventListenerFactory
 import com.lithub.android.core.network.OAuthClientIdProvider

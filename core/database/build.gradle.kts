@@ -17,6 +17,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    androidResources {
+        enable = false
+    }
 }
 
 kotlin {
@@ -29,7 +33,6 @@ ksp {
 
 dependencies {
     implementation(project(":core:model"))
-    implementation(project(":core:network"))
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

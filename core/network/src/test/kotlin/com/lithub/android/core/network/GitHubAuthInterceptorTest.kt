@@ -1,5 +1,7 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.TokenProvider
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first

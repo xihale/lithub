@@ -380,7 +380,7 @@ fun LitHubModalBottomSheet(
         Color.Black.copy(alpha = 0.30f)
     },
     dragHandle: (@Composable () -> Unit)? = { LitHubSheetDragHandle() },
-    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
+    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {

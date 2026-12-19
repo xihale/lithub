@@ -962,7 +962,7 @@ class DefaultLitHubRepositoryTest {
                 }
                 "createIssueCommentReaction" -> {
                     createdReactionContent = (args?.get(3) as GitHubCreateReactionRequestDto).content
-                    GitHubReactionItemDto(id = 88L, content = createdReactionContent!!, user = GitHubOwnerDto(login = "octocat"))
+                    GitHubReactionItemDto(id = 88L, content = createdReactionContent, user = GitHubOwnerDto(login = "octocat"))
                 }
                 else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
@@ -1006,12 +1006,12 @@ class DefaultLitHubRepositoryTest {
                         id = 900L,
                         nodeId = "PR_kwDO900",
                         number = 99,
-                        title = capturedPrRequest!!.title,
-                        body = capturedPrRequest!!.body,
-                        draft = capturedPrRequest!!.draft,
+                        title = capturedPrRequest.title,
+                        body = capturedPrRequest.body,
+                        draft = capturedPrRequest.draft,
                         user = GitHubOwnerDto(login = "octocat"),
-                        head = GitHubPullRequestBranchDto(ref = capturedPrRequest!!.head),
-                        base = GitHubPullRequestBranchDto(ref = capturedPrRequest!!.base),
+                        head = GitHubPullRequestBranchDto(ref = capturedPrRequest.head),
+                        base = GitHubPullRequestBranchDto(ref = capturedPrRequest.base),
                         assignees = listOf(GitHubOwnerDto(login = "octocat")),
                         milestone = GitHubMilestoneDto(number = 2, title = "v2.0"),
                         requestedReviewers = listOf(GitHubUserDto(login = "alice")),

@@ -1,7 +1,15 @@
-package com.lithub.android.core.network
+package com.lithub.android.core.model
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URI
 import java.util.Locale
+
+interface TokenProvider {
+    suspend fun getAccessToken(): String?
+
+    fun getCachedAccessToken(): String? = null
+
+    fun isTokenCacheReady(): Boolean = false
+}
 
 data class GitHubEndpoint(
     val host: String = GitHubEndpointProvider.DEFAULT_HOST,
@@ -58,12 +66,19 @@ interface GitHubEndpointProvider {
                 return null
             }
 
-            val parsed = "https://$withoutApiSuffix".toHttpUrlOrNull() ?: return null
-            if (!parsed.isHttps || parsed.host.isBlank()) return null
-            if (parsed.encodedPath != "/" || parsed.query != null || parsed.fragment != null) return null
+            val parsed = runCatching { URI("https://$withoutApiSuffix") }.getOrNull() ?: return null
+            if (!parsed.scheme.equals("https", ignoreCase = true)) return null
+            val parsedHost = parsed.host?.takeIf { it.isNotBlank() } ?: return null
+            if (parsed.rawUserInfo != null || parsed.rawQuery != null || parsed.rawFragment != null) return null
+            if (!parsed.rawPath.isNullOrEmpty() && parsed.rawPath != "/") return null
+            if (parsed.port != -1 && parsed.port !in 1..65535) return null
 
-            val lowerHost = parsed.host.lowercase(Locale.ROOT)
-            val authority = if (parsed.port != 443) "$lowerHost:${parsed.port}" else lowerHost
+            val lowerHost = parsedHost.lowercase(Locale.ROOT)
+            val authority = if (parsed.port != -1 && parsed.port != 443) {
+                "$lowerHost:${parsed.port}"
+            } else {
+                lowerHost
+            }
 
             if (authority == DEFAULT_HOST || authority == DEFAULT_API_HOST) {
                 return GitHubEndpoint()
@@ -78,9 +93,29 @@ interface GitHubEndpointProvider {
         }
 
         fun extractAllowedHttpsHost(apiBaseUrl: String?): String? {
-            val parsed = apiBaseUrl?.trim()?.toHttpUrlOrNull() ?: return null
-            if (!parsed.isHttps || parsed.host.isBlank()) return null
-            return parsed.host.lowercase(Locale.ROOT)
+            val trimmed = apiBaseUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            if (!parsed.scheme.equals("https", ignoreCase = true)) return null
+            val parsedHost = parsed.host?.takeIf { it.isNotBlank() } ?: return null
+            return parsedHost.lowercase(Locale.ROOT)
         }
+    }
+}
+
+/**
+ * Provides runtime feature toggles for GitHub domestic network acceleration (DoH + SNI).
+ */
+interface NetworkAccelerationConfigProvider {
+    val isDohEnabled: Boolean
+        get() = DEFAULT_DOH_ENABLED
+
+    val isSniDisguiseEnabled: Boolean
+        get() = DEFAULT_SNI_DISGUISE_ENABLED
+
+    companion object {
+        const val DEFAULT_DOH_ENABLED = true
+        const val DEFAULT_SNI_DISGUISE_ENABLED = true
+
+        val Default: NetworkAccelerationConfigProvider = object : NetworkAccelerationConfigProvider {}
     }
 }

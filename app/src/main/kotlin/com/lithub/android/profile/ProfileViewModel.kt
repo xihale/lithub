@@ -128,7 +128,7 @@ private data class AccountBundle(
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    @param:ApplicationContext private val appContext: Context,
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
     private val userPreferences: UserPreferencesDataStore,

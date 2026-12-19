@@ -1,26 +1,9 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import okhttp3.ConnectionPool
 import java.util.Locale
 import javax.inject.Singleton
-
-/**
- * Provides runtime feature toggles for GitHub domestic network acceleration (DoH + SNI).
- */
-interface NetworkAccelerationConfigProvider {
-    val isDohEnabled: Boolean
-        get() = DEFAULT_DOH_ENABLED
-
-    val isSniDisguiseEnabled: Boolean
-        get() = DEFAULT_SNI_DISGUISE_ENABLED
-
-    companion object {
-        const val DEFAULT_DOH_ENABLED = true
-        const val DEFAULT_SNI_DISGUISE_ENABLED = true
-
-        val Default: NetworkAccelerationConfigProvider = object : NetworkAccelerationConfigProvider {}
-    }
-}
 
 /**
  * Controls how TLS ClientHello SNI is sent for a target host.

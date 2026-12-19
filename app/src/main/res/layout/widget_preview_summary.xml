@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/widget_card_surface"
@@ -40,7 +41,8 @@
             android:layout_height="16dp"
             android:contentDescription="@string/widget_refresh"
             android:src="@drawable/ic_widget_refresh"
-            android:tint="@color/widget_ink_muted" />
+            android:tint="@color/widget_ink_muted"
+            tools:ignore="UseAppTint" />
     </LinearLayout>
 
     <LinearLayout

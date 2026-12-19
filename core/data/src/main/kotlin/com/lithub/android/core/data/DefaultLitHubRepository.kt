@@ -682,7 +682,7 @@ class DefaultLitHubRepository private constructor(
         val target = repoDao.getByFullName(owner, name)
         val currentlyStarred = target?.isStarred ?: false
         val toggledLocal = target != null && currentlyStarred != starred
-        if (toggledLocal && target != null) {
+        if (toggledLocal) {
             repoDao.toggleStar(target.id)
         }
         if (!preferences.getAccessToken().isNullOrBlank()) {
@@ -696,7 +696,7 @@ class DefaultLitHubRepository private constructor(
                 invalidateRepoCaches(owner, name)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                if (toggledLocal && target != null) {
+                if (toggledLocal) {
                     repoDao.toggleStar(target.id)
                 }
                 throw error

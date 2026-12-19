@@ -46,18 +46,20 @@ class TtlLruCache<K : Any, V : Any>(
         map[key]?.value
     }
 
-    fun put(key: K, value: V) = synchronized(lock) {
-        val weight = weightOf(value).coerceAtLeast(1L)
-        if (weight > maxWeightBytes) {
-            map.remove(key)?.let { removed -> currentWeightBytes -= removed.weightBytes }
-            return
+    fun put(key: K, value: V) {
+        synchronized(lock) {
+            val weight = weightOf(value).coerceAtLeast(1L)
+            if (weight > maxWeightBytes) {
+                map.remove(key)?.let { removed -> currentWeightBytes -= removed.weightBytes }
+                return
+            }
+            val previous = map.put(key, Entry(value = value, storedAtMs = clock(), weightBytes = weight))
+            if (previous != null) {
+                currentWeightBytes -= previous.weightBytes
+            }
+            currentWeightBytes += weight
+            trimLocked(maxEntries = maxSize, maxWeight = maxWeightBytes)
         }
-        val previous = map.put(key, Entry(value = value, storedAtMs = clock(), weightBytes = weight))
-        if (previous != null) {
-            currentWeightBytes -= previous.weightBytes
-        }
-        currentWeightBytes += weight
-        trimLocked(maxEntries = maxSize, maxWeight = maxWeightBytes)
     }
 
     fun invalidate(key: K) {
@@ -77,20 +79,22 @@ class TtlLruCache<K : Any, V : Any>(
         }
     }
 
-    fun trimToRatio(keepRatio: Double) = synchronized(lock) {
-        val clamped = keepRatio.coerceIn(0.0, 1.0)
-        if (clamped <= 0.0) {
-            map.clear()
-            currentWeightBytes = 0L
-            return
+    fun trimToRatio(keepRatio: Double) {
+        synchronized(lock) {
+            val clamped = keepRatio.coerceIn(0.0, 1.0)
+            if (clamped <= 0.0) {
+                map.clear()
+                currentWeightBytes = 0L
+                return
+            }
+            val targetEntries = (map.size * clamped).toInt()
+            val targetWeight = if (maxWeightBytes == Long.MAX_VALUE) {
+                Long.MAX_VALUE
+            } else {
+                (maxWeightBytes * clamped).toLong().coerceAtLeast(1L)
+            }
+            trimLocked(maxEntries = targetEntries, maxWeight = targetWeight)
         }
-        val targetEntries = (map.size * clamped).toInt()
-        val targetWeight = if (maxWeightBytes == Long.MAX_VALUE) {
-            Long.MAX_VALUE
-        } else {
-            (maxWeightBytes * clamped).toLong().coerceAtLeast(1L)
-        }
-        trimLocked(maxEntries = targetEntries, maxWeight = targetWeight)
     }
 
     fun clear() = synchronized(lock) {
