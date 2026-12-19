@@ -1907,6 +1907,37 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to fork repository")
     }
 
+    override suspend fun getRepoForksPaged(
+        owner: String,
+        repo: String,
+        sort: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<RepoSummary>> = runCatching {
+        val safePage = page.coerceAtLeast(1)
+        val safeSort = sort.trim().lowercase().takeIf {
+            it == "newest" || it == "oldest" || it == "stargazers" || it == "watchers"
+        } ?: "newest"
+        val response = apiService.getRepoForks(
+            owner = owner,
+            repo = repo,
+            sort = safeSort,
+            perPage = perPage,
+            page = safePage,
+        )
+        val dtos = response.requireBody()
+        val items = dtos.map { it.toSummary(isPinned = false) }
+        val hasNext = GitHubLinkHeaderParser.hasNextPage(
+            linkHeader = response.headers()["Link"],
+            itemCount = dtos.size,
+            perPage = perPage,
+        )
+        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch forks for %s/%s", owner, repo)
+    }
+
     override suspend fun getRepoIssues(
         owner: String,
         repo: String,

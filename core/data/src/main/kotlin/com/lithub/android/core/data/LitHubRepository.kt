@@ -192,6 +192,13 @@ interface LitHubRepository {
     suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>>
     suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState>
     suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary>
+    suspend fun getRepoForksPaged(
+        owner: String,
+        repo: String,
+        sort: String = "newest",
+        page: Int = 1,
+        perPage: Int = 30,
+    ): Result<PagedResult<RepoSummary>>
     suspend fun getRepoIssues(
         owner: String,
         repo: String,

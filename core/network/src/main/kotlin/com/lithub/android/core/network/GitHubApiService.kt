@@ -1516,6 +1516,15 @@ interface GitHubApiService {
         @Path("repo") repo: String,
     ): GitHubRepoDto
 
+    @GET("repos/{owner}/{repo}/forks")
+    suspend fun getRepoForks(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("sort") sort: String = "newest",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubRepoDto>>
+
     @GET("repos/{owner}/{repo}/issues")
     suspend fun getRepoIssues(
         @Path("owner") owner: String,

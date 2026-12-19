@@ -73,7 +73,14 @@ enum class RepoActiveSubpage {
     ACTIONS,
     RELEASES,
     PEOPLE,
+    FORKS,
     SETTINGS,
+}
+
+enum class RepoForksSort(val apiValue: String, val label: String) {
+    NEWEST("newest", "Newest"),
+    STARGAZERS("stargazers", "Stars"),
+    OLDEST("oldest", "Oldest"),
 }
 
 @Immutable
@@ -239,6 +246,18 @@ data class RepoPeopleSheetState(
 )
 
 @Immutable
+data class RepoForksSheetState(
+    val selectedSort: RepoForksSort = RepoForksSort.NEWEST,
+    val forks: ImmutableList<RepoSummary> = persistentListOf(),
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasLoaded: Boolean = false,
+    val page: Int = 1,
+    val hasMore: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+@Immutable
 data class RepoStarListsSheetState(
     val isOpen: Boolean = false,
     val isLoading: Boolean = false,
@@ -284,6 +303,7 @@ data class RepoUiState(
     val actionsSheet: RepoActionsSheetState = RepoActionsSheetState(),
     val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
     val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
+    val forksSheet: RepoForksSheetState = RepoForksSheetState(),
     val topics: ImmutableList<String> = persistentListOf(),
     val isUpdatingTopics: Boolean = false,
 ) {
@@ -367,6 +387,7 @@ class RepoViewModel @Inject constructor(
         val actionsSheet: RepoActionsSheetState = RepoActionsSheetState(),
         val releasesSheet: RepoReleasesSheetState = RepoReleasesSheetState(),
         val peopleSheet: RepoPeopleSheetState = RepoPeopleSheetState(),
+        val forksSheet: RepoForksSheetState = RepoForksSheetState(),
     )
 
     private val repoKey = MutableStateFlow<RepoKey?>(null)
@@ -478,6 +499,7 @@ class RepoViewModel @Inject constructor(
             actionsSheet = sheets.actionsSheet,
             releasesSheet = sheets.releasesSheet,
             peopleSheet = sheets.peopleSheet,
+            forksSheet = sheets.forksSheet,
             topics = overrides.topics,
             isUpdatingTopics = overrides.isUpdatingTopics,
         )
@@ -1075,6 +1097,11 @@ class RepoViewModel @Inject constructor(
                         isForking = false,
                         hasForked = true,
                         extraForks = if (current.hasForked) current.extraForks else current.extraForks + 1,
+                    )
+                }
+                sheetStates.update { sheet ->
+                    sheet.copy(
+                        forksSheet = sheet.forksSheet.copy(hasLoaded = false),
                     )
                 }
             }.onFailure {
@@ -3505,6 +3532,143 @@ class RepoViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+
+    // --- Forks Sheet ---
+
+    fun openForksSheet() {
+        val current = sheetStates.value.forksSheet
+        sheetStates.update {
+            it.copy(
+                activeSubpage = RepoActiveSubpage.FORKS,
+                forksSheet = current.copy(errorMessage = null),
+            )
+        }
+        if (!current.hasLoaded && !current.isLoading) {
+            loadForks(current.selectedSort)
+        }
+    }
+
+    fun dismissForksSheet() {
+        sheetStates.update {
+            it.copy(
+                activeSubpage = if (it.activeSubpage == RepoActiveSubpage.FORKS) {
+                    RepoActiveSubpage.NONE
+                } else {
+                    it.activeSubpage
+                },
+            )
+        }
+    }
+
+    fun selectForksSort(sort: RepoForksSort) {
+        val current = sheetStates.value.forksSheet
+        if (sort == current.selectedSort && (current.hasLoaded || current.isLoading)) return
+        sheetStates.update {
+            it.copy(
+                forksSheet = RepoForksSheetState(
+                    selectedSort = sort,
+                    isLoading = true,
+                ),
+            )
+        }
+        loadForks(sort)
+    }
+
+    fun loadForks(sort: RepoForksSort = sheetStates.value.forksSheet.selectedSort) {
+        val key = repoKey.value ?: return
+        launchLatest("forks") {
+            sheetStates.update {
+                it.copy(
+                    forksSheet = it.forksSheet.copy(
+                        selectedSort = sort,
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            repository.getRepoForksPaged(
+                owner = key.owner,
+                repo = key.name,
+                sort = sort.apiValue,
+                page = 1,
+            ).onSuccess { paged ->
+                if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
+                    return@onSuccess
+                }
+                sheetStates.update {
+                    it.copy(
+                        forksSheet = it.forksSheet.copy(
+                            forks = paged.items.toImmutableList(),
+                            isLoading = false,
+                            isLoadingMore = false,
+                            hasLoaded = true,
+                            page = paged.page,
+                            hasMore = paged.hasNextPage,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
+                    return@onFailure
+                }
+                sheetStates.update {
+                    it.copy(
+                        forksSheet = it.forksSheet.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = GitHubErrorFormatter.format(error),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadMoreForks() {
+        val key = repoKey.value ?: return
+        val current = sheetStates.value.forksSheet
+        if (!current.hasMore || current.isLoading || current.isLoadingMore) return
+        val sort = current.selectedSort
+        val nextPage = current.page + 1
+        launchLatest("forks") {
+            sheetStates.update {
+                it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = true))
+            }
+            repository.getRepoForksPaged(
+                owner = key.owner,
+                repo = key.name,
+                sort = sort.apiValue,
+                page = nextPage,
+            ).onSuccess { paged ->
+                if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
+                    return@onSuccess
+                }
+                sheetStates.update { sheet ->
+                    val existingKeys = sheet.forksSheet.forks.mapTo(HashSet()) {
+                        it.fullName.lowercase()
+                    }
+                    val appended = paged.items.filterNot { it.fullName.lowercase() in existingKeys }
+                    sheet.copy(
+                        forksSheet = sheet.forksSheet.copy(
+                            forks = (sheet.forksSheet.forks + appended).toImmutableList(),
+                            isLoadingMore = false,
+                            page = paged.page,
+                            hasMore = paged.hasNextPage,
+                        ),
+                    )
+                }
+            }.onFailure {
+                if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
+                    return@onFailure
+                }
+                sheetStates.update {
+                    it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = false))
+                }
+            }
         }
     }
 }

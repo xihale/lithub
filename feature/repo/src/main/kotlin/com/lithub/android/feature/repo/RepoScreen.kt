@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,9 +75,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -151,6 +154,7 @@ fun RepoScreen(
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
     modifier: Modifier = Modifier,
     initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
@@ -164,6 +168,7 @@ fun RepoScreen(
         onOpenCode = onOpenCode,
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
+        onOpenRepo = onOpenRepo,
         onOpenUrl = onOpenUrl,
         modifier = modifier,
         initialDestination = initialDestination,
@@ -181,6 +186,7 @@ fun RepoOverviewScreen(
     onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = DefaultOpenUrl,
     modifier: Modifier = Modifier,
     initialDestination: RepoInitialDestination = RepoInitialDestination.Overview,
@@ -330,6 +336,7 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.ACTIONS -> viewModel.navigateUpInActions()
             RepoActiveSubpage.RELEASES -> viewModel.dismissReleasesSheet()
             RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
+            RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
             RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
         }
     }
@@ -509,6 +516,7 @@ fun RepoOverviewScreen(
                                 },
                                 onWatchClick = viewModel::openWatchSheet,
                                 onForkClick = { showForkDialog = true },
+                                onForkLongClick = viewModel::openForksSheet,
                             )
                         }
 
@@ -1050,6 +1058,33 @@ fun RepoOverviewScreen(
                     }
                 }
 
+                RepoActiveSubpage.FORKS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                RepoForksScreen(
+                                    repoFullName = "$resolvedOwner/$resolvedName",
+                                    state = uiState.forksSheet,
+                                    onSelectSort = viewModel::selectForksSort,
+                                    onRetry = { viewModel.loadForks() },
+                                    onRepoClick = onOpenRepo,
+                                    onUserClick = onUserClick,
+                                    onDismiss = viewModel::dismissForksSheet,
+                                )
+                            }
+                            RepoPaginationFooterBar(
+                                hasMore = uiState.forksSheet.hasMore,
+                                isLoadingMore = uiState.forksSheet.isLoadingMore,
+                                label = "Load more forks",
+                                onLoadMore = viewModel::loadMoreForks,
+                            )
+                        }
+                    }
+                }
+
                 RepoActiveSubpage.SETTINGS -> {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -1384,6 +1419,7 @@ private fun RepoHeroCard(
     onToggleStar: () -> Unit,
     onWatchClick: () -> Unit,
     onForkClick: () -> Unit,
+    onForkLongClick: (() -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val zenMode = LitHubTheme.zenMode
@@ -1703,6 +1739,8 @@ private fun RepoHeroCard(
                 contentColor = forkContent,
                 enabled = !isForking,
                 onClick = onForkClick,
+                onLongClick = onForkLongClick,
+                onLongClickLabel = "View forks",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1719,12 +1757,28 @@ private fun RepoActionSegment(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     iconModifier: Modifier = Modifier,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            onClick = onClick,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongClick()
+            },
+        )
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

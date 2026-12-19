@@ -95,6 +95,7 @@ import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -4264,6 +4265,103 @@ private fun RepoContributorRow(
             tint = LitHubTheme.extendedColors.textTertiary,
             modifier = Modifier.size(18.dp),
         )
+    }
+}
+
+@Composable
+internal fun RepoForksScreen(
+    repoFullName: String,
+    state: RepoForksSheetState,
+    onSelectSort: (RepoForksSort) -> Unit,
+    onRetry: () -> Unit,
+    onRepoClick: (owner: String, name: String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val sortOptions = remember { RepoForksSort.entries }
+    val sortLabels = remember { sortOptions.map { it.label } }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LitHubTopAppBar(
+                title = "Forks",
+                subtitle = repoFullName,
+                onBack = onDismiss,
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            RepoSegmentedControl(
+                options = sortLabels,
+                selectedIndex = sortOptions.indexOf(state.selectedSort).coerceAtLeast(0),
+                onSelect = { index -> onSelectSort(sortOptions[index]) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+            when {
+                state.isLoading && state.forks.isEmpty() -> LitHubListSkeleton(itemCount = 7)
+                state.errorMessage != null && state.forks.isEmpty() -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    LitHubErrorState(
+                        message = state.errorMessage,
+                        onRetry = onRetry,
+                    )
+                }
+                state.forks.isEmpty() -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    LitHubEmptyState(
+                        title = "No forks yet",
+                        subtitle = "Forks of this repository will appear here.",
+                        icon = LitHubIcons.CallSplit,
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+                    ) {
+                        itemsIndexed(
+                            items = state.forks,
+                            key = { _, fork -> "fork_${fork.fullName.lowercase()}" },
+                            contentType = { _, _ -> "repo_fork" },
+                        ) { index, fork ->
+                            LitHubRepoRow(
+                                owner = fork.owner,
+                                name = fork.name,
+                                ownerAvatarUrl = fork.ownerAvatarUrl,
+                                description = fork.description,
+                                language = fork.primaryLanguage,
+                                starsCount = fork.starsCount,
+                                forksCount = fork.forksCount,
+                                updatedAt = fork.updatedAtRelative,
+                                onClick = { onRepoClick(fork.owner, fork.name) },
+                                onOwnerClick = { onUserClick(fork.owner) },
+                            )
+                            if (index < state.forks.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
