@@ -1,144 +1,383 @@
-# LitHub — Things 3 × Material 3 Expressive Design System
+# Portable Design System Specification — Crisp Paper × Linear Obsidian × Expressive Motion
 
-## 1. Visual Theme & Aesthetic Thesis
-**LitHub** is a calm, tactile, speed-first native Android GitHub client uniting **Things 3 light-mode craft** with **Material 3 Expressive (MD3E)** ergonomics.
-- **Atmosphere:** Airy, paper-clean light mode by default. Generous whitespace, whisper-soft tonal grouping, and restrained visual noise keep focus on code reviews, notifications, and pull requests.
-- **Tactile Craft (Zero Clutter):** Zero gimmicks, zero neon gradients, zero heavy borders, and zero drop-shadow clutter. Hierarchy comes from calm `#F5F6F8` canvas vs. crisp `#FFFFFF` grouped cards, `1dp` hairline dividers (`rgba(15, 23, 42, 0.07)`), and whisper-light elevation (`0–1dp` resting, `2dp` floating chrome).
-- **Native MD3E Ergonomics:** Expressive spring physics (`MotionScheme.expressive()`), tactile floating action docks, swipe-to-done triage, and thumb-reachable bottom controls make dense GitHub workflows feel effortless on mobile.
+> **Origin:** Consolidated & frozen directly from LitHub's production `:core:designsystem` implementation (`Color.kt`, `Type.kt`, `Shape.kt`, `Motion.kt`, `Theme.kt`, `LitHubComponents.kt`, `ZenScrollChrome.kt`, `LitHubHaptics.kt`, `LitHubPredictiveBack.kt`).  
+> **Goal:** A self-contained, domain-agnostic design specification ready to copy into **any** new mobile, desktop, or web product.  
+> **Aesthetic Thesis:** **Things 3 paper-clean light craft** + **Linear obsidian 4-tier dark precision** + **Material 3 Expressive 120Hz tactile physics** + **Calm-first Zen Mode**.
+
+---
+
+## 1. Visual Theme & Core Principles
+
+1. **Zero Clutter, Zero Heavy Shadows:** Hierarchy comes from crisp surface-tier contrast, `0.5dp` hairline card borders (`8%` alpha), and quieter inner dividers (`5%` alpha) — never heavy drop shadows, neon gradients, or thick `2dp+` outlines.
+2. **Dual-Character Surfaces:**
+   - **Light Mode (Pure Crisp Paper):** Pure white canvas & cards (`#FFFFFF`), recessed inset/pill surfaces (`#ECEFF4`), cool-tinted code/media wells (`#F0F2F6`), deep slate ink (`#0F172A`).
+   - **Dark Mode (Linear Obsidian 4-Tier):** Deep slate-black canvas (`#0B0D11`), elevated card (`#13161C`), pill/inset (`#1C2029`), recessed well (`#0F1217` — deliberately darker than card).
+   - **Pure Black (AMOLED) Option:** True `#000000` canvas with stepped neutral containers (`#0A0A0A`, `#121212`, `#1A1A1A`, `#242424`).
+3. **Calm Default (Zen First):** Strip vanity metrics and loud red badge anxiety out of the box. Replace numeric red badges with a quiet `6dp` primary-blue dot when calm mode is active. Keep every action reachable — hide noise, never destroy capability.
+4. **120Hz Interruptible Physics:** Spatial changes (position, scale, bounds) use tuned springs; opacity and color use non-overshooting tweens; content scroll stays linear and crisp (never bouncy).
+5. **Accessible by Architecture:** Every theme supports **Standard / Medium / High contrast**, **Reduced Motion**, **Haptic toggle**, and **Pure Black dark mode** at the root theme provider level.
 
 ---
 
 ## 2. Color Palette & Surface Roles
 
-### Light Mode (Primary — Things 3 Airy Canvas)
-| Role | Hex / RGBA | Compose Token Mapping | Usage |
-| :--- | :--- | :--- | :--- |
-| **App Canvas** | `#F5F6F8` | `background` / `surface` | Primary screen backdrop across all top-level and detail views |
-| **Grouped Card Surface** | `#FFFFFF` | `surfaceContainerLowest` | Elevated grouped lists, inbox items, PR cards, comment cards |
-| **Subtle Pill / Pressed Surface** | `#ECEFF3` | `surfaceContainerHigh` | Pressed rows, inactive segmented pills, search well, filter chips |
-| **Code & Diff Well** | `#F8F9FB` | `surfaceContainerLow` | Recessed unified diff canvas, code blocks, file headers |
-| **Hairline Divider** | `rgba(15, 23, 42, 0.07)` | `outlineVariant` | `1dp` row separators, card hairlines, floating dock edge |
-| **Primary Ink** | `#1B2128` | `onSurface` | Titles, body prose, primary icons, code text |
-| **Secondary Ink** | `#5E6B78` | `onSurfaceVariant` | Repo names, author handles, timestamps, secondary icons |
-| **Muted Ink** | `#94A0AD` | `outline` | Placeholder text, line numbers, disabled states, chevron hints |
-| **Things Blue (Primary)** | `#2B7DE9` | `primary` | Primary CTAs, active nav icon, links, floating `+` action, active CI wave |
-| **Things Blue Container** | `#EBF3FD` | `primaryContainer` | Active nav pill, selected segment, focused chip, unread indicator tint |
-| **On Primary / On Container** | `#FFFFFF` / `#174EA6` | `onPrimary` / `onPrimaryContainer` | High-contrast labels & icons over Things Blue fills |
+### 2.1 Neutral Surfaces & Inks
 
-### Semantic GitHub Status Tokens (Light Mode)
-| Semantic State | Ink / Accent | Tinted Container | Usage |
-| :--- | :--- | :--- | :--- |
-| **Open / Pass / Diff Add** | `#1E9E5A` (Emerald) | `#E9F7EF` | Open Issue/PR badges, passing CI checks, added diff lines |
-| **Closed / Fail / Diff Del** | `#D94848` (Coral Red) | `#FDEEEE` | Closed/rejected states, failed CI runs, removed diff lines |
-| **Highlight / Star / Draft Warn** | `#D48806` (Muted Amber) | `#FEF7E6` | Starred repos, review-requested highlights, pending checks |
-| **Merged** | `#7C5CBF` (Soft Purple) | `#F3EFFB` | Merged PR pills, purple merge icons, branch merge events |
+| Role | Light (Pure Paper) | Dark (Linear Obsidian) | Dark (AMOLED Pure Black) | Compose / Semantic Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **App Canvas** | `#FFFFFF` | `#0B0D11` | `#000000` | `background` / `surface` |
+| **Grouped Card Surface** | `#FFFFFF` | `#13161C` | `#0A0A0A` | `surfaceContainerLowest` / `cardSurface` |
+| **Code / Media Well (Recessed)** | `#F0F2F6` | `#0F1217` | `#080808` | `codeWell` |
+| **Subtle Pill / Inset / Pressed** | `#ECEFF4` | `#1C2029` | `#121212` | `surfaceContainerHigh` / `surfaceInset` / `subtlePill` |
+| **Highest Container** | `#DDE4EE` | `#2B3340` | `#242424` | `surfaceContainerHighest` |
+| **Segmented Track** | `#E8ECF2` | `#0F1217` | `#0C0C0C` | `segmentedTrack` |
+| **Segmented Active Pill** | `#FFFFFF` | `#242935` | `#1E1E1E` | `segmentedActive` |
+| **Card Border (`0.5dp`)** | `rgba(15, 23, 42, 0.08)` | `rgba(255, 255, 255, 0.08)` | `rgba(255, 255, 255, 0.12)` | `cardBorder` |
+| **Inner Hairline Divider** | `rgba(15, 23, 42, 0.05)` | `rgba(255, 255, 255, 0.05)` | `rgba(255, 255, 255, 0.09)` | `outlineVariant` / `hairline` |
+| **Primary Ink** | `#0F172A` | `#F2F4F8` | `#F2F4F8` | `onSurface` / `onBackground` |
+| **Secondary Ink** | `#475569` | `#949BA6` | `#949BA6` | `onSurfaceVariant` / `secondary` |
+| **Muted / Tertiary Ink** | `#8896A8` | `#636B78` | `#636B78` | `outline` / `textTertiary` |
+| **Shimmer Base** | `#E6ECF3` | `#1E242D` | `#121212` | `shimmerBase` |
+| **Shimmer Highlight** | `#F6F8FB` | `#2B3442` | `#1A1A1A` | `shimmerHighlight` |
 
-### Dark Mode (Harmonious Counterpart — Things 3 Dark Slate)
-| Role | Hex / RGBA | Usage |
-| :--- | :--- | :--- |
-| **App Canvas** | `#181B20` | Calm dark slate backdrop (never pure `#000000`) |
-| **Grouped Card Surface** | `#21252C` | Grouped list cards, inbox rows, comment blocks |
-| **Subtle Pill / Pressed Surface** | `#292E37` | Search field, inactive segments, pressed highlights |
-| **Code & Diff Well** | `#14171B` | Recessed diff hunks and monospace code regions |
-| **Hairline Divider** | `rgba(255, 255, 255, 0.07)` | Subtle `1dp` row and floating dock separators |
-| **Primary / Secondary Ink** | `#E8ECF0` / `#9AA5B1` | High-legibility text and muted metadata |
-| **Soft Things Blue** | `#5BA0F5` | Primary actions, active tab tint, CI progress wave (container `rgba(91, 160, 245, 0.16)`) |
+> **Surface Tint Rule:** Always set `surfaceTint = Color.Transparent` so elevation never muddies pure white or obsidian surfaces with automatic tint overlays.
+
+### 2.2 Brand Primary & Semantic Accents
+
+| Role | Light Ink | Light Container | Dark Ink | Dark Container | Typical Meaning |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Primary (Calm Blue)** | `#2574E8` | `#E6F0FD` *(on: `#154CA1`)* | `#58A6FF` *(on: `#071B36`)* | `#1A2F4B` *(on: `#CDE4FF`)* | CTAs, active nav pill, links, unread dot, active progress |
+| **Emerald (Positive)** | `#1A8754` | `#E6F6EE` | `#3FB950` | `#122B1E` | Open, success, pass, confirmed, addition |
+| **Coral (Destructive)** | `#D63E46` | `#FDECEE` | `#F85149` *(on: `#3B0B0E`)* | `#36181C` | Error, closed/rejected, fail, deletion |
+| **Amber (Warning / Highlight)** | `#C97A00` | `#FEF5E4` | `#D29922` | `#302410` | Star, draft, pending, search match highlight |
+| **Purple (Special / Completed)** | `#7552BF` | `#F2ECFC` | `#A371F7` *(on: `#1B1030`)* | `#241B38` | Merged, archived, pro/special state |
+
+### 2.3 Dynamic Contrast Adjustment Rules
+
+Support three contrast levels (`STANDARD`, `MEDIUM`, `HIGH`) by interpolating inks toward pure `#000000` (Light) or `#FFFFFF` (Dark) and raising hairline/border alpha:
+
+| Level | Primary Ink Lerp | Secondary Ink Lerp | Tertiary / Outline Lerp | Hairline Alpha (L / D) | Card Border Alpha (L / D) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `STANDARD` | `0%` | `0%` | `0%` | `0.05` / `0.05` | `0.08` / `0.08` |
+| `MEDIUM` | `35%` | `30%` | `25%` | `0.14` / `0.18` | `0.20` / `0.24` |
+| `HIGH` | `100%` | `65%` | `55%` | `0.28` / `0.32` | `0.38` / `0.42` |
 
 ---
 
 ## 3. Typography System
-- **UI & Editorial Sans:** `Inter` — clean geometric/humanist sans with airy line-height, restrained weight contrast (never heavy black display weights), and crisp legibility on light paper surfaces.
-- **Code & Developer Metadata:** `JetBrains Mono` — used strictly for code blocks, unified diffs, branch names, commit SHAs, file paths, and PR/Issue IDs (`#412`) with `font-variant-numeric: tabular-nums`.
 
-| Role | Font & Weight | Size / Line Height | Tracking | Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| **Screen Title** | `Inter` Bold (700) | `26sp` / `32sp` | `-0.4sp` | Top-level headers (`Today`, `Inbox`, `Repositories`) |
-| **Section Heading** | `Inter` SemiBold (600) | `18sp` / `24sp` | `-0.2sp` | Sheet titles, PR detail header, grouped section titles |
-| **Card / Item Title** | `Inter` Medium (500–600) | `15.5sp` / `21sp` | `-0.1sp` | Issue/PR titles (2-line max), notification subjects |
-| **Body Prose** | `Inter` Regular (400) | `14.5sp` / `22sp` | `0sp` | Markdown comments, PR descriptions, README text |
-| **Metadata / Sublabel** | `Inter` Regular (400) | `12.5sp` / `17sp` | `0sp` | Repo path (`org/repo`), author, relative timestamp |
-| **Pill / Chip Label** | `Inter` Medium (500) | `12sp` / `15sp` | `+0.1sp` | Status chips, filter segments, toolbar captions |
-| **Code / Diff Mono** | `JetBrains Mono` Regular (400) | `13sp` / `19.5sp` | `0sp` | Diff lines, source viewer, branch pills, `#142`, tabular numbers |
+- **UI & Editorial Sans:** Platform clean sans (or `Inter` / `Geist` / `SF Pro`). Disable extra Android font padding (`includeFontPadding = false`) and center line-height alignment for predictable vertical rhythm.
+- **Monospace:** Platform monospace (or `JetBrains Mono`). Strictly reserved for code, diffs, IDs, SHAs, paths, branches, and technical tokens.
+- **Tabular Numerals (`font-feature-settings: "tnum"`):** Mandatory for timestamps, counters, KPIs, dates, line numbers, and badges so live updates never jitter horizontally.
+- **CJK Reading Comfort:** `bodyLarge` uses a generous `1.63x` line-height (`15 / 24.5`).
+
+| Role / Scale | Weight | Size / Line Height | Tracking | Special Features | Usage |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `displaySmall` | Bold (700) | `32` / `38` | `-0.5` | — | Hero numerals / onboarding |
+| `headlineLarge` | Bold (700) | `28` / `34` | `-0.5` | — | Prominent screen titles |
+| `headlineMedium` | SemiBold (600) | `26` / `33` | `-0.3` | — | Standard top-level screen titles |
+| `headlineSmall` | SemiBold (600) | `21` / `29` | `-0.2` | — | Sub-page / sheet headings |
+| `titleLarge` | SemiBold (600) | `17.5` / `24` | `-0.15` | — | Section headers, modal titles |
+| `titleMedium` | Medium (500) | `15` / `21.5` | `-0.1` | — | Card / list item titles |
+| `titleSmall` | SemiBold (600) | `14` / `20` | `-0.05` | — | Compact card headers, group labels |
+| `bodyLarge` | Regular (400) | `15` / `24.5` | `+0.1` | `1.63×` line height | Primary prose, Markdown, comments |
+| `bodyMedium` | Regular (400) | `13.5` / `21` | `+0.05` | — | Secondary prose, descriptions |
+| `bodySmall` | Regular (400) | `12.5` / `18` | `0` | — | Metadata, timestamps, sublabels |
+| `labelLarge` | Medium (500) | `13` / `18` | `0` | — | Buttons, segmented pills, chips |
+| `labelMedium` | Medium (500) | `12` / `15` | `+0.1` | — | Status badges, toolbar captions |
+| `labelSmall` | SemiBold (600) | `11` / `14` | `+0.7` | Uppercase optional | Eyebrow / micro section labels |
+| `metaTabular` | Medium (500) | `12` / `16` | `0` | `tnum` | Timestamps, counts, handles |
+| `numericTabular` | SemiBold (600) | `13` / `17` | `-0.1` | `tnum` | KPI counters, dates, table cells |
+| `code` | Regular (400) Mono | `12.5` / `19.5` | `0` | `tnum` | Code blocks, diffs, source viewer |
+| `monoMeta` | Medium (500) Mono | `12` / `16` | `0` | `tnum` | Branch pills, IDs, commit SHAs |
 
 ---
 
 ## 4. Shape, Elevation & Spacing System
-Built on a strict **`4dp` baseline grid** with calm, consistent radii that separate airy chrome from structured developer content:
-- **Grouped Cards (`14dp`):** Standard `#FFFFFF` grouped containers (inbox stacks, PR summary cards, timeline blocks) with whisper elevation (`0–1dp`) and `1dp` hairline border — no heavy drop shadows.
-- **Code & Diff Blocks (`10dp`):** `#F8F9FB` recessed diff hunks, file accordion cards, and Markdown code fences with `1dp` hairline outline.
-- **Buttons & Segments (`8dp`):** Standard secondary buttons, connected segment inner corners, and compact repo/branch tags.
-- **Pills & Floating Chrome (`full` / `9999dp`):** Floating action dock (`HorizontalFloatingToolbar`), soft status chips, search bar, and user avatars.
-- **Floating `+` Action Button:** Iconic circular (`full`) or soft squircle (`18dp`) `#2B7DE9` button with crisp white `+` icon, resting `16dp` from trailing edge with a whisper-soft tinted shadow (`0 4px 12px rgba(43, 125, 233, 0.24)`).
-- **Spacing Rhythm:** `16dp` horizontal screen padding, `12dp` gap between grouped cards, `14dp–16dp` internal card padding, `8dp` chip/icon spacing, `48dp × 48dp` minimum touch targets for all interactive controls.
+
+Built on a strict **`4dp` / `4px` baseline grid**.
+
+### 4.1 Corner Radii Scale
+
+| Token | Radius | Usage |
+| :--- | :--- | :--- |
+| `extraSmall` / `small` / `Control` | `8` | Buttons, chips, compact inputs, connected segment inner corners |
+| `medium` / `Code` | `10` | Recessed code/diff wells, nested media blocks, inline banners |
+| `large` / `Card` / `Menu` / `Dialog` | `14` | Grouped cards, dropdown menus, alert dialogs |
+| `extraLarge` / `Sheet` | `20` *(top corners)* | Modal bottom sheets |
+| `Pill` | `9999` *(full)* | Floating toolbars/docks, search wells, status pills, avatars, FABs |
+
+### 4.2 Spacing & Ergonomics
+
+- **Horizontal screen gutter:** `16`
+- **Gap between grouped cards:** `12`
+- **Internal card padding:** `14–16`
+- **Chip / icon inline gap:** `8`
+- **Resting elevation:** `0` (`cardBorder` `0.5dp` defines edges)
+- **Floating chrome elevation:** `1–2dp` whisper-light + `0.5dp` hairline border
+- **Minimum touch target:** `48 × 48` on all interactive icons, chevrons, and inline actions
+- **Edge-to-edge:** Status bar icons match theme luminance; floating bottom docks always clear gesture insets + `16` margin
 
 ---
 
-## 5. MD3 Expressive Android Compose Mapping
-Map the Things 3 aesthetic cleanly onto official Android Jetpack Compose **Material 3 Expressive** components:
-1. **Theme & Motion (`MaterialExpressiveTheme`):** Use `MotionScheme.expressive()` for tactile spring physics on bottom-sheet expansion, inbox swipe-to-done checkmark completion, and floating dock morphing. Keep code & diff scrolling crisp and linear.
-2. **`ShortNavigationBar`:** Whisper-quiet `64dp` light bottom bar (`#FFFFFF` / `#F5F6F8` translucent surface with top hairline) hosting 4 destinations (`Home`, `Inbox`, `Explore`, `Profile`). Active destination uses `#EBF3FD` pill + `#2B7DE9` icon/label; inactive uses `#5E6B78`. Hidden on detail & diff screens.
-3. **`HorizontalFloatingToolbar`:** Full-pill (`52dp` height, `#FFFFFF` surface, `1dp` `rgba(15,23,42,0.07)` hairline, whisper elevation) floating `16dp` above the bottom gesture inset for contextual actions (Inbox batch triage: `Done`, `Save`, `Mute`; Diff review: `Prev/Next File`, `Wrap`, `Review`; PR detail: `Comment`, `Approve`).
-4. **`SplitButton`:** Primary action + trailing chevron (`1dp` inner gap, `8dp` inner radius, `full` outer caps) for multi-mode actions (`Approve | ▾ Request Changes`, `Merge | ▾ Squash / Rebase`, `Star | ▾ Watch / List`).
-5. **`ButtonGroup`:** Connected pill segments (`36dp–40dp` height, `#ECEFF3` track, `#FFFFFF` or `#EBF3FD` active pill) for instant view switching (`Inbox | Saved | Done`, `Unified | Split`, `Files | Checks`).
-6. **`LinearWavyProgressIndicator`:** Ultra-subtle `2dp`-stroke Things Blue (`#2B7DE9`) wave tucked beneath PR/Actions headers for active CI runs and background offline outbox sync.
+## 5. Motion Language (120Hz Tuned)
+
+### 5.1 Rules
+- **Spatial changes** (position, scale, size) → **Spring** (interruptible at 120Hz).
+- **Effects changes** (alpha, color) → **Non-overshooting Tween**.
+- **GPU-first:** Prefer `transform` / `graphicsLayer` (`scale`, `alpha`, `translation`) over layout-thrashing animations.
+- **Reduced Motion:** Fall back from expressive springs to standard/minimal curves when user enables reduced motion.
+
+### 5.2 Easing Curves & Durations
+
+| Token | Value | Usage |
+| :--- | :--- | :--- |
+| `EmphasizedEasing` | `cubic-bezier(0.2, 0.0, 0.0, 1.0)` | Standard effects, color shifts |
+| `EmphasizedDecelerateEasing` | `cubic-bezier(0.05, 0.7, 0.1, 1.0)` | Entering fades |
+| `EmphasizedAccelerateEasing` | `cubic-bezier(0.3, 0.0, 0.8, 0.15)` | Exiting fades |
+| `ExitDuration` | `80ms` | Fast fade-out before removal |
+| `FastDuration` | `110ms` | Micro color/alpha feedback, list fades |
+| `StandardDuration` | `150ms` | Skeleton-to-content crossfade, overlays |
+| `EmphasizedDuration` | `200ms` | Prominent state transitions |
+
+### 5.3 Tuned Spring Specs
+
+| Spec | Damping Ratio | Stiffness | Usage |
+| :--- | :--- | :--- | :--- |
+| `PressScaleSpec` | `0.88` | `1600` | Tactile press-down micro-scale on cards/buttons |
+| `FastSpatialSpec` | `0.90` | `1600` | Quick tab scale, overlay exit, pills |
+| `DefaultSpatialSpec` | `0.92` | `1100` | Screen slide, bottom bar reveal/hide, default transitions |
+| `DefaultSizeSpatialSpec` | `0.95` | `1100` | Vertical expand/collapse sections |
+| `ListItemPlacementSpec` | `1.00` *(no bounce)* | `900` | List reordering & swipe removal |
+| `ExpressiveSpatialSpec` | `0.82` | `850` | Playful spatial moments (FAB morph, sheet settle) |
+
+### 5.4 Canonical Transition Patterns
+- **Skeleton → Content:** Crossfade `fadeIn(150ms)` + `fadeOut(80ms)`, unclipped size.
+- **Tab / Segment Switch:** Same-level uses `fadeIn(110ms)` + `scaleIn(0.985 → 1.0)`; directional uses `±width/22` slide + fade.
+- **Screen Push / Pop:** Incoming slides `±width/5` + fade; outgoing detail recedes `∓width/10` + `scale(0.97)` + fade.
+- **1:1 Predictive Back:** Linear `140ms` tracking (`scale 1.0 → 0.88`, `slide ±12% width`, `fadeOut 90ms delayed 50ms`) with transform origin biased opposite the swiped edge (`0.85` for left edge, `0.15` for right edge).
 
 ---
 
-## 6. Motion, Iconography & Micro-Interactions
-- **Spring Physics:** Use `MotionScheme.expressive()` spatial springs (`dampingRatio ≈ 0.8`, `stiffness ≈ 380`) for card expansion, bottom sheets, swipe-to-done reveal, and floating `+` menu transitions. Never bounce code scroll views or diff hunks.
-- **Swipe-to-Done Triage:** Horizontal swipe on Inbox rows reveals a soft `#E9F7EF` Emerald Done pill (trailing) or `#EBF3FD` Things Blue Save/Snooze pill (leading) with subtle haptic confirmation.
-- **Iconography:** Outlined `20dp`–`22dp` rounded-cap Material Symbols (`1.75dp` stroke weight) in `#5E6B78` default and `#2B7DE9` active. GitHub semantic icons (PR open, merged, closed, check, comment) use their respective semantic ink tokens.
-- **Tactile Checkboxes:** Inbox items and diff viewed-file toggles use crisp `18dp` rounded-square (`5dp` radius) or circular checkboxes with `#94A0AD` resting stroke and `#2B7DE9` / `#1E9E5A` checked fill.
-- **Loading & Refresh:** Pull-to-refresh uses a calm `#2B7DE9` subtle indicator on `#F5F6F8`; skeleton placeholders use gentle `#ECEFF3` shimmerless or ultra-slow tonal blocks.
+## 6. Semantic Haptic Vocabulary
+
+Map interactions by **meaning**, not raw vibration strength (respect global `hapticFeedbackEnabled` setting):
+
+| Semantic Action | Android 11–14+ Constant | Fallback | When to Trigger |
+| :--- | :--- | :--- | :--- |
+| `confirm()` | `CONFIRM` | `VIRTUAL_KEY` | Task completed, save succeeded, primary commit |
+| `reject()` | `REJECT` | `LONG_PRESS` | Validation error, blocked action, delete cancel |
+| `toggleOn()` | `TOGGLE_ON` | `CLOCK_TICK` | Switch/checkbox turned ON |
+| `toggleOff()` | `TOGGLE_OFF` | `CLOCK_TICK` | Switch/checkbox turned OFF |
+| `segmentTick()` | `SEGMENT_TICK` | `CLOCK_TICK` | Switching segmented controls / tabs / filters |
+| `gestureActivate()` | `GESTURE_THRESHOLD_ACTIVATE` | `VIRTUAL_KEY` | Swipe-to-done threshold crossed |
 
 ---
 
-## 7. Canonical Screen Patterns (Stitch Reference)
-1. **Home / Today Dashboard:** Airy `#F5F6F8` canvas, bold `26sp` `Today` title with subtle offline/sync pill, horizontal quick-resume cards (`14dp`), grouped `#FFFFFF` cards for Assigned PRs & Pinned Repos, whisper-quiet `ShortNavigationBar`, and iconic floating `+` button.
-2. **Inbox Triage:** Clean `ButtonGroup` (`Unread | Saved | Done`) below title, grouped `#FFFFFF` notification cards (`14dp`) with tactile circular checkboxes, subtle repo/reason metadata, `#2B7DE9` unread dot, and floating triage dock on multi-select.
-3. **Repository Overview:** Calm header card (`14dp`) with repo title, description, star/fork `SplitButton`, compact language/branch pills (`JetBrains Mono`), and grouped rows for Issues, PRs, Actions, and README prose.
-4. **Issue & PR Detail:** Conversational timeline in `#FFFFFF` grouped cards (`14dp`), `2dp` `LinearWavyProgressIndicator` for running CI checks, soft semantic status pill (`Open`, `Merged`, `Draft`), and bottom `HorizontalFloatingToolbar` (`Comment` + `SplitButton[Approve]`).
-5. **Mobile Diff Review:** Sticky top file breadcrumb with `X / Y viewed` toggle and `Unified | Split` `ButtonGroup`, recessed `#F8F9FB` diff well (`10dp`), `13sp` `JetBrains Mono` tabular line numbers, `#E9F7EF` / `#FDEEEE` full-width diff line tints, inline review comment cards, and floating review dock.
-6. **Search & Explore:** Full-pill `#ECEFF3` search bar (`48dp` height), `ButtonGroup` scope filter (`Repos | Code | Issues | Users`), and clean grouped result rows with matched mono snippets.
+## 7. Reusable Component Primitives
+
+| Component | Design Spec |
+| :--- | :--- |
+| **Grouped Card** | `14` radius, `cardSurface` fill, `0.5dp` `cardBorder`, `0dp` shadow, optional press-scale feedback (`PressScaleSpec`). Inner rows separated by `hairline` inset dividers. |
+| **Screen Header** | Top-level `headlineMedium` (`26/33 SemiBold -0.3`), quiet right-aligned status pill or action icons; collapses 1:1 with finger drag in reading/Zen views. |
+| **Segmented Control** | `36–40` height, `segmentedTrack` background, `segmentedActive` active pill, `labelLarge` text, `segmentTick()` haptic. |
+| **Floating Action Dock** | Full-pill (`52` height), `cardSurface` (or translucent blur), `0.5dp` `cardBorder`, `1–2dp` elevation, floats `16` above gesture inset. |
+| **Split Button** | Primary action + trailing chevron (`1` inner gap, `8` inner radius, full outer pill caps). |
+| **Status Pill** | Full-pill, semantic container fill + semantic ink text (`labelMedium`), optional leading `6dp` dot or `14dp` icon. |
+| **Wavy Progress Bar** | Subtle `2dp` stroke in Primary Blue directly beneath detail headers for active async/background sync work. |
+| **Zen Disclosure Row** | Quiet collapsible row (`hairline` border or `subtlePill` wash) that tucks lower-priority items without hiding them permanently. |
+| **Modal Bottom Sheet** | `20` top corners, centered pill drag handle, scrim fade, dismiss via window back / swipe down. |
+| **Dropdown Menu / Dialog** | `14` radius, `cardSurface` fill, `0.5dp` `cardBorder`. |
 
 ---
 
-## 8. Layout, Accessibility & Craft Guardrails
-- **Target Frame:** Android portrait `412 × 915dp` (or `390 × 844dp`), edge-to-edge with dark status bar icons (`#1B2128` on `#F5F6F8`) in Light Mode and light icons (`#E8ECF0` on `#181B20`) in Dark Mode.
-- **Touch & Contrast:** Minimum `48dp × 48dp` interactive hit areas on all icon buttons, `SplitButton` segments, and diff line-comment triggers. Maintain WCAG AA (`>= 4.5:1`) contrast on all primary and secondary text.
-- **Offline-First Honesty:** Never show blank offline error walls; render cached grouped cards with a quiet `#ECEFF3` header pill (`"Offline · 2 queued"`) and subtle pending-sync badge on queued comments.
-- **Back Navigation Standard:** Every in-screen state that changes the visible hierarchy without pushing a Navigation 3 entry must explicitly handle system Back:
-  - Full-screen in-screen subpages / overlays (e.g., Repo subpages, Settings layers, User social subviews) must wrap their overlay in `LitHubPredictiveBackContainer(enabled = ..., onBack = ...)` so predictive-back edge swipes and system Back pop one layer at a time (including inner levels like code folders, commit details, or workflow runs).
-  - In-screen transient modes (e.g., Explore search mode, Inbox multi-select, Diff range selection) must register `LitHubBackHandler(enabled = ..., onBack = ...)` from `:core:designsystem` so Back exits the mode before popping the host screen or switching tabs.
-  - Modal bottom sheets and dialogs rely on their own window `onDismissRequest`; never stack a duplicate outer `BackHandler` on top of a `LitHubPredictiveBackContainer` for the same state.
-- **Do Not:**
-  - Do not use heavy dark drop shadows or layered glowing cards.
-  - Do not use neon accents, saturated full-bleed colored app bars, or decorative gradients.
-  - Do not use thick `2dp+` card borders or pure `#000000` dark surfaces.
-  - Do not cram desktop multi-column tables or ungrouped 50-file diff dumps onto mobile portrait.
+## 8. Zen Mode & Immersive Interaction Framework
+
+Reusable across any content/productivity/developer app:
+
+| Pillar | Flag | Intent |
+| :--- | :--- | :--- |
+| **Calm Anti-Noise** | `hideSocialMetrics` | Hide vanity counters (likes, followers, stars); replace red numeric badges with a quiet `6dp` Primary Blue dot. |
+| **Minimalist UI** | `minimalistUi` | Reduce secondary metadata and rainbow chip colors; spotlight core workflows. |
+| **Immersive Reading** | `immersiveReading` | 1:1 finger-coupled collapsing top/bottom chrome during scroll (`onPreScroll` physics — zero 2× velocity jump); optional full-chrome-hidden focus mode. |
+| **Focus Filtering** | `focusFiltering` | Surface direct-action items first; tuck passive updates inside a calm expandable disclosure row. |
+
+**Non-Negotiable Guardrails:**
+1. **Hide noise, never functionality** — hiding counts never hides action buttons; tucking updates never deletes them.
+2. **Preserve sub-preferences** — master OFF disables all pillars via computed properties without wiping individual toggles.
+3. **Predictable Back Navigation:**
+   - Full-screen in-screen overlays / subpages → wrap in a predictive-back container that pops one layer at a time.
+   - Transient modes (search mode, multi-select, explicit full-screen reading) → register a Back handler that exits the mode before leaving the screen.
+   - Pure scroll-driven header/dock hiding → **must not** intercept Back.
+   - Modal sheets / dialogs → rely on native dismiss, never stack a duplicate outer Back handler.
 
 ---
 
-## 9. Jetpack Compose Token Quick Reference
+## 9. Copy-Paste Token Quick Reference
+
+### 9.1 CSS Custom Properties (Web / Desktop / Electron / Tauri)
+
+```css
+:root {
+  /* Surfaces (Light — Pure Crisp Paper) */
+  --canvas: #FFFFFF;
+  --card: #FFFFFF;
+  --inset: #ECEFF4;
+  --code-well: #F0F2F6;
+  --segmented-track: #E8ECF2;
+  --segmented-active: #FFFFFF;
+  --card-border: rgba(15, 23, 42, 0.08);
+  --hairline: rgba(15, 23, 42, 0.05);
+
+  /* Inks */
+  --ink-primary: #0F172A;
+  --ink-secondary: #475569;
+  --ink-muted: #8896A8;
+
+  /* Brand & Semantics */
+  --primary: #2574E8;
+  --primary-container: #E6F0FD;
+  --on-primary-container: #154CA1;
+  --emerald: #1A8754;
+  --emerald-bg: #E6F6EE;
+  --coral: #D63E46;
+  --coral-bg: #FDECEE;
+  --amber: #C97A00;
+  --amber-bg: #FEF5E4;
+  --purple: #7552BF;
+  --purple-bg: #F2ECFC;
+
+  /* Radii & Spacing */
+  --radius-control: 8px;
+  --radius-code: 10px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+  --radius-pill: 9999px;
+  --space-gutter: 16px;
+  --space-card-gap: 12px;
+
+  /* Motion */
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --dur-exit: 80ms;
+  --dur-fast: 110ms;
+  --dur-std: 150ms;
+  --dur-emph: 200ms;
+
+  /* Typography */
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0B0D11;
+    --card: #13161C;
+    --inset: #1C2029;
+    --code-well: #0F1217;
+    --segmented-track: #0F1217;
+    --segmented-active: #242935;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --hairline: rgba(255, 255, 255, 0.05);
+
+    --ink-primary: #F2F4F8;
+    --ink-secondary: #949BA6;
+    --ink-muted: #636B78;
+
+    --primary: #58A6FF;
+    --primary-container: #1A2F4B;
+    --on-primary-container: #CDE4FF;
+    --emerald: #3FB950;
+    --emerald-bg: #122B1E;
+    --coral: #F85149;
+    --coral-bg: #36181C;
+    --amber: #D29922;
+    --amber-bg: #302410;
+    --purple: #A371F7;
+    --purple-bg: #241B38;
+  }
+}
+
+.theme-amoled {
+  --canvas: #000000;
+  --card: #0A0A0A;
+  --inset: #121212;
+  --code-well: #080808;
+  --segmented-track: #0C0C0C;
+  --segmented-active: #1E1E1E;
+  --card-border: rgba(255, 255, 255, 0.12);
+  --hairline: rgba(255, 255, 255, 0.09);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+```
+
+### 9.2 Jetpack Compose Tokens (Android / Compose Multiplatform)
+
 ```kotlin
-// Light Mode (Primary — Things 3 Craft)
-val LitHubLightColors = lightColorScheme(
-    primary = Color(0xFF2B7DE9),          // Things Blue
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFEBF3FD),
-    onPrimaryContainer = Color(0xFF174EA6),
-    background = Color(0xFFF5F6F8),       // Airy Canvas
-    surface = Color(0xFFF5F6F8),
-    surfaceContainerLowest = Color(0xFFFFFFFF), // Grouped Card
-    surfaceContainerLow = Color(0xFFF8F9FB),    // Code / Diff Well
-    surfaceContainerHigh = Color(0xFFECEFF3),   // Pill / Pressed
-    onSurface = Color(0xFF1B2128),
-    onSurfaceVariant = Color(0xFF5E6B78),
-    outline = Color(0xFF94A0AD),
-    outlineVariant = Color(0x120F172A),   // rgba(15, 23, 42, 0.07)
+// Light (Pure Crisp Paper)
+val LightCanvas = Color(0xFFFFFFFF)
+val LightCard = Color(0xFFFFFFFF)
+val LightInset = Color(0xFFECEFF4)
+val LightCodeWell = Color(0xFFF0F2F6)
+val LightCardBorder = Color(0x140F172A)   // 8%
+val LightHairline = Color(0x0D0F172A)     // 5%
+val LightInkPrimary = Color(0xFF0F172A)
+val LightInkSecondary = Color(0xFF475569)
+val LightInkMuted = Color(0xFF8896A8)
+val PrimaryLight = Color(0xFF2574E8)
+val PrimaryContainerLight = Color(0xFFE6F0FD)
+
+// Dark (Linear Obsidian 4-Tier)
+val DarkCanvas = Color(0xFF0B0D11)
+val DarkCard = Color(0xFF13161C)
+val DarkInset = Color(0xFF1C2029)
+val DarkCodeWell = Color(0xFF0F1217)
+val DarkCardBorder = Color(0x14FFFFFF)    // 8%
+val DarkHairline = Color(0x0DFFFFFF)      // 5%
+val DarkInkPrimary = Color(0xFFF2F4F8)
+val DarkInkSecondary = Color(0xFF949BA6)
+val DarkInkMuted = Color(0xFF636B78)
+val PrimaryDark = Color(0xFF58A6FF)
+val PrimaryContainerDark = Color(0xFF1A2F4B)
+
+// Shapes
+val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
-// Semantic Accents (Light)
-// Emerald #1E9E5A (bg #E9F7EF) · Coral #D94848 (bg #FDEEEE)
-// Amber   #D48806 (bg #FEF7E6) · Purple #7C5CBF (bg #F3EFFB)
+// Core Springs (120Hz)
+val PressScaleSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 1600f)
+val FastSpatialSpec = spring<Float>(dampingRatio = 0.90f, stiffness = 1600f)
+val DefaultSpatialSpec = spring<Float>(dampingRatio = 0.92f, stiffness = 1100f)
+val ExpressiveSpatialSpec = spring<Float>(dampingRatio = 0.82f, stiffness = 850f)
 ```
+
+---
+
+## 10. Do / Do Not & Adoption Checklist
+
+### Do Not
+- Do not use heavy dark drop shadows, neon glows, or saturated full-bleed colored app bars.
+- Do not use thick `2dp+` borders on cards or let default surface elevation tint muddy white/dark surfaces.
+- Do not use pure `#000000` as the *default* dark canvas (reserve it for explicit AMOLED mode).
+- Do not bounce scrollable content or code/diff blocks.
+- Do not show numeric red unread badges when calm mode is active.
+- Do not sacrifice core actions when reducing visual density.
+
+### New-Project Adoption Checklist
+- [ ] Wire Light (`#FFFFFF`), Dark Obsidian (`#0B0D11`), and optional AMOLED (`#000000`) palettes with `surfaceTint = Transparent`.
+- [ ] Expose root accessibility toggles: `themeContrast` (`STANDARD`/`MEDIUM`/`HIGH`), `reducedMotion`, `hapticFeedbackEnabled`, `pureBlackDarkMode`.
+- [ ] Apply `tnum` on all dynamic numbers, counters, timestamps, and line numbers.
+- [ ] Use `4dp` spacing rhythm, `8 / 10 / 14 / 20 / full` radii, and `48×48` minimum touch targets.
+- [ ] Pre-allocate spring/tween motion specs and respect `reducedMotion`.
+- [ ] Implement semantic haptic wrapper (`confirm`, `reject`, `toggleOn`, `toggleOff`, `segmentTick`, `gestureActivate`).
+- [ ] Audit Back navigation for every overlay, transient mode, and full-screen reading view.
+- [ ] Ship offline-first cached states with quiet inline status pills instead of blank error walls.
