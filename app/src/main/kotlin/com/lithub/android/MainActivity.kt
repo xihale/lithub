@@ -1393,9 +1393,13 @@ private fun LitHubAppShell(
             )
         }
 
-        val topSafeInsets = WindowInsets.statusBars
-            .union(WindowInsets.displayCutout)
-            .only(WindowInsetsSides.Top)
+        val topSafeInsets = if (zenMode.enabled) {
+            WindowInsets.statusBars.only(WindowInsetsSides.Top)
+        } else {
+            WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Top)
+        }
 
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
