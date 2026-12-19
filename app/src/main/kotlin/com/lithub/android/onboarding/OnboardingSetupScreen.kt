@@ -11,18 +11,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,17 +37,14 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,10 +60,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -97,9 +92,11 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
 import com.lithub.android.profile.settings.SettingsGroupCard
 import com.lithub.android.profile.settings.SettingsGroupLabel
-import com.lithub.android.profile.settings.SettingsSegmentedRow
+import com.lithub.android.profile.settings.SettingsMagneticDurationSliderRow
+import com.lithub.android.profile.settings.nearestSyncIntervalIndex
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -113,7 +110,6 @@ fun OnboardingSetupScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = rememberLitHubHaptics()
     val reducedMotion = LitHubTheme.reducedMotion
-    val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -121,24 +117,7 @@ fun OnboardingSetupScreen(
         mutableStateOf(OnboardingPermissionHelper.queryStatus(context))
     }
     var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
-    var hasPlayedEntrance by rememberSaveable { mutableStateOf(false) }
     var notificationDenyTick by remember { mutableIntStateOf(0) }
-
-    val entranceTimeline = remember {
-        Animatable(if (reducedMotion || hasPlayedEntrance) 1f else 0f)
-    }
-    LaunchedEffect(reducedMotion) {
-        if (reducedMotion) {
-            entranceTimeline.snapTo(1f)
-            hasPlayedEntrance = true
-        } else if (!hasPlayedEntrance) {
-            hasPlayedEntrance = true
-            entranceTimeline.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = LinearEasing),
-            )
-        }
-    }
 
     val notificationDeniedHint = stringResource(R.string.onboarding_notifications_denied_hint)
     val notificationManageInSettingsHint =
@@ -240,28 +219,6 @@ fun OnboardingSetupScreen(
         uiState.backgroundSyncEnabled ||
         (permissionStatus.supportsBiometricLock && uiState.biometricLockEnabled)
 
-    val primaryButtonContainer by animateColorAsState(
-        targetValue = if (anyConfigured) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "onboarding-cta-container",
-    )
-    val primaryButtonContent by animateColorAsState(
-        targetValue = if (anyConfigured) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "onboarding-cta-content",
-    )
-    val ctaInteractionSource = remember { MutableInteractionSource() }
-    val maxSlidePx = with(density) { 16.dp.toPx() }
-    val footerSlidePx = with(density) { 20.dp.toPx() }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -283,24 +240,11 @@ fun OnboardingSetupScreen(
             ) {
                 Spacer(modifier = Modifier.height(36.dp))
 
-                LitHubMark(
-                    modifier = Modifier.graphicsLayer {
-                        val p = stageProgress(entranceTimeline.value, 0.00f, 0.50f)
-                        alpha = p
-                        val s = 0.86f + 0.14f * p
-                        scaleX = s
-                        scaleY = s
-                    },
-                )
+                LitHubMark()
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Column(
-                    modifier = Modifier.graphicsLayer {
-                        val p = stageProgress(entranceTimeline.value, 0.10f, 0.58f)
-                        alpha = p
-                        translationY = (1f - p) * maxSlidePx * 0.85f
-                    },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -328,15 +272,7 @@ fun OnboardingSetupScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Notifications section
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val p = stageProgress(entranceTimeline.value, 0.20f, 0.68f)
-                            alpha = p
-                            translationY = (1f - p) * maxSlidePx
-                        },
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsGroupLabel(
                         title = stringResource(R.string.onboarding_section_notifications),
                         modifier = Modifier.fillMaxWidth(),
@@ -397,15 +333,7 @@ fun OnboardingSetupScreen(
                 }
 
                 // Background refresh section
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val p = stageProgress(entranceTimeline.value, 0.32f, 0.80f)
-                            alpha = p
-                            translationY = (1f - p) * maxSlidePx
-                        },
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsGroupLabel(
                         title = stringResource(R.string.onboarding_section_background),
                         modifier = Modifier.fillMaxWidth(),
@@ -430,30 +358,18 @@ fun OnboardingSetupScreen(
                             exit = onboardingCollapseExit(reducedMotion),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.onboarding_bg_sync_interval_label),
-                                        style = LitHubMetaTextStyle,
-                                        color = LitHubTheme.extendedColors.textTertiary,
-                                    )
-                                    SettingsSegmentedRow(
-                                        options = listOf(
-                                            15 to stringResource(R.string.onboarding_interval_15m),
-                                            30 to stringResource(R.string.onboarding_interval_30m),
-                                            60 to stringResource(R.string.onboarding_interval_60m),
-                                        ),
-                                        selected = uiState.backgroundSyncIntervalMinutes,
-                                        onSelect = { minutes ->
-                                            haptics.segmentTick()
-                                            viewModel.setBackgroundSyncIntervalMinutes(minutes)
-                                        },
-                                    )
+                                val committedIntervalIndex = remember(uiState.backgroundSyncIntervalMinutes) {
+                                    nearestSyncIntervalIndex(uiState.backgroundSyncIntervalMinutes)
                                 }
+                                SettingsMagneticDurationSliderRow(
+                                    title = stringResource(R.string.onboarding_bg_sync_interval_label),
+                                    stops = SYNC_INTERVAL_STOPS,
+                                    committedIndex = committedIntervalIndex,
+                                    onCommitIndex = { index ->
+                                        viewModel.setBackgroundSyncIntervalMinutes(SYNC_INTERVAL_STOPS[index].minutes)
+                                    },
+                                    accessibilityLabel = stringResource(R.string.onboarding_bg_sync_interval_label),
+                                )
 
                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
@@ -473,15 +389,7 @@ fun OnboardingSetupScreen(
 
                 // Optional privacy & security section
                 if (permissionStatus.supportsBiometricLock) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                val p = stageProgress(entranceTimeline.value, 0.44f, 0.92f)
-                                alpha = p
-                                translationY = (1f - p) * maxSlidePx
-                            },
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         SettingsGroupLabel(
                             title = stringResource(R.string.onboarding_section_privacy),
                             modifier = Modifier.fillMaxWidth(),
@@ -508,12 +416,7 @@ fun OnboardingSetupScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .graphicsLayer {
-                        val p = stageProgress(entranceTimeline.value, 0.24f, 0.72f)
-                        alpha = p
-                        translationY = (1f - p) * footerSlidePx
-                    },
+                    .background(MaterialTheme.colorScheme.background),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LitHubHairlineDivider()
@@ -525,71 +428,17 @@ fun OnboardingSetupScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Button(
+                    OnboardingPrimaryButton(
+                        anyConfigured = anyConfigured,
+                        isSaving = uiState.isSaving,
+                        reducedMotion = reducedMotion,
                         onClick = {
                             haptics.confirm()
                             viewModel.completeSetup(
                                 supportsBiometricLock = permissionStatus.supportsBiometricLock,
                             )
                         },
-                        enabled = !uiState.isSaving,
-                        interactionSource = ctaInteractionSource,
-                        shape = LitHubControlShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primaryButtonContainer,
-                            contentColor = primaryButtonContent,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .lithubPressScale(ctaInteractionSource, pressedScale = 0.975f),
-                    ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = primaryButtonContent,
-                            )
-                        } else {
-                            AnimatedContent(
-                                targetState = anyConfigured,
-                                transitionSpec = {
-                                    if (reducedMotion) {
-                                        fadeIn(tween(80)) togetherWith fadeOut(tween(60))
-                                    } else {
-                                        ContentTransform(
-                                            targetContentEnter = fadeIn(LitHubMotion.FastFloatEffectsSpec) +
-                                                scaleIn(
-                                                    initialScale = 0.94f,
-                                                    animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                                                ),
-                                            initialContentExit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
-                                                scaleOut(
-                                                    targetScale = 0.94f,
-                                                    animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                                                ),
-                                            sizeTransform = null,
-                                        )
-                                    }
-                                },
-                                label = "onboarding-cta-label",
-                            ) { configured ->
-                                Text(
-                                    text = stringResource(
-                                        if (configured) {
-                                            R.string.onboarding_action_finish
-                                        } else {
-                                            R.string.onboarding_action_get_started
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+                    )
 
                     TextButton(
                         onClick = {
@@ -619,22 +468,88 @@ fun OnboardingSetupScreen(
     }
 }
 
-private fun stageProgress(timeline: Float, start: Float, end: Float): Float {
-    val raw = ((timeline - start) / (end - start)).coerceIn(0f, 1f)
-    return LitHubMotion.EmphasizedDecelerateEasing.transform(raw)
+@Composable
+private fun OnboardingPrimaryButton(
+    anyConfigured: Boolean,
+    isSaving: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (anyConfigured) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "onboarding-cta-container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (anyConfigured) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = LitHubMotion.ColorSpec,
+        label = "onboarding-cta-content",
+    )
+
+    Button(
+        onClick = onClick,
+        enabled = !isSaving,
+        interactionSource = interactionSource,
+        shape = LitHubControlShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = containerColor,
+            disabledContentColor = contentColor,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .lithubPressScale(interactionSource, pressedScale = 0.98f),
+    ) {
+        AnimatedContent(
+            targetState = anyConfigured,
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(80)) togetherWith fadeOut(tween(60))
+                } else {
+                    ContentTransform(
+                        targetContentEnter = fadeIn(tween(130, easing = LitHubMotion.EmphasizedDecelerateEasing)),
+                        initialContentExit = fadeOut(tween(80, easing = LitHubMotion.EmphasizedAccelerateEasing)),
+                        sizeTransform = null,
+                    )
+                }
+            },
+            label = "onboarding-cta-label",
+        ) { configured ->
+            Text(
+                text = stringResource(
+                    if (configured) {
+                        R.string.onboarding_action_finish
+                    } else {
+                        R.string.onboarding_action_get_started
+                    },
+                ),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 private fun onboardingExpandEnter(reducedMotion: Boolean): EnterTransition =
     if (reducedMotion) {
         fadeIn(tween(100))
     } else {
-        fadeIn(tween(durationMillis = 160, delayMillis = 30, easing = LitHubMotion.EmphasizedDecelerateEasing)) +
-            slideInVertically(
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 920f),
-                initialOffsetY = { -it / 6 },
-            ) +
+        fadeIn(tween(durationMillis = 150, easing = LitHubMotion.EmphasizedDecelerateEasing)) +
             expandVertically(
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 920f),
+                animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
                 expandFrom = Alignment.Top,
             )
     }
@@ -644,15 +559,99 @@ private fun onboardingCollapseExit(reducedMotion: Boolean): ExitTransition =
         fadeOut(tween(80))
     } else {
         fadeOut(tween(durationMillis = 90, easing = LitHubMotion.EmphasizedAccelerateEasing)) +
-            slideOutVertically(
-                animationSpec = tween(durationMillis = 110, easing = LitHubMotion.EmphasizedAccelerateEasing),
-                targetOffsetY = { -it / 8 },
-            ) +
             shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.94f, stiffness = 1100f),
+                animationSpec = spring(dampingRatio = 1f, stiffness = 1100f),
                 shrinkTowards = Alignment.Top,
             )
     }
+
+@Composable
+private fun OnboardingIconBadge(
+    icon: ImageVector,
+    isGranted: Boolean,
+    reducedMotion: Boolean,
+    denyTick: Int,
+) {
+    val density = LocalDensity.current
+    val cornerRadiusPx = remember(density) { with(density) { 11.dp.toPx() } }
+    val shakeAmpPx = remember(density) { with(density) { 4.dp.toPx() } }
+
+    val iconScale = remember { Animatable(1f) }
+    val shakeOffsetPx = remember { Animatable(0f) }
+    var previousGranted by remember { mutableStateOf(isGranted) }
+
+    LaunchedEffect(isGranted, reducedMotion) {
+        if (!reducedMotion && !previousGranted && isGranted) {
+            iconScale.snapTo(0.90f)
+            iconScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 750f),
+            )
+        }
+        previousGranted = isGranted
+    }
+
+    LaunchedEffect(denyTick, reducedMotion) {
+        if (!reducedMotion && denyTick > 0) {
+            shakeOffsetPx.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 220
+                    0f at 0
+                    -shakeAmpPx at 40
+                    shakeAmpPx * 0.75f at 95
+                    -shakeAmpPx * 0.4f at 145
+                    0f at 220
+                },
+            )
+        }
+    }
+
+    val containerColorState = animateColorAsState(
+        targetValue = if (isGranted) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 160, easing = LitHubMotion.EmphasizedEasing),
+        label = "onboarding-icon-bg",
+    )
+    val iconTintState = animateColorAsState(
+        targetValue = if (isGranted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 160, easing = LitHubMotion.EmphasizedEasing),
+        label = "onboarding-icon-tint",
+    )
+    val iconPainter = rememberVectorPainter(icon)
+    val iconTintProducer = remember(iconTintState) { ColorProducer { iconTintState.value } }
+
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .graphicsLayer {
+                scaleX = iconScale.value
+                scaleY = iconScale.value
+                translationX = shakeOffsetPx.value
+            }
+            .drawBehind {
+                drawRoundRect(
+                    color = containerColorState.value,
+                    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = iconPainter,
+            contentDescription = null,
+            tint = iconTintProducer,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
 @Composable
 private fun OnboardingPermissionRow(
@@ -668,70 +667,12 @@ private fun OnboardingPermissionRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val reducedMotion = LitHubTheme.reducedMotion
-    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
-
-    val iconScale = remember { Animatable(1f) }
-    val shakeOffsetPx = remember { Animatable(0f) }
-    var previousGranted by remember { mutableStateOf(isGranted) }
-
-    LaunchedEffect(isGranted, reducedMotion) {
-        if (!reducedMotion && !previousGranted && isGranted) {
-            iconScale.snapTo(0.86f)
-            iconScale.animateTo(
-                targetValue = 1.14f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 1400f),
-            )
-            iconScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 1100f),
-            )
-        }
-        previousGranted = isGranted
-    }
-
-    LaunchedEffect(denyTick, reducedMotion) {
-        if (!reducedMotion && denyTick > 0) {
-            val amp = with(density) { 5.dp.toPx() }
-            shakeOffsetPx.animateTo(
-                targetValue = 0f,
-                animationSpec = keyframes {
-                    durationMillis = 260
-                    0f at 0
-                    -amp at 45
-                    amp * 0.85f at 105
-                    -amp * 0.5f at 165
-                    amp * 0.25f at 215
-                    0f at 260
-                },
-            )
-        }
-    }
-
-    val iconTint: Color by animateColorAsState(
-        targetValue = if (isGranted) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "onboarding-icon-tint",
-    )
-    val iconContainer: Color by animateColorAsState(
-        targetValue = if (isGranted) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "onboarding-icon-bg",
-    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .lithubPressScale(interactionSource, pressedScale = 0.985f)
-            .alpha(if (enabled) 1f else 0.55f)
+            .lithubPressScale(interactionSource, pressedScale = 0.99f)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
@@ -741,50 +682,12 @@ private fun OnboardingPermissionRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            modifier = Modifier
-                .size(38.dp)
-                .graphicsLayer {
-                    scaleX = iconScale.value
-                    scaleY = iconScale.value
-                    translationX = shakeOffsetPx.value
-                },
-            shape = RoundedCornerShape(11.dp),
-            color = iconContainer,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = icon,
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            fadeIn(tween(80)) togetherWith fadeOut(tween(60))
-                        } else {
-                            ContentTransform(
-                                targetContentEnter = fadeIn(LitHubMotion.FastFloatEffectsSpec) +
-                                    scaleIn(
-                                        initialScale = 0.78f,
-                                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                                    ),
-                                initialContentExit = fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
-                                    scaleOut(
-                                        targetScale = 0.78f,
-                                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                                    ),
-                                sizeTransform = null,
-                            )
-                        }
-                    },
-                    label = "onboarding-row-icon",
-                ) { currentIcon ->
-                    Icon(
-                        imageVector = currentIcon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
+        OnboardingIconBadge(
+            icon = icon,
+            isGranted = isGranted,
+            reducedMotion = reducedMotion,
+            denyTick = denyTick,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),

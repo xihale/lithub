@@ -75,9 +75,6 @@
     <string name="onboarding_bg_sync_title">自动刷新</string>
     <string name="onboarding_bg_sync_subtitle">定时同步通知与微件</string>
     <string name="onboarding_bg_sync_interval_label">间隔</string>
-    <string name="onboarding_interval_15m">15m</string>
-    <string name="onboarding_interval_30m">30m</string>
-    <string name="onboarding_interval_60m">60m</string>
     <string name="onboarding_battery_title">忽略电池优化</string>
     <string name="onboarding_battery_subtitle">避免被省电策略中断</string>
     <string name="onboarding_battery_manage_in_settings">请在系统设置中调整</string>

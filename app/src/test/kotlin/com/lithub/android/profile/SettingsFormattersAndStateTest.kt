@@ -9,6 +9,7 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.profile.settings.BIOMETRIC_TIMEOUT_STOPS
+import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
 import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
@@ -17,6 +18,7 @@ import com.lithub.android.profile.settings.SettingsSvgPreviewSamples
 import com.lithub.android.profile.settings.codeThemeSwatches
 import com.lithub.android.profile.settings.magneticDetentPosition
 import com.lithub.android.profile.settings.nearestBiometricTimeoutIndex
+import com.lithub.android.profile.settings.nearestSyncIntervalIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -283,6 +285,26 @@ class SettingsFormattersAndStateTest {
         assertEquals(2, nearestBiometricTimeoutIndex(45)) // equidistant between 30s (2) and 60s (3)
         assertEquals(3, nearestBiometricTimeoutIndex(60))
         assertEquals(BIOMETRIC_TIMEOUT_STOPS.lastIndex, nearestBiometricTimeoutIndex(7200))
+    }
+
+    @Test
+    fun syncIntervalStopsAndNearestIndexMatchSliderContract() {
+        assertEquals("15 min", SettingsFormatters.syncIntervalLabel(15))
+        assertEquals("30 min", SettingsFormatters.syncIntervalLabel(30))
+        assertEquals("1 hr", SettingsFormatters.syncIntervalLabel(60))
+        assertEquals("24 hr", SettingsFormatters.syncIntervalLabel(1440))
+        assertEquals("1h 30m", SettingsFormatters.syncIntervalLabel(90))
+
+        val minutes = SYNC_INTERVAL_STOPS.map { it.minutes }
+        assertEquals(15, minutes.first())
+        assertEquals(1440, minutes.last())
+        assertTrue(minutes.zipWithNext().all { (a, b) -> a < b })
+
+        assertEquals(0, nearestSyncIntervalIndex(5))
+        assertEquals(0, nearestSyncIntervalIndex(15))
+        assertEquals(1, nearestSyncIntervalIndex(30))
+        assertEquals(3, nearestSyncIntervalIndex(60))
+        assertEquals(SYNC_INTERVAL_STOPS.lastIndex, nearestSyncIntervalIndex(2880))
     }
 
     @Test

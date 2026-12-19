@@ -8,14 +8,63 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * Shared contract for stops rendered by [SettingsMagneticSlider].
+ */
+interface MagneticSliderStop {
+    val label: String
+    val shortLabel: String
+    val showAxisLabel: Boolean
+}
+
+/**
  * Discrete preset stop for the biometric lock timeout magnetic slider.
  */
 data class BiometricTimeoutStop(
     val seconds: Int,
-    val label: String,
-    val shortLabel: String,
-    val showAxisLabel: Boolean = false,
+    override val label: String,
+    override val shortLabel: String,
+    override val showAxisLabel: Boolean = false,
+) : MagneticSliderStop
+
+/**
+ * Discrete preset stop for the background sync interval magnetic slider.
+ */
+data class SyncIntervalStop(
+    val minutes: Int,
+    override val label: String,
+    override val shortLabel: String,
+    override val showAxisLabel: Boolean = false,
+) : MagneticSliderStop
+
+val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
+    SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+    SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
+    SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
+    SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
+    SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
+    SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
+    SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
 )
+
+fun nearestSyncIntervalIndex(
+    minutes: Int,
+    stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS,
+): Int {
+    if (stops.isEmpty()) return 0
+    val clamped = minutes.coerceAtLeast(15)
+    var bestIndex = 0
+    var bestDistance = Int.MAX_VALUE
+    for (index in stops.indices) {
+        val distance = abs(stops[index].minutes - clamped)
+        if (distance < bestDistance) {
+            bestDistance = distance
+            bestIndex = index
+        }
+    }
+    return bestIndex
+}
 
 /**
  * Nonlinear lock timeout detents giving fine control for short windows (0s–2m)
@@ -197,8 +246,9 @@ object SettingsFormatters {
 
     fun syncIntervalLabel(minutes: Int): String = when {
         minutes <= 15 -> "15 min"
-        minutes >= 60 -> "60 min"
-        else -> "30 min"
+        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} hr"
+        minutes > 60 -> "${minutes / 60}h ${minutes % 60}m"
+        else -> "$minutes min"
     }
 
     fun svgAdaptationLabel(modeKey: String): String = when (modeKey.uppercase()) {

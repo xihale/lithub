@@ -75,9 +75,6 @@
     <string name="onboarding_bg_sync_title">Auto-refresh</string>
     <string name="onboarding_bg_sync_subtitle">Periodic sync &amp; widgets</string>
     <string name="onboarding_bg_sync_interval_label">Interval</string>
-    <string name="onboarding_interval_15m">15m</string>
-    <string name="onboarding_interval_30m">30m</string>
-    <string name="onboarding_interval_60m">60m</string>
     <string name="onboarding_battery_title">Unrestricted battery</string>
     <string name="onboarding_battery_subtitle">Keep scheduled sync reliable</string>
     <string name="onboarding_battery_manage_in_settings">Adjust in system settings</string>

@@ -3,13 +3,17 @@ package com.lithub.android.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.profile.settings.SYNC_INTERVAL_STOPS
+import com.lithub.android.profile.settings.nearestSyncIntervalIndex
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class OnboardingUiState(
@@ -55,22 +59,24 @@ class OnboardingSetupViewModel @Inject constructor(
         val snapshot = _uiState.value
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            try {
+            runCatching {
                 userPreferences.setBackgroundSyncEnabled(snapshot.backgroundSyncEnabled)
                 userPreferences.setBackgroundSyncIntervalMinutes(snapshot.backgroundSyncIntervalMinutes)
                 if (supportsBiometricLock) {
                     userPreferences.setBiometricLockEnabled(snapshot.biometricLockEnabled)
                 }
-                if (snapshot.backgroundSyncEnabled) {
-                    syncScheduler.schedulePeriodicSync(
-                        intervalMinutes = snapshot.backgroundSyncIntervalMinutes,
-                        replaceExisting = true,
-                    )
-                } else {
-                    syncScheduler.cancelPeriodicSync()
+                withContext(Dispatchers.IO) {
+                    if (snapshot.backgroundSyncEnabled) {
+                        syncScheduler.schedulePeriodicSync(
+                            intervalMinutes = snapshot.backgroundSyncIntervalMinutes,
+                            replaceExisting = true,
+                        )
+                    } else {
+                        syncScheduler.cancelPeriodicSync()
+                    }
                 }
                 userPreferences.setOnboardingCompleted(true)
-            } finally {
+            }.onFailure {
                 _uiState.update { it.copy(isSaving = false) }
             }
         }
@@ -80,20 +86,19 @@ class OnboardingSetupViewModel @Inject constructor(
         if (_uiState.value.isSaving) return
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            try {
+            runCatching {
                 userPreferences.setBackgroundSyncEnabled(false)
                 userPreferences.setBiometricLockEnabled(false)
-                syncScheduler.cancelPeriodicSync()
+                withContext(Dispatchers.IO) {
+                    syncScheduler.cancelPeriodicSync()
+                }
                 userPreferences.setOnboardingCompleted(true)
-            } finally {
+            }.onFailure {
                 _uiState.update { it.copy(isSaving = false) }
             }
         }
     }
 
-    private fun normalizeInterval(minutes: Int): Int = when {
-        minutes <= 15 -> 15
-        minutes >= 60 -> 60
-        else -> 30
-    }
+    private fun normalizeInterval(minutes: Int): Int =
+        SYNC_INTERVAL_STOPS[nearestSyncIntervalIndex(minutes)].minutes
 }

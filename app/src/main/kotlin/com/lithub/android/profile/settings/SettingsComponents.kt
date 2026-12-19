@@ -1,10 +1,16 @@
 package com.lithub.android.profile.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -72,7 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -545,12 +553,90 @@ fun <T> SettingsSegmentedRow(
 }
 
 /**
+ * Reusable duration picker row matching the MD3 Expressive magnetic slider design:
+ * title + animated current value label + [SettingsMagneticSlider] with haptic snap feedback.
+ */
+@Composable
+fun SettingsMagneticDurationSliderRow(
+    title: String,
+    stops: List<MagneticSliderStop>,
+    committedIndex: Int,
+    onCommitIndex: (Int) -> Unit,
+    accessibilityLabel: String,
+    modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true,
+) {
+    if (stops.isEmpty()) return
+    val haptics = rememberLitHubHaptics()
+    val safeCommitted = committedIndex.coerceIn(0, stops.lastIndex)
+    var previewIndex by remember(safeCommitted) { mutableIntStateOf(safeCommitted) }
+    val previewStop = stops[previewIndex.coerceIn(0, stops.lastIndex)]
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showTopDivider) {
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AnimatedContent(
+                    targetState = previewStop.label,
+                    transitionSpec = {
+                        (fadeIn(LitHubMotion.FastFloatEffectsSpec) +
+                            slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }) togetherWith
+                            (fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
+                                slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 })
+                    },
+                    label = "durationSliderLabel_$accessibilityLabel",
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = LitHubMetaTextStyle.tabularNumbers().copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            SettingsMagneticSlider(
+                stops = stops,
+                selectedIndex = previewIndex,
+                onSnapIndexChanged = { index ->
+                    previewIndex = index
+                    haptics.segmentTick()
+                },
+                onCommitIndex = { index ->
+                    previewIndex = index
+                    onCommitIndex(index)
+                },
+                accessibilityLabel = accessibilityLabel,
+            )
+        }
+    }
+}
+
+/**
  * MD3 Expressive magnetic detent slider with tactile snap-wells, stop notches,
  * spring-settled handle, and pixel-aligned clickable axis labels.
  */
 @Composable
 fun SettingsMagneticSlider(
-    stops: List<BiometricTimeoutStop>,
+    stops: List<MagneticSliderStop>,
     selectedIndex: Int,
     onSnapIndexChanged: (Int) -> Unit,
     onCommitIndex: (Int) -> Unit,

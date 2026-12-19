@@ -32,7 +32,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -594,7 +593,7 @@ private fun LitHubApp(
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
 
-    ReportDrawnWhen { (hasLoadedPrefs && !onboardingCompleted) || authState !is AuthState.Restoring }
+    ReportDrawnWhen { authState !is AuthState.Restoring }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
     var startingAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -627,28 +626,26 @@ private fun LitHubApp(
 
     val screenKey = when {
         !hasLoadedPrefs -> "restoring"
-        !onboardingCompleted -> "onboarding"
         isAddingAccount -> "add-account"
         authState is AuthState.Restoring -> "restoring"
-        authState is AuthState.SignedIn -> "signed-in"
-        else -> "signed-out"
+        authState !is AuthState.SignedIn -> "signed-out"
+        !onboardingCompleted -> "onboarding"
+        else -> "signed-in"
     }
 
     val reducedMotion = LitHubTheme.reducedMotion
     AnimatedContent(
         targetState = screenKey,
+        modifier = Modifier.fillMaxSize(),
         contentKey = { it },
         transitionSpec = {
             if (!reducedMotion &&
-                initialState == "onboarding" &&
-                (targetState == "signed-in" || targetState == "signed-out")
+                ((initialState == "signed-out" && targetState == "onboarding") ||
+                    (initialState == "onboarding" && targetState == "signed-in"))
             ) {
                 ContentTransform(
-                    targetContentEnter = slideInHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 10 } +
-                        fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
-                    initialContentExit = slideOutHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { -it / 14 } +
-                        scaleOut(targetScale = 0.97f, animationSpec = LitHubMotion.DefaultFloatSpatialSpec) +
-                        fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                    targetContentEnter = fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
+                    initialContentExit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
                     sizeTransform = null,
                 )
             } else {
