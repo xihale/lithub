@@ -1,5 +1,13 @@
 package com.lithub.android.core.designsystem.component
 
+import android.os.Build
+import android.view.View
+import android.view.ViewParent
+import android.view.ViewTreeObserver
+import android.view.Window
+import android.view.WindowInsets as PlatformWindowInsets
+import android.view.WindowInsetsController as PlatformWindowInsetsController
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -43,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +71,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -70,7 +80,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
@@ -280,8 +294,10 @@ fun LitHubDropdownMenu(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         border = border,
-        content = content,
-    )
+    ) {
+        SyncOverlayZenStatusBar()
+        content()
+    }
 }
 
 /**
@@ -516,6 +532,7 @@ fun LitHubModalBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
+        SyncOverlayZenStatusBar()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -551,6 +568,7 @@ fun LitHubAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
+        SyncOverlayZenStatusBar()
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
@@ -618,5 +636,107 @@ fun LitHubAlertDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Mirrors the activity window's Zen Mode status-bar hiding onto a Compose overlay window
+ * (`Dialog`, `ModalBottomSheet`, `DropdownMenu`, or `Popup`) so taking window focus does
+ * not cause SystemUI to restore the status bar.
+ */
+@Composable
+fun SyncOverlayZenStatusBar(
+    hideStatusBar: Boolean = LitHubTheme.zenMode.enabled,
+) {
+    val view = LocalView.current
+    DisposableEffect(view, hideStatusBar) {
+        if (!hideStatusBar) return@DisposableEffect onDispose {}
+        val applyNow = {
+            val window = findDialogWindow(view)
+            if (window != null) {
+                applyZenStatusBarToWindow(window, hideStatusBar = true)
+            } else {
+                applyZenStatusBarToView(view, hideStatusBar = true)
+            }
+        }
+        applyNow()
+
+        val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                applyNow()
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        }
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) {
+                applyNow()
+            }
+        }
+        view.addOnAttachStateChangeListener(attachListener)
+        val observer = view.viewTreeObserver
+        if (observer.isAlive) {
+            observer.addOnWindowFocusChangeListener(focusListener)
+        }
+        onDispose {
+            view.removeOnAttachStateChangeListener(attachListener)
+            val currentObserver = view.viewTreeObserver
+            if (currentObserver.isAlive) {
+                currentObserver.removeOnWindowFocusChangeListener(focusListener)
+            }
+        }
+    }
+}
+
+private fun findDialogWindow(view: View): Window? {
+    if (view is DialogWindowProvider) return view.window
+    var current: ViewParent? = view.parent
+    while (current != null) {
+        if (current is DialogWindowProvider) return current.window
+        current = current.parent
+    }
+    return null
+}
+
+private fun applyZenStatusBarToView(view: View, hideStatusBar: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val controller = view.windowInsetsController ?: view.rootView?.windowInsetsController ?: return
+        controller.systemBarsBehavior =
+            PlatformWindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hideStatusBar) {
+            controller.hide(PlatformWindowInsets.Type.statusBars())
+        } else {
+            controller.show(PlatformWindowInsets.Type.statusBars())
+        }
+    }
+}
+
+private fun applyZenStatusBarToWindow(window: Window, hideStatusBar: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (window.attributes.layoutInDisplayCutoutMode !=
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        ) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (window.attributes.layoutInDisplayCutoutMode !=
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        ) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.systemBarsBehavior =
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (hideStatusBar) {
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+    } else {
+        controller.show(WindowInsetsCompat.Type.statusBars())
     }
 }

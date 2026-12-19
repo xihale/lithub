@@ -306,6 +306,7 @@ fun LitHubImageViewerDialog(
             dismissOnClickOutside = false,
         ),
     ) {
+        SyncOverlayZenStatusBar()
         Box(
             modifier = Modifier
                 .fillMaxSize()

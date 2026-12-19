@@ -114,6 +114,7 @@ import com.lithub.android.core.designsystem.theme.LitHubPillShape
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -1693,6 +1694,7 @@ private fun PrActionFloatingDock(
                                 onDismissRequest = { actionMenuExpanded = false },
                                 properties = PopupProperties(focusable = true),
                             ) {
+                                SyncOverlayZenStatusBar()
                                 Surface(
                                     shape = LitHubMenuShape,
                                     color = litHubOverlayContainerColor(),

@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
     private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
 
     private var appliedSystemBarDark: Boolean? = null
-    private var zenHideStatusBar: Boolean = true
+    private var zenHideStatusBar: Boolean = ZenModeConfig.Default.enabled
 
     private var screenCaptureCallback: Any? = null
 
@@ -280,6 +280,8 @@ class MainActivity : AppCompatActivity() {
                 )
             },
         )
+        // enableEdgeToEdge can touch WindowInsetsController state; re-apply Zen status bar.
+        applyZenStatusBar(zenHideStatusBar)
     }
 
     private fun applyZenStatusBar(hideStatusBar: Boolean) {
@@ -330,6 +332,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appLockManager.attachToProcessLifecycle()
+        zenHideStatusBar = userPreferencesDataStore.get()
+            .getCachedRootThemeSnapshot()
+            ?.zenMode
+            ?.enabled
+            ?: ZenModeConfig.Default.enabled
         val initialSystemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         applyEdgeToEdge(initialSystemDark)
