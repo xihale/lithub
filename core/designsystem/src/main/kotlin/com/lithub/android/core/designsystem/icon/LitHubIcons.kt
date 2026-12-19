@@ -66,6 +66,21 @@ object LitHubIcons {
 
     val ArrowForward: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowForward
 
+    private var _arrowUpward: ImageVector? = null
+    val ArrowUpward: ImageVector
+        get() {
+            _arrowUpward?.let { return it }
+            return materialIcon(name = "LitHub.ArrowUpward") {
+                strokePath(strokeWidth = 2.15f) {
+                    moveTo(12.0f, 19.0f)
+                    verticalLineTo(5.5f)
+                    moveTo(6.25f, 11.25f)
+                    lineTo(12.0f, 5.5f)
+                    lineTo(17.75f, 11.25f)
+                }
+            }.also { _arrowUpward = it }
+        }
+
     private var _callSplit: ImageVector? = null
     val CallSplit: ImageVector
         get() {

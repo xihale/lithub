@@ -72,6 +72,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
+import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -338,35 +341,21 @@ fun IssueDetailScreen(
                         }
 
                         item(key = "issue-comments-header") {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                LitHubSectionHeader(
-                                    title = if (issue.comments.isEmpty()) {
-                                        "Discussion"
-                                    } else {
-                                        "Discussion (${issue.comments.size})"
-                                    },
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extended.hairline,
-                                )
-                            }
+                            LitHubCommentSectionHeader(
+                                title = "Discussion",
+                                count = issue.comments.size,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
+                            )
                         }
 
                         if (issue.comments.isEmpty()) {
                             item(key = "issue-no-comments") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                                ) {
-                                    Text(
-                                        text = "No comments yet. Start the conversation below.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                LitHubCommentEmptyCard(
+                                    title = "No comments yet",
+                                    subtitle = "Tap here or below to start the conversation.",
+                                    onClick = { commentFocusRequester.requestFocus() },
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
                             }
                         } else {
                             items(
@@ -891,74 +880,18 @@ private fun IssueFloatingCommentBar(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val controlShape = LitHubControlShape
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = extended.cardSurface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-        ) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LitHubOutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester),
-                    placeholder = {
-                        Text(
-                            text = "Write a comment…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = extended.textTertiary,
-                        )
-                    },
-                    maxLines = 4,
-                    shape = controlShape,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                )
-
-                Button(
-                    onClick = onSend,
-                    enabled = draft.isNotBlank() && !isPosting,
-                    shape = controlShape,
-                    modifier = Modifier.height(38.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    if (isPosting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(
-                            text = "Send",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    LitHubCommentComposerBar(
+        draft = draft,
+        onDraftChange = onDraftChange,
+        onSubmit = onSend,
+        placeholder = "Write a comment…",
+        isPosting = isPosting,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = true,
+        submitContentDescription = "Send comment",
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

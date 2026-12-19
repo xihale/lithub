@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,14 +48,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
+import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
+import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
+import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -550,123 +559,72 @@ internal fun GistCommentsSection(
 ) {
     val extended = LitHubTheme.extendedColors
     var draft by remember(gistId) { mutableStateOf("") }
+    val focusRequester = remember(gistId) { FocusRequester() }
+    val uriHandler = LocalUriHandler.current
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.ChatBubbleOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = if (comments.isEmpty()) "Comments" else "Comments (${comments.size})",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        LitHubCommentSectionHeader(
+            title = "Comments",
+            count = comments.size,
+        )
 
         when {
             isLoading && comments.isEmpty() -> {
-                Row(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = "Loading comments…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                LitHubCommentLoadingCard()
             }
             errorMessage != null && comments.isEmpty() -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onRetry) {
-                        Text("Retry")
-                    }
-                }
+                LitHubCommentErrorCard(
+                    message = errorMessage,
+                    onRetry = onRetry,
+                )
             }
             comments.isEmpty() -> {
-                Text(
-                    text = "No comments yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
+                LitHubCommentEmptyCard(
+                    title = "No comments yet",
+                    subtitle = "Tap here or below to leave a comment on this gist.",
+                    onClick = { focusRequester.requestFocus() },
                 )
             }
             else -> {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     comments.forEach { comment ->
-                        GistCommentRow(comment = comment)
+                        GistCommentRow(
+                            comment = comment,
+                            onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        )
                     }
                 }
             }
         }
 
-        // Comment composer
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LitHubOutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text("Add a comment…") },
-                minLines = 1,
-                maxLines = 4,
-                enabled = !isPosting,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = {
-                    val body = draft.trim()
-                    if (body.isNotEmpty()) {
-                        onPostComment(body)
-                        draft = ""
-                    }
-                },
-                enabled = !isPosting && draft.isNotBlank(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (isPosting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text("Post")
+        LitHubCommentComposerBar(
+            draft = draft,
+            onDraftChange = { draft = it },
+            onSubmit = {
+                val body = draft.trim()
+                if (body.isNotEmpty()) {
+                    onPostComment(body)
+                    draft = ""
                 }
-            }
-        }
+            },
+            placeholder = "Add a comment…",
+            isPosting = isPosting,
+            focusRequester = focusRequester,
+            docked = false,
+            applyBottomInsets = false,
+        )
     }
 }
 
 @Composable
 private fun GistCommentRow(
     comment: GistCommentItem,
+    onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -674,16 +632,16 @@ private fun GistCommentRow(
     val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = extended.surfaceInset,
-        border = BorderStroke(0.5.dp, extended.hairline),
+        shape = LitHubCardShape,
+        color = extended.cardSurface,
+        border = BorderStroke(0.5.dp, extended.cardBorder),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -692,29 +650,33 @@ private fun GistCommentRow(
                 LitHubAvatar(
                     avatarUrl = comment.authorAvatarUrl,
                     fallbackName = author,
-                    size = 22.dp,
+                    size = 26.dp,
                 )
                 Text(
                     text = author,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (relativeTime.isNotBlank()) {
                     Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                    Text(
                         text = relativeTime,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = extended.textTertiary,
                         maxLines = 1,
                     )
                 }
             }
-            Text(
-                text = comment.body.trim(),
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+            LitHubMarkdown(
+                markdown = comment.body.trim(),
+                onLinkClick = onLinkClick,
             )
         }
     }

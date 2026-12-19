@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +59,9 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
+import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -983,6 +987,7 @@ private fun DiscussionDetailBody(
     val detail = uiState.activeDetail
     val extended = LitHubTheme.extendedColors
     var commentDraft by remember(uiState.activeDiscussionNumber) { mutableStateOf("") }
+    val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
 
     val isCategoryAnswerable = remember(detail?.summary?.categoryName, uiState.categories) {
         val catName = detail?.summary?.categoryName
@@ -1056,35 +1061,21 @@ private fun DiscussionDetailBody(
                     }
 
                     item(key = "discussion-comments-header") {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "${detail.comments.size} ${if (detail.comments.size == 1) "COMMENT" else "COMMENTS"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = extended.textTertiary,
-                            )
-                            if (uiState.isLoadingDetail) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 1.8.dp,
-                                )
-                            }
-                        }
+                        LitHubCommentSectionHeader(
+                            title = "Comments",
+                            count = detail.comments.size,
+                            isLoading = uiState.isLoadingDetail,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+                        )
                     }
 
                     if (detail.comments.isEmpty()) {
                         item(key = "discussion-no-comments") {
-                            LitHubEmptyState(
+                            LitHubCommentEmptyCard(
                                 title = "No comments yet",
                                 subtitle = "Be the first to reply to this discussion.",
-                                icon = LitHubIcons.ChatBubbleOutline,
+                                onClick = { commentFocusRequester.requestFocus() },
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     } else {
@@ -1099,7 +1090,10 @@ private fun DiscussionDetailBody(
                                 comment = comment,
                                 canToggleAnswer = isCategoryAnswerable || comment.isAnswer,
                                 isMarkingAnswer = uiState.markingCommentId == comment.id,
-                                onReply = { onReplyTo(comment) },
+                                onReply = {
+                                    onReplyTo(comment)
+                                    commentFocusRequester.requestFocus()
+                                },
                                 onToggleAnswer = { onToggleMarkAsAnswer(comment) },
                                 onLinkClick = onLinkClick,
                             )
@@ -1108,14 +1102,13 @@ private fun DiscussionDetailBody(
                     }
                 }
 
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
                 DiscussionCommentComposer(
                     draft = commentDraft,
                     onDraftChange = { commentDraft = it },
                     replyingTo = uiState.replyingToComment,
                     onCancelReply = { onReplyTo(null) },
                     isSubmitting = uiState.isSubmittingComment,
+                    focusRequester = commentFocusRequester,
                     onSubmit = {
                         onSubmitComment(commentDraft) {
                             commentDraft = ""
@@ -1467,84 +1460,53 @@ private fun DiscussionCommentComposer(
     replyingTo: DiscussionComment?,
     onCancelReply: () -> Unit,
     isSubmitting: Boolean,
+    focusRequester: FocusRequester,
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (replyingTo != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Replying to @${replyingTo.authorLogin.ifBlank { "comment" }}",
-                    style = LitHubMetaTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = LitHubIcons.Close,
-                    contentDescription = "Cancel reply",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    LitHubCommentComposerBar(
+        draft = draft,
+        onDraftChange = onDraftChange,
+        onSubmit = onSubmit,
+        placeholder = if (replyingTo != null) "Write a reply…" else "Add a comment…",
+        isPosting = isSubmitting,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = false,
+        submitContentDescription = if (replyingTo != null) "Post reply" else "Post comment",
+        contextBanner = if (replyingTo != null) {
+            {
+                Row(
                     modifier = Modifier
-                        .size(16.dp)
-                        .clickable(onClick = onCancelReply),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LitHubOutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                modifier = Modifier.weight(1f),
-                placeholder = {
+                        .fillMaxWidth()
+                        .clip(LitHubControlShape)
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
-                        text = if (replyingTo != null) "Write a reply…" else "Add a comment…",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Replying to @${replyingTo.authorLogin.ifBlank { "comment" }}",
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                },
-                minLines = 1,
-                maxLines = 4,
-                enabled = !isSubmitting,
-            )
-            FilledTonalButton(
-                onClick = onSubmit,
-                enabled = !isSubmitting && draft.isNotBlank(),
-                shape = LitHubControlShape,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text(
-                        text = if (replyingTo != null) "Reply" else "Post",
-                        style = MaterialTheme.typography.labelLarge,
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Cancel reply",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable(onClick = onCancelReply),
                     )
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

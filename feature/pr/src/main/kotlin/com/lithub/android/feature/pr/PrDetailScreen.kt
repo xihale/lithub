@@ -99,17 +99,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
+import com.lithub.android.core.designsystem.theme.LitHubPillShape
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
@@ -1801,29 +1802,24 @@ private fun QuickCommentBottomSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LitHubOutlinedTextField(
+                LitHubCommentTextArea(
                     value = draft,
                     onValueChange = onDraftChange,
-                    placeholder = {
-                        Text(
-                            text = "Leave a calm, constructive review comment…",
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    },
+                    placeholder = "Leave a calm, constructive review comment…",
                     minLines = 3,
                     maxLines = 6,
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
-                        shape = LitHubControlShape,
+                        shape = LitHubPillShape,
                         color = extended.subtlePill,
+                        border = BorderStroke(0.5.dp, extended.cardBorder),
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1835,12 +1831,13 @@ private fun QuickCommentBottomSheet(
                     }
                     Surface(
                         onClick = { onDraftChange("$draft`code`") },
-                        shape = LitHubControlShape,
+                        shape = LitHubPillShape,
                         color = extended.subtlePill,
+                        border = BorderStroke(0.5.dp, extended.cardBorder),
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1862,10 +1859,12 @@ private fun QuickCommentBottomSheet(
             Button(
                 onClick = onSubmit,
                 enabled = draft.isNotBlank(),
-                shape = LitHubControlShape,
+                shape = LitHubPillShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    disabledContentColor = extended.textTertiary,
                 ),
             ) {
                 Text("Post")

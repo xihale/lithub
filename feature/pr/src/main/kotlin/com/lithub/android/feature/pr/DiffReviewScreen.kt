@@ -90,8 +90,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
@@ -1699,22 +1699,16 @@ private fun ReviewThreadCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                LitHubOutlinedTextField(
+                LitHubCommentTextArea(
                     value = replyDraft,
                     onValueChange = onReplyDraftChange,
-                    placeholder = {
-                        Text(
-                            text = "Write a reply…",
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    },
+                    placeholder = "Write a reply…",
                     minLines = 2,
                     maxLines = 5,
                     enabled = !isSubmittingReply,
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1731,10 +1725,12 @@ private fun ReviewThreadCard(
                     Button(
                         onClick = onSubmitReply,
                         enabled = replyDraft.isNotBlank() && !isSubmittingReply,
-                        shape = LitHubControlShape,
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                            disabledContentColor = extended.textTertiary,
                         ),
                     ) {
                         if (isSubmittingReply) {
@@ -1996,19 +1992,13 @@ private fun InlineCommentComposerCard(
                 }
             }
 
-            LitHubOutlinedTextField(
+            LitHubCommentTextArea(
                 value = draft,
                 onValueChange = onDraftChange,
-                placeholder = {
-                    Text(
-                        text = "Write an inline review comment…",
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                },
+                placeholder = "Write an inline review comment…",
                 minLines = 2,
                 maxLines = 8,
                 enabled = !isSubmitting,
-                modifier = Modifier.fillMaxWidth(),
             )
 
             if (previewSuggestions.isNotEmpty()) {
@@ -2034,10 +2024,12 @@ private fun InlineCommentComposerCard(
                 Button(
                     onClick = onSubmit,
                     enabled = draft.isNotBlank() && !isSubmitting,
-                    shape = LitHubControlShape,
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        disabledContentColor = extended.textTertiary,
                     ),
                 ) {
                     if (isSubmitting) {
@@ -2455,18 +2447,12 @@ private fun SubmitReviewBottomSheet(
                     }
                 }
 
-                LitHubOutlinedTextField(
+                LitHubCommentTextArea(
                     value = summaryDraft,
                     onValueChange = onSummaryChange,
-                    placeholder = {
-                        Text(
-                            text = "Optional summary note for the author…",
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    },
+                    placeholder = "Optional summary note for the author…",
                     minLines = 3,
                     maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
@@ -2478,7 +2464,7 @@ private fun SubmitReviewBottomSheet(
         confirmButton = {
             Button(
                 onClick = onSubmit,
-                shape = LitHubControlShape,
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = submitContainerColor,
                     contentColor = submitContentColor,
