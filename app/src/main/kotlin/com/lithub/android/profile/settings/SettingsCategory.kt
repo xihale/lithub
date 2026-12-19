@@ -22,7 +22,7 @@ data class BiometricTimeoutStop(
  * alongside relaxed intervals up to 1 hour.
  */
 val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> = listOf(
-    BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Now", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
     BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
     BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
     BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
