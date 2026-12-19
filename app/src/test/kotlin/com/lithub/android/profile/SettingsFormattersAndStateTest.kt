@@ -8,12 +8,15 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
+import com.lithub.android.profile.settings.BIOMETRIC_TIMEOUT_STOPS
 import com.lithub.android.profile.settings.SETTINGS_CODE_PREVIEW_SAMPLE
 import com.lithub.android.profile.settings.SettingsCategory
 import com.lithub.android.profile.settings.SettingsFormatters
 import com.lithub.android.profile.settings.SettingsGroup
 import com.lithub.android.profile.settings.SettingsSvgPreviewSamples
 import com.lithub.android.profile.settings.codeThemeSwatches
+import com.lithub.android.profile.settings.magneticDetentPosition
+import com.lithub.android.profile.settings.nearestBiometricTimeoutIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -252,5 +255,58 @@ class SettingsFormattersAndStateTest {
             "Off",
             SettingsFormatters.zenModeSummary(ZenModeConfig.Off),
         )
+    }
+
+    @Test
+    fun biometricTimeoutStopsAndFormatterCoverFullRange() {
+        assertEquals("Immediate", SettingsFormatters.biometricTimeoutLabel(-10))
+        assertEquals("Immediate", SettingsFormatters.biometricTimeoutLabel(0))
+        assertEquals("15 sec", SettingsFormatters.biometricTimeoutLabel(15))
+        assertEquals("30 sec", SettingsFormatters.biometricTimeoutLabel(30))
+        assertEquals("1 min", SettingsFormatters.biometricTimeoutLabel(60))
+        assertEquals("2 min", SettingsFormatters.biometricTimeoutLabel(120))
+        assertEquals("5 min", SettingsFormatters.biometricTimeoutLabel(300))
+        assertEquals("15 min", SettingsFormatters.biometricTimeoutLabel(900))
+        assertEquals("30 min", SettingsFormatters.biometricTimeoutLabel(1800))
+        assertEquals("1 hr", SettingsFormatters.biometricTimeoutLabel(3600))
+        assertEquals("1m 30s", SettingsFormatters.biometricTimeoutLabel(90))
+
+        // Stops strictly ascending from Immediate to 1 hour.
+        val seconds = BIOMETRIC_TIMEOUT_STOPS.map { it.seconds }
+        assertEquals(0, seconds.first())
+        assertEquals(3600, seconds.last())
+        assertTrue(seconds.zipWithNext().all { (a, b) -> a < b })
+
+        // Nearest mapping handles bounds and ties (ties prefer shorter, safer duration).
+        assertEquals(0, nearestBiometricTimeoutIndex(-5))
+        assertEquals(0, nearestBiometricTimeoutIndex(0))
+        assertEquals(2, nearestBiometricTimeoutIndex(45)) // equidistant between 30s (2) and 60s (3)
+        assertEquals(3, nearestBiometricTimeoutIndex(60))
+        assertEquals(BIOMETRIC_TIMEOUT_STOPS.lastIndex, nearestBiometricTimeoutIndex(7200))
+    }
+
+    @Test
+    fun magneticDetentPositionSnapsInWellsAndIsContinuous() {
+        val count = BIOMETRIC_TIMEOUT_STOPS.size
+        // Exact stop stays pinned.
+        assertEquals(0f, magneticDetentPosition(0f, count), 0.0001f)
+        assertEquals(3f, magneticDetentPosition(3f, count), 0.0001f)
+        assertEquals((count - 1).toFloat(), magneticDetentPosition(99f, count), 0.0001f)
+
+        // Inside magnetic well, displacement is strongly damped.
+        val slightlyOff = magneticDetentPosition(3.15f, count, snapRadius = 0.22f)
+        assertTrue("Expected strong pull toward stop 3, got $slightlyOff", slightlyOff < 3.02f)
+
+        // Midpoint joins cleanly at 3.5.
+        assertEquals(3.5f, magneticDetentPosition(3.5f, count, snapRadius = 0.22f), 0.0001f)
+
+        // Monotonic across entire range.
+        var prev = magneticDetentPosition(0f, count)
+        for (step in 1..200) {
+            val raw = (step / 200f) * (count - 1)
+            val current = magneticDetentPosition(raw, count)
+            assertTrue("Expected monotonic position at $raw: $current >= $prev", current >= prev)
+            prev = current
+        }
     }
 }

@@ -2,10 +2,18 @@ package com.lithub.android.profile.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,24 +43,45 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Elevated rounded container card for grouping related settings rows.
@@ -509,6 +538,292 @@ fun <T> SettingsSegmentedRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * MD3 Expressive magnetic detent slider with tactile snap-wells, stop notches,
+ * spring-settled handle, and pixel-aligned clickable axis labels.
+ */
+@Composable
+fun SettingsMagneticSlider(
+    stops: List<BiometricTimeoutStop>,
+    selectedIndex: Int,
+    onSnapIndexChanged: (Int) -> Unit,
+    onCommitIndex: (Int) -> Unit,
+    accessibilityLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    if (stops.isEmpty()) return
+    val lastIndex = (stops.size - 1).coerceAtLeast(1)
+    val safeSelectedIndex = selectedIndex.coerceIn(0, stops.lastIndex)
+
+    var isDragging by remember { mutableStateOf(false) }
+    var rawDragIndex by remember { mutableFloatStateOf(safeSelectedIndex.toFloat()) }
+    var activeSnapIndex by remember(safeSelectedIndex) { mutableIntStateOf(safeSelectedIndex) }
+
+    val currentStops by rememberUpdatedState(stops)
+    val currentOnSnap by rememberUpdatedState(onSnapIndexChanged)
+    val currentOnCommit by rememberUpdatedState(onCommitIndex)
+    val currentSafeSelected by rememberUpdatedState(safeSelectedIndex)
+
+    val targetPosition = if (isDragging) {
+        magneticDetentPosition(rawDragIndex, stops.size)
+    } else {
+        safeSelectedIndex.toFloat()
+    }
+
+    val animatedPosition by animateFloatAsState(
+        targetValue = targetPosition,
+        animationSpec = if (isDragging) {
+            spring(dampingRatio = 0.78f, stiffness = 2200f)
+        } else {
+            LitHubMotion.FastFloatSpatialSpec
+        },
+        label = "magneticSliderPosition",
+    )
+    val handleWidth by animateDpAsState(
+        targetValue = if (isDragging) 3.5.dp else 4.5.dp,
+        animationSpec = LitHubMotion.fastSpatialSpec(),
+        label = "magneticSliderHandleWidth",
+    )
+    val handleHeight by animateDpAsState(
+        targetValue = if (isDragging) 28.dp else 22.dp,
+        animationSpec = LitHubMotion.fastSpatialSpec(),
+        label = "magneticSliderHandleHeight",
+    )
+    val handleGap by animateDpAsState(
+        targetValue = if (isDragging) 6.dp else 5.dp,
+        animationSpec = LitHubMotion.fastSpatialSpec(),
+        label = "magneticSliderHandleGap",
+    )
+
+    val extended = LitHubTheme.extendedColors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val inactiveTrackColor = extended.segmentedTrack
+    val inactiveDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    val activeDotColor = onPrimaryColor.copy(alpha = 0.72f)
+    val axisLabelMargin = 10.dp
+
+    val displayIndex = if (isDragging) activeSnapIndex else safeSelectedIndex
+    val axisStops = remember(stops) {
+        stops.mapIndexedNotNull { index, stop ->
+            if (stop.showAxisLabel) index to stop else null
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = false) {
+                contentDescription = accessibilityLabel
+                stateDescription = stops.getOrNull(displayIndex)?.label.orEmpty()
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = displayIndex.toFloat(),
+                    range = 0f..stops.lastIndex.toFloat(),
+                    steps = (stops.size - 2).coerceAtLeast(0),
+                )
+                setProgress { requested ->
+                    val target = requested.roundToInt().coerceIn(0, stops.lastIndex)
+                    if (target != currentSafeSelected) {
+                        currentOnSnap(target)
+                        currentOnCommit(target)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .pointerInput(stops.size) {
+                    val marginPx = axisLabelMargin.toPx()
+                    fun xToRawIndex(x: Float): Float {
+                        val span = (size.width - marginPx * 2f).coerceAtLeast(1f)
+                        return ((x - marginPx) / span * lastIndex).coerceIn(0f, lastIndex.toFloat())
+                    }
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var currentX = down.position.x
+                        var startedDrag = false
+
+                        val dragStart = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                            startedDrag = true
+                            currentX = change.position.x
+                            change.consume()
+                        }
+
+                        if (!startedDrag || dragStart == null) {
+                            val downChange = currentEvent.changes.firstOrNull { it.id == down.id }
+                            if (downChange == null || (!downChange.pressed && !downChange.isConsumed)) {
+                                // Quick tap directly snaps to the nearest stop.
+                                val tappedIndex = xToRawIndex(currentX)
+                                    .roundToInt()
+                                    .coerceIn(0, currentStops.lastIndex)
+                                activeSnapIndex = tappedIndex
+                                if (tappedIndex != currentSafeSelected) {
+                                    currentOnSnap(tappedIndex)
+                                    currentOnCommit(tappedIndex)
+                                }
+                            }
+                            return@awaitEachGesture
+                        }
+
+                        isDragging = true
+                        var lastSnap = currentSafeSelected
+                        activeSnapIndex = lastSnap
+
+                        fun updateAt(x: Float) {
+                            val raw = xToRawIndex(x)
+                            rawDragIndex = raw
+                            val nearest = raw.roundToInt().coerceIn(0, currentStops.lastIndex)
+                            if (nearest != lastSnap && abs(raw - nearest) <= 0.24f) {
+                                lastSnap = nearest
+                                activeSnapIndex = nearest
+                                currentOnSnap(nearest)
+                            }
+                        }
+
+                        updateAt(currentX)
+
+                        val finished = horizontalDrag(down.id) { change ->
+                            currentX = change.position.x
+                            if (abs(change.positionChange().x) > 0f) {
+                                change.consume()
+                            }
+                            updateAt(currentX)
+                        }
+
+                        val finalIndex = rawDragIndex.roundToInt().coerceIn(0, currentStops.lastIndex)
+                        isDragging = false
+                        activeSnapIndex = finalIndex
+                        if (finalIndex != lastSnap) {
+                            currentOnSnap(finalIndex)
+                        }
+                        if (finished || finalIndex != currentSafeSelected) {
+                            currentOnCommit(finalIndex)
+                        }
+                    }
+                },
+        ) {
+            val marginPx = axisLabelMargin.toPx()
+            val trackSpan = (size.width - marginPx * 2f).coerceAtLeast(1f)
+            val centerY = size.height / 2f
+            val trackHeightPx = 8.dp.toPx()
+            val trackTop = centerY - trackHeightPx / 2f
+            val trackCorner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
+
+            val thumbX = marginPx + (animatedPosition / lastIndex) * trackSpan
+            val handleWidthPx = handleWidth.toPx()
+            val handleHeightPx = handleHeight.toPx()
+            val halfGapPx = handleGap.toPx() + handleWidthPx / 2f
+
+            // Active track segment (left edge to thumb gap)
+            val activeEnd = (thumbX - halfGapPx).coerceAtLeast(0f)
+            if (activeEnd > 1f) {
+                drawRoundRect(
+                    color = primaryColor,
+                    topLeft = Offset(0f, trackTop),
+                    size = Size(activeEnd, trackHeightPx),
+                    cornerRadius = trackCorner,
+                )
+            }
+
+            // Inactive track segment (thumb gap to right edge)
+            val inactiveStart = (thumbX + halfGapPx).coerceAtMost(size.width)
+            if (size.width - inactiveStart > 1f) {
+                drawRoundRect(
+                    color = inactiveTrackColor,
+                    topLeft = Offset(inactiveStart, trackTop),
+                    size = Size(size.width - inactiveStart, trackHeightPx),
+                    cornerRadius = trackCorner,
+                )
+            }
+
+            // Stop detent dots (fade/skip right underneath the handle gap)
+            val dotRadius = 2.dp.toPx()
+            val clearZone = halfGapPx + dotRadius + 2.dp.toPx()
+            for (index in stops.indices) {
+                val stopX = marginPx + (index.toFloat() / lastIndex) * trackSpan
+                if (abs(stopX - thumbX) < clearZone) continue
+                val isActive = stopX < thumbX
+                drawCircle(
+                    color = if (isActive) activeDotColor else inactiveDotColor,
+                    radius = dotRadius,
+                    center = Offset(stopX, centerY),
+                )
+            }
+
+            // MD3 Expressive pill handle
+            drawRoundRect(
+                color = primaryColor,
+                topLeft = Offset(thumbX - handleWidthPx / 2f, centerY - handleHeightPx / 2f),
+                size = Size(handleWidthPx, handleHeightPx),
+                cornerRadius = CornerRadius(handleWidthPx / 2f, handleWidthPx / 2f),
+            )
+        }
+
+        if (axisStops.isNotEmpty()) {
+            Layout(
+                modifier = Modifier.fillMaxWidth(),
+                content = {
+                    axisStops.forEach { (stopIndex, stop) ->
+                        val isActive = stopIndex == displayIndex
+                        val labelColor by animateColorAsState(
+                            targetValue = if (isActive) primaryColor else extended.textTertiary,
+                            animationSpec = LitHubMotion.ColorSpec,
+                            label = "axisLabelColor_${stop.shortLabel}",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                ) {
+                                    activeSnapIndex = stopIndex
+                                    if (stopIndex != safeSelectedIndex) {
+                                        onSnapIndexChanged(stopIndex)
+                                        onCommitIndex(stopIndex)
+                                    }
+                                }
+                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stop.shortLabel,
+                                style = LitHubMetaTextStyle.tabularNumbers().copy(
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                color = labelColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                },
+            ) { measurables, constraints ->
+                val placeables = measurables.map { it.measure(Constraints()) }
+                val totalHeight = placeables.maxOfOrNull { it.height } ?: 0
+                val marginPx = axisLabelMargin.roundToPx()
+                val trackSpan = (constraints.maxWidth - marginPx * 2).coerceAtLeast(1)
+
+                layout(constraints.maxWidth, totalHeight) {
+                    placeables.forEachIndexed { i, placeable ->
+                        val stopIndex = axisStops[i].first
+                        val centerX = marginPx + (stopIndex.toFloat() / lastIndex * trackSpan).roundToInt()
+                        val rawLeft = centerX - placeable.width / 2
+                        val clampedLeft = rawLeft.coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+                        placeable.placeRelative(clampedLeft, 0)
+                    }
                 }
             }
         }

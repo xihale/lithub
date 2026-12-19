@@ -4,6 +4,86 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Discrete preset stop for the biometric lock timeout magnetic slider.
+ */
+data class BiometricTimeoutStop(
+    val seconds: Int,
+    val label: String,
+    val shortLabel: String,
+    val showAxisLabel: Boolean = false,
+)
+
+/**
+ * Nonlinear lock timeout detents giving fine control for short windows (0s–2m)
+ * alongside relaxed intervals up to 1 hour.
+ */
+val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> = listOf(
+    BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Now", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
+    BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
+    BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
+    BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
+    BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+    BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
+    BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+)
+
+/**
+ * Maps any persisted timeout in seconds to the nearest preset stop index.
+ * Ties prefer the shorter (more secure) timeout.
+ */
+fun nearestBiometricTimeoutIndex(
+    seconds: Int,
+    stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS,
+): Int {
+    if (stops.isEmpty()) return 0
+    val clamped = seconds.coerceAtLeast(0)
+    var bestIndex = 0
+    var bestDistance = Int.MAX_VALUE
+    for (index in stops.indices) {
+        val distance = abs(stops[index].seconds - clamped)
+        if (distance < bestDistance) {
+            bestDistance = distance
+            bestIndex = index
+        }
+    }
+    return bestIndex
+}
+
+/**
+ * Computes a continuous magnetic-well detent position for a raw slider index.
+ * Inside [snapRadius] of a stop, movement is strongly damped so the thumb feels
+ * pulled onto the notch; outside, it smoothly eases to the midpoint (0.5) so
+ * adjacent intervals join continuously without jumps.
+ */
+fun magneticDetentPosition(
+    rawIndex: Float,
+    stopCount: Int,
+    snapRadius: Float = 0.22f,
+): Float {
+    if (stopCount <= 1) return 0f
+    val maxIndex = (stopCount - 1).toFloat()
+    val clamped = rawIndex.coerceIn(0f, maxIndex)
+    val nearest = clamped.roundToInt().coerceIn(0, stopCount - 1)
+    val delta = clamped - nearest
+    val distance = abs(delta)
+    val clampedRadius = snapRadius.coerceIn(0.05f, 0.45f)
+    val wellEdgeOutput = clampedRadius * 0.08f
+    val warpedDistance = if (distance <= clampedRadius) {
+        distance * 0.08f
+    } else {
+        val t = ((distance - clampedRadius) / (0.5f - clampedRadius)).coerceIn(0f, 1f)
+        val eased = t * t
+        wellEdgeOutput + (0.5f - wellEdgeOutput) * eased
+    }
+    return (nearest + if (delta < 0f) -warpedDistance else warpedDistance).coerceIn(0f, maxIndex)
+}
 
 /**
  * Top-level hierarchical destinations inside LitHub Settings.
@@ -107,10 +187,12 @@ object SettingsFormatters {
         else -> "System"
     }
 
-    fun biometricTimeoutLabel(seconds: Int): String = when (seconds) {
-        0 -> "Immediate"
-        300 -> "5 min"
-        else -> "1 min"
+    fun biometricTimeoutLabel(seconds: Int): String = when {
+        seconds <= 0 -> "Immediate"
+        seconds < 60 -> "$seconds sec"
+        seconds % 3600 == 0 -> "${seconds / 3600} hr"
+        seconds % 60 == 0 -> "${seconds / 60} min"
+        else -> "${seconds / 60}m ${seconds % 60}s"
     }
 
     fun syncIntervalLabel(minutes: Int): String = when {

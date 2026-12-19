@@ -1,7 +1,13 @@
 package com.lithub.android.profile.settings
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -794,7 +801,6 @@ fun PrivacySettingsScreen(
     onBack: () -> Unit,
 ) {
     val haptics = rememberLitHubHaptics()
-    val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.PRIVACY.title,
@@ -818,33 +824,67 @@ fun PrivacySettingsScreen(
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "Lock timeout",
-                            style = LitHubMetaTextStyle,
-                            color = extended.textTertiary,
-                        )
-                        SettingsSegmentedRow(
-                            options = listOf(
-                                0 to "Immediate",
-                                60 to "1 min",
-                                300 to "5 min",
-                            ),
-                            selected = when (state.biometricLockTimeoutSeconds) {
-                                0 -> 0
-                                300 -> 300
-                                else -> 60
-                            },
-                            onSelect = { seconds ->
-                                haptics.segmentTick()
-                                callbacks.onSelectBiometricTimeout(seconds)
-                            },
-                        )
+                    val committedIndex = remember(state.biometricLockTimeoutSeconds) {
+                        nearestBiometricTimeoutIndex(state.biometricLockTimeoutSeconds)
+                    }
+                    var previewIndex by remember(committedIndex) {
+                        mutableIntStateOf(committedIndex)
+                    }
+                    val previewStop = BIOMETRIC_TIMEOUT_STOPS[previewIndex.coerceIn(0, BIOMETRIC_TIMEOUT_STOPS.lastIndex)]
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Lock timeout",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                AnimatedContent(
+                                    targetState = previewStop.label,
+                                    transitionSpec = {
+                                        (fadeIn(LitHubMotion.FastFloatEffectsSpec) +
+                                            slideInVertically(LitHubMotion.defaultSpatialSpec()) { it / 2 }) togetherWith
+                                            (fadeOut(LitHubMotion.ExitFloatEffectsSpec) +
+                                                slideOutVertically(LitHubMotion.defaultSpatialSpec()) { -it / 2 })
+                                    },
+                                    label = "biometricTimeoutLabel",
+                                ) { label ->
+                                    Text(
+                                        text = label,
+                                        style = LitHubMetaTextStyle.tabularNumbers().copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            SettingsMagneticSlider(
+                                stops = BIOMETRIC_TIMEOUT_STOPS,
+                                selectedIndex = previewIndex,
+                                onSnapIndexChanged = { index ->
+                                    previewIndex = index
+                                    haptics.segmentTick()
+                                },
+                                onCommitIndex = { index ->
+                                    previewIndex = index
+                                    callbacks.onSelectBiometricTimeout(BIOMETRIC_TIMEOUT_STOPS[index].seconds)
+                                },
+                                accessibilityLabel = "Biometric lock timeout",
+                            )
+                        }
                     }
                 }
             }
