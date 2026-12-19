@@ -1,7 +1,9 @@
 package com.lithub.android
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -29,11 +31,17 @@ import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import timber.log.Timber
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -65,6 +73,11 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     @Volatile
     private var imageLoaderInitialized = false
 
+    private val startedActivityCount = AtomicInteger(0)
+    @Volatile
+    private var backgroundedAtMs = 0L
+    private val lastPreconnectMs = AtomicLong(0L)
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory.get())
@@ -87,6 +100,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 interceptors().clear()
                 addInterceptor(sniFallbackInterceptor.get())
                 addInterceptor(AvatarSizeInterceptor())
+                addInterceptor(InFlightImageCoalescerInterceptor())
             }
             .build()
     }
@@ -97,6 +111,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             Timber.plant(Timber.DebugTree())
         }
         appLockManager.attachToProcessLifecycle()
+        registerForegroundPreconnectCallbacks()
         // Overlap DataStore disk read with Activity/Compose startup on Dispatchers.IO (no Keystore IPC),
         // then defer WorkManager initialization & periodic sync scheduling well past cold-start
         // first frame so SQLite/SystemJobScheduler setup never contends with startup rendering.
@@ -108,6 +123,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             launch { runCatching { prefs.getAccessToken() } }
             // Warm DNS/TCP/TLS (including HTTP/2) for the hottest GitHub hosts in the background.
             launch {
+                lastPreconnectMs.set(System.currentTimeMillis())
                 PRECONNECT_HOSTS.forEach { url ->
                     launch { runCatching { preconnect(url) } }
                 }
@@ -130,6 +146,52 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         }
     }
 
+    private fun registerForegroundPreconnectCallbacks() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (startedActivityCount.incrementAndGet() == 1) {
+                    val backgroundedAt = backgroundedAtMs
+                    if (backgroundedAt != 0L &&
+                        System.currentTimeMillis() - backgroundedAt >= FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS
+                    ) {
+                        backgroundedAtMs = 0L
+                        preconnectCriticalHostsIfStale()
+                    }
+                }
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (startedActivityCount.decrementAndGet() == 0) {
+                    backgroundedAtMs = System.currentTimeMillis()
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+
+    /**
+     * Re-warms critical GitHub H2 sockets if at least [minIntervalMs] have elapsed since the last
+     * preconnect burst. Safe to call from lifecycle callbacks; failures are ignored.
+     */
+    fun preconnectCriticalHostsIfStale(minIntervalMs: Long = 30_000L) {
+        val now = System.currentTimeMillis()
+        while (true) {
+            val last = lastPreconnectMs.get()
+            if (now - last < minIntervalMs) return
+            if (lastPreconnectMs.compareAndSet(last, now)) break
+        }
+        applicationScope.launch {
+            PRECONNECT_HOSTS.forEach { url ->
+                launch { runCatching { preconnect(url) } }
+            }
+        }
+    }
+
     private fun preconnect(url: String) {
         val request = Request.Builder()
             .url(url)
@@ -140,6 +202,88 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         val call = client.newCall(request)
         call.timeout().timeout(PRECONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         call.execute().close()
+    }
+
+    private data class CoalescedImage(
+        val code: Int,
+        val message: String,
+        val protocol: okhttp3.Protocol,
+        val headers: okhttp3.Headers,
+        val bytes: ByteArray,
+    ) {
+        fun toResponse(request: Request): Response = Response.Builder()
+            .request(request)
+            .protocol(protocol)
+            .code(code)
+            .message(message)
+            .headers(headers)
+            .body(bytes.toResponseBody(headers["Content-Type"]?.toMediaTypeOrNull()))
+            .build()
+    }
+
+    /**
+     * Collapses concurrent unauth GET image fetches for the same normalized URL into a single
+     * network call. Only small successful (200, <=256KB) bodies are broadcast to followers.
+     */
+    private class InFlightImageCoalescerInterceptor : Interceptor {
+        private val inFlight = ConcurrentHashMap<String, CompletableFuture<CoalescedImage?>>()
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            if (request.method != "GET" || request.header("Authorization") != null) {
+                return chain.proceed(request)
+            }
+            val key = request.url.toString()
+            val promise = CompletableFuture<CoalescedImage?>()
+            val leader = inFlight.putIfAbsent(key, promise) == null
+            if (leader) {
+                try {
+                    val response = chain.proceed(request)
+                    if (response.code == 200) {
+                        shareBodyIfSmall(response, promise)
+                    } else {
+                        promise.complete(null)
+                    }
+                    return response
+                } catch (t: Throwable) {
+                    promise.complete(null)
+                    throw t
+                } finally {
+                    inFlight.remove(key, promise)
+                }
+            }
+            val shared = try {
+                promise.get()
+            } catch (_: Throwable) {
+                null
+            }
+            return shared?.toResponse(request) ?: chain.proceed(request)
+        }
+
+        private fun shareBodyIfSmall(response: Response, promise: CompletableFuture<CoalescedImage?>) {
+            try {
+                if (response.body.contentLength() > MAX_SHARED_IMAGE_BYTES) {
+                    promise.complete(null)
+                    return
+                }
+                val bytes = response.peekBody((MAX_SHARED_IMAGE_BYTES + 1).toLong()).bytes()
+                if (bytes.size > MAX_SHARED_IMAGE_BYTES) {
+                    promise.complete(null)
+                    return
+                }
+                promise.complete(
+                    CoalescedImage(
+                        code = response.code,
+                        message = response.message,
+                        protocol = response.protocol,
+                        headers = response.headers,
+                        bytes = bytes,
+                    ),
+                )
+            } catch (_: Throwable) {
+                promise.complete(null)
+            }
+        }
     }
 
     private class AvatarSizeInterceptor : Interceptor {
@@ -230,6 +374,8 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         private const val PRECONNECT_TIMEOUT_SECONDS = 5L
         private const val AVATAR_HOST = "avatars.githubusercontent.com"
         private const val AVATAR_DEFAULT_SIZE = "160"
+        private const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
+        private const val FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS = 30_000L
         private val PRECONNECT_HOSTS = listOf(
             "https://api.github.com/",
             "https://raw.githubusercontent.com/",

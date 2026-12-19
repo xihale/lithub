@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Call
+import okhttp3.Connection
 import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.EventListener
@@ -361,6 +362,7 @@ private class TimingEventListener(
 ) : EventListener() {
     private val lock = Any()
     private var callStart = 0L
+    private var connectionAcquired = false
     private var dnsStart = 0L
     private var dnsEnd = 0L
     private var connectStart = 0L
@@ -384,6 +386,10 @@ private class TimingEventListener(
 
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
         synchronized(lock) { dnsEnd = System.nanoTime() }
+    }
+
+    override fun connectionAcquired(call: Call, connection: Connection) {
+        synchronized(lock) { connectionAcquired = true }
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
@@ -458,7 +464,7 @@ private class TimingEventListener(
                 path = call.request().url.encodedPath,
                 code = responseCode,
                 protocol = responseProtocol,
-                reused = connectStart == 0L,
+                reused = (connectionAcquired && connectStart == 0L) || isCacheHit,
                 dnsMs = span(dnsStart, dnsEnd),
                 connectMs = span(connectStart, connectEnd),
                 tlsMs = span(secureStart, secureEnd),
@@ -479,7 +485,7 @@ private class TimingEventListener(
                 path = call.request().url.encodedPath,
                 code = -1,
                 protocol = "n/a",
-                reused = connectStart == 0L,
+                reused = connectionAcquired && connectStart == 0L,
                 dnsMs = span(dnsStart, dnsEnd),
                 connectMs = span(connectStart, connectEnd),
                 tlsMs = span(secureStart, secureEnd),
