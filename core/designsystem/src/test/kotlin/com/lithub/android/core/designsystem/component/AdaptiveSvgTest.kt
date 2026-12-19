@@ -437,4 +437,68 @@ class AdaptiveSvgTest {
         assertEquals(90f, placeholder.width, 0.5f)
         assertEquals(20f, placeholder.height, 0.5f)
     }
+
+    @Test
+    fun `clipPath white mask rect does not trigger canvas detection or darken badge text`() {
+        val redBadge = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="85" height="20" role="img" aria-label="Best Practice">
+              <linearGradient id="s" x2="0" y2="100%">
+                <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+                <stop offset="1" stop-opacity=".1"/>
+              </linearGradient>
+              <clipPath id="r">
+                <rect width="85" height="20" rx="3" fill="#fff"/>
+              </clipPath>
+              <g clip-path="url(#r)">
+                <rect width="85" height="20" fill="#e3342f"/>
+                <rect width="85" height="20" fill="url(#s)"/>
+              </g>
+              <g fill="#fff" text-anchor="middle" font-size="11">
+                <text x="42.5" y="14">Best Practice</text>
+              </g>
+            </svg>
+        """.trimIndent()
+        assertEquals(redBadge, SvgDarkModeRewriter.adapt(redBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO))
+
+        val yellowBadge = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="78" height="20" role="img" aria-label="Community">
+              <clipPath id="r">
+                <rect width="78" height="20" rx="3" fill="#fff"/>
+              </clipPath>
+              <g clip-path="url(#r)">
+                <rect width="78" height="20" fill="#f1c40f"/>
+              </g>
+              <g fill="#333" text-anchor="middle" font-size="11">
+                <text x="39" y="14">Community</text>
+              </g>
+            </svg>
+        """.trimIndent()
+        assertEquals(yellowBadge, SvgDarkModeRewriter.adapt(yellowBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO))
+    }
+
+    @Test
+    fun `convertSimpleForeignObjectText turns html div into native svg text and lifts dark saturated text`() {
+        val svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 53" width="250" height="55">
+              <rect stroke="#4a0e99" stroke-width="1" fill="#FFFFFF" x="0.5" y="0.5" width="249" height="53" rx="10"/>
+              <foreignObject width="198" height="17" style="font-size: 9px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 400;text-align: center;" x="6" y="10">
+                <div xmlns="http://www.w3.org/1999/xhtml">GITHUB TRENDING</div>
+              </foreignObject>
+              <foreignObject width="230" height="35" style="font-size: 14px;color: rgb(67, 39, 135);font-family: Arial;font-weight: 700;text-align: left;" x="64" y="24">
+                <div xmlns="http://www.w3.org/1999/xhtml">#1 Repository Of The Day</div>
+              </foreignObject>
+            </svg>
+        """.trimIndent()
+
+        val converted = SvgDarkModeRewriter.convertSimpleForeignObjectText(svg)
+        assertFalse(converted.contains("<foreignObject"))
+        assertTrue(converted.contains(">GITHUB TRENDING</text>"))
+        assertTrue(converted.contains(">#1 Repository Of The Day</text>"))
+        assertTrue(converted.contains("""text-anchor="middle""""))
+        assertTrue(converted.contains("""font-weight="700""""))
+
+        val darkAdapted = SvgDarkModeRewriter.adapt(converted, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertTrue(darkAdapted.contains("""fill="none""""))
+        assertFalse(darkAdapted.contains("#432787"))
+    }
 }

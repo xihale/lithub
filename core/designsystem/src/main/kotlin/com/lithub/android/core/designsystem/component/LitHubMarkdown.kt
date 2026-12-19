@@ -1593,8 +1593,93 @@ private fun LitHubMarkdownCodeBlock(
 }
 
 private const val CODE_BLOCK_INITIAL_MAX_LINES = 120
-private const val TABLE_WIDTH_SAMPLE_ROWS = 20
+private const val TABLE_WIDTH_SAMPLE_ROWS = 12
 private const val TABLE_INITIAL_MAX_ROWS = 50
+private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
+private const val MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES = 512
+
+@Immutable
+private data class CachedImageLayoutMeta(
+    val isBadge: Boolean = false,
+    val badgeHeightDp: Float? = null,
+    val isIcon: Boolean = false,
+    val smallWidthDp: Float? = null,
+)
+
+private val imageLayoutCacheLock = Any()
+private val imageLayoutMetaCache = object : LinkedHashMap<String, CachedImageLayoutMeta>(
+    MAX_IMAGE_LAYOUT_CACHE_ENTRIES,
+    0.75f,
+    true,
+) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<String, CachedImageLayoutMeta>?,
+    ): Boolean = size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
+}
+
+private fun getCachedImageLayoutMeta(url: String): CachedImageLayoutMeta? =
+    synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] }
+
+private fun putCachedImageLayoutMeta(url: String, meta: CachedImageLayoutMeta) {
+    synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] = meta }
+}
+
+private data class SummaryAnnotatedCacheKey(
+    val markdown: String,
+    val linkColor: ULong,
+    val codeBackground: ULong,
+)
+
+private val summaryAnnotatedCacheLock = Any()
+private val summaryAnnotatedCache = object : LinkedHashMap<SummaryAnnotatedCacheKey, AnnotatedString>(
+    MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES,
+    0.75f,
+    true,
+) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<SummaryAnnotatedCacheKey, AnnotatedString>?,
+    ): Boolean = size > MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES
+}
+
+private fun getCachedSummaryAnnotatedString(
+    summaryMarkdown: String,
+    linkColor: Color,
+    codeBackground: Color,
+): AnnotatedString {
+    val key = SummaryAnnotatedCacheKey(summaryMarkdown, linkColor.value, codeBackground.value)
+    synchronized(summaryAnnotatedCacheLock) {
+        summaryAnnotatedCache[key]?.let { return it }
+    }
+    val built = buildSummaryAnnotatedString(
+        summaryMarkdown = summaryMarkdown,
+        linkColor = linkColor,
+        codeBackground = codeBackground,
+    )
+    synchronized(summaryAnnotatedCacheLock) {
+        summaryAnnotatedCache[key] = built
+    }
+    return built
+}
+
+private fun buildCellSegmentAnnotatedMap(
+    cell: ParsedTableCell,
+    linkColor: Color,
+    codeBackground: Color,
+): Map<String, AnnotatedString> {
+    if (cell.segments.isEmpty()) return emptyMap()
+    var map: MutableMap<String, AnnotatedString>? = null
+    for (seg in cell.segments) {
+        if (seg is TableCellSegment.Text) {
+            val out = map ?: HashMap<String, AnnotatedString>(2).also { map = it }
+            out[seg.markdown] = getCachedSummaryAnnotatedString(
+                summaryMarkdown = seg.markdown,
+                linkColor = linkColor,
+                codeBackground = codeBackground,
+            )
+        }
+    }
+    return map ?: emptyMap()
+}
 
 private val MIN_TABLE_COLUMN_WIDTH = 56.dp
 private val MAX_TABLE_COLUMN_WIDTH = 260.dp
@@ -1602,8 +1687,65 @@ private val TABLE_CELL_H_PADDING = 12.dp
 private val TABLE_CELL_V_PADDING = 8.dp
 private val TABLE_ICON_HEIGHT = 18.dp
 private val TABLE_BADGE_HEIGHT = 22.dp
+private val TABLE_LARGE_BADGE_HEIGHT = 28.dp
 private val TABLE_SCREENSHOT_WIDTH = 168.dp
 private val TABLE_SCREENSHOT_MAX_HEIGHT = 360.dp
+private const val IMAGE_SIZE_HINT_WIDTH_PARAM = "lh-w"
+private const val IMAGE_SIZE_HINT_HEIGHT_PARAM = "lh-h"
+
+@Immutable
+internal data class MarkdownImageSizeHint(
+    val widthDp: Int? = null,
+    val heightDp: Int? = null,
+) {
+    val isCompactBadge: Boolean
+        get() = heightDp != null && heightDp in 1..44 && (widthDp == null || widthDp > heightDp)
+
+    val isCompactIcon: Boolean
+        get() = (widthDp != null && widthDp <= 64 && (heightDp == null || heightDp <= 64)) ||
+            (heightDp != null && heightDp <= 28 && widthDp == null)
+}
+
+private val HTML_PX_DIM_REGEX = Regex("""^(\d+(?:\.\d+)?)\s*(?:px)?$""", RegexOption.IGNORE_CASE)
+private val IMAGE_HINT_FRAGMENT_REGEX = Regex(
+    """#lh-(?:w=\d+(?:&lh-h=\d+)?|h=\d+)$""",
+)
+private val IMAGE_HINT_WIDTH_REGEX = Regex("""\blh-w=(\d+)\b""")
+private val IMAGE_HINT_HEIGHT_REGEX = Regex("""\blh-h=(\d+)\b""")
+
+internal fun parseHtmlImageDimensionPx(raw: String?): Int? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val match = HTML_PX_DIM_REGEX.matchEntire(trimmed) ?: return null
+    val value = match.groupValues[1].toFloatOrNull() ?: return null
+    if (!value.isFinite() || value <= 0f || value > 4096f) return null
+    return value.toInt().coerceAtLeast(1)
+}
+
+internal fun appendImageSizeHintFragment(url: String, attrs: String): String {
+    if (url.isEmpty() || url.contains('#')) return url
+    val w = parseHtmlImageDimensionPx(extractHtmlAttr(attrs, "width"))
+    val h = parseHtmlImageDimensionPx(extractHtmlAttr(attrs, "height"))
+    if (w == null && h == null) return url
+    val parts = buildList {
+        if (w != null) add("$IMAGE_SIZE_HINT_WIDTH_PARAM=$w")
+        if (h != null) add("$IMAGE_SIZE_HINT_HEIGHT_PARAM=$h")
+    }
+    return "$url#${parts.joinToString("&")}"
+}
+
+internal fun extractImageSizeHint(rawUrl: String): Pair<String, MarkdownImageSizeHint?> {
+    val trimmed = rawUrl.trim()
+    val match = IMAGE_HINT_FRAGMENT_REGEX.find(trimmed) ?: return trimmed to null
+    val fragment = match.value
+    val w = IMAGE_HINT_WIDTH_REGEX.find(fragment)?.groupValues?.get(1)?.toIntOrNull()
+    val h = IMAGE_HINT_HEIGHT_REGEX.find(fragment)?.groupValues?.get(1)?.toIntOrNull()
+    val cleanUrl = trimmed.removeRange(match.range)
+    if (w == null && h == null) return cleanUrl to null
+    return cleanUrl to MarkdownImageSizeHint(widthDp = w, heightDp = h)
+}
+
+private fun isLargeShieldsBadgeUrl(url: String): Boolean =
+    url.contains("style=for-the-badge", ignoreCase = true)
 
 internal enum class TableCellImageKind {
     ICON,
@@ -1618,6 +1760,11 @@ internal fun classifyTableCellImage(
     val url = image.url.trim()
     val lower = url.lowercase()
     val path = lower.substringBefore('?').substringBefore('#')
+    val hint = image.sizeHint
+    if (hint != null) {
+        if (hint.isCompactIcon) return TableCellImageKind.ICON
+        if (hint.isCompactBadge) return TableCellImageKind.BADGE
+    }
     if (
         lower.contains("shields.io") ||
         lower.contains("badgen.net") ||
@@ -1669,7 +1816,16 @@ internal data class ParsedTableImage(
     val alt: String,
     val url: String,
     val linkUrl: String? = null,
+    val sizeHint: MarkdownImageSizeHint? = null,
 )
+
+internal sealed interface TableCellSegment {
+    @Immutable
+    data class Text(val markdown: String) : TableCellSegment
+
+    @Immutable
+    data class Image(val image: ParsedTableImage) : TableCellSegment
+}
 
 @Immutable
 internal data class ParsedTableCell(
@@ -1677,6 +1833,7 @@ internal data class ParsedTableCell(
     val textMarkdown: String,
     val plainText: String,
     val images: List<ParsedTableImage>,
+    val segments: List<TableCellSegment> = emptyList(),
 )
 
 @Immutable
@@ -1693,38 +1850,70 @@ private val TABLE_CELL_IMAGE_REGEX = Regex(
 internal fun parseTableCell(rawCell: String): ParsedTableCell {
     val unescaped = rawCell.replace("\\|", "|").trim()
     val images = mutableListOf<ParsedTableImage>()
-    val withoutImages = TABLE_CELL_IMAGE_REGEX.replace(unescaped) { match ->
-        if (match.groupValues[2].isNotEmpty()) {
-            images += ParsedTableImage(
+    val segments = mutableListOf<TableCellSegment>()
+    var cursor = 0
+    val textBuilder = StringBuilder()
+
+    for (match in TABLE_CELL_IMAGE_REGEX.findAll(unescaped)) {
+        if (match.range.first > cursor) {
+            val rawText = unescaped.substring(cursor, match.range.first)
+            val collapsed = rawText.replace(WHITESPACE_COLLAPSE_REGEX, " ").trim()
+            if (collapsed.isNotEmpty()) {
+                segments += TableCellSegment.Text(collapsed)
+                if (textBuilder.isNotEmpty()) textBuilder.append(' ')
+                textBuilder.append(collapsed)
+            }
+        }
+        val image = if (match.groupValues[2].isNotEmpty()) {
+            val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[2])
+            ParsedTableImage(
                 alt = match.groupValues[1].trim(),
-                url = match.groupValues[2].trim(),
+                url = cleanUrl,
                 linkUrl = match.groupValues[3].trim(),
+                sizeHint = sizeHint,
             )
         } else {
-            images += ParsedTableImage(
+            val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[5])
+            ParsedTableImage(
                 alt = match.groupValues[4].trim(),
-                url = match.groupValues[5].trim(),
+                url = cleanUrl,
+                sizeHint = sizeHint,
             )
         }
-        " "
+        images += image
+        segments += TableCellSegment.Image(image)
+        cursor = match.range.last + 1
     }
-    val textMarkdown = withoutImages.replace(WHITESPACE_COLLAPSE_REGEX, " ").trim()
-    val plainText = textMarkdown
-        .replace(MD_LINK_REGEX, "$1")
-        .replace(MD_BOLD_STAR_REGEX, "$1")
-        .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
-        .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
-        .replace(MD_STRIKE_STRIP_REGEX, "$1")
-        .replace(MD_ITALIC_STAR_REGEX, "$1")
-        .replace(WHITESPACE_COLLAPSE_REGEX, " ")
-        .trim()
+    if (cursor < unescaped.length) {
+        val rawTail = unescaped.substring(cursor)
+        val collapsed = rawTail.replace(WHITESPACE_COLLAPSE_REGEX, " ").trim()
+        if (collapsed.isNotEmpty()) {
+            segments += TableCellSegment.Text(collapsed)
+            if (textBuilder.isNotEmpty()) textBuilder.append(' ')
+            textBuilder.append(collapsed)
+        }
+    }
+
+    val textMarkdown = textBuilder.toString().replace(WHITESPACE_COLLAPSE_REGEX, " ").trim()
+    val plainText = stripInlineMarkdownToPlain(textMarkdown)
     return ParsedTableCell(
         rawMarkdown = unescaped,
         textMarkdown = textMarkdown,
         plainText = plainText,
         images = images,
+        segments = segments,
     )
 }
+
+private fun stripInlineMarkdownToPlain(markdown: String): String = markdown
+    .replace(MD_LINK_REGEX, "$1")
+    .replace(MD_BOLD_STAR_REGEX, "$1")
+    .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
+    .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
+    .replace(MD_STRIKE_STRIP_REGEX, "$1")
+    .replace(MD_ITALIC_STAR_REGEX, "$1")
+    .replace(WHITESPACE_COLLAPSE_REGEX, " ")
+    .trim()
 
 internal fun parseTableAlignments(separatorLine: String): List<MarkdownTableAlignment> {
     val trimmed = separatorLine.trim().removePrefix("|").removeSuffix("|")
@@ -1815,31 +2004,18 @@ private fun LitHubMarkdownTable(
 
     val headerAnnotated = remember(table.headers, linkColor, extended.codeWell) {
         table.headers.map { cell ->
-            if (cell.textMarkdown.isNotEmpty()) {
-                buildSummaryAnnotatedString(
-                    summaryMarkdown = cell.textMarkdown,
-                    linkColor = linkColor,
-                    codeBackground = extended.codeWell,
-                )
-            } else {
-                null
-            }
+            buildCellSegmentAnnotatedMap(cell, linkColor, extended.codeWell)
         }
     }
     val visibleRowAnnotated = remember(visibleRows, linkColor, extended.codeWell) {
         visibleRows.map { row ->
             row.map { cell ->
-                if (cell.textMarkdown.isNotEmpty()) {
-                    buildSummaryAnnotatedString(
-                        summaryMarkdown = cell.textMarkdown,
-                        linkColor = linkColor,
-                        codeBackground = extended.codeWell,
-                    )
-                } else {
-                    null
-                }
+                buildCellSegmentAnnotatedMap(cell, linkColor, extended.codeWell)
             }
         }
+    }
+    val hasVisibleHeader = remember(table.headers) {
+        table.headers.any { it.textMarkdown.isNotEmpty() || it.images.isNotEmpty() }
     }
 
     val naturalWidths = remember(
@@ -1847,6 +2023,7 @@ private fun LitHubMarkdownTable(
         visibleRows,
         headerAnnotated,
         visibleRowAnnotated,
+        hasVisibleHeader,
         style,
         headerStyle,
         density,
@@ -1857,10 +2034,14 @@ private fun LitHubMarkdownTable(
             val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
-            fun consider(cell: ParsedTableCell, annotated: AnnotatedString?, cellStyle: TextStyle) {
-                val hasText = annotated != null
-                val textWidth = if (annotated != null) {
-                    with(density) {
+            fun consider(
+                cell: ParsedTableCell,
+                segmentAnnotated: Map<String, AnnotatedString>,
+                cellStyle: TextStyle,
+            ) {
+                val hasText = segmentAnnotated.isNotEmpty()
+                val textWidth = segmentAnnotated.values.fold(0.dp) { acc, annotated ->
+                    acc + with(density) {
                         textMeasurer.measure(
                             text = annotated,
                             style = cellStyle,
@@ -1868,8 +2049,6 @@ private fun LitHubMarkdownTable(
                             softWrap = false,
                         ).size.width.toDp()
                     }
-                } else {
-                    0.dp
                 }
                 val hasScreenshot = !hasText && cell.images.any { img ->
                     classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
@@ -1878,26 +2057,33 @@ private fun LitHubMarkdownTable(
                     TABLE_SCREENSHOT_WIDTH
                 } else {
                     cell.images.fold(0.dp) { acc, img ->
-                        when (classifyTableCellImage(img, cellHasText = hasText)) {
-                            TableCellImageKind.BADGE -> acc + 96.dp
-                            TableCellImageKind.ICON -> acc + 22.dp
-                            TableCellImageKind.SCREENSHOT -> acc + TABLE_SCREENSHOT_WIDTH
+                        val hintW = img.sizeHint?.widthDp?.dp
+                        if (hintW != null) {
+                            acc + hintW.coerceAtMost(MAX_TABLE_COLUMN_WIDTH)
+                        } else {
+                            when (classifyTableCellImage(img, cellHasText = hasText)) {
+                                TableCellImageKind.BADGE -> acc + 96.dp
+                                TableCellImageKind.ICON -> acc + 22.dp
+                                TableCellImageKind.SCREENSHOT -> acc + TABLE_SCREENSHOT_WIDTH
+                            }
                         }
                     }
                 }
-                val gap = if (hasText && cell.images.isNotEmpty()) 6.dp else 0.dp
+                val elementCount = cell.segments.size
+                val gap = if (elementCount > 1) 4.dp * (elementCount - 1) else 0.dp
                 val cellWidth = textWidth + imagesWidth + gap + startPad + endPad + 6.dp
                 if (cellWidth > maxCellWidth) {
                     maxCellWidth = cellWidth
                 }
             }
-            if (col < table.headers.size) {
-                consider(table.headers[col], headerAnnotated.getOrNull(col), headerStyle)
+            if (hasVisibleHeader && col < table.headers.size) {
+                consider(table.headers[col], headerAnnotated[col], headerStyle)
             }
             for (rowIdx in 0 until sampleRowCount) {
+                if (maxCellWidth >= MAX_TABLE_COLUMN_WIDTH) break
                 val row = visibleRows[rowIdx]
                 if (col < row.size) {
-                    consider(row[col], visibleRowAnnotated[rowIdx].getOrNull(col), style)
+                    consider(row[col], visibleRowAnnotated[rowIdx][col], style)
                 }
             }
             maxCellWidth.coerceIn(MIN_TABLE_COLUMN_WIDTH, MAX_TABLE_COLUMN_WIDTH)
@@ -1935,10 +2121,10 @@ private fun LitHubMarkdownTable(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
             ) {
-                if (table.headers.isNotEmpty()) {
+                if (hasVisibleHeader) {
                     MarkdownTableRowView(
                         cells = table.headers,
-                        annotatedCells = headerAnnotated,
+                        segmentAnnotatedCells = headerAnnotated,
                         columnWidths = columnWidths,
                         alignments = table.alignments,
                         totalWidth = totalWidth,
@@ -1957,7 +2143,7 @@ private fun LitHubMarkdownTable(
                 visibleRows.forEachIndexed { rowIndex, rowCells ->
                     MarkdownTableRowView(
                         cells = rowCells,
-                        annotatedCells = visibleRowAnnotated[rowIndex],
+                        segmentAnnotatedCells = visibleRowAnnotated[rowIndex],
                         columnWidths = columnWidths,
                         alignments = table.alignments,
                         totalWidth = totalWidth,
@@ -1998,10 +2184,11 @@ private fun LitHubMarkdownTable(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownTableRowView(
     cells: List<ParsedTableCell>,
-    annotatedCells: List<AnnotatedString?>,
+    segmentAnnotatedCells: List<Map<String, AnnotatedString>>,
     columnWidths: List<Dp>,
     alignments: List<MarkdownTableAlignment>,
     totalWidth: Dp,
@@ -2032,11 +2219,6 @@ private fun MarkdownTableRowView(
     ) {
         cells.forEachIndexed { colIndex, cell ->
             val alignment = alignments.getOrElse(colIndex) { MarkdownTableAlignment.START }
-            val horizontalArrangement = when (alignment) {
-                MarkdownTableAlignment.START -> Arrangement.Start
-                MarkdownTableAlignment.CENTER -> Arrangement.Center
-                MarkdownTableAlignment.END -> Arrangement.End
-            }
             val textAlign = when (alignment) {
                 MarkdownTableAlignment.START -> TextAlign.Start
                 MarkdownTableAlignment.CENTER -> TextAlign.Center
@@ -2044,62 +2226,36 @@ private fun MarkdownTableRowView(
             }
             val startPad = if (colIndex == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val endPad = if (colIndex == cells.lastIndex) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            val annotated = annotatedCells.getOrNull(colIndex)
-            val hasText = annotated != null
-            val isScreenshotCell = !hasText && cell.images.any { img ->
-                classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
+            val segmentAnnotated = segmentAnnotatedCells.getOrNull(colIndex).orEmpty()
+            val hasText = segmentAnnotated.isNotEmpty()
+            val cellPadding = Modifier
+                .width(columnWidths[colIndex])
+                .padding(
+                    start = startPad,
+                    end = endPad,
+                    top = TABLE_CELL_V_PADDING,
+                    bottom = TABLE_CELL_V_PADDING,
+                )
+            val orderedSegments = cell.segments.ifEmpty {
+                buildList {
+                    cell.images.forEach { add(TableCellSegment.Image(it)) }
+                    if (cell.textMarkdown.isNotEmpty()) {
+                        add(TableCellSegment.Text(cell.textMarkdown))
+                    }
+                }
             }
-            if (isScreenshotCell) {
-                val columnAlignment = when (alignment) {
-                    MarkdownTableAlignment.START -> Alignment.Start
-                    MarkdownTableAlignment.CENTER -> Alignment.CenterHorizontally
-                    MarkdownTableAlignment.END -> Alignment.End
-                }
-                Column(
-                    modifier = Modifier
-                        .width(columnWidths[colIndex])
-                        .padding(
-                            start = startPad,
-                            end = endPad,
-                            top = TABLE_CELL_V_PADDING,
-                            bottom = TABLE_CELL_V_PADDING,
-                        ),
-                    horizontalAlignment = columnAlignment,
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            val boxAlignment = when (alignment) {
+                MarkdownTableAlignment.START -> Alignment.CenterStart
+                MarkdownTableAlignment.CENTER -> Alignment.Center
+                MarkdownTableAlignment.END -> Alignment.CenterEnd
+            }
+            val singleSegment = if (orderedSegments.size == 1) orderedSegments[0] else null
+            if (singleSegment is TableCellSegment.Text) {
+                val annotated = segmentAnnotated[singleSegment.markdown]
+                Box(
+                    modifier = cellPadding,
+                    contentAlignment = boxAlignment,
                 ) {
-                    cell.images.forEach { img ->
-                        TableCellImage(
-                            image = img,
-                            kind = classifyTableCellImage(img, cellHasText = false),
-                            fallbackStyle = textStyle,
-                            uriHandler = uriHandler,
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .width(columnWidths[colIndex])
-                        .padding(
-                            start = startPad,
-                            end = endPad,
-                            top = TABLE_CELL_V_PADDING,
-                            bottom = TABLE_CELL_V_PADDING,
-                        ),
-                    horizontalArrangement = horizontalArrangement,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    cell.images.forEachIndexed { imgIdx, img ->
-                        TableCellImage(
-                            image = img,
-                            kind = classifyTableCellImage(img, cellHasText = hasText),
-                            fallbackStyle = textStyle,
-                            uriHandler = uriHandler,
-                        )
-                        if (imgIdx < cell.images.lastIndex || hasText) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                    }
                     if (annotated != null) {
                         CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                             Text(
@@ -2108,6 +2264,62 @@ private fun MarkdownTableRowView(
                                 textAlign = textAlign,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+                    }
+                }
+            } else if (singleSegment is TableCellSegment.Image) {
+                Box(
+                    modifier = cellPadding,
+                    contentAlignment = boxAlignment,
+                ) {
+                    TableCellImage(
+                        image = singleSegment.image,
+                        kind = classifyTableCellImage(singleSegment.image, cellHasText = hasText),
+                        fallbackStyle = textStyle,
+                        uriHandler = uriHandler,
+                    )
+                }
+            } else {
+                FlowRow(
+                    modifier = cellPadding,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        space = 4.dp,
+                        alignment = when (alignment) {
+                            MarkdownTableAlignment.START -> Alignment.Start
+                            MarkdownTableAlignment.CENTER -> Alignment.CenterHorizontally
+                            MarkdownTableAlignment.END -> Alignment.End
+                        },
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(
+                        space = if (!hasText && cell.images.size > 1) 6.dp else 4.dp,
+                        alignment = Alignment.CenterVertically,
+                    ),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    orderedSegments.forEach { segment ->
+                        when (segment) {
+                            is TableCellSegment.Image -> {
+                                TableCellImage(
+                                    image = segment.image,
+                                    kind = classifyTableCellImage(segment.image, cellHasText = hasText),
+                                    fallbackStyle = textStyle,
+                                    uriHandler = uriHandler,
+                                )
+                            }
+
+                            is TableCellSegment.Text -> {
+                                val annotated = segmentAnnotated[segment.markdown]
+                                if (annotated != null) {
+                                    CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                                        Text(
+                                            text = annotated,
+                                            style = textStyle,
+                                            textAlign = textAlign,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2127,9 +2339,25 @@ private fun TableCellImage(
     val isDark = LitHubTheme.extendedColors.isDark
     val svgAdaptationMode = LocalSvgAdaptationMode.current
     val imagePreviewer = LocalImagePreviewer.current
-    val iconPx = with(LocalDensity.current) { TABLE_ICON_HEIGHT.roundToPx().coerceAtLeast(18) }
+    val density = LocalDensity.current
+    val iconPx = with(density) { TABLE_ICON_HEIGHT.roundToPx().coerceAtLeast(18) }
     val isAllowedUrl = remember(image.url) { isAllowedRemoteImageUrl(image.url) }
+    val isSvg = remember(image.url) { isLikelySvgUrl(image.url) }
+    val isLargeBadge = remember(image.url) { isLargeShieldsBadgeUrl(image.url) }
+    val cachedMeta = remember(image.url) { getCachedImageLayoutMeta(image.url) }
     var loadFailed by remember(image.url) { mutableStateOf(false) }
+    var resolvedKind by remember(image.url, kind) {
+        mutableStateOf(
+            when {
+                cachedMeta?.isBadge == true -> TableCellImageKind.BADGE
+                cachedMeta?.isIcon == true && kind == TableCellImageKind.SCREENSHOT -> TableCellImageKind.ICON
+                else -> kind
+            },
+        )
+    }
+    var detectedBadgeHeightDp by remember(image.url) {
+        mutableStateOf(cachedMeta?.badgeHeightDp?.dp)
+    }
 
     val safeLinkUrl = remember(image.linkUrl) {
         image.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
@@ -2140,6 +2368,8 @@ private fun TableCellImage(
         Modifier
     }
     val imageClickModifier = when {
+        resolvedKind != TableCellImageKind.SCREENSHOT && safeLinkUrl != null ->
+            Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
         imagePreviewer != null -> Modifier.clickable {
             imagePreviewer(
                 MediaPreviewRequest(
@@ -2165,14 +2395,16 @@ private fun TableCellImage(
         return
     }
 
-    val request = remember(image.url, context, iconPx, kind, isDark, svgAdaptationMode) {
+    val hint = image.sizeHint
+    val request = remember(image.url, context, iconPx, kind, isSvg, hint, isDark, svgAdaptationMode) {
         ImageRequest.Builder(context)
             .data(image.url)
             .apply {
                 when {
-                    kind == TableCellImageKind.ICON -> size(iconPx, iconPx)
-                    isLikelySvgUrl(image.url) && kind == TableCellImageKind.BADGE -> size(CoilSize.ORIGINAL)
-                    isLikelySvgUrl(image.url) || kind == TableCellImageKind.SCREENSHOT -> {
+                    isSvg && hint != null -> size(CoilSize.ORIGINAL)
+                    kind == TableCellImageKind.ICON && !isSvg -> size(iconPx, iconPx)
+                    isSvg -> size(CoilSize.ORIGINAL)
+                    kind == TableCellImageKind.SCREENSHOT -> {
                         size(MARKDOWN_RASTER_MAX_SIZE)
                         precision(Precision.INEXACT)
                     }
@@ -2182,19 +2414,35 @@ private fun TableCellImage(
             .crossfade(false)
             .build()
     }
-    val sizeModifier = when (kind) {
-        TableCellImageKind.SCREENSHOT -> Modifier
-            .fillMaxWidth()
+    val defaultBadgeHeight = detectedBadgeHeightDp
+        ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
+    val sizeModifier = when {
+        hint?.widthDp != null && hint.heightDp != null -> Modifier
+            .size(
+                width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
+                height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
+            )
+
+        hint?.heightDp != null -> Modifier
+            .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
+            .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+
+        hint?.widthDp != null -> Modifier
+            .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
             .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        TableCellImageKind.BADGE -> Modifier
-            .height(TABLE_BADGE_HEIGHT)
-            .widthIn(min = TABLE_BADGE_HEIGHT, max = 220.dp)
+        resolvedKind == TableCellImageKind.SCREENSHOT -> Modifier
+            .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+            .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        TableCellImageKind.ICON -> Modifier.size(TABLE_ICON_HEIGHT)
+        resolvedKind == TableCellImageKind.BADGE -> Modifier
+            .height(defaultBadgeHeight)
+            .widthIn(min = defaultBadgeHeight, max = 200.dp)
+
+        else -> Modifier.size(TABLE_ICON_HEIGHT)
     }
     val contentScale = ContentScale.Fit
-    val clipShape = if (kind == TableCellImageKind.SCREENSHOT) {
+    val clipShape = if (resolvedKind == TableCellImageKind.SCREENSHOT) {
         TableScreenshotShape
     } else {
         TableBadgeShape
@@ -2203,6 +2451,44 @@ private fun TableCellImage(
         model = request,
         contentDescription = image.alt.ifBlank { null },
         contentScale = contentScale,
+        onSuccess = { state ->
+            if (isSvg && hint == null) {
+                val intrinsic = state.painter.intrinsicSize
+                if (intrinsic != Size.Unspecified &&
+                    intrinsic.width.isFinite() &&
+                    intrinsic.height.isFinite() &&
+                    intrinsic.width > 0f &&
+                    intrinsic.height > 0f
+                ) {
+                    val wDp = intrinsic.width / density.density
+                    val hDp = intrinsic.height / density.density
+                    val aspect = wDp / hDp
+                    when {
+                        hDp <= 48f && aspect >= 1.5f && wDp <= 420f -> {
+                            val badgeH = hDp.coerceIn(20f, 32f)
+                            putCachedImageLayoutMeta(
+                                image.url,
+                                CachedImageLayoutMeta(isBadge = true, badgeHeightDp = badgeH),
+                            )
+                            if (resolvedKind != TableCellImageKind.BADGE) {
+                                resolvedKind = TableCellImageKind.BADGE
+                            }
+                            if (detectedBadgeHeightDp?.value != badgeH) {
+                                detectedBadgeHeightDp = badgeH.dp
+                            }
+                        }
+                        resolvedKind == TableCellImageKind.SCREENSHOT &&
+                            wDp <= 48f && hDp <= 48f -> {
+                            putCachedImageLayoutMeta(
+                                image.url,
+                                CachedImageLayoutMeta(isIcon = true),
+                            )
+                            resolvedKind = TableCellImageKind.ICON
+                        }
+                    }
+                }
+            }
+        },
         onError = { error ->
             loadFailed = true
             if (isDebuggable(context)) {
@@ -2241,8 +2527,8 @@ internal fun isAllowedRemoteImageUrl(url: String): Boolean {
 
 private const val MAX_MARKDOWN_IMAGE_HEIGHT_DP = 420f
 private const val MIN_BADGE_HEIGHT_DP = 20f
-private const val MAX_BADGE_HEIGHT_DP = 36f
-private const val MAX_BADGE_WIDTH_DP = 260f
+private const val MAX_BADGE_HEIGHT_DP = 44f
+private const val MAX_BADGE_WIDTH_DP = 420f
 private const val MAX_INLINE_ICON_DP = 40f
 private const val MIN_INLINE_ICON_DP = 18f
 private const val MIN_LOGO_WIDTH_DP = 120f
@@ -2252,17 +2538,63 @@ internal fun computeMarkdownImagePlaceholderSize(
     containerSize: Size,
     intrinsicImageSize: Size,
     isLikelyBadge: Boolean = false,
+    sizeHint: MarkdownImageSizeHint? = null,
 ): Size {
     if (containerSize == Size.Unspecified || containerSize.width <= 0f || !containerSize.width.isFinite()) {
+        if (sizeHint?.widthDp != null && sizeHint.heightDp != null) {
+            return Size(sizeHint.widthDp.toFloat(), sizeHint.heightDp.toFloat())
+        }
         return if (isLikelyBadge) Size(96f, 22f) else Size(180f, 180f)
     }
     val containerWDp = containerSize.width / density.density
-    if (intrinsicImageSize == Size.Unspecified ||
-        intrinsicImageSize.width <= 0f ||
-        intrinsicImageSize.height <= 0f ||
-        !intrinsicImageSize.width.isFinite() ||
-        !intrinsicImageSize.height.isFinite()
-    ) {
+    val hasValidIntrinsic = intrinsicImageSize != Size.Unspecified &&
+        intrinsicImageSize.width > 0f &&
+        intrinsicImageSize.height > 0f &&
+        intrinsicImageSize.width.isFinite() &&
+        intrinsicImageSize.height.isFinite()
+    val aspectFromIntrinsic = if (hasValidIntrinsic) {
+        (intrinsicImageSize.width / intrinsicImageSize.height).coerceIn(0.1f, 20f)
+    } else {
+        null
+    }
+
+    if (sizeHint != null) {
+        val hintW = sizeHint.widthDp?.toFloat()
+        val hintH = sizeHint.heightDp?.toFloat()
+        var targetWDp: Float
+        var targetHDp: Float
+        when {
+            hintW != null && hintH != null -> {
+                targetWDp = hintW
+                targetHDp = hintH
+                if (targetWDp > containerWDp) {
+                    val scale = containerWDp / targetWDp
+                    targetWDp = containerWDp
+                    targetHDp *= scale
+                }
+            }
+            hintH != null -> {
+                targetHDp = hintH
+                targetWDp = targetHDp * (aspectFromIntrinsic ?: 1f)
+                if (targetWDp > containerWDp) {
+                    val scale = containerWDp / targetWDp
+                    targetWDp = containerWDp
+                    targetHDp *= scale
+                }
+            }
+            hintW != null -> {
+                targetWDp = minOf(hintW, containerWDp)
+                targetHDp = targetWDp / (aspectFromIntrinsic ?: 1f)
+            }
+            else -> {
+                targetWDp = minOf(containerWDp, 180f)
+                targetHDp = targetWDp / (aspectFromIntrinsic ?: 1f)
+            }
+        }
+        return Size(targetWDp.coerceAtLeast(1f), targetHDp.coerceAtLeast(1f))
+    }
+
+    if (!hasValidIntrinsic) {
         if (isLikelyBadge) {
             return Size(minOf(containerWDp, 96f), 22f)
         }
@@ -2273,7 +2605,7 @@ internal fun computeMarkdownImagePlaceholderSize(
 
     val wDp = intrinsicImageSize.width / density.density
     val hDp = intrinsicImageSize.height / density.density
-    val aspectRatio = (wDp / hDp).coerceIn(0.1f, 20f)
+    val aspectRatio = aspectFromIntrinsic ?: 1f
 
     val isBadge = hDp <= MAX_BADGE_HEIGHT_DP && aspectRatio >= 1.5f && wDp <= MAX_BADGE_WIDTH_DP
     val isInlineIcon = maxOf(wDp, hDp) <= MAX_INLINE_ICON_DP && aspectRatio in 0.6f..1.5f
@@ -2318,6 +2650,7 @@ private data class MarkdownBlockImageSpec(
     val imageUrl: String,
     val alt: String,
     val linkUrl: String? = null,
+    val sizeHint: MarkdownImageSizeHint? = null,
 )
 
 private val BlockImageShape = RoundedCornerShape(8.dp)
@@ -2337,15 +2670,16 @@ private fun isLikelyBadgeUrl(url: String): Boolean {
 private fun extractImageSpecFromNode(content: String, imageNode: ASTNode): MarkdownBlockImageSpec? {
     val linkNode = imageNode.children.firstOrNull { it.type == MarkdownElementTypes.INLINE_LINK }
         ?: return null
-    val dest = linkNode.children
+    val rawDest = linkNode.children
         .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
         ?.getTextInNode(content)
         ?.toString()
         ?.trim()
         ?.removePrefix("<")
         ?.removeSuffix(">")
-        ?.takeIf { isAllowedRemoteImageUrl(it) }
         ?: return null
+    val (dest, sizeHint) = extractImageSizeHint(rawDest)
+    if (!isAllowedRemoteImageUrl(dest)) return null
     val alt = linkNode.children
         .firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
         ?.getTextInNode(content)
@@ -2355,7 +2689,7 @@ private fun extractImageSpecFromNode(content: String, imageNode: ASTNode): Markd
         ?.removeSuffix("]")
         ?.trim()
         .orEmpty()
-    return MarkdownBlockImageSpec(imageUrl = dest, alt = alt)
+    return MarkdownBlockImageSpec(imageUrl = dest, alt = alt, sizeHint = sizeHint)
 }
 
 private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List<MarkdownBlockImageSpec>? {
@@ -2427,41 +2761,34 @@ private fun MarkdownBlockImages(
     val imagePreviewer = LocalImagePreviewer.current
     val uriHandler = LocalUriHandler.current
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        var idx = 0
-        while (idx < images.size) {
-            if (isLikelyBadgeUrl(images[idx].imageUrl)) {
-                val badgeGroup = mutableListOf<MarkdownBlockImageSpec>()
-                while (idx < images.size && isLikelyBadgeUrl(images[idx].imageUrl)) {
-                    badgeGroup += images[idx]
-                    idx++
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    badgeGroup.forEach { spec ->
-                        MarkdownBlockImageItem(
-                            spec = spec,
-                            isBadge = true,
-                            context = context,
-                            density = density,
-                            isDark = isDark,
-                            svgAdaptationMode = svgAdaptationMode,
-                            imagePreviewer = imagePreviewer,
-                            uriHandler = uriHandler,
-                        )
-                    }
-                }
-            } else {
+    if (images.size == 1) {
+        val spec = images[0]
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            MarkdownBlockImageItem(
+                spec = spec,
+                isBadge = isLikelyBadgeUrl(spec.imageUrl) || spec.sizeHint?.isCompactBadge == true,
+                context = context,
+                density = density,
+                isDark = isDark,
+                svgAdaptationMode = svgAdaptationMode,
+                imagePreviewer = imagePreviewer,
+                uriHandler = uriHandler,
+            )
+        }
+    } else {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            images.forEach { spec ->
                 MarkdownBlockImageItem(
-                    spec = images[idx],
-                    isBadge = false,
+                    spec = spec,
+                    isBadge = isLikelyBadgeUrl(spec.imageUrl) || spec.sizeHint?.isCompactBadge == true,
                     context = context,
                     density = density,
                     isDark = isDark,
@@ -2469,7 +2796,6 @@ private fun MarkdownBlockImages(
                     imagePreviewer = imagePreviewer,
                     uriHandler = uriHandler,
                 )
-                idx++
             }
         }
     }
@@ -2486,11 +2812,20 @@ private fun MarkdownBlockImageItem(
     imagePreviewer: ((MediaPreviewRequest) -> Unit)?,
     uriHandler: UriHandler,
 ) {
+    val cachedMeta = remember(spec.imageUrl) { getCachedImageLayoutMeta(spec.imageUrl) }
     var loadFailed by remember(spec.imageUrl) { mutableStateOf(false) }
-    var smallRasterMaxWidthDp by remember(spec.imageUrl) { mutableStateOf<Dp?>(null) }
+    var smallRasterMaxWidthDp by remember(spec.imageUrl) {
+        mutableStateOf(cachedMeta?.smallWidthDp?.dp)
+    }
+    var detectedBadgeHeightDp by remember(spec.imageUrl) {
+        mutableStateOf(cachedMeta?.badgeHeightDp?.dp)
+    }
+    val effectiveIsBadge = isBadge || detectedBadgeHeightDp != null
+    val isLargeBadge = remember(spec.imageUrl) { isLargeShieldsBadgeUrl(spec.imageUrl) }
 
     val clickModifier = when {
-        isBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+        effectiveIsBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+        spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
         imagePreviewer != null -> Modifier.clickable(
             interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
             indication = null,
@@ -2528,7 +2863,7 @@ private fun MarkdownBlockImageItem(
         ImageRequest.Builder(context)
             .data(spec.imageUrl)
             .apply {
-                if (isSvg && isBadge) {
+                if (isSvg) {
                     size(CoilSize.ORIGINAL)
                 } else {
                     size(MARKDOWN_RASTER_MAX_SIZE)
@@ -2539,21 +2874,41 @@ private fun MarkdownBlockImageItem(
             .build()
     }
 
-    val sizingModifier = if (isBadge) {
-        Modifier
-            .height(TABLE_BADGE_HEIGHT)
-            .widthIn(min = TABLE_BADGE_HEIGHT, max = 220.dp)
-            .clip(TableBadgeShape)
-    } else {
-        val cappedWidth = smallRasterMaxWidthDp
-        val widthModifier = if (cappedWidth != null) {
-            Modifier.widthIn(max = cappedWidth)
-        } else {
-            Modifier.fillMaxWidth()
-        }
-        widthModifier
+    val hint = spec.sizeHint
+    val badgeHeightDp = detectedBadgeHeightDp
+        ?: hint?.heightDp?.dp?.coerceIn(18.dp, 40.dp)
+        ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
+    val sizingModifier = when {
+        hint?.widthDp != null && hint.heightDp != null -> Modifier
+            .widthIn(max = hint.widthDp.dp)
+            .heightIn(max = hint.heightDp.dp)
+            .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
+
+        hint?.heightDp != null -> Modifier
+            .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
+            .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
+
+        hint?.widthDp != null -> Modifier
+            .widthIn(max = hint.widthDp.dp)
             .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
             .clip(BlockImageShape)
+
+        effectiveIsBadge -> Modifier
+            .height(badgeHeightDp)
+            .widthIn(min = badgeHeightDp, max = 380.dp)
+            .clip(TableBadgeShape)
+
+        else -> {
+            val cappedWidth = smallRasterMaxWidthDp
+            val widthModifier = if (cappedWidth != null) {
+                Modifier.widthIn(max = cappedWidth)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            widthModifier
+                .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                .clip(BlockImageShape)
+        }
     }
 
     AsyncImage(
@@ -2561,16 +2916,50 @@ private fun MarkdownBlockImageItem(
         contentDescription = spec.alt.ifBlank { null },
         contentScale = ContentScale.Fit,
         onSuccess = { state ->
-            if (!isBadge && !isSvg) {
-                val intrinsic = state.painter.intrinsicSize
-                if (intrinsic != Size.Unspecified &&
-                    intrinsic.width.isFinite() &&
-                    intrinsic.height.isFinite() &&
+            val intrinsic = state.painter.intrinsicSize
+            if (intrinsic != Size.Unspecified &&
+                intrinsic.width.isFinite() &&
+                intrinsic.height.isFinite() &&
+                intrinsic.width > 0f &&
+                intrinsic.height > 0f
+            ) {
+                val wDp = intrinsic.width / density.density
+                val hDp = intrinsic.height / density.density
+                if (isSvg && hint == null && !isBadge) {
+                    val aspect = wDp / hDp
+                    when {
+                        hDp <= 48f && aspect >= 1.5f && wDp <= 420f -> {
+                            val badgeH = hDp.coerceIn(20f, 34f)
+                            putCachedImageLayoutMeta(
+                                spec.imageUrl,
+                                CachedImageLayoutMeta(isBadge = true, badgeHeightDp = badgeH),
+                            )
+                            if (detectedBadgeHeightDp?.value != badgeH) {
+                                detectedBadgeHeightDp = badgeH.dp
+                            }
+                        }
+                        wDp <= 320f && hDp <= 120f -> {
+                            putCachedImageLayoutMeta(
+                                spec.imageUrl,
+                                CachedImageLayoutMeta(smallWidthDp = wDp),
+                            )
+                            if (smallRasterMaxWidthDp?.value != wDp) {
+                                smallRasterMaxWidthDp = wDp.dp
+                            }
+                        }
+                    }
+                } else if (!isBadge && !isSvg && hint == null &&
                     intrinsic.width in 1f..320f &&
                     intrinsic.height in 1f..320f
                 ) {
-                    val naturalDp = intrinsic.width / density.density
-                    smallRasterMaxWidthDp = maxOf(naturalDp, MIN_LOGO_WIDTH_DP).dp
+                    val targetW = maxOf(wDp, MIN_LOGO_WIDTH_DP)
+                    putCachedImageLayoutMeta(
+                        spec.imageUrl,
+                        CachedImageLayoutMeta(smallWidthDp = targetW),
+                    )
+                    if (smallRasterMaxWidthDp?.value != targetW) {
+                        smallRasterMaxWidthDp = targetW.dp
+                    }
                 }
             }
         },
@@ -2594,17 +2983,23 @@ private fun isLikelySvgUrl(url: String): Boolean {
 private object SafeCoil3ImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData? {
-        if (!isAllowedRemoteImageUrl(link)) return null
+        val (cleanLink, _) = remember(link) { extractImageSizeHint(link) }
+        if (!isAllowedRemoteImageUrl(cleanLink)) return null
         val context = LocalContext.current
         val isDark = LitHubTheme.extendedColors.isDark
         val svgAdaptationMode = LocalSvgAdaptationMode.current
         val imagePreviewer = LocalImagePreviewer.current
-        val request = remember(link, context, isDark, svgAdaptationMode) {
+        val isSvg = remember(cleanLink) { isLikelySvgUrl(cleanLink) }
+        val request = remember(cleanLink, isSvg, context, isDark, svgAdaptationMode) {
             ImageRequest.Builder(context)
-                .data(link)
+                .data(cleanLink)
                 .apply {
-                    size(MARKDOWN_RASTER_MAX_SIZE)
-                    precision(Precision.INEXACT)
+                    if (isSvg) {
+                        size(CoilSize.ORIGINAL)
+                    } else {
+                        size(MARKDOWN_RASTER_MAX_SIZE)
+                        precision(Precision.INEXACT)
+                    }
                 }
                 .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
                 .build()
@@ -2613,13 +3008,13 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
             Modifier
                 .fillMaxSize()
                 .clickable(
-                    interactionSource = remember(link) { MutableInteractionSource() },
+                    interactionSource = remember(cleanLink) { MutableInteractionSource() },
                     indication = null,
                 ) {
                     imagePreviewer(
                         MediaPreviewRequest(
-                            imageUrl = link,
-                            title = extractMediaTitleFromUrl(link),
+                            imageUrl = cleanLink,
+                            title = extractMediaTitleFromUrl(cleanLink),
                         ),
                     )
                 }
@@ -2644,14 +3039,18 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         imageWidth: ImageWidth,
         imageSize: Size,
         imageSizeChanged: ((String, Size) -> Unit)?,
-    ): PlaceholderConfig = PlaceholderConfig(
-        size = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = containerSize,
-            intrinsicImageSize = imageSize,
-            isLikelyBadge = isLikelyBadgeUrl(link),
-        ),
-    )
+    ): PlaceholderConfig {
+        val (cleanLink, sizeHint) = extractImageSizeHint(link)
+        return PlaceholderConfig(
+            size = computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = containerSize,
+                intrinsicImageSize = imageSize,
+                isLikelyBadge = isLikelyBadgeUrl(cleanLink) || sizeHint?.isCompactBadge == true,
+                sizeHint = sizeHint,
+            ),
+        )
+    }
 }
 
 internal fun createMarkdownUriHandler(
@@ -2709,10 +3108,28 @@ internal fun buildSummaryAnnotatedString(
     linkColor: Color,
     codeBackground: Color,
 ): AnnotatedString = buildAnnotatedString {
+    appendSummaryInline(
+        text = summaryMarkdown,
+        linkColor = linkColor,
+        codeBackground = codeBackground,
+        depth = 0,
+    )
+}
+
+private fun AnnotatedString.Builder.appendSummaryInline(
+    text: String,
+    linkColor: Color,
+    codeBackground: Color,
+    depth: Int,
+) {
+    if (depth > 2) {
+        append(text)
+        return
+    }
     var cursor = 0
-    for (match in SUMMARY_INLINE_TOKEN_REGEX.findAll(summaryMarkdown)) {
+    for (match in SUMMARY_INLINE_TOKEN_REGEX.findAll(text)) {
         if (match.range.first > cursor) {
-            append(summaryMarkdown.substring(cursor, match.range.first))
+            append(text.substring(cursor, match.range.first))
         }
         when {
             match.groupValues[1].isNotEmpty() -> {
@@ -2730,7 +3147,12 @@ internal fun buildSummaryAnnotatedString(
                         ),
                     ),
                 ) {
-                    append(label)
+                    appendSummaryInline(
+                        text = label,
+                        linkColor = linkColor,
+                        codeBackground = codeBackground,
+                        depth = depth + 1,
+                    )
                 }
             }
 
@@ -2766,8 +3188,8 @@ internal fun buildSummaryAnnotatedString(
         }
         cursor = match.range.last + 1
     }
-    if (cursor < summaryMarkdown.length) {
-        append(summaryMarkdown.substring(cursor))
+    if (cursor < text.length) {
+        append(text.substring(cursor))
     }
 }
 
@@ -2903,6 +3325,7 @@ internal fun parseDetailsSummary(
         val src = extractHtmlAttr(match.groupValues[1], "src")
         val resolved = src?.let { filterThemeUrl(it, isDark) }
             ?.let { resolveRelativeUrl(it, baseRawImageUrl) }
+            ?.let { extractImageSizeHint(it).first }
             ?.takeIf { isAllowedRemoteImageUrl(it) }
         if (resolved != null) {
             iconUrls += resolved
@@ -2914,6 +3337,7 @@ internal fun parseDetailsSummary(
         val url = match.groupValues[2]
         val resolved = filterThemeUrl(url, isDark)
             ?.let { resolveRelativeUrl(it, baseRawImageUrl) }
+            ?.let { extractImageSizeHint(it).first }
             ?.takeIf { isAllowedRemoteImageUrl(it) }
         if (resolved != null) {
             iconUrls += resolved
@@ -3562,10 +3986,12 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?): St
         if (inner.contains("<table", ignoreCase = true) || inner.contains("<details", ignoreCase = true)) {
             return@replacePairedHtmlTags fullMatch
         }
+        var hasHeaderTag = inner.contains("<thead", ignoreCase = true) || inner.contains("<th", ignoreCase = true)
         val rows = mutableListOf<List<String>>()
         forEachPairedHtmlTag(inner, TR_TAGS) { _, _, trInner ->
             val cells = mutableListOf<String>()
-            forEachPairedHtmlTag(trInner, CELL_TAGS) { _, _, cellInner ->
+            forEachPairedHtmlTag(trInner, CELL_TAGS) { cellTag, _, cellInner ->
+                if (cellTag.equals("th", ignoreCase = true)) hasHeaderTag = true
                 var cell = convertInlineHtmlTags(cellInner)
                 cell = convertHtmlAnchors(cell, baseWebUrl)
                 cell = cell
@@ -3588,9 +4014,10 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?): St
         val normalizedRows = rows.map { row ->
             if (row.size < colCount) row + List(colCount - row.size) { "" } else row
         }
-        val header = normalizedRows.first()
+        val isSingleHeaderlessRow = !hasHeaderTag && normalizedRows.size == 1
+        val header = if (isSingleHeaderlessRow) List(colCount) { "" } else normalizedRows.first()
         val separator = List(colCount) { "---" }
-        val bodyRows = normalizedRows.drop(1)
+        val bodyRows = if (isSingleHeaderlessRow) normalizedRows else normalizedRows.drop(1)
         buildString {
             append("\n\n")
             append("| ").append(header.joinToString(" | ")).append(" |\n")
@@ -3647,7 +4074,7 @@ private fun preprocessProseChunk(
         val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
         val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return@replacePairedHtmlTags ""
         val resolved = resolveRelativeUrl(chosen, baseRawImageUrl)
-        if (resolved.isEmpty()) "" else "![$alt]($resolved)"
+        if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
     }
 
     // Resolve standalone HTML <img> tags (including #gh-dark/light-mode-only) into markdown images.
@@ -3657,7 +4084,7 @@ private fun preprocessProseChunk(
         val alt = extractHtmlAttr(attrs, "alt").orEmpty()
         val filtered = filterThemeUrl(src, isDark) ?: return@replace ""
         val resolved = resolveRelativeUrl(filtered, baseRawImageUrl)
-        if (resolved.isEmpty()) "" else "![$alt]($resolved)"
+        if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, attrs)})"
     }
 
     // Resolve markdown images + #gh-dark/light-mode-only fragments.

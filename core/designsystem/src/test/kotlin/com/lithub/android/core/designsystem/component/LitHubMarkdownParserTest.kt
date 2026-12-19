@@ -1065,4 +1065,122 @@ class LitHubMarkdownParserTest {
         }
         assertEquals(1, preprocessGitHubMarkdownSections(longOrderedList).size)
     }
+
+    @Test
+    fun `image size hint helpers parse numeric html dimensions and strip synthetic fragments`() {
+        assertEquals(60, parseHtmlImageDimensionPx("60"))
+        assertEquals(14, parseHtmlImageDimensionPx("14px"))
+        assertEquals(null, parseHtmlImageDimensionPx("100%"))
+        assertEquals(null, parseHtmlImageDimensionPx("auto"))
+        assertEquals(null, parseHtmlImageDimensionPx("0"))
+
+        val hinted = appendImageSizeHintFragment(
+            "https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg",
+            """src="!/claude-jumping.svg" width="60" height="50"""",
+        )
+        assertEquals("https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg#lh-w=60&lh-h=50", hinted)
+        val (clean, hint) = extractImageSizeHint(hinted)
+        assertEquals("https://raw.githubusercontent.com/o/r/main/!/claude-jumping.svg", clean)
+        assertEquals(MarkdownImageSizeHint(widthDp = 60, heightDp = 50), hint)
+
+        val untouched = appendImageSizeHintFragment(
+            "https://example.com/logo.svg#gh-dark-mode-only",
+            """src="logo.svg" width="120"""",
+        )
+        assertEquals("https://example.com/logo.svg#gh-dark-mode-only", untouched)
+    }
+
+    @Test
+    fun `parseTableCell preserves ordered inline segments and strips image size hints`() {
+        val workflowCell = parseTableCell(
+            "![grill-me](https://img.shields.io/badge/grill--me-ddf4ff) → ![to-spec](https://img.shields.io/badge/to--spec-ddf4ff)",
+        )
+        assertEquals(3, workflowCell.segments.size)
+        assertTrue(workflowCell.segments[0] is TableCellSegment.Image)
+        assertEquals("→", (workflowCell.segments[1] as TableCellSegment.Text).markdown)
+        assertTrue(workflowCell.segments[2] is TableCellSegment.Image)
+
+        val hintedIconCell = parseTableCell(
+            "![A](https://raw.githubusercontent.com/o/r/main/!/tags/a.svg#lh-h=14) [**Subagents**](https://code.claude.com/docs/en/sub-agents)",
+        )
+        assertEquals(2, hintedIconCell.segments.size)
+        val iconImg = (hintedIconCell.segments[0] as TableCellSegment.Image).image
+        assertEquals("https://raw.githubusercontent.com/o/r/main/!/tags/a.svg", iconImg.url)
+        assertEquals(MarkdownImageSizeHint(heightDp = 14), iconImg.sizeHint)
+        assertEquals(TableCellImageKind.ICON, classifyTableCellImage(iconImg, cellHasText = false))
+    }
+
+    @Test
+    fun `buildSummaryAnnotatedString parses bold and inline code nested inside links`() {
+        val annotated = buildSummaryAnnotatedString(
+            summaryMarkdown = "[**Subagents**](https://example.com/a) and [`.claude/commands/x.md`](https://example.com/b)",
+            linkColor = Color.Blue,
+            codeBackground = Color.Gray,
+        )
+        assertFalse(annotated.text.contains("**"))
+        assertFalse(annotated.text.contains("`"))
+        assertTrue(annotated.text.contains("Subagents"))
+        assertTrue(annotated.text.contains(".claude/commands/x.md"))
+        assertTrue(annotated.spanStyles.any { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.Bold })
+        assertTrue(annotated.spanStyles.any { it.item.background == Color.Gray })
+    }
+
+    @Test
+    fun `single-row headerless html table emits empty header and preserves img size hints`() {
+        val md = """
+            <table>
+            <tr>
+            <td align="center" width="140">
+              <a href="https://github.com/o/r1"><img src="!/claude-speaking.svg" alt="Hooks" width="64" height="64"></a><br>
+              <a href="https://github.com/o/r1"><strong>Claude Code<br>Hooks</strong></a>
+            </td>
+            <td align="center" width="140">
+              <a href="https://github.com/o/r2"><img src="!/codex-jumping.svg" alt="Codex" width="64" height="64"></a><br>
+              <a href="https://github.com/o/r2"><strong>Codex CLI</strong></a>
+            </td>
+            </tr>
+            </table>
+        """.trimIndent()
+        val content = (preprocessGitHubMarkdownSections(
+            rawMarkdown = md,
+            baseRawImageUrl = "https://raw.githubusercontent.com/o/main/",
+        ).single() as MarkdownSection.Content).markdown
+        val lines = content.lines().filter { it.isNotBlank() }
+        assertEquals("|  |  |", lines[0])
+        assertEquals("| --- | --- |", lines[1])
+        assertTrue(lines[2].contains("!/claude-speaking.svg#lh-w=64&lh-h=64"))
+        assertTrue(lines[2].contains("[**Claude Code Hooks**](https://github.com/o/r1)"))
+    }
+
+    @Test
+    fun `computeMarkdownImagePlaceholderSize honors html size hints and wide compact svg badges`() {
+        val density = androidx.compose.ui.unit.Density(density = 3f)
+        val container = androidx.compose.ui.geometry.Size(1080f, 2400f)
+
+        val inlineIcon = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(600f, 600f),
+            sizeHint = MarkdownImageSizeHint(heightDp = 14),
+        )
+        assertEquals(14f, inlineIcon.width, 0.1f)
+        assertEquals(14f, inlineIcon.height, 0.1f)
+
+        val mascot = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(420f, 378f),
+            sizeHint = MarkdownImageSizeHint(widthDp = 60, heightDp = 50),
+        )
+        assertEquals(60f, mascot.width, 0.1f)
+        assertEquals(50f, mascot.height, 0.1f)
+
+        val wideHeaderBadge = computeMarkdownImagePlaceholderSize(
+            density = density,
+            containerSize = container,
+            intrinsicImageSize = androidx.compose.ui.geometry.Size(828f, 120f),
+        )
+        assertTrue("Expected compact header badge height <= 44dp, got ${wideHeaderBadge.height}", wideHeaderBadge.height <= 44f)
+        assertTrue("Expected wide badge width <= 290dp, got ${wideHeaderBadge.width}", wideHeaderBadge.width <= 290f)
+    }
 }

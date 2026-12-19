@@ -142,19 +142,19 @@ object SvgDarkModeRewriter {
         RegexOption.IGNORE_CASE,
     )
     private val ATTR_WIDTH_REGEX = Regex(
-        """\bwidth\s*=\s*["']\s*([^"']+)\s*["']""",
+        """(?<![\w-])width\s*=\s*["']\s*([^"']+)\s*["']""",
         RegexOption.IGNORE_CASE,
     )
     private val ATTR_HEIGHT_REGEX = Regex(
-        """\bheight\s*=\s*["']\s*([^"']+)\s*["']""",
+        """(?<![\w-])height\s*=\s*["']\s*([^"']+)\s*["']""",
         RegexOption.IGNORE_CASE,
     )
     private val ATTR_X_REGEX = Regex(
-        """\bx\s*=\s*["']\s*([^"']+)\s*["']""",
+        """(?<![\w-])x\s*=\s*["']\s*([^"']+)\s*["']""",
         RegexOption.IGNORE_CASE,
     )
     private val ATTR_Y_REGEX = Regex(
-        """\by\s*=\s*["']\s*([^"']+)\s*["']""",
+        """(?<![\w-])y\s*=\s*["']\s*([^"']+)\s*["']""",
         RegexOption.IGNORE_CASE,
     )
     private val RGB_REGEX = Regex(
@@ -262,6 +262,70 @@ object SvgDarkModeRewriter {
         val svgWidth: Float?,
         val svgHeight: Float?,
     )
+
+    private val NON_RENDERED_CONTAINER_REGEX = Regex(
+        """<(clipPath|mask|pattern)\b[^>]*>.*?</\1>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val FOREIGN_OBJECT_REGEX = Regex(
+        """<foreignObject\b([^>]*)>(.*?)</foreignObject>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val HTML_INNER_TAG_STRIP_REGEX = Regex("""<[^>]+>""")
+    private val CSS_FONT_SIZE_REGEX = Regex("""\bfont-size\s*:\s*([\d.]+)\s*(?:px|pt)?""", RegexOption.IGNORE_CASE)
+    private val CSS_FONT_WEIGHT_REGEX = Regex("""\bfont-weight\s*:\s*([\w]+)""", RegexOption.IGNORE_CASE)
+    private val CSS_TEXT_ALIGN_REGEX = Regex("""\btext-align\s*:\s*(left|center|right|start|end)""", RegexOption.IGNORE_CASE)
+    private val CSS_FONT_FAMILY_REGEX = Regex("""\bfont-family\s*:\s*([^;}"']+)""", RegexOption.IGNORE_CASE)
+    private val CSS_TEXT_COLOR_REGEX = Regex("""(?<![\w-])color\s*:\s*([^;}"']+)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Converts simple single-text `<foreignObject><div>...</div></foreignObject>` elements into
+     * native SVG `<text>` elements so AndroidSVG (which drops `<foreignObject>`) renders them.
+     */
+    internal fun convertSimpleForeignObjectText(svgXml: String): String {
+        if (!svgXml.contains("<foreignObject", ignoreCase = true)) return svgXml
+        return FOREIGN_OBJECT_REGEX.replace(svgXml) { match ->
+            val attrs = match.groupValues[1]
+            val inner = match.groupValues[2]
+            val plainText = inner
+                .replace(HTML_INNER_TAG_STRIP_REGEX, " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            if (plainText.isEmpty()) return@replace match.value
+            val x = parseNumericDimension(ATTR_X_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
+            val y = parseNumericDimension(ATTR_Y_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
+            val w = parseNumericDimension(ATTR_WIDTH_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
+            val h = parseNumericDimension(ATTR_HEIGHT_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
+            val style = STYLE_ATTR_REGEX.find(attrs)?.groupValues?.get(2).orEmpty()
+            val fontSize = CSS_FONT_SIZE_REGEX.find(style)?.groupValues?.get(1)?.toFloatOrNull() ?: 12f
+            val fontWeight = CSS_FONT_WEIGHT_REGEX.find(style)?.groupValues?.get(1) ?: "400"
+            val textAlign = CSS_TEXT_ALIGN_REGEX.find(style)?.groupValues?.get(1)?.lowercase(Locale.US) ?: "start"
+            val fontFamily = CSS_FONT_FAMILY_REGEX.find(style)?.groupValues?.get(1)?.trim() ?: "sans-serif"
+            val fillColor = CSS_TEXT_COLOR_REGEX.find(style)?.groupValues?.get(1)?.let(::extractFirstColor)
+            val fillHex = fillColor?.toHexOrRgba() ?: "#000000"
+            val (anchor, textX) = when (textAlign) {
+                "center" -> "middle" to (x + w / 2f)
+                "right", "end" -> "end" to (x + w)
+                else -> "start" to x
+            }
+            val textY = if (h > 0f) y + h / 2f + fontSize * 0.35f else y + fontSize
+            val escapedText = plainText
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+            """<text x="${formatSvgNumber(textX)}" y="${formatSvgNumber(textY)}" font-size="${formatSvgNumber(fontSize)}" font-weight="$fontWeight" font-family="$fontFamily" text-anchor="$anchor" fill="$fillHex">$escapedText</text>"""
+        }
+    }
+
+    private fun stripNonRenderedRectContainers(svgXml: String): String =
+        if (svgXml.contains("<clipPath", ignoreCase = true) ||
+            svgXml.contains("<mask", ignoreCase = true) ||
+            svgXml.contains("<pattern", ignoreCase = true)
+        ) {
+            NON_RENDERED_CONTAINER_REGEX.replace(svgXml) { " ".repeat(it.value.length) }
+        } else {
+            svgXml
+        }
 
     /**
      * Ensures that an SVG with explicit numeric `width` and `height` attributes but no `viewBox`
@@ -507,8 +571,11 @@ object SvgDarkModeRewriter {
             }
         }
 
-        // Check full-canvas background <rect>
-        for (rectMatch in RECT_TAG_REGEX.findAll(svgXml).take(4)) {
+        // Check full-canvas background <rect> outside <clipPath>/<mask>/<pattern>.
+        // Shields-style badges put a white mask <rect width="W" height="H" fill="#fff"/> inside
+        // <clipPath id="r"> which must NOT be treated as a page background.
+        val renderedXml = stripNonRenderedRectContainers(svgXml)
+        for (rectMatch in RECT_TAG_REGEX.findAll(renderedXml).take(4)) {
             val attrs = rectMatch.groupValues[1]
             if (isCanvasBackgroundRect(attrs, svgWidth, svgHeight)) {
                 val fill = extractRectFillColor(attrs)
@@ -575,10 +642,9 @@ object SvgDarkModeRewriter {
             (svgXml.contains("role=\"img\"", ignoreCase = true) && svgXml.contains("aria-label=", ignoreCase = true))
         val isLikelyBadge = !hasLightCanvasBackground && (
             BADGE_SIGNATURE_REGEX.containsMatchIn(svgXml) ||
-                (isCompactHorizontal && hasLightText && (
-                    hasVibrantFill ||
-                        svgXml.contains("linearGradient", ignoreCase = true) ||
-                        hasFlatBadgeStructure
+                (isCompactHorizontal && (
+                    (hasLightText && (hasVibrantFill || svgXml.contains("linearGradient", ignoreCase = true) || hasFlatBadgeStructure)) ||
+                        (hasFlatBadgeStructure && hasVibrantFill && svgXml.contains("<text", ignoreCase = true))
                     ))
             )
 
@@ -622,7 +688,17 @@ object SvgDarkModeRewriter {
         svgHeight: Float?,
     ): String {
         var seenRects = 0
+        val nonRenderedRanges = if (
+            svgXml.contains("<clipPath", ignoreCase = true) ||
+            svgXml.contains("<mask", ignoreCase = true) ||
+            svgXml.contains("<pattern", ignoreCase = true)
+        ) {
+            NON_RENDERED_CONTAINER_REGEX.findAll(svgXml).map { it.range }.toList()
+        } else {
+            emptyList()
+        }
         return RECT_TAG_REGEX.replace(svgXml) { match ->
+            if (nonRenderedRanges.any { match.range.first in it }) return@replace match.value
             seenRects++
             if (seenRects > 4) return@replace match.value
             val attrs = match.groupValues[1]
@@ -765,6 +841,7 @@ object SvgDarkModeRewriter {
             SvgAdaptationMode.AUTO -> mapColorAuto(
                 color = color,
                 property = property,
+                isTextElement = isTextElement,
                 allowNearWhiteSurfaceRemap = allowNearWhiteSurfaceRemap,
             )
 
@@ -779,10 +856,18 @@ object SvgDarkModeRewriter {
     private fun mapColorAuto(
         color: ParsedColor,
         property: String,
+        isTextElement: Boolean = false,
         allowNearWhiteSurfaceRemap: Boolean,
     ): String? {
-        // Preserve brand/semantic saturated colors in AUTO mode.
-        if (!color.isNeutral) return null
+        // Lift dark saturated text (e.g. navy/purple labels from stripped light banners) so it
+        // remains legible on dark/AMOLED surfaces while keeping its hue intact.
+        if (!color.isNeutral) {
+            if (isTextElement && allowNearWhiteSurfaceRemap && color.lightness < 0.45f) {
+                val (r, g, b) = hslToRgb(color.hue, color.saturation.coerceAtMost(0.65f), 0.78f)
+                return ParsedColor(r, g, b, color.alpha).toHexOrRgba()
+            }
+            return null
+        }
 
         return when {
             color.isVeryDarkInk -> withAlpha(DARK_INK_PRIMARY, color.alpha)

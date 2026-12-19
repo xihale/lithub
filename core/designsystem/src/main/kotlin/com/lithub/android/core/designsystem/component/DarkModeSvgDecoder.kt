@@ -37,7 +37,9 @@ class DarkModeSvgDecoder(
         var effectiveUseViewBounds = useViewBoundsAsIntrinsicSize
         val finalBytes = if (rawBytes.size <= MAX_REWRITE_BYTES) {
             val rawXml = rawBytes.decodeToString()
-            val normalizedXml = SvgDarkModeRewriter.ensureViewBox(rawXml)
+            val normalizedXml = SvgDarkModeRewriter.ensureViewBox(
+                SvgDarkModeRewriter.convertSimpleForeignObjectText(rawXml),
+            )
             val density = options.context.resources.displayMetrics.density
             val plan = SvgDarkModeRewriter.resolveDecodePlan(
                 svgXml = normalizedXml,
