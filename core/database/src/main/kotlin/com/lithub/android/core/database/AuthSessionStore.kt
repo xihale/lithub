@@ -329,7 +329,7 @@ data class FastSessionSnapshot(
 )
 
 data class RootThemeSnapshot(
-    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,

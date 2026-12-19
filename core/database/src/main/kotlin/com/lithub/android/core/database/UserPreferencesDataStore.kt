@@ -174,8 +174,8 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
-        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
-        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
     }.distinctUntilChanged()
 
     val codeTheme: Flow<CodeTheme> = dataStore.data.map { prefs ->
@@ -817,10 +817,10 @@ class UserPreferencesDataStore internal constructor(
     override fun getCachedFastSessionSnapshot(): FastSessionSnapshot? = cachedFastSessionSnapshot
 
     private fun extractRootThemeSnapshot(prefs: Preferences): RootThemeSnapshot {
-        val rawThemeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
+        val rawThemeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
         val rawCodeTheme = prefs[Keys.CODE_THEME] ?: CodeTheme.VITESSE.name
         return RootThemeSnapshot(
-            themeMode = runCatching { ThemeMode.valueOf(rawThemeMode) }.getOrDefault(ThemeMode.LIGHT),
+            themeMode = runCatching { ThemeMode.valueOf(rawThemeMode) }.getOrDefault(ThemeMode.SYSTEM),
             codeTheme = runCatching { CodeTheme.valueOf(rawCodeTheme) }.getOrDefault(CodeTheme.VITESSE),
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             pureBlackDarkMode = prefs[Keys.PURE_BLACK_DARK_MODE] ?: false,

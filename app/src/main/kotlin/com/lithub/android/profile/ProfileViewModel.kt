@@ -44,7 +44,7 @@ import javax.inject.Inject
 
 @Immutable
 data class ProfileUiState(
-    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val dynamicColor: Boolean = false,
     val cacheStorageStats: CacheStorageStats = CacheStorageStats(),

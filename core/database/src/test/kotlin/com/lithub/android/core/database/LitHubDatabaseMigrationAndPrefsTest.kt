@@ -2,6 +2,7 @@ package com.lithub.android.core.database
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.lithub.android.core.model.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,6 +77,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
             val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
             // Defaults
+            assertEquals(ThemeMode.SYSTEM, store.themeMode.first())
             assertFalse(store.getOnboardingCompleted())
             assertTrue(store.getBackgroundSyncEnabled())
             assertEquals(30, store.getBackgroundSyncIntervalMinutes())

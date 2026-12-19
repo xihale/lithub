@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
                         onboardingCompleted = snap.onboardingCompleted,
                         isLoaded = true,
                     )
-                } ?: RootThemeState(themeMode = ThemeMode.LIGHT)
+                } ?: RootThemeState(themeMode = ThemeMode.SYSTEM)
             }
             val themeStateFlow = remember(prefs) {
                 prefs.rootThemeSnapshot.map { snap ->
