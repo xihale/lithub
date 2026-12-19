@@ -22,6 +22,9 @@ data class OAuthTokenDto(
     @SerialName("access_token") val accessToken: String? = null,
     @SerialName("token_type") val tokenType: String? = null,
     val scope: String? = null,
+    @SerialName("expires_in") val expiresIn: Long? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    @SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
     val error: String? = null,
     @SerialName("error_description") val errorDescription: String? = null,
     val interval: Int? = null,
@@ -52,8 +55,17 @@ interface GitHubOAuthApi {
         @Field("code_verifier") codeVerifier: String,
     ): OAuthTokenDto
 
+    @FormUrlEncoded
+    @POST("login/oauth/access_token")
+    suspend fun refreshAccessToken(
+        @Field("client_id") clientId: String,
+        @Field("refresh_token") refreshToken: String,
+        @Field("grant_type") grantType: String = REFRESH_TOKEN_GRANT_TYPE,
+    ): OAuthTokenDto
+
     companion object {
         const val DEFAULT_OAUTH_SCOPE = "repo user notifications gist read:org write:discussion"
         const val DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
+        const val REFRESH_TOKEN_GRANT_TYPE = "refresh_token"
     }
 }

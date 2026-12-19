@@ -258,20 +258,20 @@ class DefaultAuthRepositoryTest {
     }
 
     @Test
-    fun `runtime unauthorized event clears session when SignedIn and GET user confirms 401`() = runBlocking {
+    fun `runtime unauthorized event clears session immediately without re-verifying GET user when no refresh token`() = runBlocking {
         val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val store = FakeAuthSessionStore(initialToken = "ghp_valid", initialUser = cachedUser)
         val refreshCount = AtomicInteger(0)
         val clearLocalCount = AtomicInteger(0)
+        val getUserCalls = AtomicInteger(0)
         val eventBus = UnauthorizedEventBus()
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        var revoked = false
 
         try {
             val repo = DefaultAuthRepository(
                 oauthApi = fakeOAuthApi(),
                 apiService = fakeApiService {
-                    if (revoked) throw http401()
+                    getUserCalls.incrementAndGet()
                     GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
                 },
                 preferences = store,
@@ -284,13 +284,14 @@ class DefaultAuthRepositoryTest {
 
             repo.restoreSession()
             assertTrue(repo.authState.value is AuthState.SignedIn)
+            assertEquals(1, getUserCalls.get())
 
-            revoked = true
             val collectorJob = testScope.launch { repo.observeUnauthorizedEvents() }
             eventBus.notifyUnauthorized()
             delay(50)
             collectorJob.cancel()
 
+            assertEquals(1, getUserCalls.get())
             assertEquals(1, store.clearCount)
             assertEquals(1, clearLocalCount.get())
             assertEquals(AuthState.Error(DefaultAuthRepository.SESSION_EXPIRED_MESSAGE), repo.authState.value)
@@ -300,17 +301,125 @@ class DefaultAuthRepositoryTest {
     }
 
     @Test
-    fun `runtime unauthorized event ignores spurious 401 when GET user still succeeds`() = runBlocking {
+    fun `runtime unauthorized event rotates refresh token without calling GET user`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "gho_expired", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_expired",
+                authMethod = "device",
+                refreshToken = "ghr_old",
+                accessTokenExpiresAtEpochMs = 1_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val getUserCalls = AtomicInteger(0)
+        val oauthRefreshCalls = AtomicInteger(0)
+        val eventBus = UnauthorizedEventBus()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, args ->
+                when (method.name) {
+                    "refreshAccessToken" -> {
+                        oauthRefreshCalls.incrementAndGet()
+                        assertEquals("Ov23liTest", args?.get(0))
+                        assertEquals("ghr_old", args?.get(1))
+                        OAuthTokenDto(
+                            accessToken = "gho_new",
+                            refreshToken = "ghr_new",
+                            expiresIn = 28_800L,
+                        )
+                    }
+                    else -> error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    getUserCalls.incrementAndGet()
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = eventBus,
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            // Seed signed-in state without proactive refresh for this test
+            store.addOrUpdateAccount(
+                store.accounts.value.first().copy(accessTokenExpiresAtEpochMs = 1_000_000L),
+            )
+            repo.restoreSession()
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+            assertEquals(1, getUserCalls.get())
+
+            val collectorJob = testScope.launch { repo.observeUnauthorizedEvents() }
+            eventBus.notifyUnauthorized()
+            delay(50)
+            collectorJob.cancel()
+
+            assertEquals(1, getUserCalls.get())
+            assertEquals(1, oauthRefreshCalls.get())
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+            assertEquals("gho_new", store.token)
+            assertEquals("ghr_new", store.accounts.value.first().refreshToken)
+            assertEquals(10_000L + 28_800_000L, store.accounts.value.first().accessTokenExpiresAtEpochMs)
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `runtime unauthorized event preserves session when refresh fails with IOException`() = runBlocking {
         val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val store = FakeAuthSessionStore(initialToken = "gho_valid", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_valid",
+                authMethod = "device",
+                refreshToken = "ghr_valid",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
         val refreshCount = AtomicInteger(0)
         val clearLocalCount = AtomicInteger(0)
         val eventBus = UnauthorizedEventBus()
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "refreshAccessToken" -> throw IOException("Temporary network error")
+                    else -> error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
 
         try {
             val repo = DefaultAuthRepository(
-                oauthApi = fakeOAuthApi(),
+                oauthApi = oauthApi,
                 apiService = fakeApiService {
                     GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
                 },
@@ -320,6 +429,7 @@ class DefaultAuthRepositoryTest {
                 unauthorizedEventBus = eventBus,
                 scope = testScope,
                 autoStart = false,
+                clock = { 10_000L },
             )
 
             repo.restoreSession()
@@ -340,42 +450,64 @@ class DefaultAuthRepositoryTest {
     }
 
     @Test
-    fun `runtime unauthorized event preserves session when GET user verification fails with IOException`() = runBlocking {
+    fun `restoreSession proactively refreshes expiring access token`() = runBlocking {
         val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
-        val store = FakeAuthSessionStore(initialToken = "gho_valid", initialUser = cachedUser)
+        val store = FakeAuthSessionStore(initialToken = "gho_expiring", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_expiring",
+                authMethod = "device",
+                refreshToken = "ghr_old",
+                accessTokenExpiresAtEpochMs = 200_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
         val refreshCount = AtomicInteger(0)
         val clearLocalCount = AtomicInteger(0)
-        val eventBus = UnauthorizedEventBus()
+        val oauthRefreshCalls = AtomicInteger(0)
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        var networkDown = false
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "refreshAccessToken" -> {
+                        oauthRefreshCalls.incrementAndGet()
+                        OAuthTokenDto(
+                            accessToken = "gho_fresh",
+                            refreshToken = "ghr_fresh",
+                            expiresIn = 28_800L,
+                        )
+                    }
+                    else -> error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
 
         try {
             val repo = DefaultAuthRepository(
-                oauthApi = fakeOAuthApi(),
+                oauthApi = oauthApi,
                 apiService = fakeApiService {
-                    if (networkDown) throw IOException("Temporary network error")
                     GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
                 },
                 preferences = store,
                 litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
                 clientIdProvider = Optional.empty(),
-                unauthorizedEventBus = eventBus,
+                unauthorizedEventBus = UnauthorizedEventBus(),
                 scope = testScope,
                 autoStart = false,
+                clock = { 10_000L },
             )
 
             repo.restoreSession()
-            assertTrue(repo.authState.value is AuthState.SignedIn)
 
-            networkDown = true
-            val collectorJob = testScope.launch { repo.observeUnauthorizedEvents() }
-            eventBus.notifyUnauthorized()
-            delay(50)
-            collectorJob.cancel()
-
-            assertEquals(0, store.clearCount)
-            assertEquals("gho_valid", store.token)
-            assertEquals(0, clearLocalCount.get())
+            assertEquals(1, oauthRefreshCalls.get())
+            assertEquals("gho_fresh", store.token)
+            assertEquals("ghr_fresh", store.accounts.value.first().refreshToken)
             assertTrue(repo.authState.value is AuthState.SignedIn)
         } finally {
             testScope.cancel()

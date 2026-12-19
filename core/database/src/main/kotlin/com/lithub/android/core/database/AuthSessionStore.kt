@@ -28,6 +28,9 @@ data class StoredAccount(
     val host: String = DEFAULT_HOST,
     val apiBaseUrl: String = DEFAULT_API_BASE_URL,
     val webBaseUrl: String = DEFAULT_WEB_BASE_URL,
+    val refreshToken: String? = null,
+    val accessTokenExpiresAtEpochMs: Long? = null,
+    val oauthClientId: String? = null,
 ) {
     val normalizedHost: String
         get() = normalizeHostKey(host)
@@ -163,6 +166,9 @@ object MultiAccountStoreLogic {
             host = StoredAccount.normalizeHostKey(account.host),
             apiBaseUrl = account.apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL },
             webBaseUrl = account.webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL },
+            refreshToken = account.refreshToken?.trim()?.takeIf { it.isNotEmpty() },
+            accessTokenExpiresAtEpochMs = account.accessTokenExpiresAtEpochMs?.takeIf { it > 0L },
+            oauthClientId = account.oauthClientId?.trim()?.takeIf { it.isNotEmpty() },
         )
 
         val existingIndex = state.accounts.indexOfFirst { it.accountKey == normalized.accountKey }
@@ -243,6 +249,9 @@ object MultiAccountStoreLogic {
                 b64Encode(account.host.ifBlank { StoredAccount.DEFAULT_HOST }),
                 b64Encode(account.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }),
                 b64Encode(account.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }),
+                b64Encode(account.refreshToken.orEmpty()),
+                account.accessTokenExpiresAtEpochMs?.takeIf { it > 0L }?.toString().orEmpty(),
+                b64Encode(account.oauthClientId.orEmpty()),
             ).joinToString(FIELD_SEP)
         }
     }
@@ -275,6 +284,21 @@ object MultiAccountStoreLogic {
             } else {
                 StoredAccount.DEFAULT_WEB_BASE_URL
             }
+            val refreshToken = if (parts.size >= 11) {
+                b64Decode(parts[10])?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val accessTokenExpiresAtEpochMs = if (parts.size >= 12) {
+                parts[11].toLongOrNull()?.takeIf { it > 0L }
+            } else {
+                null
+            }
+            val oauthClientId = if (parts.size >= 13) {
+                b64Decode(parts[12])?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
             StoredAccount(
                 login = login,
                 displayName = if (hasDisplayName) rawDisplayName else null,
@@ -284,6 +308,9 @@ object MultiAccountStoreLogic {
                 host = host,
                 apiBaseUrl = apiBaseUrl,
                 webBaseUrl = webBaseUrl,
+                refreshToken = refreshToken,
+                accessTokenExpiresAtEpochMs = accessTokenExpiresAtEpochMs,
+                oauthClientId = oauthClientId,
             )
         }
     }
