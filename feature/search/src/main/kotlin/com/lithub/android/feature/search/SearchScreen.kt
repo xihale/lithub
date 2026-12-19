@@ -235,60 +235,72 @@ fun SearchCodeScreen(
         ) {
             ZenAutoHideHeader(
                 state = chromeState,
-                forceHidden = isSearchMode,
+                forceVisible = isSearchMode,
             ) {
-                Column {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    LitHubScreenHeader(title = "Explore")
-                    Spacer(modifier = Modifier.height(2.dp))
-                }
-            }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AnimatedVisibility(
+                        visible = !isSearchMode,
+                        enter = LitHubMotion.expandEnter(),
+                        exit = LitHubMotion.collapseExit(),
+                    ) {
+                        Column {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LitHubScreenHeader(title = "Explore")
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                    }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = if (isSearchMode) 10.dp else 0.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SearchInputBar(
-                    query = uiState.query,
-                    parsedQuery = parsedQuery,
-                    isFocused = isSearchFocused,
-                    placeholder = if (isSearchMode) {
-                        uiState.activeScope.placeholder
-                    } else {
-                        "Search GitHub…"
-                    },
-                    onQueryChange = viewModel::onQueryChange,
-                    onFocusChanged = { isSearchFocused = it },
-                    onSearchSubmit = {
-                        dismissKeyboard()
-                        viewModel.submitQuery(uiState.query)
-                    },
-                    onClear = viewModel::clearQuery,
-                    modifier = Modifier.weight(1f),
-                )
-                AnimatedVisibility(
-                    visible = isSearchMode,
-                    enter = fadeIn(motionScheme.fastEffectsSpec()),
-                    exit = fadeOut(motionScheme.fastEffectsSpec()),
-                ) {
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = exitSearchMode)
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                    )
+                            .fillMaxWidth()
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = if (isSearchMode) 10.dp else 0.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SearchInputBar(
+                            query = uiState.query,
+                            parsedQuery = parsedQuery,
+                            isFocused = isSearchFocused,
+                            placeholder = if (isSearchMode) {
+                                uiState.activeScope.placeholder
+                            } else {
+                                "Search GitHub…"
+                            },
+                            onQueryChange = viewModel::onQueryChange,
+                            onFocusChanged = { isSearchFocused = it },
+                            onSearchSubmit = {
+                                dismissKeyboard()
+                                viewModel.submitQuery(uiState.query)
+                            },
+                            onClear = viewModel::clearQuery,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AnimatedVisibility(
+                            visible = isSearchMode,
+                            enter = fadeIn(motionScheme.fastEffectsSpec()),
+                            exit = fadeOut(motionScheme.fastEffectsSpec()),
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = exitSearchMode)
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+
+                    if (!isSearchMode) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
             }
 
@@ -414,7 +426,9 @@ fun SearchCodeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            if (isSearchMode) {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             val isPullRefreshing = if (uiState.query.isBlank()) {
                 uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
