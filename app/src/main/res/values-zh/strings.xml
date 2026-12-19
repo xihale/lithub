@@ -59,4 +59,32 @@
     <string name="download_status_failed">下载失败</string>
     <string name="download_status_failed_reason">下载失败 · %s</string>
     <string name="download_threads_badge">%d线程</string>
+
+    <!-- First-Launch Permission & Background Setup -->
+    <string name="onboarding_title">初始设置</string>
+    <string name="onboarding_subtitle">按需开启，随时可改</string>
+    <string name="onboarding_section_notifications">通知</string>
+    <string name="onboarding_notifications_title">通知</string>
+    <string name="onboarding_notifications_subtitle">提及、PR 提醒与下载进度</string>
+    <string name="onboarding_notifications_denied_hint">未授权通知</string>
+    <string name="onboarding_notifications_manage_in_settings">请在系统设置中调整</string>
+    <string name="onboarding_live_updates_title">实况通知</string>
+    <string name="onboarding_live_updates_subtitle">状态栏实时进度</string>
+    <string name="onboarding_live_updates_unavailable">当前系统不支持实况通知授权</string>
+    <string name="onboarding_section_background">后台</string>
+    <string name="onboarding_bg_sync_title">自动刷新</string>
+    <string name="onboarding_bg_sync_subtitle">定时同步通知与微件</string>
+    <string name="onboarding_bg_sync_interval_label">间隔</string>
+    <string name="onboarding_interval_15m">15m</string>
+    <string name="onboarding_interval_30m">30m</string>
+    <string name="onboarding_interval_60m">60m</string>
+    <string name="onboarding_battery_title">忽略电池优化</string>
+    <string name="onboarding_battery_subtitle">避免被省电策略中断</string>
+    <string name="onboarding_battery_manage_in_settings">请在系统设置中调整</string>
+    <string name="onboarding_section_privacy">安全</string>
+    <string name="onboarding_biometric_title">应用锁</string>
+    <string name="onboarding_biometric_subtitle">指纹或锁屏验证</string>
+    <string name="onboarding_action_finish">完成</string>
+    <string name="onboarding_action_get_started">进入</string>
+    <string name="onboarding_action_skip">跳过</string>
 </resources>

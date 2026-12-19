@@ -78,11 +78,13 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             val prefs = userPreferencesDataStore.get()
             prefs.preload()
             delay(POST_STARTUP_SYNC_DELAY_MS)
+            val onboardingCompleted = runCatching { prefs.getOnboardingCompleted() }
+                .getOrDefault(false)
             val enabled = runCatching { prefs.getBackgroundSyncEnabled() }
                 .getOrDefault(true)
             val intervalMinutes = runCatching { prefs.getBackgroundSyncIntervalMinutes() }
                 .getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
-            if (enabled) {
+            if (onboardingCompleted && enabled) {
                 syncScheduler.get().schedulePeriodicSync(
                     intervalMinutes = intervalMinutes,
                     replaceExisting = false,

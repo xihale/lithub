@@ -169,6 +169,7 @@ class UserPreferencesDataStore internal constructor(
         val ZEN_MINIMALIST_UI = booleanPreferencesKey("zen_mode_minimalist_ui")
         val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
         val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
     }
 
@@ -329,6 +330,18 @@ class UserPreferencesDataStore internal constructor(
     override val lastNotifiedTimestampMs: Flow<Long> = dataStore.data.map { prefs ->
         (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
     }.distinctUntilChanged()
+
+    override val onboardingCompleted: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }.distinctUntilChanged()
+
+    override suspend fun getOnboardingCompleted(): Boolean = onboardingCompleted.first()
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
 
     override suspend fun getBackgroundSyncEnabled(): Boolean = backgroundSyncEnabled.first()
 
@@ -824,6 +837,7 @@ class UserPreferencesDataStore internal constructor(
                 immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
                 focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
             ),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
         )
     }
 

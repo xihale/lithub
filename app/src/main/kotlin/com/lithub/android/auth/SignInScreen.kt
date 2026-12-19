@@ -576,7 +576,7 @@ fun SignInScreen(
 }
 
 @Composable
-private fun LitHubMark(modifier: Modifier = Modifier) {
+internal fun LitHubMark(modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(16.dp)

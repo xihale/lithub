@@ -25,9 +25,16 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -129,6 +136,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
+import com.lithub.android.onboarding.OnboardingSetupScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
@@ -206,6 +214,7 @@ private data class RootThemeState(
     val openLinksInCustomTabs: Boolean = true,
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
+    val onboardingCompleted: Boolean = false,
     val isLoaded: Boolean = false,
 )
 
@@ -375,6 +384,7 @@ class MainActivity : AppCompatActivity() {
                         openLinksInCustomTabs = snap.openLinksInCustomTabs,
                         defaultStartTab = snap.defaultStartTab,
                         zenMode = snap.zenMode,
+                        onboardingCompleted = snap.onboardingCompleted,
                         isLoaded = true,
                     )
                 } ?: RootThemeState(themeMode = ThemeMode.LIGHT)
@@ -393,6 +403,7 @@ class MainActivity : AppCompatActivity() {
                         openLinksInCustomTabs = snap.openLinksInCustomTabs,
                         defaultStartTab = snap.defaultStartTab,
                         zenMode = snap.zenMode,
+                        onboardingCompleted = snap.onboardingCompleted,
                         isLoaded = true,
                     )
                 }.distinctUntilChanged()
@@ -454,6 +465,7 @@ class MainActivity : AppCompatActivity() {
                             screenshotEvents = screenshotEvents,
                             openLinksInCustomTabs = themeState.openLinksInCustomTabs,
                             defaultStartTab = themeState.defaultStartTab,
+                            onboardingCompleted = themeState.onboardingCompleted,
                             hasLoadedPrefs = themeState.isLoaded,
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                         )
@@ -481,6 +493,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false) == true) {
+            intent.removeExtra(DEBUG_EXTRA_SHOW_ONBOARDING)
+            lifecycleScope.launch {
+                userPreferencesDataStore.get().setOnboardingCompleted(false)
+            }
+            return
+        }
         val uri = intent?.data ?: return
         if (uri.scheme == "lithub" && uri.host == "oauth" && uri.path?.startsWith("/callback") == true) {
             val code = uri.getQueryParameter("code")
@@ -512,6 +531,10 @@ class MainActivity : AppCompatActivity() {
         val parsedRoute = GitHubDeepLinkParser.parse(uri.toString()) ?: return
         intent.data = null
         _pendingDeepLinkRoute.value = parsedRoute
+    }
+
+    private companion object {
+        const val DEBUG_EXTRA_SHOW_ONBOARDING = "debug_show_onboarding"
     }
 }
 
@@ -559,6 +582,7 @@ private fun LitHubApp(
     screenshotEvents: SharedFlow<Unit>,
     openLinksInCustomTabs: Boolean,
     defaultStartTab: String,
+    onboardingCompleted: Boolean,
     hasLoadedPrefs: Boolean,
     onConsumeDeepLink: () -> Unit,
 ) {
@@ -567,7 +591,7 @@ private fun LitHubApp(
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
 
-    ReportDrawnWhen { authState !is AuthState.Restoring }
+    ReportDrawnWhen { (hasLoadedPrefs && !onboardingCompleted) || authState !is AuthState.Restoring }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
     var startingAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -599,49 +623,79 @@ private fun LitHubApp(
     }
 
     val screenKey = when {
+        !hasLoadedPrefs -> "restoring"
+        !onboardingCompleted -> "onboarding"
         isAddingAccount -> "add-account"
         authState is AuthState.Restoring -> "restoring"
         authState is AuthState.SignedIn -> "signed-in"
         else -> "signed-out"
     }
 
-    when (screenKey) {
-        "restoring" -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            )
-        }
+    val reducedMotion = LitHubTheme.reducedMotion
+    AnimatedContent(
+        targetState = screenKey,
+        contentKey = { it },
+        transitionSpec = {
+            if (!reducedMotion &&
+                initialState == "onboarding" &&
+                (targetState == "signed-in" || targetState == "signed-out")
+            ) {
+                ContentTransform(
+                    targetContentEnter = slideInHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 10 } +
+                        fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
+                    initialContentExit = slideOutHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { -it / 14 } +
+                        scaleOut(targetScale = 0.97f, animationSpec = LitHubMotion.DefaultFloatSpatialSpec) +
+                        fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                    sizeTransform = null,
+                )
+            } else {
+                LitHubMotion.skeletonToContentTransform()
+            }
+        },
+        label = "root-screen-transition",
+    ) { currentScreenKey ->
+        when (currentScreenKey) {
+            "restoring" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                )
+            }
 
-        "signed-in" -> {
-            LitHubAppShell(
-                repository = repository,
-                pendingDeepLinkRoute = pendingDeepLinkRoute,
-                screenshotEvents = screenshotEvents,
-                openLinksInCustomTabs = openLinksInCustomTabs,
-                defaultStartTab = defaultStartTab,
-                hasLoadedPrefs = hasLoadedPrefs,
-                onConsumeDeepLink = onConsumeDeepLink,
-                onAddAccount = {
-                    startingAccountKey = activeAccountKey
-                    isAddingAccount = true
-                },
-            )
-        }
+            "onboarding" -> {
+                OnboardingSetupScreen()
+            }
 
-        "add-account" -> {
-            SignInScreen(
-                isAddingAccount = true,
-                onCancelAddAccount = {
-                    isAddingAccount = false
-                    startingAccountKey = null
-                },
-            )
-        }
+            "signed-in" -> {
+                LitHubAppShell(
+                    repository = repository,
+                    pendingDeepLinkRoute = pendingDeepLinkRoute,
+                    screenshotEvents = screenshotEvents,
+                    openLinksInCustomTabs = openLinksInCustomTabs,
+                    defaultStartTab = defaultStartTab,
+                    hasLoadedPrefs = hasLoadedPrefs,
+                    onConsumeDeepLink = onConsumeDeepLink,
+                    onAddAccount = {
+                        startingAccountKey = activeAccountKey
+                        isAddingAccount = true
+                    },
+                )
+            }
 
-        else -> {
-            SignInScreen()
+            "add-account" -> {
+                SignInScreen(
+                    isAddingAccount = true,
+                    onCancelAddAccount = {
+                        isAddingAccount = false
+                        startingAccountKey = null
+                    },
+                )
+            }
+
+            else -> {
+                SignInScreen()
+            }
         }
     }
 }

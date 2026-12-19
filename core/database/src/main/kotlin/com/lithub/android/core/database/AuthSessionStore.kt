@@ -340,6 +340,7 @@ data class RootThemeSnapshot(
     val openLinksInCustomTabs: Boolean = true,
     val defaultStartTab: String = "TODAY",
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
+    val onboardingCompleted: Boolean = false,
 )
 
 data class ProfilePrefsSnapshot(
@@ -457,6 +458,8 @@ interface UserPreferencesStore : AuthSessionStore {
         get() = kotlinx.coroutines.flow.flowOf(true)
     val sniDisguiseEnabled: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(true)
+    val onboardingCompleted: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setCodeTheme(theme: CodeTheme)
     suspend fun setDynamicColor(enabled: Boolean) {}
@@ -474,6 +477,8 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setAppLanguageTag(tag: String) {}
     suspend fun setDohEnabled(enabled: Boolean) {}
     suspend fun setSniDisguiseEnabled(enabled: Boolean) {}
+    suspend fun getOnboardingCompleted(): Boolean = false
+    suspend fun setOnboardingCompleted(completed: Boolean) {}
     suspend fun getWidgetRepo(widgetId: Int): String? = null
     suspend fun setWidgetRepo(widgetId: Int, repoFullName: String?) {}
     suspend fun getViewerStarListsCacheJson(): String? = null

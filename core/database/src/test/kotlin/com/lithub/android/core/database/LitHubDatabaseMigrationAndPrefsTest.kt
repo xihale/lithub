@@ -76,15 +76,18 @@ class LitHubDatabaseMigrationAndPrefsTest {
             val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
             // Defaults
+            assertFalse(store.getOnboardingCompleted())
             assertTrue(store.getBackgroundSyncEnabled())
             assertEquals(30, store.getBackgroundSyncIntervalMinutes())
             assertEquals(0L, store.getLastNotifiedTimestampMs())
 
             // Update and verify clamping
+            store.setOnboardingCompleted(true)
             store.setBackgroundSyncEnabled(false)
             store.setBackgroundSyncIntervalMinutes(5)
             store.setLastNotifiedTimestampMs(1_700_000_000_000L)
 
+            assertTrue(store.onboardingCompleted.first())
             assertFalse(store.backgroundSyncEnabled.first())
             assertEquals(15, store.backgroundSyncIntervalMinutes.first())
             assertEquals(1_700_000_000_000L, store.lastNotifiedTimestampMs.first())

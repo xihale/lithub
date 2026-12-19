@@ -59,4 +59,32 @@
     <string name="download_status_failed">Download failed</string>
     <string name="download_status_failed_reason">Failed · %s</string>
     <string name="download_threads_badge">%d threads</string>
+
+    <!-- First-Launch Permission & Background Setup -->
+    <string name="onboarding_title">Setup</string>
+    <string name="onboarding_subtitle">Enable only what you need</string>
+    <string name="onboarding_section_notifications">Notifications</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_subtitle">Mentions, PRs &amp; downloads</string>
+    <string name="onboarding_notifications_denied_hint">Permission denied</string>
+    <string name="onboarding_notifications_manage_in_settings">Adjust in system settings</string>
+    <string name="onboarding_live_updates_title">Live Updates</string>
+    <string name="onboarding_live_updates_subtitle">Ongoing status bar progress</string>
+    <string name="onboarding_live_updates_unavailable">Not supported on this system</string>
+    <string name="onboarding_section_background">Background</string>
+    <string name="onboarding_bg_sync_title">Auto-refresh</string>
+    <string name="onboarding_bg_sync_subtitle">Periodic sync &amp; widgets</string>
+    <string name="onboarding_bg_sync_interval_label">Interval</string>
+    <string name="onboarding_interval_15m">15m</string>
+    <string name="onboarding_interval_30m">30m</string>
+    <string name="onboarding_interval_60m">60m</string>
+    <string name="onboarding_battery_title">Unrestricted battery</string>
+    <string name="onboarding_battery_subtitle">Keep scheduled sync reliable</string>
+    <string name="onboarding_battery_manage_in_settings">Adjust in system settings</string>
+    <string name="onboarding_section_privacy">Security</string>
+    <string name="onboarding_biometric_title">App lock</string>
+    <string name="onboarding_biometric_subtitle">Biometric or device PIN</string>
+    <string name="onboarding_action_finish">Done</string>
+    <string name="onboarding_action_get_started">Continue</string>
+    <string name="onboarding_action_skip">Skip</string>
 </resources>
