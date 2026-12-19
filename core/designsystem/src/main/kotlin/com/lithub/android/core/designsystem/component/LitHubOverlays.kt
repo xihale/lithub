@@ -25,10 +25,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.BoxScope
@@ -89,6 +93,7 @@ import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 
 /**
  * Unified container color for modals, sheets, dialogs, menus, popups, and refresh indicators:
@@ -537,6 +542,15 @@ fun LitHubModalBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
+                .then(
+                    if (LocalZenStatusBarHidden.current) {
+                        Modifier.consumeWindowInsets(
+                            WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .nestedScroll(downwardDismissNestedScroll),
             content = content,
         )
@@ -646,7 +660,7 @@ fun LitHubAlertDialog(
  */
 @Composable
 fun SyncOverlayZenStatusBar(
-    hideStatusBar: Boolean = LitHubTheme.zenMode.enabled,
+    hideStatusBar: Boolean = LocalZenStatusBarHidden.current,
 ) {
     val view = LocalView.current
     DisposableEffect(view, hideStatusBar) {

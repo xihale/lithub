@@ -24,11 +24,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +88,7 @@ import com.lithub.android.core.designsystem.theme.AmoledBlack
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 import com.lithub.android.core.designsystem.theme.ThingsDarkCanvas
 import com.lithub.android.core.designsystem.theme.ThingsLightCodeWell
 import com.lithub.android.core.designsystem.theme.ThingsLightPrimaryInk
@@ -310,6 +316,15 @@ fun LitHubImageViewerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (LocalZenStatusBarHidden.current) {
+                        Modifier.consumeWindowInsets(
+                            WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(baseBgColor.copy(alpha = scrimAlpha)),
         ) {
             ZoomableImageCanvas(

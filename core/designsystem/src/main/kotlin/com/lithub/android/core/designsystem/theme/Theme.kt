@@ -37,6 +37,7 @@ val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
 val LocalThemeContrast = staticCompositionLocalOf { ThemeContrast.STANDARD }
 val LocalPureBlackDarkMode = staticCompositionLocalOf { false }
 val LocalZenMode = staticCompositionLocalOf { ZenModeConfig.Default }
+val LocalZenStatusBarHidden = staticCompositionLocalOf { false }
 
 private object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit

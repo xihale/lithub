@@ -4,6 +4,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 
 /**
  * Unified Things 3 × MD3E filter chip with crisp `surfaceContainerLowest` + `1.dp` `outlineVariant`
@@ -172,6 +175,17 @@ fun LitHubOutlinedTextField(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun defaultLitHubTopAppBarWindowInsets(): WindowInsets {
+    val defaultInsets = TopAppBarDefaults.windowInsets
+    return if (LocalZenStatusBarHidden.current) {
+        defaultInsets.only(WindowInsetsSides.Horizontal)
+    } else {
+        defaultInsets
+    }
+}
+
 /**
  * Unified Things 3 × MD3E top app bar with calm `background` container and scrolled container
  * colors matching [LitHubScreenHeader] and `DESIGN.md`.
@@ -183,7 +197,7 @@ fun LitHubTopAppBar(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = defaultLitHubTopAppBarWindowInsets(),
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -216,7 +230,7 @@ fun LitHubTopAppBar(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = defaultLitHubTopAppBarWindowInsets(),
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     LitHubTopAppBar(

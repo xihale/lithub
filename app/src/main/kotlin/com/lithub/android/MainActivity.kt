@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -148,6 +149,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalZenMode
+import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
@@ -429,8 +431,21 @@ class MainActivity : AppCompatActivity() {
                         themeState.svgDarkModeAdaptation,
                     ),
                     LocalZenMode provides themeState.zenMode,
+                    LocalZenStatusBarHidden provides themeState.zenMode.enabled,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (themeState.zenMode.enabled) {
+                                    Modifier.consumeWindowInsets(
+                                        WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
                         LitHubApp(
                             authRepository = authRepository,
                             repository = repository,
@@ -1401,7 +1416,7 @@ private fun LitHubAppShell(
         }
 
         val topSafeInsets = if (zenMode.enabled) {
-            WindowInsets.statusBars.only(WindowInsetsSides.Top)
+            WindowInsets(0, 0, 0, 0)
         } else {
             WindowInsets.statusBars
                 .union(WindowInsets.displayCutout)
