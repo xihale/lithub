@@ -29,7 +29,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -85,6 +85,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,6 +95,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -187,6 +189,7 @@ import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1194,7 +1197,6 @@ private fun LitHubAppShell(
                                             selected = selected,
                                             onClick = {
                                                 if (!selected) {
-                                                    if (hapticFeedbackEnabled) haptics.segmentTick()
                                                     selectTab(tab)
                                                 }
                                             },
@@ -1572,11 +1574,66 @@ private fun KeepAliveTopLevelTabs(
     mountedTabs.add(selectedTab)
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
+    val reducedMotion = LitHubTheme.reducedMotion
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    var lastDisplayedTab by remember { mutableStateOf(selectedTab) }
+    var outgoingTab by remember { mutableStateOf<TopLevelTab?>(null) }
+    var transitionDirection by remember { mutableIntStateOf(0) }
+    val slideProgress = remember { Animatable(1f) }
+    val alphaProgress = remember { Animatable(1f) }
+
+    val hasPendingSwitch = lastDisplayedTab != selectedTab
+    val effectiveOutgoingTab = if (hasPendingSwitch) lastDisplayedTab else outgoingTab
+    val effectiveDirection = if (hasPendingSwitch) {
+        if (selectedTab.ordinal >= lastDisplayedTab.ordinal) 1 else -1
+    } else {
+        transitionDirection
+    }
+
+    LaunchedEffect(selectedTab, reducedMotion) {
+        val fromTab = lastDisplayedTab
+        if (fromTab == selectedTab) return@LaunchedEffect
+        val dir = if (selectedTab.ordinal >= fromTab.ordinal) 1 else -1
+        outgoingTab = fromTab
+        transitionDirection = dir
+        lastDisplayedTab = selectedTab
+        if (reducedMotion) {
+            slideProgress.snapTo(1f)
+            alphaProgress.snapTo(0f)
+            alphaProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = LitHubMotion.FastFloatEffectsSpec,
+            )
+        } else {
+            slideProgress.snapTo(0f)
+            alphaProgress.snapTo(0f)
+            coroutineScope {
+                launch {
+                    slideProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = LitHubMotion.DefaultFloatSpatialSpec,
+                    )
+                }
+                launch {
+                    alphaProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = LitHubMotion.DefaultFloatEffectsSpec,
+                    )
+                }
+            }
+        }
+        outgoingTab = null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds(),
+    ) {
         mountedTabs.forEach { tab ->
             key(tab) {
                 val isSelected = tab == selectedTab
+                val isOutgoing = !isSelected && tab == effectiveOutgoingTab
                 val tabLifecycleOwner = remember { TabLifecycleOwner() }
 
                 DisposableEffect(parentLifecycleOwner, isSelected) {
@@ -1597,17 +1654,47 @@ private fun KeepAliveTopLevelTabs(
                     }
                 }
 
-                val tabAlpha by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = LitHubMotion.FastFloatEffectsSpec,
-                    label = "top-level-tab-alpha",
-                )
-
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .zIndex(if (isSelected) 1f else 0f)
-                        .graphicsLayer { alpha = tabAlpha }
+                        .zIndex(
+                            when {
+                                isSelected -> 1f
+                                isOutgoing -> 0f
+                                else -> -1f
+                            },
+                        )
+                        .graphicsLayer {
+                            val slide = if (hasPendingSwitch) {
+                                if (reducedMotion) 1f else 0f
+                            } else {
+                                slideProgress.value
+                            }
+                            val progressAlpha = if (hasPendingSwitch) 0f else alphaProgress.value
+                            val width = size.width
+                            when {
+                                isSelected -> {
+                                    alpha = progressAlpha
+                                    translationX = if (reducedMotion || effectiveDirection == 0) {
+                                        0f
+                                    } else {
+                                        effectiveDirection * width * 0.22f * (1f - slide)
+                                    }
+                                }
+                                isOutgoing -> {
+                                    alpha = (1f - progressAlpha * 1.5f).coerceIn(0f, 1f)
+                                    translationX = if (reducedMotion || effectiveDirection == 0) {
+                                        0f
+                                    } else {
+                                        -effectiveDirection * width * 0.14f * slide
+                                    }
+                                }
+                                else -> {
+                                    alpha = 0f
+                                    translationX = 0f
+                                }
+                            }
+                        }
                         .background(backgroundColor)
                         .focusProperties { canFocus = isSelected }
                         .then(
