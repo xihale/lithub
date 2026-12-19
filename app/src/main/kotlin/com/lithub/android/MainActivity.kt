@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -819,6 +820,11 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     } else {
         "https://github.com/${key.owner}/${key.repo}/releases/tag/${key.tag}"
     }
+    is LitHubRoute.Search -> if (key.query.isNullOrBlank()) {
+        "https://github.com/search"
+    } else {
+        "https://github.com/search?q=${Uri.encode(key.query)}"
+    }
     else -> null
 }
 
@@ -917,11 +923,12 @@ private fun LitHubAppShell(
                     clearDetailStack()
                     selectTab(TopLevelTab.INBOX)
                 }
-                LitHubRoute.Explore,
-                is LitHubRoute.Search,
-                -> {
+                LitHubRoute.Explore -> {
                     clearDetailStack()
                     selectTab(TopLevelTab.EXPLORE)
+                }
+                is LitHubRoute.Search -> {
+                    pushDetail(route)
                 }
                 LitHubRoute.Profile -> {
                     clearDetailStack()
@@ -959,8 +966,8 @@ private fun LitHubAppShell(
     val onOpenDiff = remember(pushDetail) {
         { repoFullName: String, number: Int -> pushDetail(LitHubRoute.DiffReview(repoFullName, number)) }
     }
-    val onOpenSearch = remember(selectTab) {
-        { selectTab(TopLevelTab.EXPLORE) }
+    val onOpenSearch = remember(pushDetail) {
+        { pushDetail(LitHubRoute.Search()) }
     }
     val onOpenUser = remember(pushDetail) {
         { username: String ->
@@ -1098,8 +1105,7 @@ private fun LitHubAppShell(
                 val hasMod = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
                 when {
                     hasMod && keyEvent.key == Key.K -> {
-                        clearDetailStack()
-                        selectTab(TopLevelTab.EXPLORE)
+                        pushDetail(LitHubRoute.Search())
                         true
                     }
                     hasMod && keyEvent.key == Key.One -> {
@@ -1270,6 +1276,14 @@ private fun LitHubAppShell(
                     }
                 }
             }
+        }
+
+        val topSafeInsets = if (zenMode.enabled) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Top)
         }
 
         val detailNavDisplay: @Composable (Modifier) -> Unit = { navModifier ->
@@ -1464,16 +1478,28 @@ private fun LitHubAppShell(
                             )
                         }
                     }
+                    entry<LitHubRoute.Search> { route ->
+                        DetailScreenContainer {
+                            SearchScreen(
+                                initialQuery = route.query,
+                                autoFocusSearch = route.query.isNullOrBlank(),
+                                isStandaloneSearch = true,
+                                onBack = popBack,
+                                onOpenRepo = onOpenRepo,
+                                onOpenPr = onOpenPr,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenCommit = onOpenCommit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(topSafeInsets)
+                                    .navigationBarsPadding()
+                                    .imePadding(),
+                            )
+                        }
+                    }
                 },
             )
-        }
-
-        val topSafeInsets = if (zenMode.enabled) {
-            WindowInsets(0, 0, 0, 0)
-        } else {
-            WindowInsets.statusBars
-                .union(WindowInsets.displayCutout)
-                .only(WindowInsetsSides.Top)
         }
 
         if (isExpandedWidth) {

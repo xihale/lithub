@@ -54,27 +54,27 @@ object SearchQueryParser {
     val qualifierSpecs: List<SearchQualifierSpec> = listOf(
         SearchQualifierSpec(
             canonicalKey = "repo",
-            aliases = listOf("repo", "repository"),
+            aliases = listOf("repo", "repository", "r"),
             description = "Search within a repository",
             example = "owner/name",
             valueSuggestions = emptyList(),
         ),
         SearchQualifierSpec(
             canonicalKey = "org",
-            aliases = listOf("org", "organization"),
+            aliases = listOf("org", "organization", "o"),
             description = "Filter by organization",
             example = "google",
             valueSuggestions = listOf("google", "JetBrains", "android", "square", "openai", "microsoft"),
         ),
         SearchQualifierSpec(
             canonicalKey = "user",
-            aliases = listOf("user"),
-            description = "Filter by owner or user",
+            aliases = listOf("user", "owner", "u"),
+            description = "Search within a user or org",
             example = "torvalds",
         ),
         SearchQualifierSpec(
             canonicalKey = "language",
-            aliases = listOf("language", "lang"),
+            aliases = listOf("language", "lang", "l"),
             description = "Filter by programming language",
             example = "kotlin",
             scopes = setOf(SearchScope.REPOSITORIES, SearchScope.CODE, SearchScope.USERS),
@@ -82,7 +82,7 @@ object SearchQueryParser {
         ),
         SearchQualifierSpec(
             canonicalKey = "topic",
-            aliases = listOf("topic"),
+            aliases = listOf("topic", "t"),
             description = "Filter repositories by topic",
             example = "android",
             scopes = setOf(SearchScope.REPOSITORIES),
@@ -98,23 +98,23 @@ object SearchQueryParser {
         ),
         SearchQualifierSpec(
             canonicalKey = "stars",
-            aliases = listOf("stars", "star"),
+            aliases = listOf("stars", "star", "s"),
             description = "Filter by star count",
-            example = ">1000",
+            example = ">1k",
             scopes = setOf(SearchScope.REPOSITORIES),
-            valueSuggestions = listOf(">100", ">1000", ">5000", ">10000"),
+            valueSuggestions = listOf(">100", ">1k", ">5k", ">10k"),
         ),
         SearchQualifierSpec(
             canonicalKey = "forks",
-            aliases = listOf("forks", "fork"),
+            aliases = listOf("forks", "fork", "f"),
             description = "Filter by fork count",
             example = ">100",
             scopes = setOf(SearchScope.REPOSITORIES),
-            valueSuggestions = listOf(">50", ">100", ">500", ">1000"),
+            valueSuggestions = listOf(">50", ">100", ">500", ">1k"),
         ),
         SearchQualifierSpec(
             canonicalKey = "author",
-            aliases = listOf("author"),
+            aliases = listOf("author", "by"),
             description = "Filter by author",
             example = "octocat",
             scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.COMMITS),
@@ -128,7 +128,7 @@ object SearchQueryParser {
         ),
         SearchQualifierSpec(
             canonicalKey = "label",
-            aliases = listOf("label"),
+            aliases = listOf("label", "lbl"),
             description = "Filter by label",
             example = "bug",
             scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
@@ -136,14 +136,14 @@ object SearchQueryParser {
         ),
         SearchQualifierSpec(
             canonicalKey = "path",
-            aliases = listOf("path"),
+            aliases = listOf("path", "p"),
             description = "Filter code by file path",
             example = "src/main",
             scopes = setOf(SearchScope.CODE),
         ),
         SearchQualifierSpec(
             canonicalKey = "extension",
-            aliases = listOf("extension", "ext"),
+            aliases = listOf("extension", "ext", "e"),
             description = "Filter code by file extension",
             example = "kt",
             scopes = setOf(SearchScope.CODE),
@@ -174,6 +174,8 @@ object SearchQueryParser {
             }
         }
     }
+
+    private val colonFreeAliasToSpec: Map<String, SearchQualifierSpec> = aliasToSpec.filterKeys { it.length >= 2 }
 
     private val languageAliases: Map<String, String> = mapOf(
         "kt" to "kotlin",
@@ -242,7 +244,12 @@ object SearchQueryParser {
 
     private val repoSlugRegex = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
     private val handleRegex = Regex("""^@?[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$""")
-    private val numericRangeRegex = Regex("""^(?:[<>]=?|=)?\d+(?:\.\.\d+|\.\.\*)?$""")
+    private val bareHandleRegex = Regex("""^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$""")
+    private val topicShorthandRegex = Regex("""^[A-Za-z][A-Za-z0-9-]{1,49}$""")
+    private val extensionShorthandRegex = Regex("""^\*\.([A-Za-z0-9]{1,10})$""")
+    private val countTokenRegex = Regex("""^([<>]=?|=)?(\d+(?:\.\d+)?)([kKmM])?$""")
+    private val starShorthandRegex = Regex("""^([<>]=?)(\d+(?:\.\d+)?)([kKmM])?$""")
+    private val numericRangeRegex = Regex("""^(?:[<>]=?|=)?\d+(?:\.\d+)?[kKmM]?(?:\.\.(?:\d+(?:\.\d+)?[kKmM]?|\*))?$""")
     private val safeValueRegex = Regex("""^[A-Za-z0-9_./+@-]+$""")
 
     private data class RawToken(
@@ -271,6 +278,7 @@ object SearchQueryParser {
 
         val qualifiers = mutableListOf<ParsedSearchQualifier>()
         val normalizedParts = mutableListOf<String>()
+        val seenQualifierTokens = mutableSetOf<String>()
         val freeTextParts = mutableListOf<String>()
 
         var i = 0
@@ -279,7 +287,19 @@ object SearchQueryParser {
             val explicit = tryParseExplicitQualifier(token)
             if (explicit != null) {
                 qualifiers.add(explicit)
-                normalizedParts.add(explicit.canonicalToken)
+                if (seenQualifierTokens.add(explicit.canonicalToken.lowercase())) {
+                    normalizedParts.add(explicit.canonicalToken)
+                }
+                i += 1
+                continue
+            }
+
+            val shorthand = tryParseShorthandQualifier(token)
+            if (shorthand != null) {
+                qualifiers.add(shorthand)
+                if (seenQualifierTokens.add(shorthand.canonicalToken.lowercase())) {
+                    normalizedParts.add(shorthand.canonicalToken)
+                }
                 i += 1
                 continue
             }
@@ -288,7 +308,9 @@ object SearchQueryParser {
                 val colonFree = tryParseColonFreeQualifier(token, tokens[i + 1], rawQuery)
                 if (colonFree != null) {
                     qualifiers.add(colonFree)
-                    normalizedParts.add(colonFree.canonicalToken)
+                    if (seenQualifierTokens.add(colonFree.canonicalToken.lowercase())) {
+                        normalizedParts.add(colonFree.canonicalToken)
+                    }
                     i += 2
                     continue
                 }
@@ -329,13 +351,31 @@ object SearchQueryParser {
     }
 
     /**
+     * Returns true when the last token is an incomplete qualifier prefix (e.g. `"user:"`,
+     * `"aaa user:"`, `"aaa user："`, `"@"`, `"#"`, `"*."`).
+     */
+    fun hasIncompleteTrailingQualifier(rawQuery: String): Boolean {
+        val trimmed = rawQuery.trim()
+        if (trimmed.isEmpty()) return false
+        val tokens = tokenize(trimmed)
+        val last = tokens.lastOrNull()?.text ?: return false
+        val unsigned = last.removePrefix("-")
+        if (unsigned == "@" || unsigned == "#" || unsigned == "*.") return true
+        val colonIdx = findColonIndex(last)
+        if (colonIdx <= 0 || colonIdx != last.lastIndex) return false
+        val cleanKey = last.substring(0, colonIdx).removePrefix("-").lowercase()
+        return cleanKey in aliasToSpec
+    }
+
+    /**
      * Computes live contextual suggestions for the active token being typed at the end
-     * of the query — works both with `:` (`lang:ko`) and without `:` (`lang` or `lang ko`).
+     * of the query — works both with `:`/`：` (`lang:ko`) and without `:` (`lang` or `lang ko`).
      */
     fun suggest(
         rawQuery: String,
         activeScope: SearchScope,
         recentRepoSlugs: List<String> = emptyList(),
+        recentOwners: List<String> = emptyList(),
     ): List<SearchSuggestionItem> {
         if (rawQuery.isBlank()) return emptyList()
 
@@ -349,8 +389,8 @@ object SearchQueryParser {
         if (endsWithSpace) {
             val bareKey = lastToken.text.removePrefix("-").lowercase()
             val negated = lastToken.text.startsWith("-")
-            val spec = aliasToSpec[bareKey]
-            if (spec != null && !lastToken.text.contains(':')) {
+            val spec = colonFreeAliasToSpec[bareKey]
+            if (spec != null && findColonIndex(lastToken.text) < 0) {
                 return buildValueSuggestions(
                     spec = spec,
                     valuePrefix = "",
@@ -358,18 +398,19 @@ object SearchQueryParser {
                     replaceStart = lastToken.start,
                     replaceEnd = rawQuery.length,
                     recentRepoSlugs = recentRepoSlugs,
+                    recentOwners = recentOwners,
                 )
             }
             return emptyList()
         }
 
-        // Case 2: User typed `key:partialValue` (with colon)
-        val colonIdx = lastToken.text.indexOf(':')
+        // Case 2: User typed `key:partialValue` (with ASCII or full-width colon)
+        val colonIdx = findColonIndex(lastToken.text)
         if (colonIdx > 0) {
             val rawKey = lastToken.text.substring(0, colonIdx)
             val negated = rawKey.startsWith("-")
             val cleanKey = rawKey.removePrefix("-").lowercase()
-            val valuePrefix = lastToken.text.substring(colonIdx + 1)
+            val valuePrefix = lastToken.text.substring(colonIdx + 1).removePrefix("@")
             val spec = aliasToSpec[cleanKey] ?: return emptyList()
             return buildValueSuggestions(
                 spec = spec,
@@ -378,24 +419,89 @@ object SearchQueryParser {
                 replaceStart = lastToken.start,
                 replaceEnd = lastToken.end,
                 recentRepoSlugs = recentRepoSlugs,
+                recentOwners = recentOwners,
             )
+        }
+
+        // Case 2b: Symbol shorthands `@owner`, `#topic`, `*.ext`
+        val rawLast = lastToken.text
+        val lastNegated = rawLast.startsWith("-")
+        val unsignedLast = rawLast.removePrefix("-")
+        val symPrefix = if (lastNegated) "-" else ""
+        if (unsignedLast.startsWith("@")) {
+            val needle = unsignedLast.removePrefix("@").lowercase()
+            return recentOwners
+                .distinctBy { it.lowercase() }
+                .filter { needle.isEmpty() || it.lowercase().contains(needle) }
+                .take(6)
+                .map { owner ->
+                    SearchSuggestionItem(
+                        id = "shorthand:user:$owner",
+                        label = "$symPrefix@$owner",
+                        description = "Search within $owner",
+                        insertText = "$symPrefix@$owner",
+                        replaceStart = lastToken.start,
+                        replaceEnd = lastToken.end,
+                        appendSpace = true,
+                        isQualifierKey = false,
+                    )
+                }
+        }
+        if (unsignedLast.startsWith("#") && (unsignedLast.length == 1 || unsignedLast[1].isLetter())) {
+            val needle = unsignedLast.removePrefix("#").lowercase()
+            val topicValues = qualifierSpecs.firstOrNull { it.canonicalKey == "topic" }?.valueSuggestions.orEmpty()
+            return topicValues
+                .filter { needle.isEmpty() || it.lowercase().contains(needle) }
+                .take(6)
+                .map { topic ->
+                    SearchSuggestionItem(
+                        id = "shorthand:topic:$topic",
+                        label = "$symPrefix#$topic",
+                        description = "Filter repositories by topic",
+                        insertText = "$symPrefix#$topic",
+                        replaceStart = lastToken.start,
+                        replaceEnd = lastToken.end,
+                        appendSpace = true,
+                        isQualifierKey = false,
+                    )
+                }
+        }
+        if (unsignedLast.startsWith("*.")) {
+            val needle = unsignedLast.removePrefix("*.").lowercase()
+            val extValues = qualifierSpecs.firstOrNull { it.canonicalKey == "extension" }?.valueSuggestions.orEmpty()
+            return extValues
+                .filter { needle.isEmpty() || it.lowercase().startsWith(needle) }
+                .take(6)
+                .map { ext ->
+                    SearchSuggestionItem(
+                        id = "shorthand:ext:$ext",
+                        label = "$symPrefix*.$ext",
+                        description = "Filter code by file extension",
+                        insertText = "$symPrefix*.$ext",
+                        replaceStart = lastToken.start,
+                        replaceEnd = lastToken.end,
+                        appendSpace = true,
+                        isQualifierKey = false,
+                    )
+                }
         }
 
         // Case 3: Previous token was a colon-free qualifier keyword and user is typing its value, e.g. "lang kot" or "is op"
         if (tokens.size >= 2) {
             val prevToken = tokens[tokens.size - 2]
-            if (!prevToken.text.contains(':')) {
+            if (findColonIndex(prevToken.text) < 0) {
                 val negated = prevToken.text.startsWith("-")
                 val prevKey = prevToken.text.removePrefix("-").lowercase()
-                val prevSpec = aliasToSpec[prevKey]
+                val prevSpec = colonFreeAliasToSpec[prevKey]
                 if (prevSpec != null) {
                     val valueSuggestions = buildValueSuggestions(
                         spec = prevSpec,
-                        valuePrefix = lastToken.text,
+                        valuePrefix = lastToken.text.removePrefix("@"),
                         negated = negated,
                         replaceStart = prevToken.start,
                         replaceEnd = lastToken.end,
                         recentRepoSlugs = recentRepoSlugs,
+                        recentOwners = recentOwners,
                     )
                     if (valueSuggestions.isNotEmpty()) {
                         return valueSuggestions
@@ -446,6 +552,7 @@ object SearchQueryParser {
                 replaceStart = lastToken.start,
                 replaceEnd = lastToken.end,
                 recentRepoSlugs = recentRepoSlugs,
+                recentOwners = recentOwners,
             ).take(4)
             results.addAll(valueItems)
         }
@@ -460,12 +567,15 @@ object SearchQueryParser {
         replaceStart: Int,
         replaceEnd: Int,
         recentRepoSlugs: List<String>,
+        recentOwners: List<String>,
     ): List<SearchSuggestionItem> {
         val prefix = if (negated) "-" else ""
         val needle = valuePrefix.trim().lowercase()
 
         val candidates: List<String> = when (spec.canonicalKey) {
-            "repo" -> recentRepoSlugs.distinct()
+            "repo" -> recentRepoSlugs.distinctBy { it.lowercase() }
+            "user", "author", "assignee" -> recentOwners.distinctBy { it.lowercase() }
+            "org" -> (recentOwners + spec.valueSuggestions).distinctBy { it.lowercase() }
             else -> spec.valueSuggestions
         }
 
@@ -490,8 +600,16 @@ object SearchQueryParser {
         }
     }
 
+    private fun findColonIndex(text: String): Int {
+        for (idx in text.indices) {
+            val c = text[idx]
+            if (c == ':' || c == '：') return idx
+        }
+        return -1
+    }
+
     private fun tryParseExplicitQualifier(token: RawToken): ParsedSearchQualifier? {
-        val colonIdx = token.text.indexOf(':')
+        val colonIdx = findColonIndex(token.text)
         if (colonIdx <= 0 || colonIdx == token.text.lastIndex) return null
         val rawKey = token.text.substring(0, colonIdx)
         val negated = rawKey.startsWith("-")
@@ -513,17 +631,89 @@ object SearchQueryParser {
         )
     }
 
+    private fun tryParseShorthandQualifier(token: RawToken): ParsedSearchQualifier? {
+        val text = token.text
+        if (text.length < 2 || text.first() == '"') return null
+        val negated = text.startsWith("-")
+        val unsigned = text.removePrefix("-")
+        if (unsigned.length < 2) return null
+
+        // `@owner` -> `user:owner`
+        if (unsigned.startsWith("@")) {
+            val handle = unsigned.removePrefix("@")
+            if (handle.length >= 2 && bareHandleRegex.matches(handle)) {
+                return ParsedSearchQualifier(
+                    key = "user",
+                    value = handle,
+                    negated = negated,
+                    rawText = text,
+                    startIndex = token.start,
+                    endIndex = token.end,
+                    inferredWithoutColon = true,
+                )
+            }
+            return null
+        }
+
+        // `#topic` -> `topic:topic` (must start with letter so `#123` issue numbers stay untouched)
+        if (unsigned.startsWith("#")) {
+            val topic = unsigned.removePrefix("#")
+            if (topicShorthandRegex.matches(topic)) {
+                return ParsedSearchQualifier(
+                    key = "topic",
+                    value = topic.lowercase(),
+                    negated = negated,
+                    rawText = text,
+                    startIndex = token.start,
+                    endIndex = token.end,
+                    inferredWithoutColon = true,
+                )
+            }
+            return null
+        }
+
+        // `*.kt` -> `extension:kt`
+        val extMatch = extensionShorthandRegex.matchEntire(unsigned)
+        if (extMatch != null) {
+            return ParsedSearchQualifier(
+                key = "extension",
+                value = extMatch.groupValues[1].lowercase(),
+                negated = negated,
+                rawText = text,
+                startIndex = token.start,
+                endIndex = token.end,
+                inferredWithoutColon = true,
+            )
+        }
+
+        // `>1k`, `>=500`, `<100` -> `stars:>1000`, etc.
+        if (starShorthandRegex.matches(unsigned)) {
+            val normalizedCount = normalizeCountValue(unsigned) ?: return null
+            return ParsedSearchQualifier(
+                key = "stars",
+                value = normalizedCount,
+                negated = negated,
+                rawText = text,
+                startIndex = token.start,
+                endIndex = token.end,
+                inferredWithoutColon = true,
+            )
+        }
+
+        return null
+    }
+
     private fun tryParseColonFreeQualifier(
         keyToken: RawToken,
         valueToken: RawToken,
         rawQuery: String,
     ): ParsedSearchQualifier? {
-        if (keyToken.text.contains(':') || valueToken.text.contains(':')) return null
+        if (findColonIndex(keyToken.text) >= 0 || findColonIndex(valueToken.text) >= 0) return null
         if (valueToken.text.startsWith("-")) return null
 
         val negated = keyToken.text.startsWith("-")
         val cleanKey = keyToken.text.removePrefix("-").lowercase()
-        val spec = aliasToSpec[cleanKey] ?: return null
+        val spec = colonFreeAliasToSpec[cleanKey] ?: return null
         val rawValue = valueToken.text
 
         val normalizedValue = normalizeColonFreeValue(spec.canonicalKey, rawValue) ?: return null
@@ -539,11 +729,45 @@ object SearchQueryParser {
         )
     }
 
+    private fun stripOuterQuotes(raw: String): String =
+        if (raw.length >= 2 && raw.first() == '"' && raw.last() == '"') {
+            raw.substring(1, raw.length - 1).trim()
+        } else {
+            raw
+        }
+
+    private fun normalizeCountValue(rawValue: String): String? {
+        val match = countTokenRegex.matchEntire(rawValue)
+        if (match == null) {
+            return if (numericRangeRegex.matches(rawValue)) rawValue else null
+        }
+        val op = match.groupValues[1].ifEmpty { ">=" }
+        val num = match.groupValues[2].toDoubleOrNull() ?: return null
+        val suffix = match.groupValues[3].lowercase()
+        val multiplier = when (suffix) {
+            "k" -> 1_000.0
+            "m" -> 1_000_000.0
+            else -> 1.0
+        }
+        val scaled = (num * multiplier).toLong()
+        return "$op$scaled"
+    }
+
     private fun normalizeValue(canonicalKey: String, rawValue: String): String? {
-        val lower = rawValue.lowercase()
+        val unquoted = stripOuterQuotes(rawValue)
+        if (unquoted.isBlank()) return null
+        val lower = unquoted.lowercase()
         return when (canonicalKey) {
-            "language" -> languageAliases[lower] ?: rawValue
-            "stars", "forks" -> if (rawValue.all { it.isDigit() }) ">=$rawValue" else rawValue
+            "language" -> languageAliases[lower] ?: unquoted
+            "stars", "forks" -> normalizeCountValue(unquoted) ?: unquoted
+            "user", "org", "author", "assignee" -> unquoted.removePrefix("@").trimEnd('/').ifBlank { null }
+            "repo" -> unquoted
+                .removePrefix("https://github.com/")
+                .removePrefix("http://github.com/")
+                .removePrefix("github.com/")
+                .trimEnd('/')
+                .ifBlank { null }
+            "topic" -> lower
             else -> rawValue
         }
     }
@@ -557,10 +781,7 @@ object SearchQueryParser {
             "is" -> if (lower in validIsValues) lower else null
             "type" -> if (lower in validTypeValues) lower else null
             "in" -> if (lower in validInValues) lower else null
-            "stars", "forks" -> {
-                if (!numericRangeRegex.matches(rawValue)) return null
-                if (rawValue.all { it.isDigit() }) ">=$rawValue" else rawValue
-            }
+            "stars", "forks" -> normalizeCountValue(rawValue)
             "org", "user", "author", "assignee" -> {
                 val cleaned = rawValue.removePrefix("@")
                 if (handleRegex.matches(cleaned) && cleaned.length >= 2) cleaned else null

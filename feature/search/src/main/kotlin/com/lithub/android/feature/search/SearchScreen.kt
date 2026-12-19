@@ -64,12 +64,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -144,6 +148,10 @@ fun SearchScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    initialQuery: String? = null,
+    autoFocusSearch: Boolean = false,
+    isStandaloneSearch: Boolean = false,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -153,6 +161,10 @@ fun SearchScreen(
         onUserClick = onUserClick,
         onIssueClick = onIssueClick,
         onOpenCommit = onOpenCommit,
+        initialQuery = initialQuery,
+        autoFocusSearch = autoFocusSearch,
+        isStandaloneSearch = isStandaloneSearch,
+        onBack = onBack,
         modifier = modifier,
         viewModel = viewModel,
     )
@@ -166,6 +178,10 @@ fun SearchCodeScreen(
     onUserClick: (String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    initialQuery: String? = null,
+    autoFocusSearch: Boolean = false,
+    isStandaloneSearch: Boolean = false,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -174,21 +190,73 @@ fun SearchCodeScreen(
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
     val haptics = LocalHapticFeedback.current
     val motionScheme = MaterialTheme.motionScheme
     var isSearchFocused by remember { mutableStateOf(false) }
     var showTopicPickerSheet by remember { mutableStateOf(false) }
-    val isSearchMode = isSearchFocused || uiState.query.isNotBlank()
+    var hasAppliedInitialQuery by rememberSaveable { mutableStateOf(false) }
+    val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.query.isNotBlank()
     val parsedQuery = remember(uiState.query) { SearchQueryParser.parse(uiState.query) }
-    val recentRepoSlugs = remember(uiState.trendingRepos) {
-        uiState.trendingRepos.map { "${it.owner}/${it.name}" }
+    val recentRepoSlugs = remember(uiState.trendingRepos, uiState.searchHistory) {
+        buildList {
+            for (entry in uiState.searchHistory) {
+                SearchQueryParser.parse(entry.query).qualifiers
+                    .filter { it.key == "repo" && !it.negated }
+                    .forEach { add(it.value) }
+            }
+            for (repo in uiState.trendingRepos) {
+                add("${repo.owner}/${repo.name}")
+            }
+        }.distinctBy { it.lowercase() }.take(20)
     }
-    val liveSuggestions = remember(uiState.query, uiState.activeScope, recentRepoSlugs) {
+    val recentOwners = remember(uiState.trendingRepos, uiState.searchHistory) {
+        buildList {
+            for (entry in uiState.searchHistory) {
+                val parsed = SearchQueryParser.parse(entry.query)
+                parsed.qualifiers
+                    .filter { (it.key == "user" || it.key == "org") && !it.negated }
+                    .forEach { add(it.value) }
+                parsed.qualifiers
+                    .filter { it.key == "repo" && !it.negated }
+                    .forEach { q ->
+                        val owner = q.value.substringBefore('/', "")
+                        if (owner.isNotBlank()) add(owner)
+                    }
+            }
+            for (repo in uiState.trendingRepos) {
+                if (repo.owner.isNotBlank()) add(repo.owner)
+            }
+        }.distinctBy { it.lowercase() }.take(20)
+    }
+    val liveSuggestions = remember(uiState.query, uiState.activeScope, recentRepoSlugs, recentOwners) {
         SearchQueryParser.suggest(
             rawQuery = uiState.query,
             activeScope = uiState.activeScope,
             recentRepoSlugs = recentRepoSlugs,
+            recentOwners = recentOwners,
         )
+    }
+
+    LaunchedEffect(isStandaloneSearch) {
+        if (!isStandaloneSearch) {
+            viewModel.ensureDiscoveryLoaded()
+        }
+    }
+
+    LaunchedEffect(initialQuery) {
+        if (!hasAppliedInitialQuery && !initialQuery.isNullOrBlank()) {
+            hasAppliedInitialQuery = true
+            viewModel.submitQuery(initialQuery)
+        }
+    }
+
+    LaunchedEffect(autoFocusSearch) {
+        if (autoFocusSearch) {
+            withFrameNanos { }
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
     }
 
     val dismissKeyboard: () -> Unit = {
@@ -198,11 +266,15 @@ fun SearchCodeScreen(
 
     val exitSearchMode: () -> Unit = {
         dismissKeyboard()
-        viewModel.clearQuery()
+        if (isStandaloneSearch && onBack != null) {
+            onBack()
+        } else {
+            viewModel.clearQuery()
+        }
     }
 
     LitHubBackHandler(
-        enabled = isSearchMode,
+        enabled = !isStandaloneSearch && isSearchMode,
         onBack = exitSearchMode,
     )
 
@@ -270,6 +342,7 @@ fun SearchCodeScreen(
                             } else {
                                 "Search GitHub…"
                             },
+                            focusRequester = searchFocusRequester,
                             onQueryChange = viewModel::onQueryChange,
                             onFocusChanged = { isSearchFocused = it },
                             onSearchSubmit = {
@@ -305,7 +378,7 @@ fun SearchCodeScreen(
             }
 
             AnimatedVisibility(
-                visible = isSearchFocused && liveSuggestions.isNotEmpty(),
+                visible = (isSearchFocused || isStandaloneSearch) && liveSuggestions.isNotEmpty(),
                 enter = LitHubMotion.expandEnter(),
                 exit = LitHubMotion.collapseExit(),
             ) {
@@ -368,10 +441,12 @@ fun SearchCodeScreen(
                         userTarget = parsedQuery.directUserTarget,
                         onOpenRepo = { owner, name ->
                             dismissKeyboard()
+                            viewModel.recordCurrentSearchHistory()
                             onOpenRepo(owner, name)
                         },
                         onOpenUser = { login ->
                             dismissKeyboard()
+                            viewModel.recordCurrentSearchHistory()
                             onUserClick(login)
                         },
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -436,7 +511,7 @@ fun SearchCodeScreen(
                 uiState.isLoading && uiState.hasSearched
             }
 
-            if (isSearchFocused && uiState.query.isBlank()) {
+            if ((isSearchFocused || isStandaloneSearch) && uiState.query.isBlank()) {
                 SearchFocusPane(
                     searchHistory = uiState.searchHistory,
                     activeScope = uiState.activeScope,
@@ -507,20 +582,33 @@ fun SearchCodeScreen(
                     } else {
                         ActiveSearchResultsPane(
                             uiState = uiState,
+                            parsedQuery = parsedQuery,
                             onRetry = viewModel::retrySearch,
-                            onClearQuery = exitSearchMode,
+                            onClearQuery = {
+                                if (isStandaloneSearch) {
+                                    viewModel.clearQuery()
+                                    runCatching { searchFocusRequester.requestFocus() }
+                                    keyboardController?.show()
+                                } else {
+                                    exitSearchMode()
+                                }
+                            },
+                            onSwitchScope = viewModel::selectScope,
                             onLoadMore = viewModel::loadNextPage,
                             onOpenRepo = { owner, name ->
                                 dismissKeyboard()
+                                viewModel.recordCurrentSearchHistory()
                                 onOpenRepo(owner, name)
                             },
                             onUserClick = { login ->
                                 dismissKeyboard()
+                                viewModel.recordCurrentSearchHistory()
                                 onUserClick(login)
                             },
                             onIssueClick = { issue ->
                                 dismissKeyboard()
                                 if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
+                                    viewModel.recordCurrentSearchHistory()
                                     onIssueClick(issue.owner, issue.repo, issue.number)
                                 } else {
                                     coroutineScope.launch {
@@ -530,12 +618,14 @@ fun SearchCodeScreen(
                             },
                             onOpenPr = { repoFullName, number ->
                                 dismissKeyboard()
+                                viewModel.recordCurrentSearchHistory()
                                 onOpenPr(repoFullName, number)
                             },
                             onOpenCommit = { commit ->
                                 dismissKeyboard()
                                 val parts = commit.repoFullName.split("/")
                                 if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                    viewModel.recordCurrentSearchHistory()
                                     if (onOpenCommit != null) {
                                         onOpenCommit(parts[0], parts[1], commit.sha)
                                     } else {
@@ -643,6 +733,7 @@ private fun SearchInputBar(
     onSearchSubmit: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
@@ -731,6 +822,7 @@ private fun SearchInputBar(
                     keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(focusRequester)
                         .onFocusChanged { onFocusChanged(it.isFocused) },
                 )
             }
@@ -1261,6 +1353,8 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+private const val MAX_VISIBLE_SEARCH_HISTORY = 6
+
 @Composable
 private fun SearchFocusPane(
     searchHistory: ImmutableList<SearchHistoryEntry>,
@@ -1272,12 +1366,26 @@ private fun SearchFocusPane(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val visibleHistory = remember(searchHistory) { searchHistory.take(MAX_VISIBLE_SEARCH_HISTORY) }
+    val shortOperators = remember {
+        listOf(
+            "@user" to "@",
+            "#topic" to "#",
+            ">1k" to ">1k ",
+            "*.kt" to "*.",
+            "r:" to "r:",
+            "u:" to "u:",
+            "l:" to "l:",
+            "s:" to "s:",
+            "by:" to "by:",
+        )
+    }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (searchHistory.isNotEmpty()) {
+        if (visibleHistory.isNotEmpty()) {
             item(key = "focus-section-recent", contentType = "section-header") {
                 LitHubSectionHeader(
                     title = "Recent Searches",
@@ -1296,7 +1404,7 @@ private fun SearchFocusPane(
             }
             item(key = "focus-recent-card", contentType = "recent-list") {
                 LitHubGroupedCard {
-                    searchHistory.forEachIndexed { index, entry ->
+                    visibleHistory.forEachIndexed { index, entry ->
                         val scopeLabel = remember(entry.scope) {
                             SearchScope.entries
                                 .firstOrNull { it.name.equals(entry.scope, ignoreCase = true) }
@@ -1349,8 +1457,48 @@ private fun SearchFocusPane(
                                 )
                             }
                         }
-                        if (index < searchHistory.lastIndex) {
+                        if (index < visibleHistory.lastIndex) {
                             LitHubHairlineDivider(startIndent = 46.dp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "focus-section-short-ops", contentType = "section-header") {
+            LitHubSectionHeader(
+                title = "Quick Operators",
+                modifier = Modifier.padding(top = if (visibleHistory.isNotEmpty()) 6.dp else 0.dp),
+            )
+        }
+
+        item(key = "focus-short-ops-strip", contentType = "short-ops") {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(shortOperators, key = { it.first }) { (label, insert) ->
+                    Surface(
+                        onClick = { onSelectQualifier(insert) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = LitHubMonoMetaTextStyle.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -1360,7 +1508,7 @@ private fun SearchFocusPane(
         item(key = "focus-section-qualifiers", contentType = "section-header") {
             LitHubSectionHeader(
                 title = "Search Syntax · ${activeScope.label}",
-                modifier = Modifier.padding(top = if (searchHistory.isNotEmpty()) 6.dp else 0.dp),
+                modifier = Modifier.padding(top = 6.dp),
                 trailing = {
                     Text(
                         text = "No ':' needed",
@@ -1412,8 +1560,29 @@ private fun SearchFocusPane(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val shortHints = remember(spec.canonicalKey) {
+                                when (spec.canonicalKey) {
+                                    "user" -> "u:, @"
+                                    "repo" -> "r:"
+                                    "org" -> "o:"
+                                    "language" -> "l:"
+                                    "topic" -> "t:, #"
+                                    "stars" -> "s:, >1k"
+                                    "forks" -> "f:"
+                                    "author" -> "by:"
+                                    "label" -> "lbl:"
+                                    "path" -> "p:"
+                                    "extension" -> "ext:, e:, *.kt"
+                                    else -> null
+                                }
+                            }
                             Text(
-                                text = "e.g. ${spec.canonicalKey} ${spec.example}",
+                                text = buildString {
+                                    append("e.g. ${spec.canonicalKey} ${spec.example}")
+                                    if (shortHints != null) {
+                                        append(" · $shortHints")
+                                    }
+                                },
                                 style = LitHubMonoMetaTextStyle.copy(
                                     fontSize = 11.5.sp,
                                     color = extended.textTertiary,
@@ -2251,8 +2420,10 @@ private fun ExploreDiscoveryFeed(
 @Composable
 private fun ActiveSearchResultsPane(
     uiState: SearchUiState,
+    parsedQuery: ParsedSearchQuery,
     onRetry: () -> Unit,
     onClearQuery: () -> Unit,
+    onSwitchScope: (SearchScope) -> Unit,
     onLoadMore: () -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
@@ -2338,10 +2509,24 @@ private fun ActiveSearchResultsPane(
                     }
                     SearchScope.USERS -> {
                         if (uiState.users.isEmpty() && uiState.hasSearched) {
+                            val scopedOwner = parsedQuery.qualifiers
+                                .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
+                                ?.value
+                            val suggestReposScope = scopedOwner != null && parsedQuery.freeText.isNotBlank()
                             ScopeEmptyResult(
                                 scopeName = if (uiState.organizationsOnly) "organizations" else "users",
                                 query = uiState.query,
-                                onClearQuery = onClearQuery,
+                                subtitleOverride = if (suggestReposScope) {
+                                    "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? Try searching Repositories instead."
+                                } else {
+                                    null
+                                },
+                                actionLabel = if (suggestReposScope) "Search in Repos" else "Clear search",
+                                onAction = if (suggestReposScope) {
+                                    { onSwitchScope(SearchScope.REPOSITORIES) }
+                                } else {
+                                    onClearQuery
+                                },
                             )
                         } else {
                             val listState = rememberLazyListState()
@@ -3150,7 +3335,10 @@ private fun LazyListScope.paginationFooterItem(
 private fun ScopeEmptyResult(
     scopeName: String,
     query: String,
-    onClearQuery: () -> Unit,
+    onClearQuery: () -> Unit = {},
+    subtitleOverride: String? = null,
+    actionLabel: String = "Clear search",
+    onAction: () -> Unit = onClearQuery,
 ) {
     Box(
         modifier = Modifier
@@ -3160,10 +3348,11 @@ private fun ScopeEmptyResult(
     ) {
         LitHubEmptyState(
             title = "No $scopeName found",
-            subtitle = "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
+            subtitle = subtitleOverride
+                ?: "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
             icon = LitHubIcons.Search,
-            actionLabel = "Clear search",
-            onAction = onClearQuery,
+            actionLabel = actionLabel,
+            onAction = onAction,
         )
     }
 }

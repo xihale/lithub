@@ -396,6 +396,148 @@ class SearchViewModelTest {
         }
     }
 
+    @Test
+    fun searchQueryParser_normalizesUserQualifierVariantsAndFullWidthColon() {
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user:bbb").normalizedQuery)
+        assertEquals("user:bbb aaa", SearchQueryParser.parse("user:bbb aaa").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user bbb").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user:@bbb").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user：bbb").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa owner:bbb").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa owner:@bbb").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user:\"bbb\"").normalizedQuery)
+        assertEquals("博客 user:xihale", SearchQueryParser.parse("博客 user：xihale").normalizedQuery)
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa user:bbb user:bbb").normalizedQuery)
+        assertEquals(
+            "repo:square/okhttp cache",
+            SearchQueryParser.parse("repo:https://github.com/square/okhttp/ cache").normalizedQuery,
+        )
+
+        val scoped = SearchQueryParser.parse("aaa user:bbb")
+        assertEquals("aaa", scoped.freeText)
+        assertEquals(1, scoped.qualifiers.size)
+        assertEquals("user", scoped.qualifiers.first().key)
+        assertEquals("bbb", scoped.qualifiers.first().value)
+        assertNull(scoped.directUserTarget)
+    }
+
+    @Test
+    fun searchQueryParser_detectsIncompleteTrailingQualifierAndSuggestsRecentOwners() {
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("user:"))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("aaa user:"))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("aaa user："))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("aaa repo:"))
+        assertFalse(SearchQueryParser.hasIncompleteTrailingQualifier("aaa user:bbb"))
+        assertFalse(SearchQueryParser.hasIncompleteTrailingQualifier("aaa"))
+        assertFalse(SearchQueryParser.hasIncompleteTrailingQualifier("aaa foo:"))
+
+        val ownerSuggestions = SearchQueryParser.suggest(
+            rawQuery = "aaa user:b",
+            activeScope = SearchScope.REPOSITORIES,
+            recentOwners = listOf("bbb", "android", "square"),
+        )
+        assertTrue(ownerSuggestions.any { it.insertText == "user:bbb" })
+        assertFalse(ownerSuggestions.any { it.insertText == "user:square" })
+
+        val fullWidthSuggestions = SearchQueryParser.suggest(
+            rawQuery = "aaa user：",
+            activeScope = SearchScope.REPOSITORIES,
+            recentOwners = listOf("xihale", "google"),
+        )
+        assertTrue(fullWidthSuggestions.any { it.insertText == "user:xihale" })
+    }
+
+    @Test
+    fun searchViewModel_skipsIncompleteTrailingQualifierAndSupportsLazyDiscovery() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(
+                repository = repo,
+                scope = testScope,
+                searchDebounceMs = 0L,
+                autoLoadDiscovery = false,
+            )
+            assertNull(repo.lastTrendingQuery)
+            assertNull(repo.lastTopicsQuery)
+
+            vm.onQueryChange("aaa user:")
+            delay(30)
+            assertNull(repo.lastRepoPagedQuery)
+            assertTrue(vm.uiState.value.searchHistory.isEmpty())
+
+            vm.onQueryChange("aaa user:@bbb")
+            awaitIdle { !vm.uiState.value.isLoading && repo.lastRepoPagedQuery == "aaa user:bbb" }
+            assertEquals("aaa user:bbb", repo.lastRepoPagedQuery)
+            // Typing/debouncing alone must NOT pollute search history
+            assertTrue(vm.uiState.value.searchHistory.isEmpty())
+
+            // Clicking a result records the current normalized search
+            vm.recordCurrentSearchHistory()
+            awaitIdle { vm.uiState.value.searchHistory.isNotEmpty() }
+            assertEquals("aaa user:bbb", vm.uiState.value.searchHistory.firstOrNull()?.query)
+
+            vm.ensureDiscoveryLoaded()
+            awaitIdle { repo.lastTrendingQuery != null && repo.lastTopicsQuery != null }
+            assertEquals(SearchViewModel.TRENDING_QUERY, repo.lastTrendingQuery)
+            assertEquals(SearchViewModel.FEATURED_TOPICS_QUERY, repo.lastTopicsQuery)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun searchQueryParser_supportsShortOperatorsAndSymbolSuggestions() {
+        // Symbol shorthands: @owner, #topic, >count(k/m), *.ext
+        assertEquals("aaa user:bbb", SearchQueryParser.parse("aaa @bbb").normalizedQuery)
+        assertEquals("aaa -user:bbb", SearchQueryParser.parse("aaa -@bbb").normalizedQuery)
+        assertEquals("user:torvalds", SearchQueryParser.parse("@torvalds").normalizedQuery)
+        assertEquals("torvalds", SearchQueryParser.parse("@torvalds").directUserTarget)
+        assertEquals("topic:android", SearchQueryParser.parse("#android").normalizedQuery)
+        assertEquals("fix #123", SearchQueryParser.parse("fix #123").normalizedQuery)
+        assertEquals("kotlin stars:>1000", SearchQueryParser.parse("kotlin >1k").normalizedQuery)
+        assertEquals("kotlin stars:>=1500", SearchQueryParser.parse("kotlin >=1.5k").normalizedQuery)
+        assertEquals("compose stars:>2000000", SearchQueryParser.parse("compose >2m").normalizedQuery)
+        assertEquals("extension:kt flow", SearchQueryParser.parse("*.kt flow").normalizedQuery)
+        assertEquals("email a@b.com", SearchQueryParser.parse("email a@b.com").normalizedQuery)
+        assertEquals("\"@literal\"", SearchQueryParser.parse("\"@literal\"").normalizedQuery)
+
+        // Short colon aliases work with ':' and '：'
+        assertEquals(
+            "repo:square/okhttp language:kotlin stars:>5000",
+            SearchQueryParser.parse("r:square/okhttp l:kt s:>5k").normalizedQuery,
+        )
+        assertEquals(
+            "user:xihale topic:compose author:octocat label:bug path:src/main extension:rs",
+            SearchQueryParser.parse("u:xihale t:compose by:octocat lbl:bug p:src/main e:rs").normalizedQuery,
+        )
+        assertEquals("user:xihale", SearchQueryParser.parse("u：xihale").normalizedQuery)
+
+        // Safety guard: single-letter words without ':' must NOT be rewritten
+        assertEquals("l kotlin u bob s 100", SearchQueryParser.parse("l kotlin u bob s 100").normalizedQuery)
+        assertTrue(SearchQueryParser.parse("l kotlin u bob s 100").qualifiers.isEmpty())
+
+        // Incomplete symbol prefixes are blocked from auto-search
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("@"))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("aaa @"))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("#"))
+        assertTrue(SearchQueryParser.hasIncompleteTrailingQualifier("*."))
+
+        // Live suggestions for @, #, *.
+        val atSuggestions = SearchQueryParser.suggest(
+            rawQuery = "aaa @x",
+            activeScope = SearchScope.REPOSITORIES,
+            recentOwners = listOf("xihale", "google"),
+        )
+        assertTrue(atSuggestions.any { it.insertText == "@xihale" })
+
+        val hashSuggestions = SearchQueryParser.suggest("#an", SearchScope.REPOSITORIES)
+        assertTrue(hashSuggestions.any { it.insertText == "#android" })
+
+        val extSuggestions = SearchQueryParser.suggest("*.k", SearchScope.CODE)
+        assertTrue(extSuggestions.any { it.insertText == "*.kt" })
+    }
+
     private suspend fun awaitIdle(predicate: () -> Boolean) {
         repeat(50) {
             if (predicate()) return

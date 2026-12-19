@@ -321,6 +321,7 @@ class SearchViewModel private constructor(
     private val repository: LitHubRepository,
     private val externalScope: CoroutineScope?,
     private val searchDebounceMs: Long,
+    autoLoadDiscovery: Boolean,
 ) : ViewModel() {
 
     @Inject
@@ -328,6 +329,7 @@ class SearchViewModel private constructor(
         repository = repository,
         externalScope = null,
         searchDebounceMs = SEARCH_DEBOUNCE_MS,
+        autoLoadDiscovery = false,
     )
 
     private val vmScope: CoroutineScope
@@ -343,11 +345,20 @@ class SearchViewModel private constructor(
     private var topicSearchJob: Job? = null
     private var loadMoreTopicsJob: Job? = null
     private var topicCatalogPage: Int = 1
+    private var discoveryStarted: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
 
     init {
         observeSearchHistory()
+        if (autoLoadDiscovery) {
+            ensureDiscoveryLoaded()
+        }
+    }
+
+    fun ensureDiscoveryLoaded() {
+        if (discoveryStarted) return
+        discoveryStarted = true
         loadTrendingRepos()
         loadFeaturedTopics()
     }
@@ -380,19 +391,30 @@ class SearchViewModel private constructor(
             clearQuery()
             return
         }
+        val resolvedScope = when {
+            targetScope != null -> targetScope
+            forceReposScope -> SearchScope.REPOSITORIES
+            else -> _uiState.value.activeScope
+        }
         _uiState.update { state ->
-            val resolvedScope = when {
-                targetScope != null -> targetScope
-                forceReposScope -> SearchScope.REPOSITORIES
-                else -> state.activeScope
-            }
             state.copy(
                 query = trimmed,
                 activeScope = resolvedScope,
                 errorMessage = null,
             )
         }
-        scheduleSearch(debounceMs = 0L)
+        scheduleSearch(debounceMs = 0L, recordHistory = true)
+    }
+
+    fun recordCurrentSearchHistory() {
+        val snapshot = _uiState.value
+        val trimmed = snapshot.query.trim()
+        if (!isSearchableQuery(trimmed)) return
+        val effectiveQuery = SearchQueryParser.parse(trimmed).normalizedQuery.ifBlank { trimmed }
+        if (effectiveQuery.length < MIN_HISTORY_QUERY_LENGTH) return
+        vmScope.launch {
+            repository.recordSearchHistory(query = effectiveQuery, scope = snapshot.activeScope.name)
+        }
     }
 
     fun selectHistoryEntry(entry: SearchHistoryEntry) {
@@ -702,7 +724,7 @@ class SearchViewModel private constructor(
         val activeQuery = current.query.trim()
         val scope = current.activeScope
         val pagination = current.paginationByScope[scope] ?: ScopePaginationState()
-        if (activeQuery.isEmpty() || current.isLoading || pagination.isLoadingMore || !pagination.hasNextPage) {
+        if (!isSearchableQuery(activeQuery) || current.isLoading || pagination.isLoadingMore || !pagination.hasNextPage) {
             return
         }
 
@@ -834,10 +856,17 @@ class SearchViewModel private constructor(
         }
     }
 
-    private fun isSearchableQuery(trimmed: String): Boolean =
-        trimmed.isNotEmpty() && !(trimmed.endsWith(":") && !trimmed.contains(" "))
+    internal fun isSearchableQuery(trimmed: String): Boolean {
+        if (trimmed.isEmpty()) return false
+        if (SearchQueryParser.hasIncompleteTrailingQualifier(trimmed)) return false
+        if ((trimmed.endsWith(":") || trimmed.endsWith("：")) && !trimmed.contains(" ")) return false
+        return true
+    }
 
-    private fun scheduleSearch(debounceMs: Long) {
+    private fun scheduleSearch(
+        debounceMs: Long,
+        recordHistory: Boolean = false,
+    ) {
         searchJob?.cancel()
         loadMoreJob?.cancel()
         val snapshot = _uiState.value
@@ -865,7 +894,7 @@ class SearchViewModel private constructor(
                 )
             }
 
-            if (effectiveQuery.length >= MIN_HISTORY_QUERY_LENGTH) {
+            if (recordHistory && effectiveQuery.length >= MIN_HISTORY_QUERY_LENGTH) {
                 repository.recordSearchHistory(query = effectiveQuery, scope = scope.name)
             }
 
@@ -1125,10 +1154,12 @@ class SearchViewModel private constructor(
             repository: LitHubRepository,
             scope: CoroutineScope,
             searchDebounceMs: Long = 0L,
+            autoLoadDiscovery: Boolean = true,
         ): SearchViewModel = SearchViewModel(
             repository = repository,
             externalScope = scope,
             searchDebounceMs = searchDebounceMs,
+            autoLoadDiscovery = autoLoadDiscovery,
         )
     }
 }
