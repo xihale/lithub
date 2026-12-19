@@ -732,6 +732,7 @@ fun TodayScreen(
 
         LitHubPredictiveBackContainer(
             enabled = followingFeedState.isOpen,
+            dismissHandlesExit = true,
             onBack = viewModel::closeFollowingFeed,
         ) {
             AnimatedContent(
@@ -1626,10 +1627,6 @@ private fun NewIssueSheetContent(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onCancel,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -1799,10 +1796,6 @@ private fun CreateRepoSheetContent(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onCancel,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -1982,10 +1975,6 @@ private fun FollowingFeedFilterSheetContent(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onDismiss,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

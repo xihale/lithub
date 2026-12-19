@@ -546,10 +546,6 @@ fun RepoDiscussionsSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onBack,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

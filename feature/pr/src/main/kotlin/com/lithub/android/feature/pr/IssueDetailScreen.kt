@@ -908,10 +908,6 @@ private fun EditIssueBottomSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = { if (!isSaving) onDismiss() },
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

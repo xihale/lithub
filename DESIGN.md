@@ -155,7 +155,7 @@ Built on a strict **`4dp` / `4px` baseline grid**.
 - **Skeleton → Content:** Crossfade `fadeIn(150ms)` + `fadeOut(80ms)`, unclipped size.
 - **Tab / Segment Switch:** Same-level uses `fadeIn(110ms)` + `scaleIn(0.985 → 1.0)`; directional uses `±width/22` slide + fade.
 - **Screen Push / Pop:** Incoming slides `±width/5` + fade; outgoing detail recedes `∓width/10` + `scale(0.97)` + fade.
-- **1:1 Predictive Back:** Linear `140ms` tracking (`scale 1.0 → 0.88`, `slide ±12% width`, `fadeOut 90ms delayed 50ms`) with transform origin biased opposite the swiped edge (`0.85` for left edge, `0.15` for right edge).
+- **1:1 Predictive Back:** Unified linear `140ms` rounded-card tracking (`scale 1.0 → 0.90`, `slide ±8% width`, `24dp` corner radius, `12dp` shadow elevation, `0.14` scrim fade) with transform origin biased opposite the swiped edge (`0.85` for left edge, `0.15` for right edge), respecting `reducedMotion`.
 
 ---
 

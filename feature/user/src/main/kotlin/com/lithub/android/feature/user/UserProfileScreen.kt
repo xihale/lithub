@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
@@ -147,14 +148,11 @@ fun UserProfileScreen(
     val selectedGist = uiState.selectedGist
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LitHubPredictiveBackContainer(
+        LitHubBackHandler(
             enabled = canReturnFromSocial && selectedGist == null,
             onBack = { viewModel.closeSocialSubview() },
-            showScrim = false,
-            maxScaleDelta = 0.06f,
-            maxShiftDp = 18.dp,
-            maxCornerRadius = 24.dp,
-        ) {
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
@@ -439,10 +437,6 @@ fun UserProfileScreen(
             LitHubPredictiveBackContainer(
                 enabled = true,
                 onBack = viewModel::dismissGist,
-                showScrim = false,
-                maxScaleDelta = 0.06f,
-                maxShiftDp = 18.dp,
-                maxCornerRadius = 24.dp,
             ) {
                 GistDetailScreen(
                     gist = selectedGist,

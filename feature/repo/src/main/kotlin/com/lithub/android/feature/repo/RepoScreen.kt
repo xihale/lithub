@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
@@ -612,8 +613,22 @@ fun RepoOverviewScreen(
     }
 
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
+        val willDismissSubpage = when (activeSubpage) {
+            RepoActiveSubpage.NONE -> false
+            RepoActiveSubpage.CODE ->
+                uiState.codeBrowser.selectedFile == null && uiState.codeBrowser.currentPath.isEmpty()
+            RepoActiveSubpage.COMMITS -> uiState.commitsSheet.selectedCommitSha == null
+            RepoActiveSubpage.ACTIONS ->
+                uiState.actionsSheet.selectedJob == null && uiState.actionsSheet.selectedRun == null
+            else -> true
+        }
+        LitHubBackHandler(
+            enabled = activeSubpage != RepoActiveSubpage.NONE && !willDismissSubpage,
+            onBack = navigateBackFromSubpage,
+        )
         LitHubPredictiveBackContainer(
-            enabled = activeSubpage != RepoActiveSubpage.NONE,
+            enabled = willDismissSubpage,
+            dismissHandlesExit = true,
             onBack = navigateBackFromSubpage,
         ) {
             AnimatedContent(

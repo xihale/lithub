@@ -28,8 +28,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -64,6 +68,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,17 +90,20 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -113,6 +121,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
@@ -136,6 +145,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
 import com.lithub.android.onboarding.OnboardingSetupScreen
@@ -151,6 +161,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
 import com.lithub.android.core.designsystem.component.isLikelyImageUrl
+import com.lithub.android.core.designsystem.component.litHubPredictiveBackCard
 import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolveGitHubBlobToRawImageUrl
@@ -1233,20 +1244,39 @@ private fun LitHubAppShell(
         },
     ) { innerPadding ->
         val bottomBarPadding = innerPadding.calculateBottomPadding()
+        var tabBackProgress by remember { mutableFloatStateOf(0f) }
+        var tabBackIsLeftEdge by remember { mutableStateOf(true) }
+        var skipNextTabSwitchAnim by remember { mutableStateOf(false) }
+        val navTransitionKindHolder = remember { NavTransitionKindHolder() }
+        val reducedMotion = LitHubTheme.reducedMotion
 
         val tabsPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
             LitHubPredictiveBackContainer(
                 enabled = !isShowingDetail && selectedTab != TopLevelTab.TODAY,
-                onBack = { selectTab(TopLevelTab.TODAY) },
+                onBack = {
+                    if (tabBackProgress > 0.001f) {
+                        skipNextTabSwitchAnim = true
+                    }
+                    selectTab(TopLevelTab.TODAY)
+                },
                 showScrim = false,
-                maxScaleDelta = 0.05f,
-                maxShiftDp = 16.dp,
-                maxCornerRadius = 20.dp,
+                applyTransformToContent = false,
+                onProgressChanged = { p, isLeft ->
+                    tabBackProgress = p
+                    tabBackIsLeftEdge = isLeft
+                },
                 modifier = paneModifier,
             ) {
                 KeepAliveTopLevelTabs(
                     selectedTab = selectedTab,
                     saveableStateHolder = saveableStateHolder,
+                    predictiveBackProgress = { tabBackProgress },
+                    predictiveBackIsLeftEdge = { tabBackIsLeftEdge },
+                    consumeSkipNextSwitchAnim = {
+                        val shouldSkip = skipNextTabSwitchAnim
+                        skipNextTabSwitchAnim = false
+                        shouldSkip
+                    },
                 ) { tab ->
                     when (tab) {
                         TopLevelTab.TODAY -> TodayScreen(
@@ -1287,6 +1317,9 @@ private fun LitHubAppShell(
         }
 
         val detailNavDisplay: @Composable (Modifier) -> Unit = { navModifier ->
+            CompositionLocalProvider(
+                LocalNavTransitionKindHolder provides navTransitionKindHolder,
+            ) {
             NavDisplay(
                 backStack = detailBackStack,
                 onBack = popBack,
@@ -1296,20 +1329,26 @@ private fun LitHubAppShell(
                     rememberViewModelStoreNavEntryDecorator(),
                 ),
                 transitionSpec = {
+                    navTransitionKindHolder.kind = NavTransitionKind.PUSH
                     LitHubMotion.screenPushTransform(fromTabsHost = initialState.isTabsHost())
                 },
                 popTransitionSpec = {
+                    navTransitionKindHolder.kind = NavTransitionKind.POP
                     LitHubMotion.screenPopTransform(toTabsHost = targetState.isTabsHost())
                 },
                 predictivePopTransitionSpec = { swipeEdge ->
+                    navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP
                     LitHubMotion.predictivePopTransform(
                         isLeftEdge = swipeEdge == BackEventCompat.EDGE_LEFT,
                         toTabsHost = targetState.isTabsHost(),
+                        reducedMotion = reducedMotion,
                     )
                 },
                 entryProvider = entryProvider {
                     entry<TabsHostKey> {
-                        // Empty root so the tab content behind NavDisplay stays mounted and interactive.
+                        // Transparent root so the tab content behind NavDisplay stays mounted and interactive,
+                        // with a 1:1 synchronized scrim rendered during detail -> tabs pop/predictive pop.
+                        TabsHostPopScrim(reducedMotion = reducedMotion)
                     }
                     entry<LitHubRoute.Repo> { route ->
                         DetailScreenContainer {
@@ -1507,6 +1546,7 @@ private fun LitHubAppShell(
                     }
                 },
             )
+            }
         }
 
         if (isExpandedWidth) {
@@ -1598,6 +1638,9 @@ private fun LitHubAppShell(
 private fun KeepAliveTopLevelTabs(
     selectedTab: TopLevelTab,
     saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
+    predictiveBackProgress: () -> Float = { 0f },
+    predictiveBackIsLeftEdge: () -> Boolean = { true },
+    consumeSkipNextSwitchAnim: () -> Boolean = { false },
     content: @Composable (TopLevelTab) -> Unit,
 ) {
     val mountedTabs = remember { LinkedHashSet<TopLevelTab>() }
@@ -1605,6 +1648,10 @@ private fun KeepAliveTopLevelTabs(
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
     val reducedMotion = LitHubTheme.reducedMotion
+    val density = LocalDensity.current
+    val cornerRadiusPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
+    val shadowElevationPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
+    val hasTodayMounted = TopLevelTab.TODAY in mountedTabs
 
     var lastDisplayedTab by remember { mutableStateOf(selectedTab) }
     var outgoingTab by remember { mutableStateOf<TopLevelTab?>(null) }
@@ -1623,6 +1670,13 @@ private fun KeepAliveTopLevelTabs(
     LaunchedEffect(selectedTab, reducedMotion) {
         val fromTab = lastDisplayedTab
         if (fromTab == selectedTab) return@LaunchedEffect
+        if (consumeSkipNextSwitchAnim()) {
+            outgoingTab = null
+            lastDisplayedTab = selectedTab
+            slideProgress.snapTo(1f)
+            alphaProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
         val dir = if (selectedTab.ordinal >= fromTab.ordinal) 1 else -1
         outgoingTab = fromTab
         transitionDirection = dir
@@ -1664,6 +1718,7 @@ private fun KeepAliveTopLevelTabs(
             key(tab) {
                 val isSelected = tab == selectedTab
                 val isOutgoing = !isSelected && tab == effectiveOutgoingTab
+                val isTodayRevealCandidate = !isSelected && tab == TopLevelTab.TODAY && hasTodayMounted
                 val tabLifecycleOwner = remember { TabLifecycleOwner() }
 
                 DisposableEffect(parentLifecycleOwner, isSelected) {
@@ -1689,12 +1744,34 @@ private fun KeepAliveTopLevelTabs(
                         .fillMaxSize()
                         .zIndex(
                             when {
-                                isSelected -> 1f
+                                isSelected -> 2f
+                                isTodayRevealCandidate -> 1f
                                 isOutgoing -> 0f
                                 else -> -1f
                             },
                         )
                         .graphicsLayer {
+                            val backP = if (selectedTab != TopLevelTab.TODAY) {
+                                predictiveBackProgress().coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            if (backP > 0.001f && isTodayRevealCandidate) {
+                                if (reducedMotion) {
+                                    alpha = 0.7f + 0.3f * backP
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                } else {
+                                    val revealScale = 0.96f + 0.04f * backP
+                                    scaleX = revealScale
+                                    scaleY = revealScale
+                                    alpha = 1f
+                                }
+                                translationX = 0f
+                                clip = false
+                                shadowElevation = 0f
+                                return@graphicsLayer
+                            }
                             val slide = if (hasPendingSwitch) {
                                 if (reducedMotion) 1f else 0f
                             } else {
@@ -1725,7 +1802,39 @@ private fun KeepAliveTopLevelTabs(
                                 }
                             }
                         }
+                        .then(
+                            if (isSelected) {
+                                Modifier.litHubPredictiveBackCard(
+                                    progress = {
+                                        if (selectedTab != TopLevelTab.TODAY) {
+                                            predictiveBackProgress()
+                                        } else {
+                                            0f
+                                        }
+                                    },
+                                    isLeftEdge = predictiveBackIsLeftEdge,
+                                    reducedMotion = reducedMotion,
+                                    cornerRadiusPx = cornerRadiusPx,
+                                    shadowElevationPx = shadowElevationPx,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .background(backgroundColor)
+                        .drawWithContent {
+                            drawContent()
+                            if (isTodayRevealCandidate) {
+                                val backP = predictiveBackProgress().coerceIn(0f, 1f)
+                                if (backP > 0.001f) {
+                                    drawRect(
+                                        Color.Black.copy(
+                                            alpha = (1f - backP) * LitHubMotion.PredictiveBackScrimAlpha,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                         .focusProperties { canFocus = isSelected }
                         .then(
                             if (!isSelected) {
@@ -1857,12 +1966,107 @@ private fun navTabContentDescription(
     else -> tab.label
 }
 
+private enum class NavTransitionKind {
+    PUSH,
+    POP,
+    PREDICTIVE_POP,
+}
+
+private class NavTransitionKindHolder {
+    var kind: NavTransitionKind = NavTransitionKind.PUSH
+}
+
+private val LocalNavTransitionKindHolder = staticCompositionLocalOf<NavTransitionKindHolder?> { null }
+
+@Composable
+private fun TabsHostPopScrim(reducedMotion: Boolean) {
+    val animScope = LocalNavAnimatedContentScope.current
+    val enterProgress by animScope.transition.animateFloat(
+        transitionSpec = {
+            tween(durationMillis = LitHubMotion.PredictiveBackDurationMs, easing = LinearEasing)
+        },
+        label = "tabs-host-pop-scrim",
+    ) { state ->
+        when (state) {
+            EnterExitState.PreEnter -> 0f
+            EnterExitState.Visible -> 1f
+            EnterExitState.PostExit -> 1f
+        }
+    }
+    if (!reducedMotion) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val p = enterProgress.coerceIn(0f, 1f)
+                    if (p < 0.999f) {
+                        drawRect(
+                            Color.Black.copy(
+                                alpha = (1f - p) * LitHubMotion.PredictiveBackScrimAlpha,
+                            ),
+                        )
+                    }
+                },
+        )
+    }
+}
+
 @Composable
 private fun DetailScreenContainer(
     content: @Composable () -> Unit,
 ) {
+    val animScope = LocalNavAnimatedContentScope.current
+    val transitionKindHolder = LocalNavTransitionKindHolder.current
+    val reducedMotion = LitHubTheme.reducedMotion
+    val density = LocalDensity.current
+    val maxCornerPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
+    val maxShadowPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
+
+    val transitionProgress by animScope.transition.animateFloat(
+        transitionSpec = {
+            tween(durationMillis = LitHubMotion.PredictiveBackDurationMs, easing = LinearEasing)
+        },
+        label = "nav-detail-card-progress",
+    ) { state ->
+        when (state) {
+            EnterExitState.PreEnter -> 0f
+            EnterExitState.Visible -> 1f
+            EnterExitState.PostExit -> 2f
+        }
+    }
+
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val kind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
+                val isExitingPop = !reducedMotion &&
+                    (kind == NavTransitionKind.POP || kind == NavTransitionKind.PREDICTIVE_POP)
+                val p = transitionProgress
+                if (isExitingPop && p > 1.001f) {
+                    val exitFraction = (p - 1f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(exitFraction * maxCornerPx)
+                    clip = true
+                    shadowElevation = exitFraction * maxShadowPx
+                } else {
+                    clip = false
+                    shadowElevation = 0f
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val kind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
+                val isEnteringPop = !reducedMotion &&
+                    (kind == NavTransitionKind.POP || kind == NavTransitionKind.PREDICTIVE_POP)
+                val p = transitionProgress
+                if (isEnteringPop && p < 0.999f) {
+                    drawRect(
+                        Color.Black.copy(
+                            alpha = (1f - p.coerceIn(0f, 1f)) * LitHubMotion.PredictiveBackScrimAlpha,
+                        ),
+                    )
+                }
+            },
         color = MaterialTheme.colorScheme.background,
     ) {
         content()

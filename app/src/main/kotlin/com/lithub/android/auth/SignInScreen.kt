@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -85,6 +84,7 @@ import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -121,21 +121,24 @@ fun SignInScreen(
 
     val effectiveClientId = uiState.configuredClientId.ifBlank { BuildConfig.GITHUB_CLIENT_ID }
 
-    if (isAddingAccount) {
-        BackHandler {
-            viewModel.cancelDeviceFlow()
-            onCancelAddAccount()
-        }
-    }
-
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearStatusMessage()
     }
 
+    LitHubPredictiveBackContainer(
+        enabled = isAddingAccount,
+        dismissHandlesExit = true,
+        showScrim = false,
+        onBack = {
+            viewModel.cancelDeviceFlow()
+            onCancelAddAccount()
+        },
+        modifier = modifier,
+    ) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding(),
@@ -515,6 +518,7 @@ fun SignInScreen(
         ) { data ->
             LitHubSnackbar(snackbarData = data)
         }
+    }
     }
 
     if (showMoreOptionsSheet) {

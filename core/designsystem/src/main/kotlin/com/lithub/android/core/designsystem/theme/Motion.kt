@@ -25,8 +25,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 
 /**
  * Unified 120Hz MD3 Expressive motion language for LitHub.
@@ -243,36 +245,62 @@ object LitHubMotion {
         return enter togetherWith exit
     }
 
+    // --- Unified 1:1 Predictive Back Tokens ---
+    const val PredictiveBackScaleDelta = 0.10f
+    const val PredictiveBackShiftFraction = 0.08f
+    val PredictiveBackCornerRadius: Dp = 24.dp
+    val PredictiveBackShadowElevation: Dp = 12.dp
+    const val PredictiveBackScrimAlpha = 0.14f
+    const val PredictiveBackPivotLeftEdge = 0.85f
+    const val PredictiveBackPivotRightEdge = 0.15f
+    const val PredictiveBackDurationMs = 140
+
     /**
-     * 1:1 finger-tracked predictive back transition for Navigation 3.
+     * Unified 1:1 finger-tracked predictive back transition for Navigation 3.
+     *
+     * Matches [com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer]:
+     * linear 1:1 tracking, scale 1.0 -> 0.90, horizontal shift ±8% width, opaque rounded card
+     * (corners & shadow applied by the Nav entry container), with subtle reveal underneath.
      */
     fun predictivePopTransform(
         isLeftEdge: Boolean,
         toTabsHost: Boolean,
+        reducedMotion: Boolean = false,
     ): ContentTransform {
+        val linearFloatSpec = tween<Float>(
+            durationMillis = PredictiveBackDurationMs,
+            easing = LinearEasing,
+        )
+        if (reducedMotion) {
+            val exitFade = fadeOut(
+                animationSpec = linearFloatSpec,
+                targetAlpha = 0f,
+            )
+            return if (toTabsHost) {
+                EnterTransition.None togetherWith exitFade
+            } else {
+                fadeIn(animationSpec = linearFloatSpec, initialAlpha = 0.7f) togetherWith exitFade
+            }
+        }
         val exitTransformOrigin = TransformOrigin(
-            pivotFractionX = if (isLeftEdge) 0.85f else 0.15f,
+            pivotFractionX = if (isLeftEdge) PredictiveBackPivotLeftEdge else PredictiveBackPivotRightEdge,
             pivotFractionY = 0.5f,
         )
         val exitSlideOffset: (Int) -> Int = { fullWidth ->
-            val shift = (fullWidth * 0.12f).toInt()
+            val shift = (fullWidth * PredictiveBackShiftFraction).toInt()
             if (isLeftEdge) shift else -shift
         }
-        val linearFloatSpec = tween<Float>(durationMillis = 140, easing = LinearEasing)
-        val linearOffsetSpec = tween<IntOffset>(durationMillis = 140, easing = LinearEasing)
+        val linearOffsetSpec = tween<IntOffset>(
+            durationMillis = PredictiveBackDurationMs,
+            easing = LinearEasing,
+        )
         val exitTransition = scaleOut(
-            targetScale = 0.88f,
+            targetScale = 1f - PredictiveBackScaleDelta,
             transformOrigin = exitTransformOrigin,
             animationSpec = linearFloatSpec,
         ) + slideOutHorizontally(
             animationSpec = linearOffsetSpec,
             targetOffsetX = exitSlideOffset,
-        ) + fadeOut(
-            animationSpec = tween(
-                durationMillis = 90,
-                delayMillis = 50,
-                easing = LinearEasing,
-            ),
         )
         return if (toTabsHost) {
             EnterTransition.None togetherWith exitTransition
@@ -282,7 +310,7 @@ object LitHubMotion {
                 animationSpec = linearFloatSpec,
             ) + fadeIn(
                 animationSpec = linearFloatSpec,
-                initialAlpha = 0.85f,
+                initialAlpha = 0.86f,
             )
             enterTransition togetherWith exitTransition
         }

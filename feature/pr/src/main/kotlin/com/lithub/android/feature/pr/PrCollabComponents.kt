@@ -849,10 +849,6 @@ internal fun EditCommentBottomSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = { if (!isSaving) onDismiss() },
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -1455,10 +1451,6 @@ internal fun CheckRunDetailSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onDismiss,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

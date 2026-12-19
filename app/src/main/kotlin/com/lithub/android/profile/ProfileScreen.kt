@@ -331,6 +331,7 @@ fun ProfileScreen(
         ) {
             LitHubPredictiveBackContainer(
                 enabled = showSettings && !showAccountSwitcher && !showSavedRepliesSheet,
+                dismissHandlesExit = true,
                 onBack = { showSettings = false },
             ) {
                 SettingsNavigationHost(
@@ -1057,10 +1058,6 @@ private fun SavedRepliesScreen(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = onDismiss,
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

@@ -1837,10 +1837,6 @@ internal fun RepoIssuesScreen(
         LitHubPredictiveBackContainer(
             enabled = true,
             onBack = { if (!state.isCreatingIssue) onDismissComposer() },
-            showScrim = false,
-            maxScaleDelta = 0.06f,
-            maxShiftDp = 18.dp,
-            maxCornerRadius = 24.dp,
         ) {
             NewIssueComposerContent(
                 repoFullName = "$owner/$repoName",
@@ -2310,10 +2306,6 @@ internal fun RepoPullRequestsScreen(
         LitHubPredictiveBackContainer(
             enabled = true,
             onBack = { if (!state.isCreatingPr) onDismissComposer() },
-            showScrim = false,
-            maxScaleDelta = 0.06f,
-            maxShiftDp = 18.dp,
-            maxCornerRadius = 24.dp,
         ) {
             CreatePullRequestSheetContent(
                 repoFullName = "$owner/$repoName",
@@ -3564,10 +3556,6 @@ private fun ReleaseDetailSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = { if (!isDeleting) onDismiss() },
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -3862,10 +3850,6 @@ private fun ReleaseComposerSheet(
     LitHubPredictiveBackContainer(
         enabled = true,
         onBack = { if (!isSaving) onDismiss() },
-        showScrim = false,
-        maxScaleDelta = 0.06f,
-        maxShiftDp = 18.dp,
-        maxCornerRadius = 24.dp,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
