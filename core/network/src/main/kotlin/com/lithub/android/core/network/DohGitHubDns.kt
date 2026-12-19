@@ -64,6 +64,8 @@ class DohGitHubDns(
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
+    private val connectRttEmaMs = ConcurrentHashMap<String, Double>()
+    private val rttLock = Any()
     private class HostLock {
         var refs: Int = 0
     }
@@ -82,13 +84,13 @@ class DohGitHubDns(
         val cached = cache[normalized]
         if (cached != null && cached.addresses.isNotEmpty()) {
             if (now < cached.expiresAtMs) {
-                return orderByHealth(cached.addresses, now)
+                return orderByHealth(normalized, cached.addresses, now)
             }
             // Stale-while-revalidate: expire immediately to caller while refreshing in background.
             if (now >= dohFailureCooldownUntilMs.get()) {
                 scheduleBackgroundRefresh(normalized)
             }
-            return orderByHealth(cached.addresses, now)
+            return orderByHealth(normalized, cached.addresses, now)
         }
 
         if (now < dohFailureCooldownUntilMs.get()) {
@@ -97,7 +99,7 @@ class DohGitHubDns(
 
         val resolved = resolveAndCache(normalized)
         if (resolved != null && resolved.addresses.isNotEmpty()) {
-            return orderByHealth(resolved.addresses, clockMs())
+            return orderByHealth(normalized, resolved.addresses, clockMs())
         }
 
         return fallbackDns.lookup(hostname)
@@ -180,9 +182,31 @@ class DohGitHubDns(
         failedIpTimestamps.remove(hostAddress)
     }
 
+    /**
+     * Records a successful TCP connect RTT sample for [address] under [host] using a bounded EMA.
+     */
+    fun recordConnectRtt(host: String, address: InetAddress, rttMs: Long) {
+        val hostAddress = address.hostAddress ?: return
+        if (rttMs < 0L) return
+        val key = rttKey(host, hostAddress)
+        val sample = rttMs.toDouble()
+        synchronized(rttLock) {
+            val previous = connectRttEmaMs[key]
+            if (previous == null && connectRttEmaMs.size >= MAX_RTT_ENTRIES) {
+                connectRttEmaMs.keys.firstOrNull()?.let { connectRttEmaMs.remove(it) }
+            }
+            connectRttEmaMs[key] = if (previous == null) {
+                sample
+            } else {
+                previous + RTT_EMA_ALPHA * (sample - previous)
+            }
+        }
+    }
+
     fun clearCache() {
         cache.clear()
         failedIpTimestamps.clear()
+        synchronized(rttLock) { connectRttEmaMs.clear() }
         dohFailureCooldownUntilMs.set(0L)
     }
 
@@ -272,7 +296,7 @@ class DohGitHubDns(
         )
     }
 
-    private fun orderByHealth(addresses: List<InetAddress>, nowMs: Long): List<InetAddress> {
+    private fun orderByHealth(host: String, addresses: List<InetAddress>, nowMs: Long): List<InetAddress> {
         if (addresses.size <= 1) return addresses
         val healthy = ArrayList<InetAddress>(addresses.size)
         val penalized = ArrayList<InetAddress>()
@@ -288,13 +312,30 @@ class DohGitHubDns(
                 healthy.add(addr)
             }
         }
-        val orderedHealthy = healthy.sortedByDescending { it is Inet4Address }
+        val dotHost = host.lowercase().trimEnd('.')
+        val rttLookup = synchronized(rttLock) {
+            healthy.associateWith { addr ->
+                addr.hostAddress?.let { connectRttEmaMs[rttKey(dotHost, it)] }
+            }
+        }
+        val orderedHealthy = healthy.sortedWith(
+            compareBy<InetAddress>(
+                { rttLookup[it] == null },
+                { rttLookup[it] ?: Double.MAX_VALUE },
+                { it !is Inet4Address },
+            ),
+        )
         val orderedPenalized = penalized.sortedByDescending { it is Inet4Address }
         return orderedHealthy + orderedPenalized
     }
 
     companion object {
         private const val DNS_TYPE_A = 1
+        private const val RTT_EMA_ALPHA = 0.3
+        private const val MAX_RTT_ENTRIES = 256
+
+        private fun rttKey(host: String, hostAddress: String): String =
+            host.lowercase().trimEnd('.') + "|" + hostAddress
         private const val MIN_TTL_SECONDS = 30L
         private const val MAX_TTL_SECONDS = 600L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
@@ -450,9 +491,19 @@ private class TimingEventListener(
         proxy: Proxy,
         protocol: okhttp3.Protocol?,
     ) {
-        synchronized(lock) { connectEnd = System.nanoTime() }
+        val endNanos = System.nanoTime()
+        val startNanos = synchronized(lock) {
+            connectEnd = endNanos
+            connectStart
+        }
         if (proxy.type() == Proxy.Type.DIRECT) {
-            inetSocketAddress.address?.let { dohGitHubDns.recordConnectSuccess(it) }
+            inetSocketAddress.address?.let { address ->
+                dohGitHubDns.recordConnectSuccess(address)
+                if (startNanos != 0L && endNanos >= startNanos) {
+                    val rttMs = (endNanos - startNanos) / 1_000_000
+                    dohGitHubDns.recordConnectRtt(call.request().url.host, address, rttMs)
+                }
+            }
         }
     }
 

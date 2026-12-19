@@ -4,12 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,16 +31,19 @@ fun SettingsNavigationHost(
 ) {
     var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var lastDisplayedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
-    if (activeCategory != null) {
-        lastDisplayedCategory = activeCategory
+    SideEffect {
+        if (activeCategory != null) {
+            lastDisplayedCategory = activeCategory
+        }
     }
-    val popToHub = { activeCategory = null }
+    val popToHub = remember { { activeCategory = null } }
+    val onOpenCategory = remember { { selected: SettingsCategory -> activeCategory = selected } }
 
     Box(modifier = modifier.fillMaxSize()) {
         SettingsHubScreen(
             state = state,
             onBack = callbacks.onBack,
-            onOpenCategory = { selected -> activeCategory = selected },
+            onOpenCategory = onOpenCategory,
             onOpenAccountSwitcher = callbacks.onOpenAccountSwitcher,
         )
 
@@ -54,8 +57,7 @@ fun SettingsNavigationHost(
                 visible = activeCategory != null,
                 enter = slideInHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 5 } +
                     fadeIn(LitHubMotion.FastFloatEffectsSpec),
-                exit = slideOutHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 5 } +
-                    fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+                exit = fadeOut(LitHubMotion.ExitFloatEffectsSpec),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val category = activeCategory ?: lastDisplayedCategory

@@ -2,8 +2,6 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +27,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
@@ -128,7 +127,7 @@ class ZenScrollChromeState internal constructor(
                 val target = if (collapsedFraction < 0.5f) 0f else -heightLimitPx
                 Animatable(heightOffsetPx).animateTo(
                     targetValue = target,
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                    animationSpec = LitHubMotion.FastFloatSpatialSpec,
                 ) {
                     heightOffsetPx = value
                 }
@@ -219,13 +218,13 @@ fun ZenAutoHideHeader(
         visible = !forceHidden,
         modifier = modifier,
         enter = expandVertically(
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
             expandFrom = Alignment.Top,
-        ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+        ) + fadeIn(animationSpec = LitHubMotion.FastFloatEffectsSpec),
         exit = shrinkVertically(
-            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
             shrinkTowards = Alignment.Top,
-        ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+        ) + fadeOut(animationSpec = LitHubMotion.ExitFloatEffectsSpec),
     ) {
         Layout(
             modifier = Modifier.clipToBounds(),
@@ -274,13 +273,13 @@ fun ZenAutoHideHeader(
         visible = visible,
         modifier = modifier,
         enter = expandVertically(
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
             expandFrom = Alignment.Top,
-        ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+        ) + fadeIn(animationSpec = LitHubMotion.FastFloatEffectsSpec),
         exit = shrinkVertically(
-            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
             shrinkTowards = Alignment.Top,
-        ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+        ) + fadeOut(animationSpec = LitHubMotion.ExitFloatEffectsSpec),
     ) {
         content()
     }
