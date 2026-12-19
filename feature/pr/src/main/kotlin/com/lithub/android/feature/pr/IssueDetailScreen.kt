@@ -76,7 +76,6 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -87,6 +86,9 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -271,6 +273,12 @@ fun IssueDetailScreen(
                     val baseWebUrl = remember(owner, repo) {
                         "https://github.com/$owner/$repo/blob/HEAD/"
                     }
+                    val issueBodyBlocks = rememberParsedMarkdown(
+                        markdown = issue.body,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                    )
+                    val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -294,15 +302,37 @@ fun IssueDetailScreen(
                             }
                         }
 
-                        item(key = "issue-body") {
-                            IssueBodyCard(
-                                issue = issue,
+                        if (issue.body.isBlank()) {
+                            item(key = "issue-body-empty", contentType = "issue_body_empty") {
+                                Text(
+                                    text = "No description provided.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = extended.textTertiary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                )
+                            }
+                        } else {
+                            item(key = "issue-body-top-spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                            litHubMarkdownItems(
+                                blocks = issueBodyBlocks,
+                                keyPrefix = "issue-body",
+                                onLinkClick = onOpenUrl,
+                                onUserClick = onUserClick,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                detailsState = issueBodyDetailsState,
+                            )
+                        }
+
+                        item(key = "issue-body-reactions", contentType = "issue_reactions") {
+                            IssueBodyReactionsFooter(
                                 reactionCounts = uiState.reactionCounts,
                                 userReactedContents = uiState.userReactedContents,
-                                onUserClick = onUserClick,
-                                onOpenUrl = onOpenUrl,
                                 onReact = viewModel::addReaction,
                             )
                         }
@@ -669,14 +699,9 @@ private fun IssueHeaderCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IssueBodyCard(
-    issue: IssueDetail,
-    baseRawImageUrl: String?,
-    baseWebUrl: String?,
+private fun IssueBodyReactionsFooter(
     reactionCounts: Map<String, Int>,
     userReactedContents: Set<String>,
-    onUserClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
     onReact: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -685,28 +710,8 @@ private fun IssueBodyCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(top = 10.dp, bottom = 16.dp),
         ) {
-            if (issue.body.isBlank()) {
-                Text(
-                    text = "No description provided.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            } else {
-                LitHubMarkdown(
-                    markdown = issue.body,
-                    baseRawImageUrl = baseRawImageUrl,
-                    baseWebUrl = baseWebUrl,
-                    contentHorizontalPadding = 16.dp,
-                    onLinkClick = onOpenUrl,
-                    onUserClick = onUserClick,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
             FlowRow(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -849,8 +854,9 @@ private fun IssueCommentCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LitHubMarkdown(
+            CollapsibleLitHubMarkdown(
                 markdown = comment.body,
+                stateKey = "issue-comment-${comment.id}",
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 contentHorizontalPadding = 16.dp,

@@ -39,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -79,8 +79,8 @@ import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -1400,8 +1400,9 @@ internal fun PrTimelineEventRow(
                         .padding(start = 30.dp),
                 ) {
                     Box(modifier = Modifier.padding(vertical = 8.dp)) {
-                        LitHubMarkdown(
+                        CollapsibleLitHubMarkdown(
                             markdown = event.body,
+                            stateKey = "pr-event-body-${event.id}",
                             baseRawImageUrl = baseRawImageUrl,
                             baseWebUrl = baseWebUrl,
                             contentHorizontalPadding = 10.dp,
@@ -1757,28 +1758,24 @@ internal fun CheckRunDetailSheet(
                             )
                         }
                         else -> {
+                            val jobLogLines = remember(jobLogs) {
+                                jobLogs.lines().map(::AnnotatedString)
+                            }
                             Surface(
                                 shape = LitHubCodeShape,
                                 color = extended.surfaceInset,
                                 border = BorderStroke(0.5.dp, extended.hairline),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 200.dp),
+                                    .height(420.dp),
                             ) {
-                                SelectionContainer {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(10.dp),
-                                    ) {
-                                        Text(
-                                            text = jobLogs,
-                                            style = LitHubCodeTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
+                                LitHubFreePanCodeSurface(
+                                    lines = jobLogLines,
+                                    wrapLines = false,
+                                    showLineNumbers = true,
+                                    contentPadding = PaddingValues(vertical = 8.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                             if (jobLogsTruncated) {
                                 Text(

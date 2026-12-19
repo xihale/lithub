@@ -3,7 +3,6 @@ package com.lithub.android.core.designsystem.theme
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -147,7 +146,7 @@ object LitHubMotion {
     fun skeletonToContentTransform(): ContentTransform = ContentTransform(
         targetContentEnter = fadeIn(DefaultFloatEffectsSpec),
         initialContentExit = fadeOut(ExitFloatEffectsSpec),
-        sizeTransform = SizeTransform(clip = false),
+        sizeTransform = null,
     )
 
     /**
@@ -160,7 +159,7 @@ object LitHubMotion {
                 targetContentEnter = fadeIn(FastFloatEffectsSpec) +
                     scaleIn(initialScale = 0.985f, animationSpec = FastFloatSpatialSpec),
                 initialContentExit = fadeOut(ExitFloatEffectsSpec),
-                sizeTransform = SizeTransform(clip = false),
+                sizeTransform = null,
             )
         } else {
             val dir = if (direction > 0) 1 else -1
@@ -169,7 +168,7 @@ object LitHubMotion {
                     fadeIn(FastFloatEffectsSpec),
                 initialContentExit = slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -dir * (fullWidth / 22) } +
                     fadeOut(ExitFloatEffectsSpec),
-                sizeTransform = SizeTransform(clip = false),
+                sizeTransform = null,
             )
         }
     }

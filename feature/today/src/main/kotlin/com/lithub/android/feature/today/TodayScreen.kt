@@ -35,10 +35,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -61,10 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +134,36 @@ fun TodayScreen(
         val message = uiState.quickFeedbackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearQuickFeedback()
+    }
+
+    val displayRepos = remember(
+        zenMode.isMinimalistUiActive,
+        uiState.isUsingPinnedRepos,
+        uiState.displayRepos,
+    ) {
+        if (zenMode.isMinimalistUiActive && !uiState.isUsingPinnedRepos) {
+            uiState.displayRepos.take(4)
+        } else {
+            uiState.displayRepos
+        }
+    }
+    val (primaryPrs, tuckedPrs) = remember(
+        zenMode.isFocusFilteringActive,
+        uiState.activePullRequests,
+        uiState.visiblePullRequests,
+    ) {
+        if (uiState.activePullRequests.isEmpty()) {
+            emptyList<PullRequestDetail>() to emptyList()
+        } else if (zenMode.isFocusFilteringActive) {
+            val (focusPrs, otherPrs) = partitionFocusPullRequests(uiState.activePullRequests)
+            if (focusPrs.isNotEmpty()) {
+                focusPrs to otherPrs
+            } else {
+                uiState.activePullRequests to emptyList()
+            }
+        } else {
+            uiState.visiblePullRequests to emptyList()
+        }
     }
 
     Box(
@@ -227,11 +254,6 @@ fun TodayScreen(
                     }
                 }
 
-                val displayRepos = if (zenMode.isMinimalistUiActive && !uiState.isUsingPinnedRepos) {
-                    uiState.displayRepos.take(4)
-                } else {
-                    uiState.displayRepos
-                }
                 if (uiState.isLoading) {
                     item(key = "today-loading-state", contentType = "loading") {
                         LitHubListSkeleton(
@@ -269,19 +291,6 @@ fun TodayScreen(
                         )
                     }
                 } else if (uiState.activePullRequests.isNotEmpty()) {
-                    val (focusPrs, otherPrs) = if (zenMode.isFocusFilteringActive) {
-                        partitionFocusPullRequests(uiState.activePullRequests)
-                    } else {
-                        uiState.visiblePullRequests to emptyList()
-                    }
-                    val useFocusPartition = zenMode.isFocusFilteringActive && focusPrs.isNotEmpty()
-                    val primaryPrs = when {
-                        useFocusPartition -> focusPrs
-                        zenMode.isFocusFilteringActive -> uiState.activePullRequests
-                        else -> uiState.visiblePullRequests
-                    }
-                    val tuckedPrs = if (useFocusPartition) otherPrs else emptyList()
-
                     item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
@@ -1151,7 +1160,6 @@ private fun TodaySheetsHost(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActivePrRow(
     pr: PullRequestDetail,
@@ -1159,7 +1167,6 @@ private fun ActivePrRow(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val density = LocalDensity.current
     val iconTint = when (pr.state) {
         PrState.OPEN -> extended.emerald
         PrState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1272,10 +1279,6 @@ private fun ActivePrRow(
 
             if (pr.checks.total > 0 && (pr.checks.status == CheckStatus.RUNNING || pr.checks.status == CheckStatus.PENDING)) {
                 val progressFraction = (pr.checks.passed.toFloat() / pr.checks.total.toFloat()).coerceIn(0f, 1f)
-                val strokePx = with(density) { 2.dp.toPx() }
-                val progressStroke = remember(strokePx) {
-                    Stroke(width = strokePx, cap = StrokeCap.Round)
-                }
 
                 Row(
                     modifier = Modifier
@@ -1284,17 +1287,14 @@ private fun ActivePrRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    LinearWavyProgressIndicator(
+                    LinearProgressIndicator(
                         progress = { progressFraction },
                         modifier = Modifier
                             .weight(1f)
                             .height(6.dp),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = extended.subtlePill,
-                        stroke = progressStroke,
-                        trackStroke = progressStroke,
-                        amplitude = { 0.35f },
-                        wavelength = 18.dp,
+                        strokeCap = StrokeCap.Round,
                     )
                     Text(
                         text = "${pr.checks.passed}/${pr.checks.total}",

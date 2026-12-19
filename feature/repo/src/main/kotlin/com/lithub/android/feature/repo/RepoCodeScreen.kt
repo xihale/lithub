@@ -100,6 +100,9 @@ import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -908,7 +911,22 @@ private fun CodeFileViewer(
     }
 
     if (isMarkdownFile && !showSource && codeFile.lines.isNotEmpty()) {
-        val markdownText = remember(codeFile.lines) { codeFile.lines.joinToString("\n") }
+        val smallMarkdown = remember(codeFile.lines) {
+            if (codeFile.lines.size <= 200) codeFile.lines.joinToString("\n") else null
+        }
+        val markdownText by produceState(
+            initialValue = smallMarkdown.orEmpty(),
+            codeFile.lines,
+            smallMarkdown,
+        ) {
+            if (smallMarkdown != null) {
+                value = smallMarkdown
+                return@produceState
+            }
+            value = withContext(Dispatchers.Default) {
+                codeFile.lines.joinToString("\n")
+            }
+        }
         val parentDir = remember(codeFile.path) {
             codeFile.path.substringBeforeLast('/', missingDelimiterValue = "")
         }
@@ -926,17 +944,23 @@ private fun CodeFileViewer(
                 "https://github.com/$owner/$repoName/blob/$branch/$parentDir/"
             }
         }
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 12.dp, bottom = 24.dp + navBarBottom),
+        val markdownBlocks = rememberParsedMarkdown(
+            markdown = markdownText,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+        )
+        val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp + navBarBottom),
         ) {
-            LitHubMarkdown(
-                markdown = markdownText,
+            litHubMarkdownItems(
+                blocks = markdownBlocks,
+                keyPrefix = "code_md",
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
-                contentHorizontalPadding = 16.dp,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                detailsState = detailsState,
             )
         }
         return
@@ -1069,8 +1093,27 @@ private fun CodeFinderSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val filteredPaths = remember(state.allFilePaths, state.fileQuery) {
-        filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+    val shouldFilterSync = state.allFilePaths.size <= 200 || state.fileQuery.isBlank()
+    val syncFilteredPaths = remember(state.allFilePaths, state.fileQuery, shouldFilterSync) {
+        if (shouldFilterSync) {
+            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+        } else {
+            emptyList()
+        }
+    }
+    val filteredPaths by produceState(
+        initialValue = syncFilteredPaths,
+        state.allFilePaths,
+        state.fileQuery,
+        shouldFilterSync,
+    ) {
+        if (shouldFilterSync) {
+            value = syncFilteredPaths
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            filterAndRankFilePaths(state.allFilePaths, state.fileQuery)
+        }
     }
 
     LitHubPredictiveBackContainer(

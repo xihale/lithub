@@ -3,7 +3,6 @@ package com.lithub.android.core.designsystem.component
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -105,9 +109,11 @@ import com.mikepenz.markdown.compose.elements.MarkdownParagraph
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.DefaultMarkdownAnimation
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.ImageWidth
+import com.mikepenz.markdown.model.MarkdownAnimations
 import com.mikepenz.markdown.model.PlaceholderConfig
 import com.mikepenz.markdown.model.markdownDimens
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +130,13 @@ import java.util.concurrent.ConcurrentHashMap
 private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
 private const val MAX_MARKDOWN_CACHE_ENTRIES = 48
+private const val H3_SECTION_SPLIT_THRESHOLD = 1_000
+private const val H4_SECTION_SPLIT_THRESHOLD = 1_500
+private const val BLANK_LINE_SECTION_SPLIT_THRESHOLD = 3_000
+private const val BULLET_SECTION_SPLIT_THRESHOLD = 4_500
+private const val FALLBACK_SECTION_SPLIT_THRESHOLD = 6_000
+private val NoOpMarkdownAnimations: MarkdownAnimations =
+    DefaultMarkdownAnimation(animateTextSize = { this })
 private val CopyButtonShape = RoundedCornerShape(6.dp)
 private val NestedCodeBlockShape = RoundedCornerShape(8.dp)
 private val TableScreenshotShape = RoundedCornerShape(4.dp)
@@ -235,7 +248,127 @@ fun rememberParsedMarkdown(
 }
 
 /**
+ * Tracks expand/collapse overrides for `<details>` blocks rendered via [litHubMarkdownItems]
+ * so expanded sections can be flattened directly into independent lazy list items.
+ */
+@Stable
+class MarkdownDetailsState {
+    private val expandedOverrides = mutableStateMapOf<String, Boolean>()
+
+    fun isExpanded(key: String, initiallyOpen: Boolean): Boolean =
+        expandedOverrides[key] ?: initiallyOpen
+
+    fun toggle(key: String, initiallyOpen: Boolean) {
+        expandedOverrides[key] = !isExpanded(key, initiallyOpen)
+    }
+}
+
+@Composable
+fun rememberMarkdownDetailsState(vararg keys: Any?): MarkdownDetailsState =
+    remember(*keys) { MarkdownDetailsState() }
+
+internal sealed interface LazyMarkdownItem {
+    val key: String
+    val contentType: String
+    val depth: Int
+    val isFirstInDetails: Boolean
+    val hasNextSibling: Boolean
+
+    data class Section(
+        override val key: String,
+        override val depth: Int,
+        override val isFirstInDetails: Boolean,
+        override val hasNextSibling: Boolean,
+        val section: MarkdownSection,
+    ) : LazyMarkdownItem {
+        override val contentType: String = section::class.simpleName ?: "Section"
+    }
+
+    data class DetailsHeader(
+        override val key: String,
+        override val depth: Int,
+        override val isFirstInDetails: Boolean,
+        override val hasNextSibling: Boolean,
+        val section: MarkdownSection.Details,
+        val expanded: Boolean,
+    ) : LazyMarkdownItem {
+        override val contentType: String = "DetailsHeader"
+    }
+
+    data class DetailsFooter(
+        override val key: String,
+        override val depth: Int,
+        override val hasNextSibling: Boolean,
+    ) : LazyMarkdownItem {
+        override val contentType: String = "DetailsFooter"
+        override val isFirstInDetails: Boolean = false
+    }
+}
+
+internal fun flattenMarkdownSectionsForLazyList(
+    blocks: List<MarkdownSection>,
+    keyPrefix: String,
+    isDetailsExpanded: (key: String, initiallyOpen: Boolean) -> Boolean,
+): List<LazyMarkdownItem> {
+    if (blocks.isEmpty()) return emptyList()
+    val out = ArrayList<LazyMarkdownItem>(blocks.size)
+
+    fun appendLevel(
+        sections: List<MarkdownSection>,
+        prefix: String,
+        depth: Int,
+    ) {
+        sections.forEachIndexed { index, section ->
+            val key = "${prefix}_${index}_${section::class.simpleName}"
+            val isFirstInDetails = depth > 0 && index == 0
+            val hasNextSibling = index < sections.lastIndex
+            if (section is MarkdownSection.Details) {
+                val expanded = isDetailsExpanded(key, section.initiallyOpen)
+                out += LazyMarkdownItem.DetailsHeader(
+                    key = key,
+                    depth = depth,
+                    isFirstInDetails = isFirstInDetails,
+                    hasNextSibling = hasNextSibling,
+                    section = section,
+                    expanded = expanded,
+                )
+                if (expanded) {
+                    val children = section.bodySections.ifEmpty {
+                        listOf(MarkdownSection.Content(section.body))
+                    }
+                    appendLevel(
+                        sections = children,
+                        prefix = "$key/body",
+                        depth = depth + 1,
+                    )
+                    out += LazyMarkdownItem.DetailsFooter(
+                        key = "$key/_footer",
+                        depth = depth,
+                        hasNextSibling = hasNextSibling,
+                    )
+                }
+            } else {
+                out += LazyMarkdownItem.Section(
+                    key = key,
+                    depth = depth,
+                    isFirstInDetails = isFirstInDetails,
+                    hasNextSibling = hasNextSibling,
+                    section = section,
+                )
+            }
+        }
+    }
+
+    appendLevel(sections = blocks, prefix = keyPrefix, depth = 0)
+    return out
+}
+
+/**
  * Emits preprocessed [MarkdownSection]s lazily into a parent [LazyListScope].
+ *
+ * When [detailsState] is supplied, expanded `<details>` blocks are flattened into independent
+ * lazy items so large collapsible sections compose incrementally without triggering layout
+ * size animations inside the parent `LazyColumn`.
  */
 fun LazyListScope.litHubMarkdownItems(
     blocks: List<MarkdownSection>,
@@ -245,12 +378,54 @@ fun LazyListScope.litHubMarkdownItems(
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    detailsState: MarkdownDetailsState? = null,
 ) {
-    itemsIndexed(
-        items = blocks,
-        key = { index, section -> "${keyPrefix}_${index}_${section::class.simpleName}" },
-        contentType = { _, section -> section::class.simpleName },
-    ) { index, section ->
+    if (detailsState == null) {
+        itemsIndexed(
+            items = blocks,
+            key = { index, section -> "${keyPrefix}_${index}_${section::class.simpleName}" },
+            contentType = { _, section -> section::class.simpleName },
+        ) { index, section ->
+            val layoutDirection = LocalLayoutDirection.current
+            val startPadding = contentPadding.calculateStartPadding(layoutDirection)
+            val endPadding = contentPadding.calculateEndPadding(layoutDirection)
+            val topPadding = contentPadding.calculateTopPadding()
+            val bottomPadding = contentPadding.calculateBottomPadding()
+            val horizontalPadding = minOf(startPadding, endPadding)
+            val remainingStart = (startPadding - horizontalPadding).coerceAtLeast(0.dp)
+            val remainingEnd = (endPadding - horizontalPadding).coerceAtLeast(0.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = remainingStart,
+                        top = topPadding,
+                        end = remainingEnd,
+                        bottom = bottomPadding + if (index < blocks.lastIndex) 10.dp else 0.dp,
+                    ),
+            ) {
+                MarkdownSectionView(
+                    section = section,
+                    onLinkClick = onLinkClick,
+                    onUserClick = onUserClick,
+                    contentHorizontalPadding = horizontalPadding,
+                )
+            }
+        }
+        return
+    }
+
+    val flattened = flattenMarkdownSectionsForLazyList(
+        blocks = blocks,
+        keyPrefix = keyPrefix,
+        isDetailsExpanded = detailsState::isExpanded,
+    )
+    items(
+        items = flattened,
+        key = { it.key },
+        contentType = { it.contentType },
+    ) { item ->
+        val extended = LitHubTheme.extendedColors
         val layoutDirection = LocalLayoutDirection.current
         val startPadding = contentPadding.calculateStartPadding(layoutDirection)
         val endPadding = contentPadding.calculateEndPadding(layoutDirection)
@@ -259,22 +434,145 @@ fun LazyListScope.litHubMarkdownItems(
         val horizontalPadding = minOf(startPadding, endPadding)
         val remainingStart = (startPadding - horizontalPadding).coerceAtLeast(0.dp)
         val remainingEnd = (endPadding - horizontalPadding).coerceAtLeast(0.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = remainingStart,
-                    top = topPadding,
-                    end = remainingEnd,
-                    bottom = bottomPadding + if (index < blocks.lastIndex) 10.dp else 0.dp,
-                ),
-        ) {
-            MarkdownSectionView(
-                section = section,
-                onLinkClick = onLinkClick,
-                onUserClick = onUserClick,
-                contentHorizontalPadding = horizontalPadding,
-            )
+        val depth = item.depth
+        val topGap = if (depth > 0 && item.isFirstInDetails) 10.dp else if (depth == 0) topPadding else 0.dp
+        val siblingGap = if (item.hasNextSibling) {
+            if (depth == 0) 10.dp else 8.dp
+        } else {
+            0.dp
+        }
+
+        when (item) {
+            is LazyMarkdownItem.DetailsHeader -> {
+                val cardStart = startPadding + DetailsCardNestedInset * depth
+                val cardEnd = endPadding + DetailsCardNestedInset * depth
+                val bottomGap = if (item.expanded) 0.dp else (if (depth == 0) bottomPadding else 0.dp) + siblingGap
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawDetailsAncestorChrome(
+                            startPadding = startPadding,
+                            endPadding = endPadding,
+                            depth = depth,
+                            cardSurface = extended.cardSurface,
+                            hairline = extended.hairline,
+                        )
+                        .padding(
+                            start = cardStart,
+                            top = topGap,
+                            end = cardEnd,
+                            bottom = bottomGap,
+                        ),
+                ) {
+                    val cardModifier = if (item.expanded) {
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(DetailsHeaderOpenShape)
+                            .background(extended.cardSurface)
+                            .drawDetailsOpenTopBorder(extended.hairline)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(DetailsCardShape)
+                            .background(extended.cardSurface)
+                            .border(0.5.dp, extended.hairline, DetailsCardShape)
+                    }
+                    Column(modifier = cardModifier) {
+                        MarkdownDetailsHeader(
+                            section = item.section,
+                            expanded = item.expanded,
+                            onToggle = {
+                                detailsState.toggle(item.key, item.section.initiallyOpen)
+                            },
+                            onLinkClick = onLinkClick,
+                            onUserClick = onUserClick,
+                        )
+                        if (item.expanded) {
+                            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                        }
+                    }
+                }
+            }
+
+            is LazyMarkdownItem.DetailsFooter -> {
+                val cardStart = startPadding + DetailsCardNestedInset * depth
+                val cardEnd = endPadding + DetailsCardNestedInset * depth
+                val bottomGap = (if (depth == 0) bottomPadding else 0.dp) + siblingGap
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawDetailsAncestorChrome(
+                            startPadding = startPadding,
+                            endPadding = endPadding,
+                            depth = depth,
+                            cardSurface = extended.cardSurface,
+                            hairline = extended.hairline,
+                        )
+                        .padding(
+                            start = cardStart,
+                            end = cardEnd,
+                            bottom = bottomGap,
+                        ),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(DetailsFooterShape)
+                            .background(extended.cardSurface)
+                            .drawDetailsOpenBottomBorder(extended.hairline),
+                    )
+                }
+            }
+
+            is LazyMarkdownItem.Section -> {
+                if (depth == 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = remainingStart,
+                                top = topGap,
+                                end = remainingEnd,
+                                bottom = bottomPadding + siblingGap,
+                            ),
+                    ) {
+                        MarkdownSectionView(
+                            section = item.section,
+                            onLinkClick = onLinkClick,
+                            onUserClick = onUserClick,
+                            contentHorizontalPadding = horizontalPadding,
+                        )
+                    }
+                } else {
+                    val parentStart = startPadding + DetailsCardNestedInset * (depth - 1)
+                    val parentEnd = endPadding + DetailsCardNestedInset * (depth - 1)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawDetailsAncestorChrome(
+                                startPadding = startPadding,
+                                endPadding = endPadding,
+                                depth = depth,
+                                cardSurface = extended.cardSurface,
+                                hairline = extended.hairline,
+                            )
+                            .padding(
+                                start = parentStart,
+                                top = topGap,
+                                end = parentEnd,
+                                bottom = siblingGap,
+                            ),
+                    ) {
+                        MarkdownSectionView(
+                            section = item.section,
+                            onLinkClick = onLinkClick,
+                            onUserClick = onUserClick,
+                            contentHorizontalPadding = DetailsCardNestedInset,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -360,9 +658,96 @@ private fun MarkdownSectionView(
     }
 }
 
-private val DetailsCardShape = RoundedCornerShape(6.dp)
+private val DetailsCardCornerRadius = 6.dp
+private val DetailsCardNestedInset = 12.dp
+private val DetailsCardShape = RoundedCornerShape(DetailsCardCornerRadius)
+private val DetailsHeaderOpenShape = RoundedCornerShape(
+    topStart = DetailsCardCornerRadius,
+    topEnd = DetailsCardCornerRadius,
+)
+private val DetailsFooterShape = RoundedCornerShape(
+    bottomStart = DetailsCardCornerRadius,
+    bottomEnd = DetailsCardCornerRadius,
+)
 private val AlertCardShape = RoundedCornerShape(6.dp)
 private val CheckboxShape = RoundedCornerShape(4.dp)
+
+private fun Modifier.drawDetailsAncestorChrome(
+    startPadding: Dp,
+    endPadding: Dp,
+    depth: Int,
+    cardSurface: Color,
+    hairline: Color,
+): Modifier {
+    if (depth <= 0) return this
+    return drawBehind {
+        val strokePx = 0.5.dp.toPx()
+        val halfStroke = strokePx / 2f
+        val insetPx = DetailsCardNestedInset.toPx()
+        val startPx = startPadding.toPx()
+        val endPx = endPadding.toPx()
+        for (level in 0 until depth) {
+            val left = startPx + level * insetPx
+            val right = size.width - (endPx + level * insetPx)
+            if (right <= left) break
+            drawRect(
+                color = cardSurface,
+                topLeft = Offset(left, 0f),
+                size = Size(right - left, size.height),
+            )
+            drawLine(
+                color = hairline,
+                start = Offset(left + halfStroke, 0f),
+                end = Offset(left + halfStroke, size.height),
+                strokeWidth = strokePx,
+            )
+            drawLine(
+                color = hairline,
+                start = Offset(right - halfStroke, 0f),
+                end = Offset(right - halfStroke, size.height),
+                strokeWidth = strokePx,
+            )
+        }
+    }
+}
+
+private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier = drawBehind {
+    val strokePx = 0.5.dp.toPx()
+    val halfStroke = strokePx / 2f
+    val r = DetailsCardCornerRadius.toPx()
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(halfStroke, size.height)
+        lineTo(halfStroke, r)
+        quadraticTo(halfStroke, halfStroke, r, halfStroke)
+        lineTo(size.width - r, halfStroke)
+        quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
+        lineTo(size.width - halfStroke, size.height)
+    }
+    drawPath(
+        path = path,
+        color = hairline,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+    )
+}
+
+private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier = drawBehind {
+    val strokePx = 0.5.dp.toPx()
+    val halfStroke = strokePx / 2f
+    val r = DetailsCardCornerRadius.toPx()
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(halfStroke, 0f)
+        lineTo(halfStroke, size.height - r)
+        quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
+        lineTo(size.width - r, size.height - halfStroke)
+        quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
+        lineTo(size.width - halfStroke, 0f)
+    }
+    drawPath(
+        path = path,
+        color = hairline,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+    )
+}
 
 @Composable
 private fun MarkdownAlertCard(
@@ -403,52 +788,47 @@ private fun MarkdownAlertCard(
         )
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .clip(AlertCardShape)
             .background(containerColor)
-            .border(0.5.dp, accentColor.copy(alpha = 0.25f), AlertCardShape),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(accentColor),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = section.type.label,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = section.type.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+            .border(0.5.dp, accentColor.copy(alpha = 0.25f), AlertCardShape)
+            .drawBehind {
+                val barWidthPx = 3.dp.toPx()
+                drawRect(
                     color = accentColor,
+                    size = Size(barWidthPx, size.height),
                 )
             }
-            if (section.body.isNotBlank()) {
-                LitHubMarkdownCore(
-                    content = section.body,
-                    onLinkClick = onLinkClick,
-                    onUserClick = onUserClick,
-                    contentHorizontalPadding = 12.dp,
-                )
-            }
+            .padding(start = 3.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = section.type.label,
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = section.type.label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor,
+            )
+        }
+        if (section.body.isNotBlank()) {
+            LitHubMarkdownCore(
+                content = section.body,
+                onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
+                contentHorizontalPadding = 12.dp,
+            )
         }
     }
 }
@@ -486,20 +866,101 @@ private fun MarkdownTaskCheckbox(
 }
 
 @Composable
-private fun MarkdownDetailsCard(
+private fun MarkdownDetailsHeader(
     section: MarkdownSection.Details,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onLinkClick: ((String) -> Unit)?,
     onUserClick: ((String) -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val iconPx = with(LocalDensity.current) { 16.dp.roundToPx().coerceAtLeast(16) }
-    var expanded by remember(section) { mutableStateOf(section.initiallyOpen) }
     val chevronRotation = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = LitHubMotion.FastFloatSpatialSpec,
         label = "detailsChevron",
     )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = LitHubIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(16.dp)
+                .graphicsLayer { rotationZ = chevronRotation.value },
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        section.summaryIcons.forEach { iconUrl ->
+            if (!isAllowedRemoteImageUrl(iconUrl)) return@forEach
+            var loadFailed by remember(iconUrl) { mutableStateOf(false) }
+            if (!loadFailed) {
+                val iconRequest = remember(iconUrl, context, iconPx) {
+                    ImageRequest.Builder(context)
+                        .data(iconUrl)
+                        .size(iconPx, iconPx)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = iconRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    onError = { error ->
+                        loadFailed = true
+                        if (isDebuggable(context)) {
+                            Log.w(
+                                "LitHubMarkdown",
+                                "Summary icon failed to load (${error.result.throwable.javaClass.simpleName})",
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+        }
+        val linkColor = MaterialTheme.colorScheme.primary
+        val codeBg = extended.codeWell
+        val summaryAnnotated = remember(section.summaryMarkdown, linkColor, codeBg) {
+            buildSummaryAnnotatedString(
+                summaryMarkdown = section.summaryMarkdown,
+                linkColor = linkColor,
+                codeBackground = codeBg,
+            )
+        }
+        val fallbackUriHandler = LocalUriHandler.current
+        val summaryUriHandler = remember(onLinkClick, onUserClick, fallbackUriHandler) {
+            createMarkdownUriHandler(onLinkClick, onUserClick, fallbackUriHandler)
+        }
+        CompositionLocalProvider(LocalUriHandler provides summaryUriHandler) {
+            Text(
+                text = summaryAnnotated,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MarkdownDetailsCard(
+    section: MarkdownSection.Details,
+    onLinkClick: ((String) -> Unit)?,
+    onUserClick: ((String) -> Unit)?,
+) {
+    val extended = LitHubTheme.extendedColors
+    var expanded by remember(section) { mutableStateOf(section.initiallyOpen) }
 
     Column(
         modifier = Modifier
@@ -508,80 +969,14 @@ private fun MarkdownDetailsCard(
             .background(extended.cardSurface)
             .border(0.5.dp, extended.hairline, DetailsCardShape),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = LitHubIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(16.dp)
-                    .graphicsLayer { rotationZ = chevronRotation.value },
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            section.summaryIcons.forEach { iconUrl ->
-                if (!isAllowedRemoteImageUrl(iconUrl)) return@forEach
-                var loadFailed by remember(iconUrl) { mutableStateOf(false) }
-                if (!loadFailed) {
-                    val iconRequest = remember(iconUrl, context, iconPx) {
-                        ImageRequest.Builder(context)
-                            .data(iconUrl)
-                            .size(iconPx, iconPx)
-                            .crossfade(false)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = iconRequest,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        onError = { error ->
-                            loadFailed = true
-                            if (isDebuggable(context)) {
-                                Log.w(
-                                    "LitHubMarkdown",
-                                    "Summary icon failed to load (${error.result.throwable.javaClass.simpleName})",
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-            }
-            val linkColor = MaterialTheme.colorScheme.primary
-            val codeBg = extended.codeWell
-            val summaryAnnotated = remember(section.summaryMarkdown, linkColor, codeBg) {
-                buildSummaryAnnotatedString(
-                    summaryMarkdown = section.summaryMarkdown,
-                    linkColor = linkColor,
-                    codeBackground = codeBg,
-                )
-            }
-            val fallbackUriHandler = LocalUriHandler.current
-            val summaryUriHandler = remember(onLinkClick, onUserClick, fallbackUriHandler) {
-                createMarkdownUriHandler(onLinkClick, onUserClick, fallbackUriHandler)
-            }
-            CompositionLocalProvider(LocalUriHandler provides summaryUriHandler) {
-                Text(
-                    text = summaryAnnotated,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = LitHubMotion.expandEnter(),
-            exit = LitHubMotion.collapseExit(),
-        ) {
+        MarkdownDetailsHeader(
+            section = section,
+            expanded = expanded,
+            onToggle = { expanded = !expanded },
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+        )
+        if (expanded) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 Column(
@@ -757,6 +1152,7 @@ private fun LitHubMarkdownCore(
             dimens = dimens,
             imageTransformer = SafeCoil3ImageTransformer,
             components = components,
+            animations = NoOpMarkdownAnimations,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = contentHorizontalPadding),
@@ -1021,6 +1417,35 @@ private fun LitHubMarkdownCodeBlock(
     val contentHorizontalPad = if (isFullBleed) edgeHorizontalPadding else 12.dp
     val hasLanguage = !parsed.language.isNullOrBlank()
     val isSingleLine = !parsed.code.contains('\n')
+    val (totalLineCount, previewEndOffset) = remember(parsed.code) {
+        val code = parsed.code
+        if (code.isEmpty()) {
+            0 to -1
+        } else {
+            var lineCount = 1
+            var cutOffset = -1
+            var idx = 0
+            while (idx < code.length) {
+                if (code[idx] == '\n') {
+                    if (lineCount == CODE_BLOCK_INITIAL_MAX_LINES) {
+                        cutOffset = idx
+                    }
+                    lineCount++
+                }
+                idx++
+            }
+            lineCount to cutOffset
+        }
+    }
+    val isTruncatable = previewEndOffset >= 0 && totalLineCount > CODE_BLOCK_INITIAL_MAX_LINES
+    var showAllLines by remember(parsed.code) { mutableStateOf(false) }
+    val displayedText = remember(highlighted, isTruncatable, showAllLines, previewEndOffset) {
+        if (isTruncatable && !showAllLines && previewEndOffset < highlighted.length) {
+            highlighted.subSequence(0, previewEndOffset)
+        } else {
+            highlighted
+        }
+    }
 
     val containerModifier = if (isFullBleed) {
         Modifier
@@ -1101,7 +1526,7 @@ private fun LitHubMarkdownCodeBlock(
             ) {
                 SelectionContainer {
                     Text(
-                        text = highlighted,
+                        text = displayedText,
                         style = LitHubCodeTextStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                         softWrap = false,
@@ -1126,7 +1551,7 @@ private fun LitHubMarkdownCodeBlock(
                 ) {
                     SelectionContainer {
                         Text(
-                            text = highlighted,
+                            text = displayedText,
                             style = LitHubCodeTextStyle,
                             color = MaterialTheme.colorScheme.onSurface,
                             softWrap = false,
@@ -1144,11 +1569,32 @@ private fun LitHubMarkdownCodeBlock(
                 }
             }
         }
+        if (isTruncatable) {
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAllLines = !showAllLines }
+                    .padding(horizontal = contentHorizontalPad, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (showAllLines) "Show less" else "Show all $totalLineCount lines",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
         if (isFullBleed) {
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
         }
     }
 }
+
+private const val CODE_BLOCK_INITIAL_MAX_LINES = 120
+private const val TABLE_WIDTH_SAMPLE_ROWS = 20
+private const val TABLE_INITIAL_MAX_ROWS = 50
 
 private val MIN_TABLE_COLUMN_WIDTH = 56.dp
 private val MAX_TABLE_COLUMN_WIDTH = 260.dp
@@ -1360,27 +1806,60 @@ private fun LitHubMarkdownTable(
     val textMeasurer = rememberTextMeasurer()
     val headerStyle = remember(style) { style.copy(fontWeight = FontWeight.SemiBold) }
 
-    val naturalWidths = remember(
-        table,
-        style,
-        headerStyle,
-        density,
-        edgeHorizontalPadding,
-        linkColor,
-        extended.codeWell,
-    ) {
-        List(colCount) { col ->
-            val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
-            fun consider(cell: ParsedTableCell, cellStyle: TextStyle) {
-                val hasText = cell.textMarkdown.isNotEmpty()
-                val textWidth = if (hasText) {
-                    val annotated = buildSummaryAnnotatedString(
+    var showAllRows by remember(table) { mutableStateOf(false) }
+    val hasMoreRows = table.rows.size > TABLE_INITIAL_MAX_ROWS
+    val visibleRowCount = if (hasMoreRows && !showAllRows) TABLE_INITIAL_MAX_ROWS else table.rows.size
+    val visibleRows = remember(table.rows, visibleRowCount) {
+        if (visibleRowCount == table.rows.size) table.rows else table.rows.take(visibleRowCount)
+    }
+
+    val headerAnnotated = remember(table.headers, linkColor, extended.codeWell) {
+        table.headers.map { cell ->
+            if (cell.textMarkdown.isNotEmpty()) {
+                buildSummaryAnnotatedString(
+                    summaryMarkdown = cell.textMarkdown,
+                    linkColor = linkColor,
+                    codeBackground = extended.codeWell,
+                )
+            } else {
+                null
+            }
+        }
+    }
+    val visibleRowAnnotated = remember(visibleRows, linkColor, extended.codeWell) {
+        visibleRows.map { row ->
+            row.map { cell ->
+                if (cell.textMarkdown.isNotEmpty()) {
+                    buildSummaryAnnotatedString(
                         summaryMarkdown = cell.textMarkdown,
                         linkColor = linkColor,
                         codeBackground = extended.codeWell,
                     )
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    val naturalWidths = remember(
+        table.headers,
+        visibleRows,
+        headerAnnotated,
+        visibleRowAnnotated,
+        style,
+        headerStyle,
+        density,
+        edgeHorizontalPadding,
+    ) {
+        val sampleRowCount = minOf(visibleRows.size, TABLE_WIDTH_SAMPLE_ROWS)
+        List(colCount) { col ->
+            val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
+            val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
+            var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
+            fun consider(cell: ParsedTableCell, annotated: AnnotatedString?, cellStyle: TextStyle) {
+                val hasText = annotated != null
+                val textWidth = if (annotated != null) {
                     with(density) {
                         textMeasurer.measure(
                             text = annotated,
@@ -1413,11 +1892,12 @@ private fun LitHubMarkdownTable(
                 }
             }
             if (col < table.headers.size) {
-                consider(table.headers[col], headerStyle)
+                consider(table.headers[col], headerAnnotated.getOrNull(col), headerStyle)
             }
-            for (row in table.rows) {
+            for (rowIdx in 0 until sampleRowCount) {
+                val row = visibleRows[rowIdx]
                 if (col < row.size) {
-                    consider(row[col], style)
+                    consider(row[col], visibleRowAnnotated[rowIdx].getOrNull(col), style)
                 }
             }
             maxCellWidth.coerceIn(MIN_TABLE_COLUMN_WIDTH, MAX_TABLE_COLUMN_WIDTH)
@@ -1458,13 +1938,13 @@ private fun LitHubMarkdownTable(
                 if (table.headers.isNotEmpty()) {
                     MarkdownTableRowView(
                         cells = table.headers,
+                        annotatedCells = headerAnnotated,
                         columnWidths = columnWidths,
                         alignments = table.alignments,
                         totalWidth = totalWidth,
                         textStyle = headerStyle,
                         backgroundColor = headerBg,
-                        linkColor = linkColor,
-                        codeBackground = extended.codeWell,
+                        dividerColor = extended.hairline,
                         uriHandler = uriHandler,
                         edgeHorizontalPadding = edgeHorizontalPadding,
                     )
@@ -1474,26 +1954,43 @@ private fun LitHubMarkdownTable(
                         color = extended.hairline,
                     )
                 }
-                table.rows.forEachIndexed { rowIndex, rowCells ->
+                visibleRows.forEachIndexed { rowIndex, rowCells ->
                     MarkdownTableRowView(
                         cells = rowCells,
+                        annotatedCells = visibleRowAnnotated[rowIndex],
                         columnWidths = columnWidths,
                         alignments = table.alignments,
                         totalWidth = totalWidth,
                         textStyle = style,
                         backgroundColor = Color.Transparent,
-                        linkColor = linkColor,
-                        codeBackground = extended.codeWell,
+                        dividerColor = extended.hairline,
                         uriHandler = uriHandler,
                         edgeHorizontalPadding = edgeHorizontalPadding,
                     )
-                    if (rowIndex < table.rows.lastIndex) {
+                    if (rowIndex < visibleRows.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.width(totalWidth),
                             thickness = 0.5.dp,
                             color = extended.hairline,
                         )
                     }
+                }
+            }
+            if (hasMoreRows && !showAllRows) {
+                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAllRows = true }
+                        .padding(horizontal = edgeHorizontalPadding, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Show all ${table.rows.size} rows",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
                 }
             }
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
@@ -1504,13 +2001,13 @@ private fun LitHubMarkdownTable(
 @Composable
 private fun MarkdownTableRowView(
     cells: List<ParsedTableCell>,
+    annotatedCells: List<AnnotatedString?>,
     columnWidths: List<Dp>,
     alignments: List<MarkdownTableAlignment>,
     totalWidth: Dp,
     textStyle: TextStyle,
     backgroundColor: Color,
-    linkColor: Color,
-    codeBackground: Color,
+    dividerColor: Color,
     uriHandler: UriHandler,
     edgeHorizontalPadding: Dp = TABLE_CELL_H_PADDING,
 ) {
@@ -1518,7 +2015,19 @@ private fun MarkdownTableRowView(
         modifier = Modifier
             .width(totalWidth)
             .background(backgroundColor)
-            .height(IntrinsicSize.Min),
+            .drawBehind {
+                val strokePx = 0.5.dp.toPx()
+                var xPx = 0f
+                for (i in 0 until columnWidths.lastIndex) {
+                    xPx += columnWidths[i].toPx()
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(xPx, 0f),
+                        end = Offset(xPx, size.height),
+                        strokeWidth = strokePx,
+                    )
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         cells.forEachIndexed { colIndex, cell ->
@@ -1535,7 +2044,8 @@ private fun MarkdownTableRowView(
             }
             val startPad = if (colIndex == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val endPad = if (colIndex == cells.lastIndex) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            val hasText = cell.textMarkdown.isNotEmpty()
+            val annotated = annotatedCells.getOrNull(colIndex)
+            val hasText = annotated != null
             val isScreenshotCell = !hasText && cell.images.any { img ->
                 classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
             }
@@ -1548,7 +2058,6 @@ private fun MarkdownTableRowView(
                 Column(
                     modifier = Modifier
                         .width(columnWidths[colIndex])
-                        .fillMaxHeight()
                         .padding(
                             start = startPad,
                             end = endPad,
@@ -1571,7 +2080,6 @@ private fun MarkdownTableRowView(
                 Row(
                     modifier = Modifier
                         .width(columnWidths[colIndex])
-                        .fillMaxHeight()
                         .padding(
                             start = startPad,
                             end = endPad,
@@ -1592,14 +2100,7 @@ private fun MarkdownTableRowView(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                     }
-                    if (hasText) {
-                        val annotated = remember(cell.textMarkdown, linkColor, codeBackground) {
-                            buildSummaryAnnotatedString(
-                                summaryMarkdown = cell.textMarkdown,
-                                linkColor = linkColor,
-                                codeBackground = codeBackground,
-                            )
-                        }
+                    if (annotated != null) {
                         CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                             Text(
                                 text = annotated,
@@ -1670,8 +2171,8 @@ private fun TableCellImage(
             .apply {
                 when {
                     kind == TableCellImageKind.ICON -> size(iconPx, iconPx)
-                    isLikelySvgUrl(image.url) -> size(CoilSize.ORIGINAL)
-                    kind == TableCellImageKind.SCREENSHOT -> {
+                    isLikelySvgUrl(image.url) && kind == TableCellImageKind.BADGE -> size(CoilSize.ORIGINAL)
+                    isLikelySvgUrl(image.url) || kind == TableCellImageKind.SCREENSHOT -> {
                         size(MARKDOWN_RASTER_MAX_SIZE)
                         precision(Precision.INEXACT)
                     }
@@ -2027,7 +2528,7 @@ private fun MarkdownBlockImageItem(
         ImageRequest.Builder(context)
             .data(spec.imageUrl)
             .apply {
-                if (isSvg) {
+                if (isSvg && isBadge) {
                     size(CoilSize.ORIGINAL)
                 } else {
                     size(MARKDOWN_RASTER_MAX_SIZE)
@@ -2102,12 +2603,8 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
             ImageRequest.Builder(context)
                 .data(link)
                 .apply {
-                    if (isLikelySvgUrl(link)) {
-                        size(CoilSize.ORIGINAL)
-                    } else {
-                        size(MARKDOWN_RASTER_MAX_SIZE)
-                        precision(Precision.INEXACT)
-                    }
+                    size(MARKDOWN_RASTER_MAX_SIZE)
+                    precision(Precision.INEXACT)
                 }
                 .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
                 .build()
@@ -2650,8 +3147,9 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
     }.trim()
     if (trimmed.isEmpty()) return
 
-    // Split on GitHub Alert callouts (> [!NOTE] .. > [!CAUTION]) and top-level H2 headings
-    // outside fenced code blocks so LazyColumn composes lazily and alerts render cleanly.
+    // Split on GitHub Alert callouts (> [!NOTE] .. > [!CAUTION]), top-level H2 headings,
+    // and safe sub-heading / blank-line / unordered-bullet boundaries on large documents
+    // outside fenced code blocks so LazyColumn never composes one huge monolithic Markdown block.
     val lines = trimmed.lines()
     val current = StringBuilder()
     var inFence = false
@@ -2704,9 +3202,32 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
                 }
             }
 
-            if (stripped.startsWith("## ") && current.isNotBlank()) {
-                out += MarkdownSection.Content(current.toString().trim())
-                current.clear()
+            if (current.isNotBlank()) {
+                val curLen = current.length
+                val nextStripped = lines.getOrNull(i + 1)?.trimStart().orEmpty()
+                val shouldSplitHeading = stripped.startsWith("## ") ||
+                    (stripped.startsWith("### ") && curLen >= H3_SECTION_SPLIT_THRESHOLD) ||
+                    (stripped.startsWith("#### ") && curLen >= H4_SECTION_SPLIT_THRESHOLD)
+                val shouldSplitBlankLine = curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
+                    stripped.isEmpty() &&
+                    !nextStripped.startsWith("|") &&
+                    !nextStripped.startsWith(">") &&
+                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped)
+                val shouldSplitTopBullet = curLen >= BULLET_SECTION_SPLIT_THRESHOLD &&
+                    (line.startsWith("- ") || line.startsWith("* "))
+                val shouldSplitFallback = curLen >= FALLBACK_SECTION_SPLIT_THRESHOLD &&
+                    !stripped.startsWith("|") &&
+                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(stripped) &&
+                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped) &&
+                    (stripped.isEmpty() || stripped.startsWith(">") || stripped.startsWith("- ") || stripped.startsWith("* "))
+                if (shouldSplitHeading || shouldSplitBlankLine || shouldSplitTopBullet || shouldSplitFallback) {
+                    out += MarkdownSection.Content(current.toString().trim())
+                    current.clear()
+                    if (shouldSplitBlankLine || (shouldSplitFallback && stripped.isEmpty())) {
+                        i++
+                        continue
+                    }
+                }
             }
         }
 
@@ -2718,6 +3239,8 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
         out += MarkdownSection.Content(tail)
     }
 }
+
+private val ORDERED_LIST_ITEM_REGEX = Regex("""^\d+[.)]\s+""")
 
 private fun findFencedCodeRanges(input: String): List<IntRange> {
     if (!input.contains("```") && !input.contains("~~~")) return emptyList()

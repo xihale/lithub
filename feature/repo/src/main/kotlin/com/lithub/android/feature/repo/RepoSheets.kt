@@ -84,6 +84,9 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.isImageFilePath
@@ -3127,14 +3130,37 @@ private fun ReleaseCard(
             }
 
             if (release.body.isNotBlank()) {
+                val (previewMarkdown, isTruncated) = remember(release.body) {
+                    val lines = release.body.lines()
+                    val exceedsLines = lines.size > 12
+                    val exceedsChars = release.body.length > 600
+                    if (!exceedsLines && !exceedsChars) {
+                        release.body to false
+                    } else {
+                        val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
+                        val charCapped = if (lineCapped.length > 600) {
+                            lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
+                        } else {
+                            lineCapped
+                        }
+                        charCapped.trimEnd() + "\n…" to true
+                    }
+                }
                 LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 LitHubMarkdown(
-                    markdown = release.body,
+                    markdown = previewMarkdown,
                     baseRawImageUrl = baseRawImageUrl,
                     baseWebUrl = baseWebUrl,
                     onLinkClick = onOpenUrl,
                     onUserClick = onUserClick,
                 )
+                if (isTruncated) {
+                    Text(
+                        text = "Tap to read full release notes",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
 
             if (release.assets.isNotEmpty()) {
@@ -3437,6 +3463,12 @@ private fun ReleaseDetailSheet(
     val extended = LitHubTheme.extendedColors
     val publishedRelative = remember(release.publishedAt) { formatRelativeTime(release.publishedAt) }
     val releaseTitle = release.name.ifBlank { release.tagName }
+    val releaseMarkdownBlocks = rememberParsedMarkdown(
+        markdown = release.body,
+        baseRawImageUrl = baseRawImageUrl,
+        baseWebUrl = baseWebUrl,
+    )
+    val releaseDetailsState = rememberMarkdownDetailsState(release.id, release.tagName)
     var confirmDelete by remember { mutableStateOf(false) }
 
     LitHubPredictiveBackContainer(
@@ -3541,99 +3573,138 @@ private fun ReleaseDetailSheet(
                 }
             },
         ) { innerPadding ->
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    RepoMicroTag(
-                        label = release.tagName,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f, fill = false),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.LocalOffer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(12.dp),
+                item(key = "release_detail_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            RepoMicroTag(
+                                label = release.tagName,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f, fill = false),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LitHubIcons.LocalOffer,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                },
                             )
-                        },
+                            if (isLatest) {
+                                RepoMicroTag(
+                                    label = "Latest",
+                                    containerColor = extended.emeraldContainer,
+                                    contentColor = extended.emerald,
+                                )
+                            } else if (release.isPrerelease) {
+                                RepoMicroTag(
+                                    label = "Pre-release",
+                                    containerColor = extended.amberContainer,
+                                    contentColor = extended.amber,
+                                )
+                            } else if (release.isDraft) {
+                                RepoMicroTag(
+                                    label = "Draft",
+                                    containerColor = extended.surfaceInset,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        val metaLine = listOf(release.authorLogin, publishedRelative)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        if (metaLine.isNotBlank()) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    }
+                }
+
+                if (release.body.isNotBlank()) {
+                    litHubMarkdownItems(
+                        blocks = releaseMarkdownBlocks,
+                        keyPrefix = "release_md_${release.id}",
+                        onLinkClick = onOpenUrl,
+                        onUserClick = onUserClick,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        detailsState = releaseDetailsState,
                     )
-                    if (isLatest) {
-                        RepoMicroTag(
-                            label = "Latest",
-                            containerColor = extended.emeraldContainer,
-                            contentColor = extended.emerald,
-                        )
-                    } else if (release.isPrerelease) {
-                        RepoMicroTag(
-                            label = "Pre-release",
-                            containerColor = extended.amberContainer,
-                            contentColor = extended.amber,
-                        )
-                    } else if (release.isDraft) {
-                        RepoMicroTag(
-                            label = "Draft",
-                            containerColor = extended.surfaceInset,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                } else {
+                    item(key = "release_detail_no_notes") {
+                        Text(
+                            text = "No release notes provided.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
 
-                val metaLine = listOf(release.authorLogin, publishedRelative)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                if (metaLine.isNotBlank()) {
-                    Text(
-                        text = metaLine,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-
-                if (release.body.isNotBlank()) {
-                    LitHubMarkdown(
-                        markdown = release.body,
-                        baseRawImageUrl = baseRawImageUrl,
-                        baseWebUrl = baseWebUrl,
-                        onLinkClick = onOpenUrl,
-                        onUserClick = onUserClick,
-                    )
-                } else {
-                    Text(
-                        text = "No release notes provided.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
                 if (release.assets.isNotEmpty()) {
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                    Text(
-                        text = "ASSETS (${release.assets.size})",
-                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .background(extended.surfaceInset),
-                    ) {
-                        release.assets.forEachIndexed { index, asset ->
+                    item(key = "release_detail_assets_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            Text(
+                                text = "ASSETS (${release.assets.size})",
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = release.assets,
+                        key = { index, asset -> "release_asset_${asset.downloadUrl.ifBlank { asset.name }}_$index" },
+                        contentType = { _, _ -> "release_asset" },
+                    ) { index, asset ->
+                        val isFirst = index == 0
+                        val isLast = index == release.assets.lastIndex
+                        val topRadius = if (isFirst) 10.dp else 0.dp
+                        val bottomRadius = if (isLast) 10.dp else 0.dp
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = if (isFirst) 12.dp else 0.dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = topRadius,
+                                        topEnd = topRadius,
+                                        bottomStart = bottomRadius,
+                                        bottomEnd = bottomRadius,
+                                    ),
+                                )
+                                .background(extended.surfaceInset),
+                        ) {
                             ReleaseAssetRow(
                                 asset = asset,
                                 downloadTask = downloadsByUrl[asset.downloadUrl],
@@ -3644,7 +3715,7 @@ private fun ReleaseDetailSheet(
                                 onCancelDownload = onCancelDownload,
                                 onOpenUrl = onOpenUrl,
                             )
-                            if (index < release.assets.lastIndex) {
+                            if (!isLast) {
                                 LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
                             }
                         }

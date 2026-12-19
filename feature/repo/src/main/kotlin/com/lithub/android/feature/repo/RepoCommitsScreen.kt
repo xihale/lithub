@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,14 +37,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -513,12 +516,40 @@ private fun CommitDetailDiffView(
                         }
                     }
                 } else {
-                    items(
-                        items = detail.files,
-                        key = { it.path },
-                        contentType = { "diff_file" },
-                    ) { diffFile ->
-                        CommitDiffFileCard(diffFile = diffFile)
+                    detail.files.forEach { diffFile ->
+                        item(
+                            key = "diff_header_${diffFile.path}",
+                            contentType = "diff_file_header",
+                        ) {
+                            CommitDiffFileHeader(diffFile = diffFile)
+                        }
+                        if (diffFile.hunks.isNotEmpty()) {
+                            itemsIndexed(
+                                items = diffFile.hunks,
+                                key = { hunkIndex, _ -> "diff_hunk_${diffFile.path}_$hunkIndex" },
+                                contentType = { _, _ -> "diff_hunk" },
+                            ) { hunkIndex, hunk ->
+                                val inferredLanguage = remember(diffFile.path) {
+                                    LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
+                                }
+                                val codeTheme = LocalCodeTheme.current
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(extended.codeWell),
+                                ) {
+                                    CommitDiffHunkBlock(
+                                        hunk = hunk,
+                                        inferredLanguage = inferredLanguage,
+                                        isDark = extended.isDark,
+                                        codeTheme = codeTheme,
+                                    )
+                                    if (hunkIndex == diffFile.hunks.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -620,13 +651,11 @@ private fun CommitDetailDiffView(
     }
 }
 
+private const val DIFF_HUNK_INITIAL_MAX_LINES = 200
+
 @Composable
-private fun CommitDiffFileCard(diffFile: DiffFile) {
+private fun CommitDiffFileHeader(diffFile: DiffFile) {
     val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
-    val inferredLanguage = remember(diffFile.path) {
-        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
-    }
     val (badgeLabel, badgeContainer, badgeContent) = when (diffFile.status.lowercase(Locale.US)) {
         "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
         "removed", "deleted" -> Triple("D", extended.coralContainer, extended.coral)
@@ -678,25 +707,6 @@ private fun CommitDiffFileCard(diffFile: DiffFile) {
                 )
             }
         }
-
-        if (diffFile.hunks.isNotEmpty()) {
-            val codeTheme = LocalCodeTheme.current
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell),
-            ) {
-                diffFile.hunks.forEach { hunk ->
-                    CommitDiffHunkBlock(
-                        hunk = hunk,
-                        inferredLanguage = inferredLanguage,
-                        isDark = isDark,
-                        codeTheme = codeTheme,
-                    )
-                }
-            }
-        }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
@@ -709,8 +719,17 @@ private fun CommitDiffHunkBlock(
     codeTheme: CodeTheme,
 ) {
     val extended = LitHubTheme.extendedColors
-    val normalizedLines = remember(hunk.lines) {
-        hunk.lines.map {
+    var showAllLines by remember(hunk) { mutableStateOf(false) }
+    val hasMoreLines = !showAllLines && hunk.lines.size > DIFF_HUNK_INITIAL_MAX_LINES
+    val visibleLines = remember(hunk.lines, showAllLines) {
+        if (showAllLines || hunk.lines.size <= DIFF_HUNK_INITIAL_MAX_LINES) {
+            hunk.lines
+        } else {
+            hunk.lines.take(DIFF_HUNK_INITIAL_MAX_LINES)
+        }
+    }
+    val normalizedLines = remember(visibleLines) {
+        visibleLines.map {
             it.content
                 .replace("\t", "    ")
                 .replace("\r\n", " ")
@@ -773,17 +792,38 @@ private fun CommitDiffHunkBlock(
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val minContentWidth = maxWidth
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val codeTextStyle = remember { LitHubCodeTextStyle.copy(fontSize = 12.sp) }
+        val lineNumTextStyle = remember { LitHubCodeTextStyle.copy(fontSize = 11.sp) }
+        val measuredContentWidth = remember(visibleLines, textMeasurer, density, minContentWidth) {
+            val widestText = visibleLines.maxByOrNull { line ->
+                var weight = 0
+                val s = line.content
+                for (i in s.indices) {
+                    weight += if (s[i].code > 0x7F) 2 else 1
+                }
+                weight
+            }?.content.orEmpty()
+            val gutterPx = textMeasurer.measure(AnnotatedString("00000000"), style = lineNumTextStyle).size.width +
+                textMeasurer.measure(AnnotatedString("+"), style = codeTextStyle).size.width
+            val textPx = if (widestText.isEmpty()) {
+                0
+            } else {
+                textMeasurer.measure(AnnotatedString(widestText), style = codeTextStyle, softWrap = false).size.width
+            }
+            val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
+            maxOf(minContentWidth, totalDp)
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         ) {
             Column(
-                modifier = Modifier
-                    .widthIn(min = minContentWidth)
-                    .width(IntrinsicSize.Max),
+                modifier = Modifier.width(measuredContentWidth),
             ) {
-                hunk.lines.forEachIndexed { index, line ->
+                visibleLines.forEachIndexed { index, line ->
                     val rowBg = when (line.type) {
                         DiffLineType.ADD -> extended.diffAddBackground
                         DiffLineType.DELETE -> extended.diffDeleteBackground
@@ -833,6 +873,31 @@ private fun CommitDiffHunkBlock(
                         )
                     }
                 }
+            }
+        }
+    }
+    if (hasMoreLines) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Showing first $DIFF_HUNK_INITIAL_MAX_LINES of ${hunk.lines.size} lines",
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { showAllLines = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Show all ${hunk.lines.size} lines",
+                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                )
             }
         }
     }

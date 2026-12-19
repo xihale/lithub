@@ -64,6 +64,9 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
@@ -1013,6 +1016,12 @@ private fun DiscussionDetailBody(
         }
 
         detail != null -> {
+            val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo" }
+            val bodyBlocks = rememberParsedMarkdown(
+                markdown = detail.body,
+                baseWebUrl = baseWebUrl,
+            )
+            val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, uiState.activeDiscussionNumber)
             Column(modifier = modifier) {
                 LazyColumn(
                     modifier = Modifier
@@ -1022,11 +1031,32 @@ private fun DiscussionDetailBody(
                 ) {
                     item(key = "discussion-header") {
                         DiscussionDetailHeader(
-                            owner = owner,
-                            repo = repo,
                             detail = detail,
-                            onLinkClick = onLinkClick,
                         )
+                    }
+
+                    if (bodyBlocks.isNotEmpty()) {
+                        litHubMarkdownItems(
+                            blocks = bodyBlocks,
+                            keyPrefix = "discussion_body_${uiState.activeDiscussionNumber}",
+                            baseWebUrl = baseWebUrl,
+                            onLinkClick = onLinkClick,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            detailsState = bodyDetailsState,
+                        )
+                    } else if (detail.body.isBlank()) {
+                        item(key = "discussion-no-body") {
+                            Text(
+                                text = "No description provided.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    }
+
+                    item(key = "discussion-comments-header") {
+                        Spacer(modifier = Modifier.height(10.dp))
                         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                         Row(
                             modifier = Modifier
@@ -1097,12 +1127,47 @@ private fun DiscussionDetailBody(
     }
 }
 
+private const val DISCUSSION_COMMENT_COLLAPSE_THRESHOLD = 1_200
+
+@Composable
+private fun CollapsibleDiscussionMarkdown(
+    itemKey: String,
+    markdown: String,
+    baseWebUrl: String,
+    onLinkClick: (String) -> Unit,
+) {
+    val isLong = markdown.length > DISCUSSION_COMMENT_COLLAPSE_THRESHOLD
+    var expanded by remember(itemKey) { mutableStateOf(false) }
+    val displayMarkdown = remember(markdown, isLong, expanded) {
+        if (!isLong || expanded) {
+            markdown
+        } else {
+            val cut = markdown.take(DISCUSSION_COMMENT_COLLAPSE_THRESHOLD)
+            val safeCut = cut.substringBeforeLast('\n', missingDelimiterValue = cut)
+            safeCut.trimEnd() + "\n…"
+        }
+    }
+    LitHubMarkdown(
+        markdown = displayMarkdown,
+        baseWebUrl = baseWebUrl,
+        onLinkClick = onLinkClick,
+    )
+    if (isLong) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = if (expanded) "Show less" else "Show full comment",
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
 @Composable
 private fun DiscussionDetailHeader(
-    owner: String,
-    repo: String,
     detail: DiscussionDetail,
-    onLinkClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val summary = detail.summary
@@ -1113,7 +1178,7 @@ private fun DiscussionDetailHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
@@ -1173,20 +1238,6 @@ private fun DiscussionDetailHeader(
                     }
                 },
                 style = LitHubMetaTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (detail.body.isNotBlank()) {
-            LitHubMarkdown(
-                markdown = detail.body,
-                baseWebUrl = "https://github.com/$owner/$repo",
-                onLinkClick = onLinkClick,
-            )
-        } else {
-            Text(
-                text = "No description provided.",
-                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1273,7 +1324,8 @@ private fun DiscussionCommentItem(
         }
 
         if (comment.body.isNotBlank()) {
-            LitHubMarkdown(
+            CollapsibleDiscussionMarkdown(
+                itemKey = comment.id,
                 markdown = comment.body,
                 baseWebUrl = "https://github.com/$owner/$repo",
                 onLinkClick = onLinkClick,
@@ -1398,7 +1450,8 @@ private fun DiscussionReplyItem(
         }
 
         if (reply.body.isNotBlank()) {
-            LitHubMarkdown(
+            CollapsibleDiscussionMarkdown(
+                itemKey = reply.id,
                 markdown = reply.body,
                 baseWebUrl = "https://github.com/$owner/$repo",
                 onLinkClick = onLinkClick,

@@ -65,11 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -649,30 +646,6 @@ internal fun UserProfileTabStrip(
                     label = "tabIndicator_${tab.name}",
                 )
 
-                val tabText = remember(tab, publicRepos, textColor, extended.textTertiary, isSelected) {
-                    buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = textColor,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                        ) {
-                            append(tab.label)
-                        }
-                        if (tab == UserProfileTab.REPOSITORIES && publicRepos > 0) {
-                            withStyle(
-                                SpanStyle(
-                                    color = extended.textTertiary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            ) {
-                                append(" ${formatCompactCount(publicRepos)}")
-                            }
-                        }
-                    }
-                }
-
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -697,13 +670,34 @@ internal fun UserProfileTabStrip(
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = tabText,
-                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    val labelStyle = MaterialTheme.typography.labelLarge.tabularNumbers()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = labelStyle.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tab == UserProfileTab.REPOSITORIES && publicRepos > 0) {
+                            Text(
+                                text = formatCompactCount(publicRepos),
+                                style = labelStyle.copy(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                                color = extended.textTertiary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1213,30 +1207,6 @@ internal fun SocialTabContent(
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "socialIndicator_${option.name}",
                     )
-                    val labelText = remember(option, count, fg, extended.textTertiary, isSelected, hideSocialMetrics) {
-                        buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    color = fg,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                            ) {
-                                append(option.label)
-                            }
-                            if (!hideSocialMetrics && count > 0) {
-                                withStyle(
-                                    SpanStyle(
-                                        color = extended.textTertiary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                ) {
-                                    append(" ${formatCompactCount(count)}")
-                                }
-                            }
-                        }
-                    }
-
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1261,11 +1231,31 @@ internal fun SocialTabContent(
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = labelText,
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                            maxLines = 1,
-                        )
+                        val labelStyle = MaterialTheme.typography.labelLarge.tabularNumbers()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = labelStyle.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = fg,
+                                maxLines = 1,
+                            )
+                            if (!hideSocialMetrics && count > 0) {
+                                Text(
+                                    text = formatCompactCount(count),
+                                    style = labelStyle.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = extended.textTertiary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1814,23 +1804,36 @@ private fun GistFileCodeSection(
     var wrapLines by remember(file.filename) { mutableStateOf(false) }
     val content = file.content
     val languageHint = file.filename.ifBlank { file.language }
-    val plainLines = remember(content) {
-        content
-            ?.replace("\r\n", "\n")
-            ?.replace('\r', '\n')
-            ?.split('\n')
-            ?.map(::AnnotatedString)
-            .orEmpty()
+    val initialLines = remember(content) {
+        if (content == null) {
+            emptyList()
+        } else {
+            val preview = content.lineSequence().take(201).toList()
+            if (preview.size <= 200) preview.map(::AnnotatedString) else emptyList()
+        }
     }
     val highlightedLines by produceState(
-        initialValue = plainLines,
+        initialValue = initialLines,
         content,
         languageHint,
         isDark,
         codeTheme,
     ) {
-        value = plainLines
-        if (content == null) return@produceState
+        if (content == null) {
+            value = emptyList()
+            return@produceState
+        }
+        value = if (initialLines.isNotEmpty()) {
+            initialLines
+        } else {
+            withContext(Dispatchers.Default) {
+                content
+                    .replace("\r\n", "\n")
+                    .replace('\r', '\n')
+                    .split('\n')
+                    .map(::AnnotatedString)
+            }
+        }
         value = withContext(Dispatchers.Default) {
             LitHubSyntaxHighlighter.highlightLines(
                 code = content,

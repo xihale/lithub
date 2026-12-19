@@ -899,4 +899,170 @@ class LitHubMarkdownParserTest {
         assertTrue(content.contains("Inline code preserves `:dizzy:` and `:rocket:`."))
         assertTrue(content.contains("val mood = \":dizzy:\""))
     }
+
+    @Test
+    fun `flattenMarkdownSectionsForLazyList keeps collapsed details as single header item`() {
+        val sections = listOf(
+            MarkdownSection.Content("Intro"),
+            MarkdownSection.Details(
+                summary = "Expandable",
+                body = "Hidden body",
+                initiallyOpen = false,
+                bodySections = listOf(
+                    MarkdownSection.Content("Part 1"),
+                    MarkdownSection.Content("Part 2"),
+                ),
+            ),
+            MarkdownSection.Content("Outro"),
+        )
+        val state = MarkdownDetailsState()
+        val flat = flattenMarkdownSectionsForLazyList(sections, "readme", state::isExpanded)
+
+        assertEquals(3, flat.size)
+        val header = flat[1] as LazyMarkdownItem.DetailsHeader
+        assertFalse(header.expanded)
+        assertEquals(0, header.depth)
+        assertTrue(header.hasNextSibling)
+        assertEquals(flat.size, flat.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `flattenMarkdownSectionsForLazyList flattens expanded and nested details lazily`() {
+        val inner = MarkdownSection.Details(
+            summary = "Inner",
+            body = "Inner body",
+            initiallyOpen = false,
+            bodySections = listOf(MarkdownSection.Content("Inner paragraph")),
+        )
+        val outer = MarkdownSection.Details(
+            summary = "Outer",
+            body = "Outer body",
+            initiallyOpen = true,
+            bodySections = listOf(
+                MarkdownSection.Content("Before inner"),
+                inner,
+            ),
+        )
+        val state = MarkdownDetailsState()
+
+        val initialFlat = flattenMarkdownSectionsForLazyList(listOf(outer), "readme", state::isExpanded)
+        assertEquals(
+            listOf(
+                "DetailsHeader" to 0,
+                "Content" to 1,
+                "DetailsHeader" to 1,
+                "DetailsFooter" to 0,
+            ),
+            initialFlat.map { it.contentType to it.depth },
+        )
+        assertTrue((initialFlat[1] as LazyMarkdownItem.Section).isFirstInDetails)
+        assertTrue((initialFlat[1] as LazyMarkdownItem.Section).hasNextSibling)
+        assertFalse((initialFlat[2] as LazyMarkdownItem.DetailsHeader).hasNextSibling)
+
+        val innerKey = initialFlat[2].key
+        state.toggle(innerKey, initiallyOpen = false)
+        val expandedFlat = flattenMarkdownSectionsForLazyList(listOf(outer), "readme", state::isExpanded)
+        assertEquals(
+            listOf(
+                "DetailsHeader" to 0,
+                "Content" to 1,
+                "DetailsHeader" to 1,
+                "Content" to 2,
+                "DetailsFooter" to 1,
+                "DetailsFooter" to 0,
+            ),
+            expandedFlat.map { it.contentType to it.depth },
+        )
+        assertEquals(expandedFlat.size, expandedFlat.map { it.key }.toSet().size)
+        assertTrue((expandedFlat[3] as LazyMarkdownItem.Section).isFirstInDetails)
+        assertFalse((expandedFlat[3] as LazyMarkdownItem.Section).hasNextSibling)
+    }
+
+    @Test
+    fun `flattenMarkdownSectionsForLazyList falls back to raw body when bodySections is empty`() {
+        val details = MarkdownSection.Details(
+            summary = "Raw",
+            body = "Raw body text",
+            initiallyOpen = true,
+            bodySections = emptyList(),
+        )
+        val state = MarkdownDetailsState()
+        val flat = flattenMarkdownSectionsForLazyList(listOf(details), "md", state::isExpanded)
+
+        assertEquals(
+            listOf("DetailsHeader", "Content", "DetailsFooter"),
+            flat.map { it.contentType },
+        )
+        assertEquals("Raw body text", ((flat[1] as LazyMarkdownItem.Section).section as MarkdownSection.Content).markdown)
+    }
+
+    @Test
+    fun `large H2 sections split at H3 H4 and safe blank lines without splitting short sections or fenced code`() {
+        val shortMd = """
+            ## Small
+            Intro text.
+
+            ### Sub A
+            Short body A.
+
+            ### Sub B
+            Short body B.
+        """.trimIndent()
+        assertEquals(1, preprocessGitHubMarkdownSections(shortMd).size)
+
+        val largeChunk = (1..20).joinToString("\n") {
+            "* [Project $it](https://example.com/$it) — description with enough text to exceed threshold easily."
+        }
+        val largeMd = buildString {
+            appendLine("## Huge List")
+            appendLine("### Group 1")
+            appendLine(largeChunk)
+            appendLine("### Group 2")
+            appendLine("#### Author A")
+            appendLine(largeChunk)
+            appendLine("#### Author B")
+            appendLine(largeChunk)
+            appendLine("### Fenced")
+            appendLine("```markdown")
+            appendLine("### Not a split")
+            appendLine(largeChunk)
+            appendLine("```")
+        }
+        val sections = preprocessGitHubMarkdownSections(largeMd)
+        assertTrue("Expected large H2 section to be split, got ${sections.size}", sections.size >= 4)
+        val fencedSection = sections.last() as MarkdownSection.Content
+        assertTrue(fencedSection.markdown.contains("```markdown\n### Not a split"))
+    }
+
+    @Test
+    fun `oversized blockquote and nested bullet runs split at fallback threshold without breaking tables or ordered lists`() {
+        val longQuote = (1..120).joinToString("\n") {
+            "> Quote line $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
+        val quoteSections = preprocessGitHubMarkdownSections(longQuote)
+        assertTrue("Expected oversized blockquote to split, got ${quoteSections.size}", quoteSections.size >= 2)
+        quoteSections.forEach { section ->
+            assertTrue(section is MarkdownSection.Content)
+        }
+
+        val longNestedBullets = (1..120).joinToString("\n") {
+            "  - Nested bullet item $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
+        val bulletSections = preprocessGitHubMarkdownSections(longNestedBullets)
+        assertTrue("Expected oversized nested bullet run to split, got ${bulletSections.size}", bulletSections.size >= 2)
+
+        val longTable = buildString {
+            appendLine("| Col A | Col B |")
+            appendLine("| --- | --- |")
+            repeat(120) { idx ->
+                appendLine("| Row $idx value with some padding text | More padding text for row $idx |")
+            }
+        }.trim()
+        assertEquals(1, preprocessGitHubMarkdownSections(longTable).size)
+
+        val longOrderedList = (1..120).joinToString("\n") {
+            "$it. Ordered item $it with plenty of descriptive commentary to exceed the fallback split threshold."
+        }
+        assertEquals(1, preprocessGitHubMarkdownSections(longOrderedList).size)
+    }
 }

@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -81,6 +82,8 @@ import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.model.WorkflowSummary
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // --- 6. Actions / Workflow Runs Sheet ---
 
@@ -1132,9 +1135,14 @@ private fun WorkflowJobLogsViewer(
 ) {
     val extended = LitHubTheme.extendedColors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val allLines = remember(logs) {
-        val raw = logs.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-        if (raw.size > 1 && raw.last().isEmpty()) raw.dropLast(1) else raw
+    val allLines by produceState(
+        initialValue = emptyList<String>(),
+        logs,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val raw = logs.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+            if (raw.size > 1 && raw.last().isEmpty()) raw.dropLast(1) else raw
+        }
     }
     var showAllLines by remember(logs) { mutableStateOf(false) }
 
@@ -1156,7 +1164,9 @@ private fun WorkflowJobLogsViewer(
     val warningBgColor = extended.amberContainer.copy(alpha = 0.4f)
     val groupColor = MaterialTheme.colorScheme.primary
 
-    val (styledLogLines, logLineBackgrounds) = remember(
+    val plainLines = remember(visibleLines) { visibleLines.map(::AnnotatedString) }
+    val styledState by produceState(
+        initialValue = plainLines to emptyList<Color>(),
         visibleLines,
         defaultColor,
         timestampColor,
@@ -1166,24 +1176,29 @@ private fun WorkflowJobLogsViewer(
         warningBgColor,
         groupColor,
     ) {
-        val lines = ArrayList<AnnotatedString>(visibleLines.size)
-        val backgrounds = ArrayList<Color>(visibleLines.size)
-        visibleLines.forEach { rawLine ->
-            val (styled, bg) = styleLogLineWithBackground(
-                rawLine = rawLine,
-                defaultColor = defaultColor,
-                timestampColor = timestampColor,
-                errorColor = errorColor,
-                errorBgColor = errorBgColor,
-                warningColor = warningColor,
-                warningBgColor = warningBgColor,
-                groupColor = groupColor,
-            )
-            lines.add(styled)
-            backgrounds.add(bg)
+        value = plainLines to emptyList()
+        if (visibleLines.isEmpty()) return@produceState
+        value = withContext(Dispatchers.Default) {
+            val lines = ArrayList<AnnotatedString>(visibleLines.size)
+            val backgrounds = ArrayList<Color>(visibleLines.size)
+            visibleLines.forEach { rawLine ->
+                val (styled, bg) = styleLogLineWithBackground(
+                    rawLine = rawLine,
+                    defaultColor = defaultColor,
+                    timestampColor = timestampColor,
+                    errorColor = errorColor,
+                    errorBgColor = errorBgColor,
+                    warningColor = warningColor,
+                    warningBgColor = warningBgColor,
+                    groupColor = groupColor,
+                )
+                lines.add(styled)
+                backgrounds.add(bg)
+            }
+            lines to backgrounds
         }
-        lines to backgrounds
     }
+    val (styledLogLines, logLineBackgrounds) = styledState
 
     Column(
         modifier = modifier

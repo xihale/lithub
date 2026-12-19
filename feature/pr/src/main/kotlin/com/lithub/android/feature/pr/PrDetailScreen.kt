@@ -110,13 +110,15 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
+import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -332,6 +334,57 @@ fun PrDetailScreen(
                             "https://github.com/$it/blob/HEAD/"
                         }
                     }
+                    val prBodySegments = remember(loadedPr.body) {
+                        parsePrMarkdownSegments(loadedPr.body)
+                    }
+                    val hasPrBodySuggestions = remember(prBodySegments) {
+                        prBodySegments.any { it is PrMarkdownSegment.Suggestion }
+                    }
+                    val prBodyBlocks = rememberParsedMarkdown(
+                        markdown = if (hasPrBodySuggestions) "" else loadedPr.body,
+                        baseRawImageUrl = baseRawImageUrl,
+                        baseWebUrl = baseWebUrl,
+                    )
+                    val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.body)
+
+                    val collapseLowSignal = zenMode.isMinimalistUiActive
+                    val commentsById = remember(loadedPr.comments) {
+                        loadedPr.comments.associateBy { it.id }
+                    }
+                    val commentsByDbId = remember(loadedPr.comments) {
+                        loadedPr.comments
+                            .filter { it.databaseId > 0L }
+                            .associateBy { it.databaseId.toString() }
+                    }
+                    val displayEvents = remember(uiState.timelineEvents) {
+                        uiState.timelineEvents.filter(::isSupportedPrTimelineEvent)
+                    }
+                    val primaryEvents = remember(displayEvents, collapseLowSignal) {
+                        if (collapseLowSignal) {
+                            displayEvents.filterNot(::isLowSignalPrTimelineEvent)
+                        } else {
+                            displayEvents
+                        }
+                    }
+                    val lowSignalEvents = remember(displayEvents, collapseLowSignal) {
+                        if (collapseLowSignal) {
+                            displayEvents.filter(::isLowSignalPrTimelineEvent)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    val commentedEventIds = remember(displayEvents) {
+                        displayEvents
+                            .filter { it.eventType.equals("commented", ignoreCase = true) }
+                            .mapTo(HashSet()) { it.id }
+                    }
+                    val unmatchedComments = remember(loadedPr.comments, commentedEventIds) {
+                        loadedPr.comments.filter { comment ->
+                            val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
+                            comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
+                        }
+                    }
+
                     LitHubPullToRefreshBox(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = viewModel::refresh,
@@ -413,41 +466,54 @@ fun PrDetailScreen(
                                 }
                             }
 
-                            item(key = "pr-description", contentType = "pr-description") {
-                                PrDescriptionCard(
-                                    pr = loadedPr,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
+                            if (loadedPr.body.isBlank()) {
+                                item(key = "pr-description-empty", contentType = "pr-description") {
+                                    Text(
+                                        text = "No description provided.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = LitHubTheme.extendedColors.textTertiary,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                    )
+                                }
+                            } else {
+                                item(key = "pr-description-top-spacer", contentType = "spacer") {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                }
+                                if (hasPrBodySuggestions) {
+                                    prMarkdownWithSuggestionsItems(
+                                        segments = prBodySegments,
+                                        keyPrefix = "pr-body",
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        contentHorizontalPadding = 16.dp,
+                                        onLinkClick = onOpenUrl,
+                                        onUserClick = onUserClick,
+                                    )
+                                } else {
+                                    litHubMarkdownItems(
+                                        blocks = prBodyBlocks,
+                                        keyPrefix = "pr-body",
+                                        onLinkClick = onOpenUrl,
+                                        onUserClick = onUserClick,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        detailsState = prBodyDetailsState,
+                                    )
+                                }
+                            }
+
+                            item(key = "pr-description-footer", contentType = "pr-description-footer") {
+                                PrDescriptionReactionsFooter(
                                     reactions = uiState.descriptionReactions,
                                     viewerReactions = uiState.descriptionViewerReactions,
                                     onToggleReaction = viewModel::toggleDescriptionReaction,
-                                    onUserClick = onUserClick,
-                                    onOpenUrl = onOpenUrl,
                                 )
                             }
 
                             if (uiState.timelineEvents.isNotEmpty()) {
-                                val commentsById = loadedPr.comments.associateBy { it.id }
-                                val commentsByDbId = loadedPr.comments
-                                    .filter { it.databaseId > 0L }
-                                    .associateBy { it.databaseId.toString() }
-                                val renderedCommentIds = mutableSetOf<String>()
-
-                                val displayEvents = uiState.timelineEvents.filter { event ->
-                                    isSupportedPrTimelineEvent(event)
-                                }
-                                val collapseLowSignal = zenMode.isMinimalistUiActive
-                                val primaryEvents = if (collapseLowSignal) {
-                                    displayEvents.filterNot(::isLowSignalPrTimelineEvent)
-                                } else {
-                                    displayEvents
-                                }
-                                val lowSignalEvents = if (collapseLowSignal) {
-                                    displayEvents.filter(::isLowSignalPrTimelineEvent)
-                                } else {
-                                    emptyList()
-                                }
-
                                 itemsIndexed(
                                     items = primaryEvents,
                                     key = { index, event -> "timeline-${event.id}-$index" },
@@ -470,9 +536,6 @@ fun PrDetailScreen(
                                             authorAvatarUrl = event.actorAvatarUrl,
                                             databaseId = event.id.toLongOrNull() ?: 0L,
                                         )
-                                        if (matchedComment != null) {
-                                            renderedCommentIds.add(matchedComment.id)
-                                        }
                                         val canEditOrDelete = effectiveComment.databaseId > 0L &&
                                             effectiveComment.authorLogin.equals(
                                                 uiState.currentUserLogin,
@@ -492,7 +555,6 @@ fun PrDetailScreen(
                                             onDelete = { viewModel.requestDeleteComment(effectiveComment) },
                                             onUserClick = onUserClick,
                                             onOpenUrl = onOpenUrl,
-                                            modifier = Modifier.animateItem(),
                                         )
                                     } else {
                                         PrTimelineEventRow(
@@ -533,13 +595,6 @@ fun PrDetailScreen(
                                     }
                                 }
 
-                                val unmatchedComments = loadedPr.comments.filter { comment ->
-                                    val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
-                                    displayEvents.none { ev ->
-                                        ev.eventType.equals("commented", ignoreCase = true) &&
-                                            (ev.id == comment.id || (dbIdKey != null && ev.id == dbIdKey))
-                                    }
-                                }
                                 if (unmatchedComments.isNotEmpty()) {
                                     items(
                                         items = unmatchedComments,
@@ -562,7 +617,6 @@ fun PrDetailScreen(
                                             onDelete = { viewModel.requestDeleteComment(comment) },
                                             onUserClick = onUserClick,
                                             onOpenUrl = onOpenUrl,
-                                            modifier = Modifier.animateItem(),
                                         )
                                     }
                                 }
@@ -588,7 +642,6 @@ fun PrDetailScreen(
                                         onDelete = { viewModel.requestDeleteComment(comment) },
                                         onUserClick = onUserClick,
                                         onOpenUrl = onOpenUrl,
-                                        modifier = Modifier.animateItem(),
                                     )
                                 }
                             }
@@ -1283,52 +1336,25 @@ private fun CheckRunRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PrDescriptionCard(
-    pr: PullRequestDetail,
-    baseRawImageUrl: String?,
-    baseWebUrl: String?,
+private fun PrDescriptionReactionsFooter(
     reactions: Map<String, Int>,
     viewerReactions: Set<String>,
     onToggleReaction: (String) -> Unit,
-    onUserClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
         ) {
-            if (pr.body.isBlank()) {
-                Text(
-                    text = "No description provided.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = extended.textTertiary,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            } else {
-                LitHubMarkdown(
-                    markdown = pr.body,
-                    baseRawImageUrl = baseRawImageUrl,
-                    baseWebUrl = baseWebUrl,
-                    contentHorizontalPadding = 16.dp,
-                    onLinkClick = onOpenUrl,
-                    onUserClick = onUserClick,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                CommentReactionBar(
-                    reactions = reactions,
-                    viewerReactions = viewerReactions,
-                    onToggleReaction = onToggleReaction,
-                    onReply = null,
-                )
-            }
+            CommentReactionBar(
+                reactions = reactions,
+                viewerReactions = viewerReactions,
+                onToggleReaction = onToggleReaction,
+                onReply = null,
+            )
         }
         HorizontalDivider(
             thickness = 0.5.dp,
@@ -1423,8 +1449,9 @@ private fun TimelineCommentCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LitHubMarkdown(
+            CollapsibleLitHubMarkdown(
                 markdown = comment.body,
+                stateKey = "pr-comment-${comment.id}",
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 contentHorizontalPadding = 16.dp,

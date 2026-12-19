@@ -24,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,8 +53,10 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -124,7 +128,10 @@ private fun WrappedCodeSurface(
         listState.scrollToItem(0)
     }
 
-    SelectionContainer(modifier = modifier) {
+    OptionalSelectionContainer(
+        enabled = lines.size <= SELECTION_CONTAINER_MAX_LINES,
+        modifier = modifier,
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -203,20 +210,26 @@ private fun FreePan2DCodeSurface(
     val dividerStrokePx = with(density) { 0.5.dp.toPx() }
 
     // Measure the widest line once (accounting for tabs & wide chars) for an accurate horizontal extent.
-    val contentWidthPx = remember(lines, textMeasurer, horizontalPaddingPx) {
-        val widest = lines.maxByOrNull { line ->
-            var weight = 0
-            val text = line.text
-            for (i in text.indices) {
-                weight += when (val ch = text[i]) {
-                    '\t' -> 4
-                    else -> if (ch.code > 0x7F) 2 else 1
-                }
+    // Scan synchronously for small files; offload larger scans to Dispatchers.Default.
+    val widestLine by produceState(
+        initialValue = remember(lines) {
+            if (lines.size <= SYNC_MAX_LINE_SCAN_THRESHOLD) {
+                findWidestLine(lines)
+            } else {
+                lines.firstOrNull() ?: AnnotatedString("")
             }
-            weight
-        } ?: AnnotatedString("")
+        },
+        lines,
+    ) {
+        if (lines.size > SYNC_MAX_LINE_SCAN_THRESHOLD) {
+            value = withContext(Dispatchers.Default) {
+                findWidestLine(lines)
+            }
+        }
+    }
+    val contentWidthPx = remember(widestLine, textMeasurer, horizontalPaddingPx) {
         val measured = textMeasurer.measure(
-            text = widest,
+            text = widestLine,
             style = LitHubCodeTextStyle,
             softWrap = false,
             maxLines = 1,
@@ -409,7 +422,10 @@ private fun FreePan2DCodeSurface(
                 }
             },
     ) {
-        SelectionContainer(modifier = Modifier.fillMaxSize()) {
+        OptionalSelectionContainer(
+            enabled = lines.size <= SELECTION_CONTAINER_MAX_LINES,
+            modifier = Modifier.fillMaxSize(),
+        ) {
             LazyColumn(
                 state = listState,
                 userScrollEnabled = false,
@@ -478,6 +494,38 @@ private fun FreePan2DCodeSurface(
     }
 }
 
+@Composable
+private fun OptionalSelectionContainer(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (enabled) {
+        SelectionContainer(modifier = modifier) {
+            content()
+        }
+    } else {
+        Box(modifier = modifier) {
+            content()
+        }
+    }
+}
+
+private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString =
+    lines.maxByOrNull { line ->
+        var weight = 0
+        val text = line.text
+        for (i in text.indices) {
+            weight += when (val ch = text[i]) {
+                '\t' -> 4
+                else -> if (ch.code > 0x7F) 2 else 1
+            }
+        }
+        weight
+    } ?: AnnotatedString("")
+
+private const val SYNC_MAX_LINE_SCAN_THRESHOLD = 200
+private const val SELECTION_CONTAINER_MAX_LINES = 1_000
 private const val MIN_FLING_VELOCITY_PX_PER_SEC = 1f
 private const val FLING_STOP_EPSILON_PX = 0.5f
 

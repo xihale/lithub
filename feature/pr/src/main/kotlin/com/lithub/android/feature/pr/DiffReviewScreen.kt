@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,14 +19,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -573,9 +572,7 @@ private fun DiffStickyHeader(
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = LitHubMotion.DefaultSizeSpatialSpec),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
                 modifier = Modifier
@@ -1043,7 +1040,41 @@ private fun DiffHunkCard(
         }
     }
 
-    val segments = remember(hunk.lines, hunkThreads, activeComposerLine, composerStartLine, composerSide) {
+    val threadsBySideLine = remember(hunkThreads) {
+        buildMap<Pair<String, Int>, MutableList<PullRequestReviewThread>> {
+            hunkThreads.forEach { thread ->
+                val targetLine = thread.line ?: return@forEach
+                val sideKey = if (thread.diffSide.equals("LEFT", ignoreCase = true)) "LEFT" else "RIGHT"
+                getOrPut(sideKey to targetLine) { mutableListOf() }.add(thread)
+            }
+        }
+    }
+
+    val maxInitialLines = 200
+    var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
+    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
+        if (hunk.lines.size <= maxInitialLines) {
+            false
+        } else {
+            (maxInitialLines until hunk.lines.size).any { idx ->
+                val line = hunk.lines[idx]
+                val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
+                val rightLineNum = line.newLineNumber ?: line.oldLineNumber
+                val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
+                val (lineSide, lineNumber) = diffLineSideAndNumber(line)
+                val hasComposerHere = activeComposerLine != null &&
+                    lineNumber == activeComposerLine &&
+                    lineSide.equals(composerSide, ignoreCase = true)
+                leftHasThread || rightHasThread || hasComposerHere
+            }
+        }
+    }
+    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
+    val visibleLines = remember(hunk.lines, isCapped) {
+        if (isCapped) hunk.lines.subList(0, maxInitialLines) else hunk.lines
+    }
+
+    val segments = remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
         buildList {
             val currentRun = mutableListOf<DiffLine>()
             var currentRunStart = 0
@@ -1056,14 +1087,26 @@ private fun DiffHunkCard(
                     currentRun.clear()
                 }
             }
-            hunk.lines.forEachIndexed { index, line ->
+            visibleLines.forEachIndexed { index, line ->
                 if (currentRun.isEmpty()) {
                     currentRunStart = index
                 }
                 currentRun.add(line)
 
-                val threadsHere = hunkThreads.filter { thread ->
-                    thread.threadId !in placedThreadIds && threadMatchesDiffLine(thread, line)
+                val leftThreads = line.oldLineNumber?.let { threadsBySideLine["LEFT" to it] }
+                val rightLineNum = line.newLineNumber ?: line.oldLineNumber
+                val rightThreads = rightLineNum?.let { threadsBySideLine["RIGHT" to it] }
+                val threadsHere = if (leftThreads == null && rightThreads == null) {
+                    emptyList()
+                } else {
+                    buildList {
+                        leftThreads?.forEach { thread ->
+                            if (thread.threadId !in placedThreadIds) add(thread)
+                        }
+                        rightThreads?.forEach { thread ->
+                            if (thread.threadId !in placedThreadIds) add(thread)
+                        }
+                    }
                 }
                 val (lineSide, lineNumber) = diffLineSideAndNumber(line)
                 val hasComposerHere = !composerPlaced &&
@@ -1077,12 +1120,12 @@ private fun DiffHunkCard(
                         threadsHere.forEach { placedThreadIds.add(it.threadId) }
                         add(HunkSegment.ReviewThreads(threadsHere))
                     }
-                    if (hasComposerHere) {
+                    if (hasComposerHere && activeComposerLine != null) {
                         composerPlaced = true
                         add(
                             HunkSegment.Composer(
                                 startLine = composerStartLine,
-                                endLine = activeComposerLine!!,
+                                endLine = activeComposerLine,
                                 side = composerSide,
                             ),
                         )
@@ -1096,8 +1139,7 @@ private fun DiffHunkCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extended.codeWell)
-            .animateContentSize(animationSpec = LitHubMotion.DefaultSizeSpatialSpec),
+            .background(extended.codeWell),
     ) {
         // Hunk header in subtle primaryContainer strip
         Box(
@@ -1199,6 +1241,26 @@ private fun DiffHunkCard(
             }
         }
 
+        if (isCapped) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extended.hairline,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAllLines = true }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Show all ${hunk.lines.size} lines",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
         HorizontalDivider(
             thickness = 0.5.dp,
             color = extended.hairline,
@@ -1259,11 +1321,21 @@ private fun UnifiedCodeRun(
                 AnnotatedString(line.content.replace("\t", "    "))
             }
 
+            val hairlineColor = extended.hairline
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
                     .background(rowBackground)
+                    .drawBehind {
+                        val strokePx = 0.5.dp.toPx()
+                        val hairlineX = (8.dp + 30.dp + 30.dp + 4.dp).toPx() + strokePx / 2f
+                        drawLine(
+                            color = hairlineColor,
+                            start = Offset(hairlineX, 0f),
+                            end = Offset(hairlineX, size.height),
+                            strokeWidth = strokePx,
+                        )
+                    }
                     .combinedClickable(
                         onClick = {
                             if (effectiveLineNum != null) {
@@ -1285,7 +1357,7 @@ private fun UnifiedCodeRun(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                // Dual mono gutter line numbers (old | new) + 0.5dp hairline
+                // Dual mono gutter line numbers (old | new) + 0.5dp hairline drawn behind row
                 Text(
                     text = (line.oldLineNumber?.toString() ?: "").padStart(4, ' '),
                     style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
@@ -1300,14 +1372,7 @@ private fun UnifiedCodeRun(
                     modifier = Modifier.width(30.dp),
                     maxLines = 1,
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .width(0.5.dp)
-                        .fillMaxHeight()
-                        .background(extended.hairline),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(10.5.dp))
                 Text(
                     text = marker,
                     style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
@@ -1351,12 +1416,22 @@ private fun SplitCodeRun(
         pairLinesForSplitView(lines, highlightedLines)
     }
 
+    val hairlineColor = extended.hairline
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
+                    .drawBehind {
+                        val strokePx = 1.dp.toPx()
+                        val x = size.width / 2f
+                        drawLine(
+                            color = hairlineColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = strokePx,
+                        )
+                    },
             ) {
                 SplitHalfCell(
                     line = row.left,
@@ -1374,12 +1449,7 @@ private fun SplitCodeRun(
                     onLineClick = onLineClick,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(extended.hairline),
-                )
+                Spacer(modifier = Modifier.width(1.dp))
                 SplitHalfCell(
                     line = row.right,
                     sideOverride = "RIGHT",
@@ -1821,8 +1891,8 @@ private fun InlineCommentComposerCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val isMultiLine = startLine != null && startLine != endLine
-    val headerTitle = if (isMultiLine) {
-        "Comment on lines L${minOf(startLine!!, endLine)}–L${maxOf(startLine, endLine)}"
+    val headerTitle = if (startLine != null && startLine != endLine) {
+        "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
     } else {
         "Comment on line $endLine"
     }

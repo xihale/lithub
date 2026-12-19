@@ -243,6 +243,20 @@ fun InboxScreen(
         baseHeaderSubtitle
     }
 
+    val focusPartition = remember(
+        isFocusPartitionActive,
+        uiState.newNotifications,
+        uiState.earlierNotifications,
+    ) {
+        if (isFocusPartitionActive) {
+            val allVisible = uiState.newNotifications + uiState.earlierNotifications
+            val (directItems, otherItems) = partitionFocusNotifications(allVisible)
+            directItems.toImmutableList() to otherItems.toImmutableList()
+        } else {
+            null
+        }
+    }
+
     val listState = rememberLazyListState()
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
@@ -441,11 +455,8 @@ fun InboxScreen(
                                 ),
                         )
                     }
-                } else if (isFocusPartitionActive) {
-                    val allVisible = uiState.newNotifications + uiState.earlierNotifications
-                    val (directItems, otherItems) = partitionFocusNotifications(allVisible)
-                    val directImmutable = directItems.toImmutableList()
-                    val otherImmutable = otherItems.toImmutableList()
+                } else if (isFocusPartitionActive && focusPartition != null) {
+                    val (directImmutable, otherImmutable) = focusPartition
 
                     if (directImmutable.isNotEmpty()) {
                         notificationGroupSection(

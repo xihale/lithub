@@ -107,6 +107,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -467,6 +468,11 @@ fun RepoOverviewScreen(
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
                     )
+                    val readmeDetailsState = rememberMarkdownDetailsState(
+                        repo.owner,
+                        repo.name,
+                        uiState.activeBranch,
+                    )
 
                     LazyColumn(
                         state = repoListState,
@@ -543,6 +549,7 @@ fun RepoOverviewScreen(
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
+                                detailsState = readmeDetailsState,
                             )
                         } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
                             item(key = "repo_readme_error", contentType = "readme_error") {
