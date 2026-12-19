@@ -28,8 +28,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -84,6 +86,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             .apply {
                 interceptors().clear()
                 addInterceptor(sniFallbackInterceptor.get())
+                addInterceptor(AvatarSizeInterceptor())
             }
             .build()
     }
@@ -128,14 +131,32 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     }
 
     private fun preconnect(url: String) {
-        val call = okHttpClient.get().newCall(
-            Request.Builder()
-                .url(url)
-                .head()
-                .build(),
-        )
+        val request = Request.Builder()
+            .url(url)
+            .head()
+            .build()
+        // Avatars load through imageOkHttpClient's own pool, so warm that client's connection.
+        val client = if (request.url.host == AVATAR_HOST) imageOkHttpClient else okHttpClient.get()
+        val call = client.newCall(request)
         call.timeout().timeout(PRECONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         call.execute().close()
+    }
+
+    private class AvatarSizeInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            val url = request.url
+            if (request.method == "GET" &&
+                url.host == AVATAR_HOST &&
+                url.encodedPath.startsWith("/u/") &&
+                url.queryParameter("s") == null &&
+                url.queryParameter("size") == null
+            ) {
+                val resizedUrl = url.newBuilder().addQueryParameter("s", AVATAR_DEFAULT_SIZE).build()
+                return chain.proceed(request.newBuilder().url(resizedUrl).build())
+            }
+            return chain.proceed(request)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -207,9 +228,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         private const val IMAGE_MAX_REQUESTS_PER_HOST = 8
         private const val POST_STARTUP_SYNC_DELAY_MS = 5_000L
         private const val PRECONNECT_TIMEOUT_SECONDS = 5L
+        private const val AVATAR_HOST = "avatars.githubusercontent.com"
+        private const val AVATAR_DEFAULT_SIZE = "160"
         private val PRECONNECT_HOSTS = listOf(
             "https://api.github.com/",
             "https://raw.githubusercontent.com/",
+            "https://avatars.githubusercontent.com/u/0?s=16",
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.lithub.android.core.network
 
+import android.util.Log
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -352,28 +353,174 @@ class NetworkAccelerationEventListenerFactory(
     private val dohGitHubDns: DohGitHubDns,
 ) : EventListener.Factory {
 
-    override fun create(call: Call): EventListener = object : EventListener() {
-        override fun connectFailed(
-            call: Call,
-            inetSocketAddress: InetSocketAddress,
-            proxy: Proxy,
-            protocol: okhttp3.Protocol?,
-            ioe: IOException,
-        ) {
-            if (proxy.type() == Proxy.Type.DIRECT) {
-                inetSocketAddress.address?.let { dohGitHubDns.recordConnectFailure(it) }
-            }
-        }
+    override fun create(call: Call): EventListener = TimingEventListener(dohGitHubDns)
+}
 
-        override fun connectEnd(
-            call: Call,
-            inetSocketAddress: InetSocketAddress,
-            proxy: Proxy,
-            protocol: okhttp3.Protocol?,
-        ) {
-            if (proxy.type() == Proxy.Type.DIRECT) {
-                inetSocketAddress.address?.let { dohGitHubDns.recordConnectSuccess(it) }
+private class TimingEventListener(
+    private val dohGitHubDns: DohGitHubDns,
+) : EventListener() {
+    private val lock = Any()
+    private var callStart = 0L
+    private var dnsStart = 0L
+    private var dnsEnd = 0L
+    private var connectStart = 0L
+    private var connectEnd = 0L
+    private var secureStart = 0L
+    private var secureEnd = 0L
+    private var headersStart = 0L
+    private var bytes = 0L
+    private var responseCode = -1
+    private var responseProtocol = "n/a"
+    private var isCacheHit = false
+    private var contentLength = -1L
+
+    override fun callStart(call: Call) {
+        synchronized(lock) { callStart = System.nanoTime() }
+    }
+
+    override fun dnsStart(call: Call, domainName: String) {
+        synchronized(lock) { dnsStart = System.nanoTime() }
+    }
+
+    override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
+        synchronized(lock) { dnsEnd = System.nanoTime() }
+    }
+
+    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+        synchronized(lock) { connectStart = System.nanoTime() }
+    }
+
+    override fun secureConnectStart(call: Call) {
+        synchronized(lock) { secureStart = System.nanoTime() }
+    }
+
+    override fun secureConnectEnd(call: Call, handshake: okhttp3.Handshake?) {
+        synchronized(lock) { secureEnd = System.nanoTime() }
+    }
+
+    override fun responseHeadersStart(call: Call) {
+        synchronized(lock) { headersStart = System.nanoTime() }
+    }
+
+    override fun responseHeadersEnd(call: Call, response: okhttp3.Response) {
+        synchronized(lock) {
+            responseCode = response.code
+            responseProtocol = response.protocol.toString()
+            if (response.networkResponse == null && response.cacheResponse != null) {
+                isCacheHit = true
             }
+            contentLength = response.body.contentLength()
         }
     }
+
+    override fun cacheHit(call: Call, response: okhttp3.Response) {
+        synchronized(lock) {
+            responseCode = response.code
+            responseProtocol = response.protocol.toString()
+            isCacheHit = true
+            contentLength = response.body.contentLength()
+        }
+    }
+
+    override fun responseBodyEnd(call: Call, byteCount: Long) {
+        synchronized(lock) { bytes += byteCount }
+    }
+
+    override fun connectFailed(
+        call: Call,
+        inetSocketAddress: InetSocketAddress,
+        proxy: Proxy,
+        protocol: okhttp3.Protocol?,
+        ioe: IOException,
+    ) {
+        if (proxy.type() == Proxy.Type.DIRECT) {
+            inetSocketAddress.address?.let { dohGitHubDns.recordConnectFailure(it) }
+        }
+    }
+
+    override fun connectEnd(
+        call: Call,
+        inetSocketAddress: InetSocketAddress,
+        proxy: Proxy,
+        protocol: okhttp3.Protocol?,
+    ) {
+        synchronized(lock) { connectEnd = System.nanoTime() }
+        if (proxy.type() == Proxy.Type.DIRECT) {
+            inetSocketAddress.address?.let { dohGitHubDns.recordConnectSuccess(it) }
+        }
+    }
+
+    override fun callEnd(call: Call) {
+        val now = System.nanoTime()
+        val timing = synchronized(lock) {
+            TimingSnapshot(
+                host = call.request().url.host,
+                path = call.request().url.encodedPath,
+                code = responseCode,
+                protocol = responseProtocol,
+                reused = connectStart == 0L,
+                dnsMs = span(dnsStart, dnsEnd),
+                connectMs = span(connectStart, connectEnd),
+                tlsMs = span(secureStart, secureEnd),
+                ttfbMs = if (headersStart != 0L && callStart != 0L) (headersStart - callStart) / 1_000_000 else -1L,
+                totalMs = if (callStart != 0L) (now - callStart) / 1_000_000 else -1L,
+                cacheHit = isCacheHit,
+                bytes = if (bytes > 0L) bytes else contentLength,
+            )
+        }
+        logTiming(timing)
+    }
+
+    override fun callFailed(call: Call, ioe: IOException) {
+        val now = System.nanoTime()
+        val timing = synchronized(lock) {
+            TimingSnapshot(
+                host = call.request().url.host,
+                path = call.request().url.encodedPath,
+                code = -1,
+                protocol = "n/a",
+                reused = connectStart == 0L,
+                dnsMs = span(dnsStart, dnsEnd),
+                connectMs = span(connectStart, connectEnd),
+                tlsMs = span(secureStart, secureEnd),
+                ttfbMs = if (headersStart != 0L && callStart != 0L) (headersStart - callStart) / 1_000_000 else -1L,
+                totalMs = if (callStart != 0L) (now - callStart) / 1_000_000 else -1L,
+                cacheHit = false,
+                bytes = bytes,
+            )
+        }
+        logTiming(timing)
+    }
+
+    private fun span(start: Long, end: Long): Long =
+        if (start != 0L && end != 0L && end >= start) (end - start) / 1_000_000 else -1L
+
+    private fun logTiming(t: TimingSnapshot) {
+        try {
+            Log.i(
+                "LitHubNetTiming",
+                "host=${t.host} path=${t.path} code=${t.code} protocol=${t.protocol} " +
+                    "reused=${t.reused} dnsMs=${t.dnsMs} connectMs=${t.connectMs} " +
+                    "tlsMs=${t.tlsMs} ttfbMs=${t.ttfbMs} totalMs=${t.totalMs} " +
+                    "cacheHit=${t.cacheHit} bytes=${t.bytes}",
+            )
+        } catch (_: Throwable) {
+            // Log is a no-op/stubbed in some JVM unit tests; never fail a request for timing.
+        }
+    }
+
+    private data class TimingSnapshot(
+        val host: String,
+        val path: String,
+        val code: Int,
+        val protocol: String,
+        val reused: Boolean,
+        val dnsMs: Long,
+        val connectMs: Long,
+        val tlsMs: Long,
+        val ttfbMs: Long,
+        val totalMs: Long,
+        val cacheHit: Boolean,
+        val bytes: Long,
+    )
 }
