@@ -79,6 +79,12 @@ internal fun sundayRowIndex(isoDate: String, fallbackIndex: Int): Int {
     }
 }
 
+private data class HeatmapCell(
+    val col: Int,
+    val row: Int,
+    val level: Int,
+)
+
 /**
  * Real GitHub 52-week contribution calendar heatmap (Sun-Sat rows, horizontally scrollable,
  * auto-scrolled to the latest week on the right).
@@ -108,6 +114,21 @@ fun LitHubContributionHeatmap(
     val totalWidth = ColumnStep * weekCount - CellGap
     val totalHeight = ColumnStep * 7 - CellGap
     val monthLabels = remember(calendar) { computeMonthLabels(calendar) }
+    val cells = remember(calendar) {
+        buildList {
+            calendar.weeks.forEachIndexed { col, days ->
+                days.forEachIndexed { fallbackRow, day ->
+                    add(
+                        HeatmapCell(
+                            col = col,
+                            row = sundayRowIndex(day.date, fallbackRow),
+                            level = day.level.coerceIn(0, 4),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     val scrollState = rememberScrollState()
 
     LaunchedEffect(weekCount, scrollState.maxValue) {
@@ -150,17 +171,13 @@ fun LitHubContributionHeatmap(
                 val stepPx = ColumnStep.toPx()
                 val corner = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
 
-                calendar.weeks.forEachIndexed { col, days ->
-                    days.forEachIndexed { fallbackRow, day ->
-                        val row = sundayRowIndex(day.date, fallbackRow)
-                        val level = day.level.coerceIn(0, 4)
-                        drawRoundRect(
-                            color = levelColors[level],
-                            topLeft = Offset(col * stepPx, row * stepPx),
-                            size = Size(cellPx, cellPx),
-                            cornerRadius = corner,
-                        )
-                    }
+                cells.forEach { cell ->
+                    drawRoundRect(
+                        color = levelColors[cell.level],
+                        topLeft = Offset(cell.col * stepPx, cell.row * stepPx),
+                        size = Size(cellPx, cellPx),
+                        cornerRadius = corner,
+                    )
                 }
             }
         }

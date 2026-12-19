@@ -61,6 +61,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,7 +119,9 @@ import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // --- 2. Enhanced Code Browser Sheet ---
 
@@ -671,7 +674,10 @@ private fun CodeBreadcrumbBar(
         currentPath.split('/').filter { it.isNotBlank() }
     }
     val scrollState = rememberScrollState()
-    LaunchedEffect(currentPath, scrollState.maxValue) {
+    LaunchedEffect(currentPath) {
+        withTimeoutOrNull(300L) {
+            snapshotFlow { scrollState.maxValue }.first { it > 0 }
+        }
         scrollState.animateScrollTo(scrollState.maxValue)
     }
     Row(
@@ -1402,7 +1408,7 @@ private fun CodeFinderSheet(
                         ) {
                             itemsIndexed(
                                 items = state.codeMatches,
-                                key = { index, match -> "${match.id}:$index" },
+                                key = { _, match -> match.id },
                                 contentType = { _, _ -> "code_search_match" },
                             ) { index, match ->
                                 RepoCodeSearchResultRow(

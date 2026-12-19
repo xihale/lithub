@@ -29,13 +29,28 @@ class DarkModeSvgDecoder(
 ) : Decoder {
 
     override suspend fun decode(): DecodeResult? {
-        val rawBytes = source.use { imageSource ->
+        // For payloads larger than MAX_REWRITE_BYTES, skip XML rewriting/adaptation and stream
+        // the original source straight to SvgDecoder instead of materializing the whole file.
+        val exceedsRewriteLimit = source.source().peek()
+            .request(MAX_REWRITE_BYTES.toLong() + 1L)
+        if (exceedsRewriteLimit) {
+            return SvgDecoder(
+                source = source,
+                options = options,
+                useViewBoundsAsIntrinsicSize = useViewBoundsAsIntrinsicSize,
+                renderToBitmap = renderToBitmap,
+                scaleToDensity = scaleToDensity,
+            ).decode()
+        }
+
+        val bytes = source.use { imageSource ->
             imageSource.source().readByteArray()
         }
 
         var effectiveOptions = options
         var effectiveUseViewBounds = useViewBoundsAsIntrinsicSize
-        val finalBytes = if (rawBytes.size <= MAX_REWRITE_BYTES) {
+        val finalBytes = if (bytes.size <= MAX_REWRITE_BYTES) {
+            val rawBytes = bytes
             val rawXml = rawBytes.decodeToString()
             val normalizedXml = SvgDarkModeRewriter.ensureViewBox(
                 SvgDarkModeRewriter.convertSimpleForeignObjectText(rawXml),
@@ -64,7 +79,7 @@ class DarkModeSvgDecoder(
             }
             if (adaptedXml === rawXml) rawBytes else adaptedXml.encodeToByteArray()
         } else {
-            rawBytes
+            bytes
         }
 
         val buffer = Buffer().write(finalBytes)

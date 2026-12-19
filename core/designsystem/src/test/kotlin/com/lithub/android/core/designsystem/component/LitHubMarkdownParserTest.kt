@@ -1008,7 +1008,7 @@ class LitHubMarkdownParserTest {
             ### Sub B
             Short body B.
         """.trimIndent()
-        assertEquals(1, preprocessGitHubMarkdownSections(shortMd).size)
+        assertEquals(3, preprocessGitHubMarkdownSections(shortMd).size)
 
         val largeChunk = (1..20).joinToString("\n") {
             "* [Project $it](https://example.com/$it) — description with enough text to exceed threshold easily."

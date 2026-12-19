@@ -30,6 +30,14 @@ class GitHubAuthInterceptor @Inject constructor(
     @Volatile
     private var cachedHeader: CachedAuthHeader? = null
 
+    @Volatile
+    private var cachedToken: String? = null
+
+    @Volatile
+    private var hasCachedToken: Boolean = false
+
+    private val tokenResolutionLock = Any()
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
         val isCredentialProbe = originalRequest.header(HEADER_CREDENTIAL_PROBE) == "true"
@@ -60,12 +68,7 @@ class GitHubAuthInterceptor @Inject constructor(
             if (originalRequest.header("Accept") == null) {
                 requestBuilder.header("Accept", "application/vnd.github+json")
             }
-            val token = if (tokenProvider.isTokenCacheReady()) {
-                tokenProvider.getCachedAccessToken()
-            } else {
-                tokenProvider.getCachedAccessToken()
-                    ?: runBlocking { tokenProvider.getAccessToken() }
-            }
+            val token = resolveToken()
             resolveAuthHeader(token)
         } else {
             requestBuilder.removeHeader("Authorization")
@@ -96,6 +99,40 @@ class GitHubAuthInterceptor @Inject constructor(
             ?.takeIf { it == endpointProvider.allowedApiHost.trim().lowercase(Locale.ROOT) }
         return normalizedHost in ALLOWED_AUTH_HOSTS ||
             (configuredHttpsHost != null && normalizedHost == configuredHttpsHost)
+    }
+
+    private fun resolveToken(): String? {
+        if (tokenProvider.isTokenCacheReady()) {
+            return tokenProvider.getCachedAccessToken().also {
+                cachedToken = it
+                hasCachedToken = true
+            }
+        }
+        if (hasCachedToken) {
+            return cachedToken
+        }
+        tokenProvider.getCachedAccessToken()?.let { token ->
+            cachedToken = token
+            hasCachedToken = true
+            return token
+        }
+        synchronized(tokenResolutionLock) {
+            if (tokenProvider.isTokenCacheReady()) {
+                return tokenProvider.getCachedAccessToken().also {
+                    cachedToken = it
+                    hasCachedToken = true
+                }
+            }
+            if (hasCachedToken) {
+                return cachedToken
+            }
+            val resolved = runBlocking { tokenProvider.getAccessToken() }
+            if (resolved != null) {
+                cachedToken = resolved
+                hasCachedToken = true
+            }
+            return resolved
+        }
     }
 
     private fun resolveAuthHeader(rawToken: String?): String? {

@@ -251,8 +251,10 @@ class DefaultLitHubRepository private constructor(
     private val offlinePendingActionDao: OfflinePendingActionDao? get() = offlinePendingActionDaoProvider?.invoke()
 
     private val pullRequestsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
+    private val prDetailsCacheLock = Any()
     private val prDetailsCache = MutableStateFlow<Map<String, PullRequestDetail>>(emptyMap())
     private val prDetailsStoredAtMs = ConcurrentHashMap<String, Long>()
+    private val diffFilesCacheLock = Any()
     private val diffFilesCache = MutableStateFlow<Map<String, List<DiffFile>>>(emptyMap())
     private val diffFilesStoredAtMs = ConcurrentHashMap<String, Long>()
     private val activityEventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
@@ -571,8 +573,7 @@ class DefaultLitHubRepository private constructor(
                 viewerLogin = viewerLogin,
             )
             val key = prCacheKey("$owner/$repo", number)
-            prDetailsCache.update { it.putLru(key, detail) }
-            prDetailsStoredAtMs[key] = clock()
+            putPrDetailCached(key, detail)
             pullRequestsFlow.update { list ->
                 val exists = list.any { it.repoFullName.equals("$owner/$repo", ignoreCase = true) && it.number == number }
                 if (exists) {
@@ -614,8 +615,7 @@ class DefaultLitHubRepository private constructor(
             return diffFilesCache.value[key].orEmpty()
         }
 
-        diffFilesCache.update { it.putLru(key, files) }
-        diffFilesStoredAtMs[key] = clock()
+        putDiffFilesCached(key, files)
         return files
     }
 
@@ -775,13 +775,18 @@ class DefaultLitHubRepository private constructor(
             }
         }
 
-        val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
-        val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
-        RepoStarListsState(
-            repoNodeId = repoNodeId,
-            viewerHasStarred = viewerHasStarred,
-            lists = fetched.map { it.toUserStarList(repoNodeId) },
-        )
+        coroutineScope {
+            val repoNodeIdDeferred = async { resolveRepositoryNodeId(normalizedOwner, normalizedRepo) }
+            val viewerHasStarredDeferred = async {
+                repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
+            }
+            val repoNodeId = repoNodeIdDeferred.await()
+            RepoStarListsState(
+                repoNodeId = repoNodeId,
+                viewerHasStarred = viewerHasStarredDeferred.await(),
+                lists = fetched.map { it.toUserStarList(repoNodeId) },
+            )
+        }
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch star lists for %s/%s", owner, name)
@@ -896,12 +901,10 @@ class DefaultLitHubRepository private constructor(
         filePath: String,
     ) {
         val key = prCacheKey(repoFullName, prNumber)
-        diffFilesCache.update { cache ->
-            val current = cache[key] ?: return@update cache
-            val updated = current.map { file ->
+        updateDiffFilesCached(key) { current ->
+            current.map { file ->
                 if (file.path == filePath) file.copy(isViewed = !file.isViewed) else file
             }
-            cache.putLru(key, updated)
         }
     }
 
@@ -925,10 +928,7 @@ class DefaultLitHubRepository private constructor(
         ).toTimelineComment()
 
         val key = prCacheKey(repoFullName, prNumber)
-        prDetailsCache.update { cache ->
-            val existing = cache[key] ?: return@update cache
-            cache.putLru(key, existing.copy(comments = existing.comments + newComment))
-        }
+        updatePrDetailCached(key) { it.copy(comments = it.comments + newComment) }
         pullRequestsFlow.update { list ->
             list.map { pr ->
                 if (pr.repoFullName.equals(repoFullName, ignoreCase = true) && pr.number == prNumber) {
@@ -980,10 +980,7 @@ class DefaultLitHubRepository private constructor(
                 authorAvatarUrl = cachedUser?.avatarUrl.orEmpty(),
             )
             val key = prCacheKey(repoFullName, prNumber)
-            prDetailsCache.update { cache ->
-                val existing = cache[key] ?: return@update cache
-                cache.putLru(key, existing.copy(comments = existing.comments + reviewComment))
-            }
+            updatePrDetailCached(key) { it.copy(comments = it.comments + reviewComment) }
         }
     }.onFailure { error ->
         Timber.w(error, "Failed to submit %s review", event)
@@ -1010,10 +1007,7 @@ class DefaultLitHubRepository private constructor(
         }
 
         val key = prCacheKey(repoFullName, prNumber)
-        prDetailsCache.update { cache ->
-            val existing = cache[key] ?: return@update cache
-            cache.putLru(key, existing.copy(state = PrState.MERGED))
-        }
+        updatePrDetailCached(key) { it.copy(state = PrState.MERGED) }
         pullRequestsFlow.update { list ->
             list.map { pr ->
                 if (pr.repoFullName.equals(repoFullName, ignoreCase = true) && pr.number == prNumber) {
@@ -1339,17 +1333,109 @@ class DefaultLitHubRepository private constructor(
             }
         }
         pullRequestsFlow.value = emptyList()
-        prDetailsCache.value = emptyMap()
-        prDetailsStoredAtMs.clear()
-        diffFilesCache.value = emptyMap()
-        diffFilesStoredAtMs.clear()
+        synchronized(prDetailsCacheLock) {
+            prDetailsCache.value = emptyMap()
+            prDetailsStoredAtMs.clear()
+        }
+        synchronized(diffFilesCacheLock) {
+            diffFilesCache.value = emptyMap()
+            diffFilesStoredAtMs.clear()
+        }
         activityEventsFlow.value = emptyList()
         followingEventsFlow.value = emptyList()
         lastRefreshAllAtMs = 0L
+        refreshSingleFlight.clear()
         memoryCache.clearAll()
         preferences.clearStarListsCache()
         httpCacheController.evictAll()
         imageCacheCleaner?.clear()
+    }
+
+    override fun trimMemory(level: Int) {
+        memoryCache.trimMemory(level)
+        when {
+            level >= RepositoryMemoryCache.TRIM_MEMORY_COMPLETE -> {
+                pullRequestsFlow.value = emptyList()
+                synchronized(prDetailsCacheLock) {
+                    prDetailsCache.value = emptyMap()
+                    prDetailsStoredAtMs.clear()
+                }
+                synchronized(diffFilesCacheLock) {
+                    diffFilesCache.value = emptyMap()
+                    diffFilesStoredAtMs.clear()
+                }
+                activityEventsFlow.value = emptyList()
+                followingEventsFlow.value = emptyList()
+            }
+            level >= RepositoryMemoryCache.TRIM_MEMORY_MODERATE ||
+                level == RepositoryMemoryCache.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                trimRepoStateFlowCaches(mapRatio = 0.25, listRatio = 0.25)
+            }
+            level >= RepositoryMemoryCache.TRIM_MEMORY_UI_HIDDEN ||
+                level >= RepositoryMemoryCache.TRIM_MEMORY_RUNNING_LOW -> {
+                trimRepoStateFlowCaches(mapRatio = 0.5, listRatio = 0.5)
+            }
+        }
+    }
+
+    private fun trimRepoStateFlowCaches(mapRatio: Double, listRatio: Double) {
+        synchronized(prDetailsCacheLock) {
+            prDetailsCache.update { it.trimToTailRatio(mapRatio) }
+            pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+        }
+        synchronized(diffFilesCacheLock) {
+            diffFilesCache.update { it.trimToTailRatio(mapRatio) }
+            pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
+        }
+        pullRequestsFlow.update { it.trimToTailRatio(listRatio) }
+        activityEventsFlow.update { it.trimToTailRatio(listRatio) }
+        followingEventsFlow.update { it.trimToTailRatio(listRatio) }
+    }
+
+    private fun putPrDetailCached(key: String, detail: PullRequestDetail) {
+        synchronized(prDetailsCacheLock) {
+            prDetailsCache.update { it.putLru(key, detail) }
+            prDetailsStoredAtMs[key] = clock()
+            pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+        }
+    }
+
+    private fun updatePrDetailCached(
+        key: String,
+        transform: (PullRequestDetail) -> PullRequestDetail,
+    ) {
+        synchronized(prDetailsCacheLock) {
+            prDetailsCache.update { cache ->
+                val existing = cache[key] ?: return@update cache
+                cache.putLru(key, transform(existing))
+            }
+            pruneStoredAtKeys(prDetailsStoredAtMs, prDetailsCache.value.keys)
+        }
+    }
+
+    private fun putDiffFilesCached(key: String, files: List<DiffFile>) {
+        synchronized(diffFilesCacheLock) {
+            diffFilesCache.update { it.putLru(key, files) }
+            diffFilesStoredAtMs[key] = clock()
+            pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
+        }
+    }
+
+    private fun updateDiffFilesCached(
+        key: String,
+        transform: (List<DiffFile>) -> List<DiffFile>,
+    ) {
+        synchronized(diffFilesCacheLock) {
+            diffFilesCache.update { cache ->
+                val current = cache[key] ?: return@update cache
+                cache.putLru(key, transform(current))
+            }
+            pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
+        }
+    }
+
+    private fun pruneStoredAtKeys(storedAt: MutableMap<String, Long>, activeKeys: Set<String>) {
+        storedAt.keys.retainAll(activeKeys)
     }
 
     private suspend fun invalidateRepoCaches(owner: String, repo: String) {
@@ -2161,7 +2247,7 @@ class DefaultLitHubRepository private constructor(
             repoPermissions = repoPermissions,
             viewerLogin = viewerLogin,
         )
-        prDetailsCache.update { it.putLru(key, detail) }
+        putPrDetailCached(key, detail)
         pullRequestsFlow.update { list ->
             list.map { pr ->
                 if (pr.repoFullName.equals("$owner/$repo", ignoreCase = true) && pr.number == prNumber) {
@@ -2656,28 +2742,37 @@ class DefaultLitHubRepository private constructor(
         require(trimmedHead.isNotEmpty()) { "Head branch cannot be empty" }
         require(trimmedBase.isNotEmpty()) { "Base branch cannot be empty" }
         requireSignedIn("create pull requests")
-        val createdDto = apiService.createPullRequest(
-            owner = owner,
-            repo = repo,
-            request = GitHubCreatePullRequestRequestDto(
-                title = trimmedTitle,
-                body = body,
-                head = trimmedHead,
-                base = trimmedBase,
-                draft = draft,
-            ),
-        )
-        val viewerLogin = runCatching { preferences.cachedUserFlow.first()?.login }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull()
-        val detail = createdDto.toPullRequestDetail(
-            repoFullName = "$owner/$repo",
-            comments = emptyList(),
-            checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
-            viewerLogin = viewerLogin,
-        )
-        prDetailsCache.update { it.putLru(prCacheKey("$owner/$repo", detail.number), detail) }
-        detail
+        coroutineScope {
+            val viewerLoginDeferred = async {
+                runCatching { preferences.cachedUserFlow.first()?.login }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
+            }
+            try {
+                val createdDto = apiService.createPullRequest(
+                    owner = owner,
+                    repo = repo,
+                    request = GitHubCreatePullRequestRequestDto(
+                        title = trimmedTitle,
+                        body = body,
+                        head = trimmedHead,
+                        base = trimmedBase,
+                        draft = draft,
+                    ),
+                )
+                val detail = createdDto.toPullRequestDetail(
+                    repoFullName = "$owner/$repo",
+                    comments = emptyList(),
+                    checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+                    viewerLogin = viewerLoginDeferred.await(),
+                )
+                putPrDetailCached(prCacheKey("$owner/$repo", detail.number), detail)
+                detail
+            } catch (error: Throwable) {
+                viewerLoginDeferred.cancel()
+                throw error
+            }
+        }
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to create pull request")
@@ -3220,16 +3315,18 @@ class DefaultLitHubRepository private constructor(
             perPage = perPage,
         )
         if (safePage == 1) {
-            diffFilesCache.update { it.putLru(key, files) }
-            diffFilesStoredAtMs[key] = clock()
+            putDiffFilesCached(key, files)
         } else if (files.isNotEmpty()) {
-            diffFilesCache.update { cache ->
-                val current = cache[key].orEmpty()
-                val existingPaths = current.mapTo(HashSet()) { it.path }
-                val merged = current + files.filterNot { it.path in existingPaths }
-                cache.putLru(key, merged)
+            synchronized(diffFilesCacheLock) {
+                diffFilesCache.update { cache ->
+                    val current = cache[key].orEmpty()
+                    val existingPaths = current.mapTo(HashSet()) { it.path }
+                    val merged = current + files.filterNot { it.path in existingPaths }
+                    cache.putLru(key, merged)
+                }
+                diffFilesStoredAtMs[key] = clock()
+                pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
             }
-            diffFilesStoredAtMs[key] = clock()
         }
         PagedResult(items = files, page = safePage, hasNextPage = hasNext)
     }.onFailure { error ->
@@ -3566,14 +3663,10 @@ class DefaultLitHubRepository private constructor(
             },
         )
         val key = prCacheKey("$owner/$repo", number)
-        diffFilesCache.update { cache ->
-            val current = cache[key] ?: return@update cache
-            cache.putLru(
-                key,
-                current.map { file ->
-                    if (file.path == cleanPath) file.copy(isViewed = viewed) else file
-                },
-            )
+        updateDiffFilesCached(key) { current ->
+            current.map { file ->
+                if (file.path == cleanPath) file.copy(isViewed = viewed) else file
+            }
         }
         Unit
     }.onFailure { error ->
@@ -4857,6 +4950,20 @@ class DefaultLitHubRepository private constructor(
         }
         return response
     }
+
+    init {
+        initializedInstance = java.lang.ref.WeakReference(this)
+    }
+
+    companion object {
+        @Volatile
+        private var initializedInstance: java.lang.ref.WeakReference<DefaultLitHubRepository>? = null
+
+        /** Trims memory caches only if the repository singleton was already constructed. */
+        fun trimMemoryIfInitialized(level: Int) {
+            initializedInstance?.get()?.trimMemory(level)
+        }
+    }
 }
 
 private const val GRAPHQL_MARK_PR_READY_FOR_REVIEW = """
@@ -5447,6 +5554,24 @@ private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
 private const val META_REFRESH_ALL = "refresh_all"
 private const val MAX_OFFLINE_ACTION_RETRIES = 5
+
+private fun <K, V> Map<K, V>.trimToTailRatio(ratio: Double): Map<K, V> {
+    val safeRatio = ratio.coerceIn(0.0, 1.0)
+    if (safeRatio >= 1.0) return this
+    if (safeRatio <= 0.0 || isEmpty()) return emptyMap()
+    val keep = (size * safeRatio).toInt().coerceAtLeast(1).coerceAtMost(size)
+    if (keep >= size) return this
+    return entries.toList().takeLast(keep).associateTo(LinkedHashMap(keep)) { it.key to it.value }
+}
+
+private fun <T> List<T>.trimToTailRatio(ratio: Double): List<T> {
+    val safeRatio = ratio.coerceIn(0.0, 1.0)
+    if (safeRatio >= 1.0) return this
+    if (safeRatio <= 0.0 || isEmpty()) return emptyList()
+    val keep = (size * safeRatio).toInt().coerceAtLeast(1).coerceAtMost(size)
+    if (keep >= size) return this
+    return takeLast(keep)
+}
 
 private fun <K, V> Map<K, V>.putLru(
     key: K,

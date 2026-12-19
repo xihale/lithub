@@ -36,14 +36,43 @@ class RepositoryMemoryCacheTest {
         assertEquals("v1", cache.getFresh("square/okhttp"))
         assertEquals("v3", cache.getFresh("square/moshi"))
 
-        // Advance past TTL: getFresh expires, getStale still returns cached value
+        // Advance past TTL: getFresh returns null without removing expired entry so stale fallback stays intact
         now += 6_000L
         assertNull(cache.getFresh("square/okhttp"))
         assertEquals("v1", cache.getStale("square/okhttp"))
+        assertEquals(2, cache.size())
 
         cache.invalidateIf { it.startsWith("square/ok") }
         assertNull(cache.getStale("square/okhttp"))
         assertEquals("v3", cache.getStale("square/moshi"))
+    }
+
+    @Test
+    fun `TtlLruCache preserves expired entries on getFresh and purges them during trim`() {
+        var now = 0L
+        val cache = TtlLruCache<String, String>(
+            maxSize = 10,
+            ttlMs = 100L,
+            clock = { now },
+            maxWeightBytes = 10L,
+            weightOf = { it.length.toLong() },
+        )
+        cache.put("a", "12345")
+        cache.put("b", "67890")
+        assertEquals(2, cache.size())
+        assertEquals(10L, cache.weightBytes())
+
+        now = 101L
+        assertNull(cache.getFresh("a"))
+        assertEquals(2, cache.size())
+        assertEquals(10L, cache.weightBytes())
+        assertEquals("12345", cache.getStale("a"))
+
+        now = 500L
+        cache.trimToRatio(1.0)
+        assertEquals(0, cache.size())
+        assertEquals(0L, cache.weightBytes())
+        assertNull(cache.getStale("b"))
     }
 
     @Test

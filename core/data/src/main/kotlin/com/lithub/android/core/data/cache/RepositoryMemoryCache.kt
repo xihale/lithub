@@ -179,6 +179,7 @@ class RepositoryMemoryCache internal constructor(
         forceRefresh: Boolean = false,
         fetcher: suspend () -> V,
     ): Result<V> {
+        val staleFallback = if (!forceRefresh) cache.getStale(key) else null
         if (!forceRefresh) {
             cache.getFresh(key)?.let { return Result.success(it) }
         }
@@ -198,7 +199,11 @@ class RepositoryMemoryCache internal constructor(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val stale = if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
+            val stale = if (!forceRefresh && generation.get() == startGen) {
+                cache.getStale(key) ?: staleFallback
+            } else {
+                null
+            }
             if (stale != null) {
                 Result.success(stale)
             } else {
@@ -218,6 +223,7 @@ class RepositoryMemoryCache internal constructor(
         forceRefresh: Boolean = false,
         fetcher: suspend () -> V?,
     ): V? {
+        val staleFallback = if (!forceRefresh) cache.getStale(key) else null
         if (!forceRefresh) {
             cache.getFresh(key)?.let { return it }
         }
@@ -233,11 +239,15 @@ class RepositoryMemoryCache internal constructor(
                     }
                 }
             }
-            value ?: if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
+            value ?: if (!forceRefresh && generation.get() == startGen) {
+                cache.getStale(key) ?: staleFallback
+            } else {
+                null
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            if (!forceRefresh && generation.get() == startGen) cache.getStale(key) else null
+            if (!forceRefresh && generation.get() == startGen) cache.getStale(key) ?: staleFallback else null
         }
     }
 

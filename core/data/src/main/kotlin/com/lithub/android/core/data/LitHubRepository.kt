@@ -153,6 +153,7 @@ interface LitHubRepository {
     suspend fun syncWithGitHub(): Result<Unit>
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
     suspend fun clearLocalData()
+    fun trimMemory(level: Int) {}
 
     // --- Users & Social ---
     suspend fun getUserProfile(username: String): Result<UserProfileDetail>

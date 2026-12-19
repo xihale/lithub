@@ -92,6 +92,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1643,8 +1644,12 @@ private fun KeepAliveTopLevelTabs(
     consumeSkipNextSwitchAnim: () -> Boolean = { false },
     content: @Composable (TopLevelTab) -> Unit,
 ) {
-    val mountedTabs = remember { LinkedHashSet<TopLevelTab>() }
-    mountedTabs.add(selectedTab)
+    val mountedTabs = remember { mutableStateListOf<TopLevelTab>().apply { add(selectedTab) } }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab !in mountedTabs) {
+            mountedTabs.add(selectedTab)
+        }
+    }
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
     val reducedMotion = LitHubTheme.reducedMotion

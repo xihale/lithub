@@ -560,6 +560,13 @@ private class FakeSearchRepository : LitHubRepository {
     var failNextRepoPage: Boolean = false
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
+    override suspend fun getRepoForksPaged(
+        owner: String,
+        repo: String,
+        sort: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<RepoSummary>> = Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
     override fun searchRepos(query: String, sort: String?): Flow<List<RepoSummary>> {
         lastTrendingQuery = query
         lastTrendingSort = sort

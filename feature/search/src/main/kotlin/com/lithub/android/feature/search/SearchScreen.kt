@@ -198,10 +198,13 @@ fun SearchCodeScreen(
     var hasAppliedInitialQuery by rememberSaveable { mutableStateOf(false) }
     val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.query.isNotBlank()
     val parsedQuery = remember(uiState.query) { SearchQueryParser.parse(uiState.query) }
-    val recentRepoSlugs = remember(uiState.trendingRepos, uiState.searchHistory) {
+    val parsedHistoryQualifiers = remember(uiState.searchHistory) {
+        uiState.searchHistory.map { SearchQueryParser.parse(it.query).qualifiers }
+    }
+    val recentRepoSlugs = remember(uiState.trendingRepos, parsedHistoryQualifiers) {
         buildList {
-            for (entry in uiState.searchHistory) {
-                SearchQueryParser.parse(entry.query).qualifiers
+            for (qualifiers in parsedHistoryQualifiers) {
+                qualifiers
                     .filter { it.key == "repo" && !it.negated }
                     .forEach { add(it.value) }
             }
@@ -210,14 +213,13 @@ fun SearchCodeScreen(
             }
         }.distinctBy { it.lowercase() }.take(20)
     }
-    val recentOwners = remember(uiState.trendingRepos, uiState.searchHistory) {
+    val recentOwners = remember(uiState.trendingRepos, parsedHistoryQualifiers) {
         buildList {
-            for (entry in uiState.searchHistory) {
-                val parsed = SearchQueryParser.parse(entry.query)
-                parsed.qualifiers
+            for (qualifiers in parsedHistoryQualifiers) {
+                qualifiers
                     .filter { (it.key == "user" || it.key == "org") && !it.negated }
                     .forEach { add(it.value) }
-                parsed.qualifiers
+                qualifiers
                     .filter { it.key == "repo" && !it.negated }
                     .forEach { q ->
                         val owner = q.value.substringBefore('/', "")
@@ -1478,7 +1480,11 @@ private fun SearchFocusPane(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(shortOperators, key = { it.first }) { (label, insert) ->
+                items(
+                    shortOperators,
+                    key = { it.first },
+                    contentType = { "short_operator" },
+                ) { (label, insert) ->
                     Surface(
                         onClick = { onSelectQualifier(insert) },
                         shape = RoundedCornerShape(10.dp),

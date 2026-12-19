@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,11 +55,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1812,59 +1809,6 @@ private val LowSignalPrTimelineEventTypes = setOf(
 
 internal fun isLowSignalPrTimelineEvent(event: PrTimelineEvent): Boolean =
     event.eventType.lowercase() in LowSignalPrTimelineEventTypes
-
-/**
- * Tracks whether reading chrome should auto-hide based on scroll direction.
- * Hides after scrolling down past item 1 (or > 96px downward delta) and immediately
- * reveals when scrolling back up or returning to the top.
- */
-@Composable
-internal fun rememberZenScrollChromeHidden(
-    listState: LazyListState,
-    enabled: Boolean,
-    resetKey: Any? = Unit,
-): Boolean {
-    var hidden by remember(resetKey) { mutableStateOf(false) }
-    var prevIndex by remember(resetKey) { mutableIntStateOf(0) }
-    var prevOffset by remember(resetKey) { mutableIntStateOf(0) }
-    var downDelta by remember(resetKey) { mutableIntStateOf(0) }
-
-    LaunchedEffect(enabled, listState, resetKey) {
-        if (!enabled) {
-            hidden = false
-            downDelta = 0
-            return@LaunchedEffect
-        }
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) ->
-                if (index == 0 && offset < 48) {
-                    hidden = false
-                    downDelta = 0
-                } else {
-                    val delta = when {
-                        index > prevIndex -> 120
-                        index < prevIndex -> -120
-                        else -> offset - prevOffset
-                    }
-                    when {
-                        delta > 0 -> {
-                            downDelta += delta
-                            if ((index >= 1 || downDelta > 96) && downDelta > 96) {
-                                hidden = true
-                            }
-                        }
-                        delta < -12 -> {
-                            hidden = false
-                            downDelta = 0
-                        }
-                    }
-                }
-                prevIndex = index
-                prevOffset = offset
-            }
-    }
-    return enabled && hidden
-}
 
 /**
  * Whisper-quiet floating pill to exit explicit Immersive Reading mode.

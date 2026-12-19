@@ -58,10 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -130,9 +133,8 @@ import java.util.concurrent.ConcurrentHashMap
 private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
 private const val MAX_MARKDOWN_CACHE_ENTRIES = 48
-private const val H3_SECTION_SPLIT_THRESHOLD = 1_000
 private const val H4_SECTION_SPLIT_THRESHOLD = 1_500
-private const val BLANK_LINE_SECTION_SPLIT_THRESHOLD = 3_000
+private const val BLANK_LINE_SECTION_SPLIT_THRESHOLD = 1_000
 private const val BULLET_SECTION_SPLIT_THRESHOLD = 4_500
 private const val FALLBACK_SECTION_SPLIT_THRESHOLD = 6_000
 private val NoOpMarkdownAnimations: MarkdownAnimations =
@@ -711,11 +713,11 @@ private fun Modifier.drawDetailsAncestorChrome(
     }
 }
 
-private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier = drawBehind {
+private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier = drawWithCache {
     val strokePx = 0.5.dp.toPx()
     val halfStroke = strokePx / 2f
     val r = DetailsCardCornerRadius.toPx()
-    val path = androidx.compose.ui.graphics.Path().apply {
+    val path = Path().apply {
         moveTo(halfStroke, size.height)
         lineTo(halfStroke, r)
         quadraticTo(halfStroke, halfStroke, r, halfStroke)
@@ -723,18 +725,21 @@ private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier = drawB
         quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
         lineTo(size.width - halfStroke, size.height)
     }
-    drawPath(
-        path = path,
-        color = hairline,
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-    )
+    val stroke = Stroke(width = strokePx)
+    onDrawBehind {
+        drawPath(
+            path = path,
+            color = hairline,
+            style = stroke,
+        )
+    }
 }
 
-private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier = drawBehind {
+private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier = drawWithCache {
     val strokePx = 0.5.dp.toPx()
     val halfStroke = strokePx / 2f
     val r = DetailsCardCornerRadius.toPx()
-    val path = androidx.compose.ui.graphics.Path().apply {
+    val path = Path().apply {
         moveTo(halfStroke, 0f)
         lineTo(halfStroke, size.height - r)
         quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
@@ -742,11 +747,14 @@ private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier = dr
         quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
         lineTo(size.width - halfStroke, 0f)
     }
-    drawPath(
-        path = path,
-        color = hairline,
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-    )
+    val stroke = Stroke(width = strokePx)
+    onDrawBehind {
+        drawPath(
+            path = path,
+            color = hairline,
+            style = stroke,
+        )
+    }
 }
 
 @Composable
@@ -1593,7 +1601,7 @@ private fun LitHubMarkdownCodeBlock(
 }
 
 private const val CODE_BLOCK_INITIAL_MAX_LINES = 120
-private const val TABLE_WIDTH_SAMPLE_ROWS = 12
+private const val TABLE_WIDTH_SAMPLE_ROWS = 6
 private const val TABLE_INITIAL_MAX_ROWS = 50
 private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
 private const val MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES = 512
@@ -2968,7 +2976,7 @@ private fun MarkdownBlockImageItem(
     )
 }
 
-private val MARKDOWN_RASTER_MAX_SIZE = CoilSize(1440, 1440)
+private val MARKDOWN_RASTER_MAX_SIZE = CoilSize(1024, 1024)
 
 private fun isLikelySvgUrl(url: String): Boolean {
     val lower = url.lowercase()
@@ -3629,8 +3637,9 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
             if (current.isNotBlank()) {
                 val curLen = current.length
                 val nextStripped = lines.getOrNull(i + 1)?.trimStart().orEmpty()
-                val shouldSplitHeading = stripped.startsWith("## ") ||
-                    (stripped.startsWith("### ") && curLen >= H3_SECTION_SPLIT_THRESHOLD) ||
+                val shouldSplitHeading = stripped.startsWith("# ") ||
+                    stripped.startsWith("## ") ||
+                    stripped.startsWith("### ") ||
                     (stripped.startsWith("#### ") && curLen >= H4_SECTION_SPLIT_THRESHOLD)
                 val shouldSplitBlankLine = curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
                     stripped.isEmpty() &&

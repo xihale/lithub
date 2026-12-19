@@ -1,6 +1,7 @@
 package com.lithub.android
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -11,9 +12,11 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.DarkModeSvgDecoder
+import com.lithub.android.core.network.SniFallbackInterceptor
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
@@ -23,8 +26,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -48,7 +54,13 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     @Inject
     lateinit var appLockManager: AppLockManager
 
+    @Inject
+    lateinit var sniFallbackInterceptor: Lazy<SniFallbackInterceptor>
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var imageLoaderInitialized = false
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -56,12 +68,22 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             .build()
 
     private val imageOkHttpClient: OkHttpClient by lazy {
-        // Share the injected OkHttpClient's connection pool & dispatcher while stripping
-        // GitHubAuthInterceptor and the API HTTP disk cache so Bearer tokens are never sent
+        // Strip GitHubAuthInterceptor and the API HTTP disk cache so Bearer tokens are never sent
         // to external image hosts and images are not double-cached on disk alongside Coil's cache.
+        // Use a dedicated connection pool & dispatcher so image traffic cannot starve API calls.
         okHttpClient.get().newBuilder()
             .cache(null)
-            .apply { interceptors().clear() }
+            .connectionPool(ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = IMAGE_MAX_REQUESTS
+                    maxRequestsPerHost = IMAGE_MAX_REQUESTS_PER_HOST
+                },
+            )
+            .apply {
+                interceptors().clear()
+                addInterceptor(sniFallbackInterceptor.get())
+            }
             .build()
     }
 
@@ -77,6 +99,9 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         applicationScope.launch {
             val prefs = userPreferencesDataStore.get()
             prefs.preload()
+            // Prewarm the token cache asynchronously so cold-start request bursts hit the
+            // interceptor's non-blocking cached-token fast path instead of tokenMutex.
+            launch { runCatching { prefs.getAccessToken() } }
             delay(POST_STARTUP_SYNC_DELAY_MS)
             val onboardingCompleted = runCatching { prefs.getOnboardingCompleted() }
                 .getOrDefault(false)
@@ -98,14 +123,41 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         repositoryMemoryCache.get().trimMemory(level)
+        // Only trim the singleton repository if it has already been instantiated; never force
+        // eager construction from a lifecycle callback.
+        DefaultLitHubRepository.trimMemoryIfInitialized(level)
+        if (imageLoaderInitialized) {
+            runCatching {
+                val memoryCache = SingletonImageLoader.get(this).memoryCache
+                when {
+                    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                        memoryCache?.clear()
+                    }
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                        memoryCache?.let { cache -> cache.trimToSize(cache.size / 2) }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .crossfade(true)
             .memoryCache {
+                val cacheBytes = (Runtime.getRuntime().maxMemory() * MEMORY_CACHE_PERCENT)
+                    .toLong()
+                    .coerceAtMost(MEMORY_CACHE_MAX_BYTES)
                 MemoryCache.Builder()
-                    .maxSizePercent(context, MEMORY_CACHE_PERCENT)
+                    .maxSizeBytes(cacheBytes)
+                    .weakReferencesEnabled(false)
                     .build()
             }
             .diskCache {
@@ -123,12 +175,18 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 )
             }
             .build()
+            .also { imageLoaderInitialized = true }
     }
 
     private companion object {
         private const val MEMORY_CACHE_PERCENT = 0.15
+        private const val MEMORY_CACHE_MAX_BYTES = 16L * 1024L * 1024L
         private const val DISK_CACHE_MAX_BYTES = 50L * 1024L * 1024L
         private const val IMAGE_CACHE_DIR = "image_cache"
+        private const val IMAGE_POOL_MAX_IDLE_CONNECTIONS = 5
+        private const val IMAGE_POOL_KEEP_ALIVE_MINUTES = 5L
+        private const val IMAGE_MAX_REQUESTS = 32
+        private const val IMAGE_MAX_REQUESTS_PER_HOST = 5
         private const val POST_STARTUP_SYNC_DELAY_MS = 5_000L
     }
 }

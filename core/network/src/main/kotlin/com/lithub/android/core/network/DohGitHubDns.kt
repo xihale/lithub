@@ -56,7 +56,11 @@ class DohGitHubDns(
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
-    private val hostLocks = ConcurrentHashMap<String, Any>()
+    private class HostLock {
+        var refs: Int = 0
+    }
+
+    private val hostLocks = ConcurrentHashMap<String, HostLock>()
     private val dohFailureCooldownUntilMs = AtomicLong(0L)
 
     override fun lookup(hostname: String): List<InetAddress> {
@@ -78,24 +82,43 @@ class DohGitHubDns(
             return fallbackDns.lookup(hostname)
         }
 
-        val hostLock = hostLocks.computeIfAbsent(normalized) { Any() }
-        val resolved = synchronized(hostLock) {
-            val lockedNow = clockMs()
-            val refreshedCache = cache[normalized]
-            if (refreshedCache != null && lockedNow < refreshedCache.expiresAtMs && refreshedCache.addresses.isNotEmpty()) {
-                return@synchronized refreshedCache
+        val hostLock = hostLocks.compute(normalized) { _, existing ->
+            val entry = existing ?: HostLock()
+            entry.refs += 1
+            entry
+        }!!
+        val resolved = try {
+            synchronized(hostLock) {
+                val lockedNow = clockMs()
+                val refreshedCache = cache[normalized]
+                if (refreshedCache != null && lockedNow < refreshedCache.expiresAtMs && refreshedCache.addresses.isNotEmpty()) {
+                    return@synchronized refreshedCache
+                }
+                if (lockedNow < dohFailureCooldownUntilMs.get()) {
+                    return@synchronized null
+                }
+                val fetched = queryDoh(
+                    hostname = normalized,
+                    nowMs = lockedNow,
+                    deadlineMs = lockedNow + DOH_OVERALL_DEADLINE_MS,
+                )
+                if (fetched != null && fetched.addresses.isNotEmpty()) {
+                    dohFailureCooldownUntilMs.set(0L)
+                    cache[normalized] = fetched
+                    fetched
+                } else {
+                    dohFailureCooldownUntilMs.set(clockMs() + DOH_FAILURE_BACKOFF_MS)
+                    null
+                }
             }
-            if (lockedNow < dohFailureCooldownUntilMs.get()) {
-                return@synchronized null
-            }
-            val fetched = queryDoh(normalized, lockedNow)
-            if (fetched != null && fetched.addresses.isNotEmpty()) {
-                dohFailureCooldownUntilMs.set(0L)
-                cache[normalized] = fetched
-                fetched
-            } else {
-                dohFailureCooldownUntilMs.set(clockMs() + DOH_FAILURE_BACKOFF_MS)
-                null
+        } finally {
+            hostLocks.computeIfPresent(normalized) { _, existing ->
+                if (existing === hostLock) {
+                    existing.refs -= 1
+                    if (existing.refs <= 0) null else existing
+                } else {
+                    existing
+                }
             }
         }
 
@@ -134,8 +157,9 @@ class DohGitHubDns(
         dohFailureCooldownUntilMs.set(0L)
     }
 
-    private fun queryDoh(hostname: String, nowMs: Long): CacheEntry? {
+    private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
         for (endpoint in dohEndpoints) {
+            if (clockMs() >= deadlineMs) break
             val url = "$endpoint?name=$hostname&type=A"
             val body = runCatching { dohFetcher(url) }.getOrNull() ?: continue
             val parsed = parseDohJson(body, nowMs)
@@ -195,6 +219,10 @@ class DohGitHubDns(
         private const val MIN_TTL_SECONDS = 30L
         private const val MAX_TTL_SECONDS = 600L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
+        private const val DOH_OVERALL_DEADLINE_MS = 4_000L
+        private const val DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS = 1_500L
+        private const val DOH_PER_ENDPOINT_READ_TIMEOUT_MS = 1_500L
+        private const val DOH_PER_ENDPOINT_CALL_TIMEOUT_MS = 2_000L
         internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
 
         val DEFAULT_DOH_ENDPOINTS = listOf(
@@ -208,9 +236,9 @@ class DohGitHubDns(
             val bootstrapClient by lazy {
                 OkHttpClient.Builder()
                     .dns(Dns.SYSTEM)
-                    .connectTimeout(3, TimeUnit.SECONDS)
-                    .readTimeout(3, TimeUnit.SECONDS)
-                    .callTimeout(4, TimeUnit.SECONDS)
+                    .connectTimeout(DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    .readTimeout(DOH_PER_ENDPOINT_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    .callTimeout(DOH_PER_ENDPOINT_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                     .retryOnConnectionFailure(false)
                     .build()
             }

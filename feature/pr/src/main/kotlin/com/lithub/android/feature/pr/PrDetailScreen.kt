@@ -518,7 +518,7 @@ fun PrDetailScreen(
                             if (uiState.timelineEvents.isNotEmpty()) {
                                 itemsIndexed(
                                     items = primaryEvents,
-                                    key = { index, event -> "timeline-${event.id}-$index" },
+                                    key = { index, event -> "timeline-${event.id.ifBlank { "event" }}-$index" },
                                     contentType = { _, event ->
                                         if (event.eventType.equals("commented", ignoreCase = true)) {
                                             "timeline-comment"
@@ -582,7 +582,7 @@ fun PrDetailScreen(
                                     if (timelineEventsExpanded) {
                                         itemsIndexed(
                                             items = lowSignalEvents,
-                                            key = { index, event -> "timeline-low-${event.id}-$index" },
+                                            key = { index, event -> "timeline-low-${event.id.ifBlank { "event" }}-$index" },
                                             contentType = { _, _ -> "timeline-event" },
                                         ) { _, event ->
                                             PrTimelineEventRow(

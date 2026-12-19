@@ -125,6 +125,9 @@ class UserPreferencesDataStore internal constructor(
         val ENCRYPTED_ACCOUNTS = stringPreferencesKey("encrypted_accounts")
         val ACTIVE_ACCOUNT_LOGIN = stringPreferencesKey("active_account_login")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account_key")
+        val ACTIVE_ENDPOINT_HOST = stringPreferencesKey("active_endpoint_host")
+        val ACTIVE_ENDPOINT_API_BASE_URL = stringPreferencesKey("active_endpoint_api_base_url")
+        val ACTIVE_ENDPOINT_WEB_BASE_URL = stringPreferencesKey("active_endpoint_web_base_url")
         val OAUTH_CLIENT_ID = stringPreferencesKey("oauth_client_id")
         val USER_LOGIN = stringPreferencesKey("github_user_login")
         val USER_NAME = stringPreferencesKey("github_user_name")
@@ -586,9 +589,19 @@ class UserPreferencesDataStore internal constructor(
         apiBaseUrl: String,
         webBaseUrl: String,
     ) {
-        cachedHost = host.trim().ifEmpty { StoredAccount.DEFAULT_HOST }
-        cachedApiBaseUrl = apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }
-        cachedWebBaseUrl = webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }
+        val normalizedHost = host.trim().ifEmpty { StoredAccount.DEFAULT_HOST }
+        val normalizedApiBaseUrl = apiBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }
+        val normalizedWebBaseUrl = webBaseUrl.trim().ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }
+        tokenMutex.withLock {
+            dataStore.edit { prefs ->
+                prefs[Keys.ACTIVE_ENDPOINT_HOST] = normalizedHost
+                prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL] = normalizedApiBaseUrl
+                prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL] = normalizedWebBaseUrl
+            }
+            cachedHost = normalizedHost
+            cachedApiBaseUrl = normalizedApiBaseUrl
+            cachedWebBaseUrl = normalizedWebBaseUrl
+        }
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
@@ -612,12 +625,15 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun setAccessToken(token: String?) {
         val normalized = token?.takeIf { it.isNotBlank() }
         tokenMutex.withLock {
+            val encryptedToken = normalized?.let {
+                tokenCrypto.encrypt(it, PURPOSE_ACCESS_TOKEN)
+            }
             dataStore.edit { prefs ->
                 prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
-                if (normalized == null) {
+                if (encryptedToken == null) {
                     prefs.remove(Keys.ENCRYPTED_ACCESS_TOKEN)
                 } else {
-                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = tokenCrypto.encrypt(normalized, PURPOSE_ACCESS_TOKEN)
+                    prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedToken
                 }
             }
             cachedToken = normalized
@@ -717,6 +733,9 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override suspend fun setPendingPkceSession(session: PendingPkceSession?) {
+        val encryptedVerifier = session?.let {
+            tokenCrypto.encrypt(it.codeVerifier, PURPOSE_PKCE_VERIFIER)
+        }
         dataStore.edit { prefs ->
             if (session == null) {
                 prefs.remove(Keys.PKCE_CLIENT_ID)
@@ -726,7 +745,7 @@ class UserPreferencesDataStore internal constructor(
                 prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
             } else {
                 prefs[Keys.PKCE_CLIENT_ID] = session.clientId
-                prefs[Keys.PKCE_CODE_VERIFIER] = tokenCrypto.encrypt(session.codeVerifier, PURPOSE_PKCE_VERIFIER)
+                prefs[Keys.PKCE_CODE_VERIFIER] = encryptedVerifier!!
                 prefs[Keys.PKCE_STATE] = session.state
                 prefs[Keys.PKCE_REDIRECT_URI] = session.redirectUri
                 prefs[Keys.PKCE_CREATED_AT_EPOCH_MS] = session.createdAtEpochMs
@@ -747,6 +766,9 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.ENCRYPTED_ACCOUNTS)
             prefs.remove(Keys.ACTIVE_ACCOUNT_LOGIN)
             prefs.remove(Keys.ACTIVE_ACCOUNT_KEY)
+            prefs.remove(Keys.ACTIVE_ENDPOINT_HOST)
+            prefs.remove(Keys.ACTIVE_ENDPOINT_API_BASE_URL)
+            prefs.remove(Keys.ACTIVE_ENDPOINT_WEB_BASE_URL)
             prefs.remove(Keys.USER_LOGIN)
             prefs.remove(Keys.USER_NAME)
             prefs.remove(Keys.USER_AVATAR_URL)
@@ -867,6 +889,15 @@ class UserPreferencesDataStore internal constructor(
             cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
             cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
                 ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+            prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
+                cachedHost = it
+            }
+            prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }?.let {
+                cachedApiBaseUrl = it
+            }
+            prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }?.let {
+                cachedWebBaseUrl = it
+            }
             cachedRootThemeSnapshot = extractRootThemeSnapshot(prefs)
             cachedFastSessionSnapshot = extractFastSessionSnapshot(prefs)
         }
@@ -1074,6 +1105,15 @@ class UserPreferencesDataStore internal constructor(
             cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
             cachedWebBaseUrl = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
         }
+        prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
+            cachedHost = it
+        }
+        prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }?.let {
+            cachedApiBaseUrl = it
+        }
+        prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }?.let {
+            cachedWebBaseUrl = it
+        }
 
         if (migrated != initialState && migrated.accounts.isNotEmpty()) {
             runCatching { persistAccountRegistryLocked(migrated) }
@@ -1137,6 +1177,9 @@ class UserPreferencesDataStore internal constructor(
         val encryptedToken = tokenCrypto.encrypt(active.accessToken, PURPOSE_ACCESS_TOKEN)
         dataStore.edit { prefs ->
             writeAccountRegistryToPrefs(prefs, state, encryptedAccounts)
+            prefs[Keys.ACTIVE_ENDPOINT_HOST] = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
+            prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL] = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
+            prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL] = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
             prefs.remove(Keys.LEGACY_ACCESS_TOKEN)
             prefs[Keys.ENCRYPTED_ACCESS_TOKEN] = encryptedToken
             if (cachedUser != null) {

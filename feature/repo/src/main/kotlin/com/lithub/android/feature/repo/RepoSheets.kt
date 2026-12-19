@@ -3761,7 +3761,7 @@ private fun ReleaseDetailSheet(
                     }
                     itemsIndexed(
                         items = release.assets,
-                        key = { index, asset -> "release_asset_${asset.downloadUrl.ifBlank { asset.name }}_$index" },
+                        key = { index, asset -> "release_asset_${index}_${asset.downloadUrl.ifBlank { asset.name }}" },
                         contentType = { _, _ -> "release_asset" },
                     ) { index, asset ->
                         val isFirst = index == 0

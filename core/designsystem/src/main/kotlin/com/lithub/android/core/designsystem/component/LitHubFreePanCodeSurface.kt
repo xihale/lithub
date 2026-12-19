@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -238,6 +240,7 @@ private fun FreePan2DCodeSurface(
     }
 
     val listState = rememberLazyListState()
+    val gutterListState = rememberLazyListState()
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }
     val coroutineScope = rememberCoroutineScope()
@@ -258,6 +261,9 @@ private fun FreePan2DCodeSurface(
         flingJobs.cancelAll()
         scrollXState.floatValue = 0f
         listState.scrollToItem(0)
+        if (showLineNumbers) {
+            gutterListState.scrollToItem(0)
+        }
     }
 
     SideEffect {
@@ -277,7 +283,10 @@ private fun FreePan2DCodeSurface(
             scrollXState.floatValue = (prevX - delta.x).coerceIn(0f, maxScrollX)
         }
         if (delta.y != 0f) {
-            listState.dispatchRawDelta(-delta.y)
+            val consumedY = listState.dispatchRawDelta(-delta.y)
+            if (showLineNumbers) {
+                gutterListState.dispatchRawDelta(consumedY)
+            }
         }
     }
 
@@ -295,6 +304,9 @@ private fun FreePan2DCodeSurface(
                     if (stepY != 0f) {
                         val targetScrollY = -stepY
                         val consumedY = listState.dispatchRawDelta(targetScrollY)
+                        if (showLineNumbers) {
+                            gutterListState.dispatchRawDelta(consumedY)
+                        }
                         if (consumedY == 0f || abs(targetScrollY - consumedY) > FLING_STOP_EPSILON_PX) {
                             cancelAnimation()
                         }
@@ -332,6 +344,21 @@ private fun FreePan2DCodeSurface(
             .onSizeChanged { size ->
                 viewportWidthPxState.intValue = size.width
                 scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
+            }
+            .drawBehind {
+                val backgrounds = lineBackgrounds ?: return@drawBehind
+                if (backgrounds.isEmpty()) return@drawBehind
+                val info = listState.layoutInfo
+                info.visibleItemsInfo.forEach { item ->
+                    val bg = backgrounds.getOrNull(item.index) ?: return@forEach
+                    if (bg != Color.Transparent) {
+                        drawRect(
+                            color = bg,
+                            topLeft = Offset(0f, item.offset.toFloat()),
+                            size = Size(size.width, item.size.toFloat()),
+                        )
+                    }
+                }
             }
             .pointerInput(listState, splineDecay) {
                 awaitEachGesture {
@@ -426,66 +453,85 @@ private fun FreePan2DCodeSurface(
             enabled = lines.size <= SELECTION_CONTAINER_MAX_LINES,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                state = listState,
-                userScrollEnabled = false,
-                contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(
-                    items = lines,
-                    key = { index, _ -> index },
-                    contentType = { _, _ -> "code_line" },
-                ) { index, line ->
-                    val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
-                    Row(
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = if (showLineNumbers) gutterWidthDp else 0.dp)
+                        .clipToBounds(),
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = false,
+                        contentPadding = contentPadding,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bgColor),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .fillMaxSize()
+                            .graphicsLayer { translationX = -scrollXState.floatValue },
                     ) {
-                        if (showLineNumbers) {
-                            DisableSelection {
+                        itemsIndexed(
+                            items = lines,
+                            key = { index, _ -> index },
+                            contentType = { _, _ -> "code_line" },
+                        ) { _, line ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
                                 Text(
-                                    text = (index + 1).toString(),
+                                    text = line,
                                     style = LitHubCodeTextStyle,
-                                    color = extended.textTertiary,
-                                    textAlign = TextAlign.End,
+                                    color = plainTextColor,
                                     softWrap = false,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Visible,
                                     modifier = Modifier
-                                        .width(gutterWidthDp)
-                                        .background(gutterBgColor)
-                                        .drawBehind {
-                                            drawLine(
-                                                color = gutterBorderColor,
-                                                start = Offset(size.width - dividerStrokePx / 2f, 0f),
-                                                end = Offset(size.width - dividerStrokePx / 2f, size.height),
-                                                strokeWidth = dividerStrokePx,
-                                            )
-                                        }
-                                        .padding(start = 8.dp, end = 10.dp),
+                                        .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                                        .padding(horizontal = 12.dp),
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clipToBounds(),
-                            contentAlignment = Alignment.CenterStart,
+                    }
+                }
+                if (showLineNumbers) {
+                    Box(
+                        modifier = Modifier
+                            .width(gutterWidthDp)
+                            .fillMaxHeight()
+                            .background(gutterBgColor)
+                            .drawBehind {
+                                drawLine(
+                                    color = gutterBorderColor,
+                                    start = Offset(size.width - dividerStrokePx / 2f, 0f),
+                                    end = Offset(size.width - dividerStrokePx / 2f, size.height),
+                                    strokeWidth = dividerStrokePx,
+                                )
+                            },
+                    ) {
+                        LazyColumn(
+                            state = gutterListState,
+                            userScrollEnabled = false,
+                            contentPadding = contentPadding,
+                            modifier = Modifier.fillMaxSize(),
                         ) {
-                            Text(
-                                text = line,
-                                style = LitHubCodeTextStyle,
-                                color = plainTextColor,
-                                softWrap = false,
-                                maxLines = 1,
-                                overflow = TextOverflow.Visible,
-                                modifier = Modifier
-                                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                                    .graphicsLayer { translationX = -scrollXState.floatValue }
-                                    .padding(horizontal = 12.dp),
-                            )
+                            itemsIndexed(
+                                items = lines,
+                                key = { index, _ -> index },
+                                contentType = { _, _ -> "code_gutter" },
+                            ) { index, _ ->
+                                DisableSelection {
+                                    Text(
+                                        text = (index + 1).toString(),
+                                        style = LitHubCodeTextStyle,
+                                        color = extended.textTertiary,
+                                        textAlign = TextAlign.End,
+                                        softWrap = false,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 8.dp, end = 10.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

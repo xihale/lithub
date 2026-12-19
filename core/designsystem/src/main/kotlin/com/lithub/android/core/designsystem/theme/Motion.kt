@@ -109,36 +109,31 @@ object LitHubMotion {
         stiffness = 1100f,
     )
 
-    // Generic factories for arbitrary animated value types (Dp, Float, IntOffset, etc.)
-    fun <T> fastSpatialSpec(): SpringSpec<T> = spring(
-        dampingRatio = 0.90f,
-        stiffness = 1600f,
-    )
-
-    fun <T> defaultSpatialSpec(): SpringSpec<T> = spring(
-        dampingRatio = 0.92f,
-        stiffness = 1100f,
-    )
-
-    fun <T> expressiveSpatialSpec(): SpringSpec<T> = spring(
+    private val ExpressiveFloatSpatialSpec: SpringSpec<Float> = spring(
         dampingRatio = 0.82f,
         stiffness = 850f,
     )
 
-    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(
-        durationMillis = FastDurationMs,
-        easing = EmphasizedDecelerateEasing,
-    )
+    // Generic factories for arbitrary animated value types (Dp, Float, IntOffset, etc.)
+    // Reuse the pre-allocated specs above; the spec objects are type-erased and carry no
+    // value-typed state when no visibilityThreshold is supplied.
+    @Suppress("UNCHECKED_CAST")
+    fun <T> fastSpatialSpec(): SpringSpec<T> = FastFloatSpatialSpec as SpringSpec<T>
 
-    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = tween(
-        durationMillis = StandardDurationMs,
-        easing = EmphasizedEasing,
-    )
+    @Suppress("UNCHECKED_CAST")
+    fun <T> defaultSpatialSpec(): SpringSpec<T> = DefaultFloatSpatialSpec as SpringSpec<T>
 
-    fun <T> exitEffectsSpec(): FiniteAnimationSpec<T> = tween(
-        durationMillis = ExitDurationMs,
-        easing = EmphasizedAccelerateEasing,
-    )
+    @Suppress("UNCHECKED_CAST")
+    fun <T> expressiveSpatialSpec(): SpringSpec<T> = ExpressiveFloatSpatialSpec as SpringSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = FastFloatEffectsSpec as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = DefaultFloatEffectsSpec as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> exitEffectsSpec(): FiniteAnimationSpec<T> = ExitFloatEffectsSpec as FiniteAnimationSpec<T>
 
     // --- Shared Transition Presets ---
 

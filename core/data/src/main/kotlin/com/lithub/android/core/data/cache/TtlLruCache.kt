@@ -107,6 +107,15 @@ class TtlLruCache<K : Any, V : Any>(
     fun weightBytes(): Long = synchronized(lock) { currentWeightBytes }
 
     private fun trimLocked(maxEntries: Int, maxWeight: Long) {
+        val now = clock()
+        val purgeIterator = map.entries.iterator()
+        while (purgeIterator.hasNext()) {
+            val entry = purgeIterator.next()
+            if (now - entry.value.storedAtMs > ttlMs) {
+                currentWeightBytes -= entry.value.weightBytes
+                purgeIterator.remove()
+            }
+        }
         val iterator = map.entries.iterator()
         while (iterator.hasNext() && (map.size > maxEntries || currentWeightBytes > maxWeight)) {
             val eldest = iterator.next()
