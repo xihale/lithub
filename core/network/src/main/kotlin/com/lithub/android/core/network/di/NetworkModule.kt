@@ -15,6 +15,7 @@ import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.network.NetworkAccelerationEventListenerFactory
 import com.lithub.android.core.network.OAuthClientIdProvider
 import com.lithub.android.core.network.SniDisguiseSocketFactory
+import com.lithub.android.core.network.SniFallbackInterceptor
 import dagger.BindsOptionalOf
 import dagger.Lazy
 import dagger.Module
@@ -35,6 +36,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import javax.net.ssl.X509TrustManager
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -82,24 +84,49 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun providePlatformTrustManager(): X509TrustManager =
+        SniDisguiseSocketFactory.createPlatformTrustManager()
+
+    @Provides
+    @Singleton
+    fun provideSniDisguiseSocketFactory(
+        trustManager: X509TrustManager,
+        accelerationConfigProvider: NetworkAccelerationConfigProvider,
+    ): SniDisguiseSocketFactory = SniDisguiseSocketFactory(
+        delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
+        configProvider = accelerationConfigProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun provideSniFallbackInterceptor(
+        sniSocketFactory: SniDisguiseSocketFactory,
+    ): SniFallbackInterceptor = SniFallbackInterceptor(sniSocketFactory)
+
+    @Provides
+    @Singleton
     fun provideNetworkAccelerationController(
         dohGitHubDns: Lazy<DohGitHubDns>,
         connectionPool: Lazy<ConnectionPool>,
+        sniSocketFactory: Lazy<SniDisguiseSocketFactory>,
     ): NetworkAccelerationController = NetworkAccelerationController(
         dnsProvider = { dohGitHubDns.get() },
         connectionPoolProvider = { connectionPool.get() },
+        clearSniFallbacks = { sniSocketFactory.get().clearFallbacks() },
     )
 
     @Provides
     @Singleton
     fun provideOkHttpClient(
         dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor,
+        sniFallbackInterceptor: SniFallbackInterceptor,
         authInterceptor: GitHubAuthInterceptor,
         httpCache: Cache,
         httpCacheController: HttpCacheController,
         connectionPool: ConnectionPool,
         dohGitHubDns: DohGitHubDns,
-        accelerationConfigProvider: NetworkAccelerationConfigProvider,
+        trustManager: X509TrustManager,
+        sniSocketFactory: SniDisguiseSocketFactory,
         @ApplicationContext context: Context,
     ): OkHttpClient {
         val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -107,11 +134,6 @@ object NetworkModule {
             maxRequests = MAX_REQUESTS
             maxRequestsPerHost = MAX_REQUESTS_PER_HOST
         }
-        val trustManager = SniDisguiseSocketFactory.createPlatformTrustManager()
-        val sniSocketFactory = SniDisguiseSocketFactory(
-            delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
-            configProvider = accelerationConfigProvider,
-        )
         return OkHttpClient.Builder()
             .cache(httpCache)
             .dispatcher(dispatcher)
@@ -120,6 +142,7 @@ object NetworkModule {
             .sslSocketFactory(sniSocketFactory, trustManager)
             .eventListenerFactory(NetworkAccelerationEventListenerFactory(dohGitHubDns))
             .addInterceptor(dynamicBaseUrlInterceptor)
+            .addInterceptor(sniFallbackInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(HttpCachePolicyInterceptor(httpCacheController))
             .apply {
@@ -157,6 +180,7 @@ object NetworkModule {
     @GitHubOAuthRetrofit
     fun provideOAuthRetrofit(
         baseOkHttpClient: OkHttpClient,
+        sniFallbackInterceptor: SniFallbackInterceptor,
         json: Json,
         @ApplicationContext context: Context,
     ): Retrofit {
@@ -173,6 +197,7 @@ object NetworkModule {
             .apply {
                 interceptors().clear()
                 addInterceptor(acceptJsonInterceptor)
+                addInterceptor(sniFallbackInterceptor)
                 if (isDebug) {
                     addInterceptor(
                         HttpLoggingInterceptor().apply {

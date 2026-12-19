@@ -1,7 +1,16 @@
 package com.lithub.android.core.network
 
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Dns
+import okhttp3.EventListener
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Timeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,9 +18,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
 import java.net.Socket
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlin.reflect.KClass
 
 class NetworkAccelerationTest {
 
@@ -161,5 +173,138 @@ class NetworkAccelerationTest {
         sniEnabled = false
         factory.createSocket(Socket(), "raw.githubusercontent.com", 443, true)
         assertEquals("raw.githubusercontent.com", capturedHosts.last())
+    }
+
+    @Test
+    fun `sni fallback remembers failed host during cooldown and clears on demand`() {
+        var nowMs = 1_000_000L
+        val config = object : NetworkAccelerationConfigProvider {
+            override val isSniDisguiseEnabled: Boolean = true
+        }
+        val capturedHosts = mutableListOf<String?>()
+        val fakeDelegate = object : SSLSocketFactory() {
+            override fun getDefaultCipherSuites(): Array<String> = emptyArray()
+            override fun getSupportedCipherSuites(): Array<String> = emptyArray()
+            override fun createSocket(s: Socket, host: String?, port: Int, autoClose: Boolean): Socket {
+                capturedHosts.add(host)
+                return Socket()
+            }
+            override fun createSocket(host: String, port: Int): Socket = Socket()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(host: InetAddress, port: Int): Socket = Socket()
+            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = Socket()
+        }
+        val factory = SniDisguiseSocketFactory(
+            delegate = fakeDelegate,
+            configProvider = config,
+            clockMs = { nowMs },
+        )
+
+        assertTrue(factory.shouldUseEmptySni("api.github.com"))
+        factory.recordSniFailure("API.GitHub.COM.")
+        assertFalse(factory.shouldUseEmptySni("api.github.com"))
+
+        // During cooldown -> normal SNI host is preserved
+        factory.createSocket(Socket(), "api.github.com", 443, true)
+        assertEquals("api.github.com", capturedHosts.last())
+
+        // Other hosts keep using EmptySni
+        factory.createSocket(Socket(), "github.com", 443, true)
+        assertNull(capturedHosts.last())
+
+        // After cooldown expires -> EmptySni resumes
+        nowMs += SniDisguiseSocketFactory.NORMAL_SNI_FALLBACK_COOLDOWN_MS + 1L
+        assertTrue(factory.shouldUseEmptySni("api.github.com"))
+        factory.createSocket(Socket(), "api.github.com", 443, true)
+        assertNull(capturedHosts.last())
+
+        // clearFallbacks resets immediately
+        factory.recordSniFailure("api.github.com")
+        assertFalse(factory.shouldUseEmptySni("api.github.com"))
+        factory.clearFallbacks()
+        assertTrue(factory.shouldUseEmptySni("api.github.com"))
+    }
+
+    @Test
+    fun `sni fallback interceptor retries once on handshake failure and skips non-handshake errors`() {
+        var nowMs = 1_000_000L
+        val config = object : NetworkAccelerationConfigProvider {
+            override val isSniDisguiseEnabled: Boolean = true
+        }
+        val fakeDelegate = object : SSLSocketFactory() {
+            override fun getDefaultCipherSuites(): Array<String> = emptyArray()
+            override fun getSupportedCipherSuites(): Array<String> = emptyArray()
+            override fun createSocket(s: Socket, host: String?, port: Int, autoClose: Boolean): Socket = Socket()
+            override fun createSocket(host: String, port: Int): Socket = Socket()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = Socket()
+            override fun createSocket(host: InetAddress, port: Int): Socket = Socket()
+            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = Socket()
+        }
+        val factory = SniDisguiseSocketFactory(
+            delegate = fakeDelegate,
+            configProvider = config,
+            clockMs = { nowMs },
+        )
+        val interceptor = SniFallbackInterceptor(factory)
+        val request = Request.Builder().url("https://api.github.com/zen").build()
+
+        var attempts = 0
+        val okResponse = Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("ok".toResponseBody("text/plain".toMediaType()))
+            .build()
+
+        val retryChain = object : StubInterceptorChain() {
+            override fun request(): Request = request
+            override fun call(): Call = fakeCall(request)
+            override fun proceed(request: Request): Response {
+                attempts++
+                if (attempts == 1) {
+                    assertTrue(factory.shouldUseEmptySni(request.url.host))
+                    throw SSLHandshakeException("Handshake failed")
+                }
+                assertFalse(factory.shouldUseEmptySni(request.url.host))
+                return okResponse
+            }
+        }
+
+        val response = interceptor.intercept(retryChain)
+        assertEquals(200, response.code)
+        assertEquals(2, attempts)
+
+        // Non-handshake SSLException should not trigger fallback or retry
+        factory.clearFallbacks()
+        var nonHandshakeAttempts = 0
+        val nonHandshakeChain = object : StubInterceptorChain() {
+            override fun request(): Request = request
+            override fun call(): Call = fakeCall(request)
+            override fun proceed(request: Request): Response {
+                nonHandshakeAttempts++
+                throw SSLException("Connection reset")
+            }
+        }
+        val caught = runCatching { interceptor.intercept(nonHandshakeChain) }.exceptionOrNull()
+        assertTrue(caught is SSLException)
+        assertEquals(1, nonHandshakeAttempts)
+        assertTrue(factory.shouldUseEmptySni("api.github.com"))
+    }
+
+    private fun fakeCall(request: Request): Call = object : Call {
+        override fun request(): Request = request
+        override fun execute(): Response = throw UnsupportedOperationException()
+        override fun enqueue(responseCallback: Callback) = throw UnsupportedOperationException()
+        override fun cancel() = Unit
+        override fun isExecuted(): Boolean = false
+        override fun isCanceled(): Boolean = false
+        override fun timeout(): Timeout = Timeout.NONE
+        override fun clone(): Call = this
+        override fun addEventListener(eventListener: EventListener) = Unit
+        override fun <T : Any> tag(type: KClass<T>): T? = null
+        override fun <T> tag(type: Class<out T>): T? = null
+        override fun <T : Any> tag(type: KClass<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
+        override fun <T : Any> tag(type: Class<T>, computeIfAbsent: () -> T): T = computeIfAbsent()
     }
 }

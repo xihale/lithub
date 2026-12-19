@@ -112,9 +112,11 @@ object GitHubAccelerationPolicy {
 class NetworkAccelerationController(
     private val dnsProvider: () -> DohGitHubDns,
     private val connectionPoolProvider: () -> ConnectionPool,
+    private val clearSniFallbacks: () -> Unit = {},
 ) {
     fun onSettingsChanged() {
         runCatching { dnsProvider().clearCache() }
+        runCatching { clearSniFallbacks() }
         runCatching { connectionPoolProvider().evictAll() }
     }
 }
