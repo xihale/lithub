@@ -340,7 +340,6 @@ internal fun RepoActionsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             when {
                 selectedJob != null -> {
                     val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
@@ -441,7 +440,6 @@ internal fun RepoActionsScreen(
                         onSelect = { selectedActionsTab = it },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
                     if (selectedActionsTab == 1) {
                         when {
@@ -488,7 +486,7 @@ internal fun RepoActionsScreen(
                                             },
                                         )
                                         if (index < state.workflows.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                         }
                                     }
                                 }
@@ -565,7 +563,7 @@ internal fun RepoActionsScreen(
                                             onClick = { onOpenRun(run) },
                                         )
                                         if (index < state.runs.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                         }
                                     }
                                     if (state.isLoadingMore) {
@@ -692,7 +690,6 @@ private fun WorkflowRunDetailContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         if (canManageActions || !workflowPath.isNullOrBlank()) {
@@ -785,7 +782,6 @@ private fun WorkflowRunDetailContent(
                     }
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         when {
@@ -853,12 +849,11 @@ private fun WorkflowRunDetailContent(
                             onOpenLogs = { onOpenJobLogs(job) },
                         )
                         if (index < jobs.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
                     }
                     if (isLoadingArtifacts || artifacts.isNotEmpty() || artifactsError != null) {
                         item(key = "workflow_artifacts_section", contentType = "workflow_artifacts") {
-                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                             WorkflowArtifactsSection(
                                 artifacts = artifacts,
                                 isLoading = isLoadingArtifacts,
@@ -979,9 +974,6 @@ private fun WorkflowArtifactsSection(
                                     color = extended.textTertiary,
                                 )
                             }
-                        }
-                        if (index < artifacts.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
                         }
                     }
                 }
@@ -1262,7 +1254,7 @@ private fun WorkflowJobLogsViewer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .background(extended.codeWell)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1287,7 +1279,6 @@ private fun WorkflowJobLogsViewer(
                     )
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         LitHubFreePanCodeSurface(
@@ -1643,7 +1634,6 @@ private fun DispatchWorkflowSheetContent(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1763,9 +1753,6 @@ private fun DispatchWorkflowSheetContent(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                        }
-                        if (index < workflows.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 12.dp, endIndent = 12.dp)
                         }
                     }
                 }

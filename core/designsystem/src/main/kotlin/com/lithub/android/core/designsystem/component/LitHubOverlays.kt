@@ -102,25 +102,20 @@ import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
 
 /**
  * Unified container color for modals, sheets, dialogs, menus, popups, and refresh indicators:
- * - Pure Black (AMOLED): neutral `#0A0A0A` (`surfaceContainerLow`) subtly lifted off `#000000`
- * - Dark / Dynamic Dark: `surfaceContainerLowest` (`#13161C` in Obsidian or dynamic tonal surface)
- * - Light / Dynamic Light: `surfaceContainerLowest` (`#FFFFFF` crisp paper)
+ * - Pure Black (AMOLED): `surfaceContainer` (`#121215` lifted off `#000000` canvas)
+ * - Dark / Dynamic Dark: `surfaceContainer` (`#151922` lifted off `#0B0D11` Obsidian canvas)
+ * - Light / Dynamic Light: `surfaceContainer` (`#FFFFFF` crisp paper with subtle border/shadow)
  */
 @Composable
-fun litHubOverlayContainerColor(): Color = when {
-    LitHubTheme.isPureBlack -> MaterialTheme.colorScheme.surfaceContainerLow
-    else -> MaterialTheme.colorScheme.surfaceContainerLowest
-}
+fun litHubOverlayContainerColor(): Color = MaterialTheme.colorScheme.surfaceContainer
 
 /**
- * Unified container color for transient floating bars (snackbars, undo bars) that sit over cards:
- * - Pure Black (AMOLED): neutral `#121212` (`surfaceContainer`)
- * - Dark / Dynamic Dark: `surfaceContainerHigh` (`#1C2029` in Obsidian, lifted above `#13161C` cards)
+ * Unified container color for transient floating bars (snackbars, undo bars) that sit over canvas:
+ * - Dark / AMOLED: `surfaceContainerHigh` (`#1C212C` Obsidian / `#1A1A1E` AMOLED)
  * - Light / Dynamic Light: `surfaceContainerLowest` (`#FFFFFF` crisp paper)
  */
 @Composable
 fun litHubFloatingBarContainerColor(): Color = when {
-    LitHubTheme.isPureBlack -> MaterialTheme.colorScheme.surfaceContainer
     LitHubTheme.extendedColors.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
     else -> MaterialTheme.colorScheme.surfaceContainerLowest
 }
@@ -294,11 +289,7 @@ fun LitHubPullToRefreshBox(
                 shape = CircleShape,
                 color = litHubOverlayContainerColor(),
                 shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 3.dp,
-                border = if (LitHubTheme.extendedColors.isDark) {
-                    BorderStroke(0.5.dp, LitHubTheme.extendedColors.hairline)
-                } else {
-                    null
-                },
+                border = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(indicatorSize)
@@ -344,8 +335,8 @@ fun LitHubDropdownMenu(
     shape: Shape = LitHubMenuShape,
     containerColor: Color = litHubOverlayContainerColor(),
     tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = if (LitHubTheme.extendedColors.isDark) 0.dp else 2.dp,
-    border: BorderStroke? = BorderStroke(0.5.dp, LitHubTheme.extendedColors.hairline),
+    shadowElevation: Dp = if (LitHubTheme.extendedColors.isDark) 0.dp else 3.dp,
+    border: BorderStroke? = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DropdownMenu(
@@ -619,8 +610,8 @@ fun LitHubModalBottomSheet(
 }
 
 /**
- * Crisp Things 3 × MD3E alert dialog with `surfaceContainerLowest` container, `0.dp` tonal
- * elevation, `14.dp` corners, and `1.dp` `outlineVariant` hairline border.
+ * Crisp flat alert dialog with `surfaceContainer` container, `0.dp` tonal
+ * elevation, `0.dp` corners, and quiet `0.5.dp` `cardBorder`.
  */
 @Composable
 fun LitHubAlertDialog(
@@ -636,7 +627,7 @@ fun LitHubAlertDialog(
     iconContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
     textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    border: BorderStroke? = BorderStroke(1.dp, LitHubTheme.extendedColors.cardBorder),
+    border: BorderStroke? = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
     properties: DialogProperties = DialogProperties(),
 ) {
     Dialog(
@@ -650,7 +641,7 @@ fun LitHubAlertDialog(
             color = containerColor,
             contentColor = textContentColor,
             tonalElevation = 0.dp,
-            shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 2.dp,
+            shadowElevation = if (LitHubTheme.extendedColors.isDark) 0.dp else 3.dp,
             border = border,
         ) {
             Column(

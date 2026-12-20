@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
-import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -70,7 +69,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val StatusPillShape = RoundedCornerShape(4.dp)
+private val StatusPillShape = RectangleShape
 private val SnackbarShape = LitHubCodeShape
 
 enum class LitHubStatusTone {
@@ -178,6 +177,7 @@ fun LitHubGroupedCard(
     val contentModifier = Modifier
         .fillMaxWidth()
         .padding(contentPadding)
+    val surfaceColor = MaterialTheme.colorScheme.background
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -185,21 +185,27 @@ fun LitHubGroupedCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = RectangleShape,
-            color = MaterialTheme.colorScheme.background,
+            color = surfaceColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
+            border = null,
             interactionSource = interactionSource,
         ) {
             Column(modifier = contentModifier, content = content)
         }
     } else {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(contentPadding),
-            content = content,
-        )
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RectangleShape,
+            color = surfaceColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+            border = null,
+        ) {
+            Column(modifier = contentModifier, content = content)
+        }
     }
 }
 
@@ -485,14 +491,19 @@ fun LitHubSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
+            text = title,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+            ),
             color = LitHubTheme.extendedColors.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         if (trailing != null) {
             trailing()
@@ -552,6 +563,7 @@ fun LitHubSnackbar(
     val dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant
     val actionLabel = snackbarData.visuals.actionLabel
     val withDismissAction = snackbarData.visuals.withDismissAction
+    val border = BorderStroke(0.5.dp, extended.cardBorder)
 
     Surface(
         modifier = modifier
@@ -561,8 +573,8 @@ fun LitHubSnackbar(
         color = containerColor,
         contentColor = contentColor,
         tonalElevation = 0.dp,
-        shadowElevation = if (isDark) 0.dp else 4.dp,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        shadowElevation = if (isDark) 0.dp else 3.dp,
+        border = border,
     ) {
         Row(
             modifier = Modifier
@@ -645,7 +657,7 @@ fun LitHubZenDisclosureRow(
 
     val rowShape = if (pillContainer) LitHubControlShape else RectangleShape
     val containerColor = if (pillContainer) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+        extended.subtlePill.copy(alpha = 0.72f)
     } else {
         Color.Transparent
     }

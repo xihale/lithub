@@ -289,7 +289,6 @@ internal fun StarListsSheet(
             }
 
             Spacer(modifier = Modifier.size(8.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             if (showCreateForm) {
                 Column(
@@ -368,7 +367,6 @@ internal fun StarListsSheet(
                         }
                     }
                 }
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
 
             if (state.errorMessage != null) {
@@ -389,7 +387,6 @@ internal fun StarListsSheet(
                         Text("Retry")
                     }
                 }
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
 
             when {
@@ -453,15 +450,11 @@ internal fun StarListsSheet(
                                 onClick = { onToggleList(list.id) },
                                 onDeleteClick = { listToDelete = list },
                             )
-                            if (index < state.lists.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
-                            }
                         }
                     }
                 }
             }
 
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -742,7 +735,6 @@ internal fun WatchOptionsSheet(
                 )
             }
             Spacer(modifier = Modifier.size(12.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             WatchOptionRow(
                 icon = LitHubIcons.NotificationsNone,
                 title = "Participating and @mentions",
@@ -750,7 +742,7 @@ internal fun WatchOptionsSheet(
                 isSelected = currentState == RepoWatchState.NOT_WATCHING,
                 onClick = { onSelectState(RepoWatchState.NOT_WATCHING) },
             )
-            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
             WatchOptionRow(
                 icon = LitHubIcons.Visibility,
                 title = "All Activity",
@@ -758,7 +750,7 @@ internal fun WatchOptionsSheet(
                 isSelected = currentState == RepoWatchState.WATCHING,
                 onClick = { onSelectState(RepoWatchState.WATCHING) },
             )
-            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
             WatchOptionRow(
                 icon = LitHubIcons.VisibilityOff,
                 title = "Ignore",
@@ -766,7 +758,6 @@ internal fun WatchOptionsSheet(
                 isSelected = currentState == RepoWatchState.IGNORING,
                 onClick = { onSelectState(RepoWatchState.IGNORING) },
             )
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
     }
 }
@@ -970,7 +961,6 @@ internal fun BranchTagSwitcherSheet(
 
                 else -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -994,9 +984,6 @@ internal fun BranchTagSwitcherSheet(
                                     onClick = { onSelectRef(item.name) },
                                     onDeleteClick = { branchToDelete = item.name },
                                 )
-                                if (index < items.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
-                                }
                             }
                         }
                     }
@@ -1554,7 +1541,6 @@ private fun RepoLabelFilterPickerContent(
                                 )
                             }
                         }
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                     }
                 }
             }
@@ -1770,7 +1756,6 @@ internal fun RepoIssuesScreen(
                     onClearFilters = onClearFilters,
                 )
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             when {
                 state.isLoading -> LitHubListSkeleton(itemCount = 7)
@@ -1848,7 +1833,7 @@ internal fun RepoIssuesScreen(
                                 onClick = { onOpenIssue(issue.number) },
                             )
                             if (index < state.issues.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 42.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                         if (state.isLoadingMore) {
@@ -2078,7 +2063,6 @@ private fun NewIssueComposerContent(
                         }
                     },
                 )
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
         },
     ) { innerPadding ->
@@ -2284,7 +2268,6 @@ internal fun RepoPullRequestsScreen(
                     onClearFilters = onClearFilters,
                 )
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             when {
                 state.isLoading -> LitHubListSkeleton(itemCount = 7)
@@ -2366,7 +2349,7 @@ internal fun RepoPullRequestsScreen(
                                 },
                             )
                             if (index < state.pullRequests.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 56.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                         if (state.isLoadingMore) {
@@ -2515,7 +2498,6 @@ private fun CreatePullRequestSheetContent(
                         }
                     },
                 )
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
         },
     ) { innerPadding ->
@@ -2614,8 +2596,6 @@ private fun CreatePullRequestSheetContent(
                 enabled = !isSubmitting,
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             Row(
                 modifier = Modifier
@@ -3051,7 +3031,6 @@ internal fun RepoReleasesScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             when {
                 state.isLoading && state.releases.isEmpty() -> LitHubListSkeleton(itemCount = 6)
                 state.errorMessage != null && state.releases.isEmpty() -> Box(
@@ -3104,7 +3083,7 @@ internal fun RepoReleasesScreen(
                                 onClick = { onSelectRelease(release) },
                             )
                             if (index < state.releases.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                         if (state.isLoadingMore || state.loadMoreError != null) {
@@ -3326,7 +3305,6 @@ private fun ReleaseCard(
                         charCapped.trimEnd() + "\n…" to true
                     }
                 }
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 LitHubMarkdown(
                     markdown = previewMarkdown,
                     baseRawImageUrl = baseRawImageUrl,
@@ -3344,7 +3322,6 @@ private fun ReleaseCard(
             }
 
             if (release.assets.isNotEmpty()) {
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 Text(
                     text = "ASSETS (${release.assets.size})",
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
@@ -3367,9 +3344,6 @@ private fun ReleaseCard(
                             onCancelDownload = onCancelDownload,
                             onOpenUrl = onOpenUrl,
                         )
-                        if (index < release.assets.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
-                        }
                     }
                 }
             }
@@ -3569,7 +3543,7 @@ private fun ReleaseAssetRow(
                                     ),
                                 )
                             },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Text(
@@ -3745,7 +3719,6 @@ private fun ReleaseDetailSheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -3813,8 +3786,6 @@ private fun ReleaseDetailSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                     }
                 }
 
@@ -3849,7 +3820,6 @@ private fun ReleaseDetailSheet(
                                 .padding(top = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                             Text(
                                 text = "ASSETS (${release.assets.size})",
                                 style = MaterialTheme.typography.labelSmall.tabularNumbers(),
@@ -3891,9 +3861,6 @@ private fun ReleaseDetailSheet(
                                 onCancelDownload = onCancelDownload,
                                 onOpenUrl = onOpenUrl,
                             )
-                            if (!isLast) {
-                                LitHubHairlineDivider(startIndent = 38.dp, endIndent = 12.dp)
-                            }
                         }
                     }
                 }
@@ -3982,7 +3949,6 @@ private fun ReleaseComposerSheet(
                             )
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -4170,7 +4136,6 @@ internal fun RepoPeopleScreen(
                 onSelect = onSelectTab,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingContributors else state.isLoadingStargazers
             val users = if (state.selectedTab == 0) state.contributors else state.stargazers
@@ -4220,7 +4185,7 @@ internal fun RepoPeopleScreen(
                                     onClick = { onUserClick(contributor.login) },
                                 )
                                 if (index < state.contributorStats.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 64.dp, endIndent = 0.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         } else {
@@ -4234,7 +4199,7 @@ internal fun RepoPeopleScreen(
                                     onClick = { onUserClick(user.login) },
                                 )
                                 if (index < users.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 64.dp, endIndent = 0.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -4388,7 +4353,6 @@ internal fun RepoForksScreen(
                 onSelect = { index -> onSelectSort(sortOptions[index]) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             when {
                 state.isLoading && state.forks.isEmpty() -> LitHubListSkeleton(itemCount = 7)
@@ -4461,7 +4425,7 @@ internal fun RepoForksScreen(
                                 onOwnerClick = { onUserClick(fork.owner) },
                             )
                             if (index < state.forks.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                         if (state.isLoadingMore) {

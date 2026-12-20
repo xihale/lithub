@@ -70,7 +70,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -1174,10 +1173,6 @@ private fun LitHubAppShell(
                             .fillMaxWidth()
                             .navigationBarsPadding(),
                     ) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = extended.cardBorder,
-                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1599,10 +1594,6 @@ private fun LitHubAppShell(
                         )
                     }
                 }
-                VerticalDivider(
-                    thickness = 0.5.dp,
-                    color = extended.cardBorder,
-                )
                 tabsPaneContent(
                     Modifier
                         .weight(if (isShowingDetail) 0.42f else 1f)
@@ -1613,7 +1604,7 @@ private fun LitHubAppShell(
                 if (isShowingDetail) {
                     VerticalDivider(
                         thickness = 0.5.dp,
-                        color = extended.cardBorder,
+                        color = extended.hairline,
                     )
                     detailNavDisplay(
                         Modifier

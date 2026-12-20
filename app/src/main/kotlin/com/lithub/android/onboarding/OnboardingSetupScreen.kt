@@ -84,7 +84,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.R
 import com.lithub.android.auth.LitHubMark
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -300,7 +299,6 @@ fun OnboardingSetupScreen(
                             exit = onboardingCollapseExit(reducedMotion),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 OnboardingPermissionRow(
                                     icon = LitHubIcons.Sync,
                                     title = stringResource(R.string.onboarding_live_updates_title),
@@ -320,7 +318,6 @@ fun OnboardingSetupScreen(
                             exit = onboardingCollapseExit(reducedMotion),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 Text(
                                     text = stringResource(R.string.onboarding_live_updates_unavailable),
                                     style = LitHubMetaTextStyle,
@@ -371,8 +368,6 @@ fun OnboardingSetupScreen(
                                     accessibilityLabel = stringResource(R.string.onboarding_bg_sync_interval_label),
                                 )
 
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-
                                 OnboardingPermissionRow(
                                     icon = LitHubIcons.Settings,
                                     title = stringResource(R.string.onboarding_battery_title),
@@ -416,10 +411,9 @@ fun OnboardingSetupScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(LitHubTheme.extendedColors.cardSurface),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LitHubHairlineDivider()
                 Column(
                     modifier = Modifier
                         .widthIn(max = 560.dp)

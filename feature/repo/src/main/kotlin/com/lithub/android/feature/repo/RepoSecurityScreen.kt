@@ -277,7 +277,6 @@ fun RepoSecuritySheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -313,7 +312,6 @@ fun RepoSecuritySheet(
                         }
                     }
                 }
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
 
             when {
@@ -366,7 +364,7 @@ fun RepoSecuritySheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                     ) {
                         items(
                             items = filteredAlerts,
@@ -378,7 +376,7 @@ fun RepoSecuritySheet(
                                 fallbackUrl = "$dependabotWebUrl/${alert.number}",
                                 onOpenInGitHub = { url -> runCatching { uriHandler.openUri(url) } },
                             )
-                            LitHubHairlineDivider()
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
                     }
                 }
@@ -471,7 +469,7 @@ private fun DependabotPermissionState(
             OutlinedButton(
                 onClick = onRetry,
                 shape = LitHubControlShape,
-                border = BorderStroke(1.dp, extended.cardBorder),
+                border = BorderStroke(0.5.dp, extended.cardBorder),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),

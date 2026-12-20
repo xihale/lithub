@@ -8,11 +8,11 @@
 
 ## 1. Visual Theme & Core Principles
 
-1. **Zero Clutter, Zero Heavy Shadows:** Hierarchy comes from crisp surface-tier contrast, `0.5dp` hairline card borders (`8%` alpha), and quieter inner dividers (`5%` alpha) — never heavy drop shadows, neon gradients, or thick `2dp+` outlines.
-2. **Dual-Character Surfaces:**
-   - **Light Mode (Pure Crisp Paper):** Pure white canvas & cards (`#FFFFFF`), recessed inset/pill surfaces (`#ECEFF4`), cool-tinted code/media wells (`#F0F2F6`), deep slate ink (`#0F172A`).
-   - **Dark Mode (Linear Obsidian 4-Tier):** Deep slate-black canvas (`#0B0D11`), elevated card (`#13161C`), pill/inset (`#1C2029`), recessed well (`#0F1217` — deliberately darker than card).
-   - **Pure Black (AMOLED) Option:** True `#000000` canvas with stepped neutral containers (`#0A0A0A`, `#121212`, `#1A1A1A`, `#242424`).
+1. **Flat, Edge-to-Edge, Zero Boxes:** Content runs full-width (`100%`) directly on a unified flat canvas with `0dp` corners (`RectangleShape`, except circular avatars, status dots, and drag handles). Zero floating card rectangles, zero side box margins, zero heavy drop shadows. Hierarchy comes from typography, natural whitespace (`16–24dp` before sections, `10–14dp` row padding), and sparing whisper-quiet `0.5dp` inset hairlines (`~6%` alpha) only where consecutive rows genuinely benefit.
+2. **Unified Flat Surface Palettes:**
+   - **Light Mode (Pure Crisp Paper):** Canvas & flat surface (`#FFFFFF`), recessed code/media well (`#F3F5F8`), inset/pill (`#ECEFF4`), highest container (`#E2E6EC`), deep slate ink (`#0F172A`).
+   - **Dark Mode (Linear Obsidian):** Canvas & flat surface (`#0B0D11`), recessed code/media well (`#11151C`), lifted overlay container (`#151922`), inset/pill (`#1C212C`).
+   - **Pure Black (AMOLED) Option:** True `#000000` canvas & flat surface, recessed code well (`#0A0A0D`), lifted overlay container (`#121215`), inset/pill (`#1A1A1E`), highest container (`#25252A`).
 3. **Calm Default (Zen First):** Strip vanity metrics and loud red badge anxiety out of the box. Replace numeric red badges with a quiet `6dp` primary-blue dot when calm mode is active. Keep every action reachable — hide noise, never destroy capability.
 4. **120Hz Interruptible Physics:** Spatial changes (position, scale, bounds) use tuned springs; opacity and color use non-overshooting tweens; content scroll stays linear and crisp (never bouncy).
 5. **Accessible by Architecture:** Every theme supports **Standard / Medium / High contrast**, **Reduced Motion**, **Haptic toggle**, and **Pure Black dark mode** at the root theme provider level.
@@ -25,22 +25,22 @@
 
 | Role | Light (Pure Paper) | Dark (Linear Obsidian) | Dark (AMOLED Pure Black) | Compose / Semantic Role |
 | :--- | :--- | :--- | :--- | :--- |
-| **App Canvas** | `#FFFFFF` | `#0B0D11` | `#000000` | `background` / `surface` |
-| **Grouped Card Surface** | `#FFFFFF` | `#13161C` | `#0A0A0A` | `surfaceContainerLowest` / `cardSurface` |
-| **Code / Media Well (Recessed)** | `#F0F2F6` | `#0F1217` | `#080808` | `codeWell` |
-| **Subtle Pill / Inset / Pressed** | `#ECEFF4` | `#1C2029` | `#121212` | `surfaceContainerHigh` / `surfaceInset` / `subtlePill` |
-| **Highest Container** | `#DDE4EE` | `#2B3340` | `#242424` | `surfaceContainerHighest` |
-| **Segmented Track** | `#E8ECF2` | `#0F1217` | `#0C0C0C` | `segmentedTrack` |
-| **Segmented Active Pill** | `#FFFFFF` | `#242935` | `#1E1E1E` | `segmentedActive` |
-| **Card Border (`0.5dp`)** | `rgba(15, 23, 42, 0.08)` | `rgba(255, 255, 255, 0.08)` | `rgba(255, 255, 255, 0.12)` | `cardBorder` |
-| **Inner Hairline Divider** | `rgba(15, 23, 42, 0.05)` | `rgba(255, 255, 255, 0.05)` | `rgba(255, 255, 255, 0.09)` | `outlineVariant` / `hairline` |
+| **App Canvas & Flat Surface** | `#FFFFFF` | `#0B0D11` | `#000000` | `background` / `surface` / `surfaceContainerLowest` / `cardSurface` |
+| **Code / Media Well (Recessed)** | `#F3F5F8` | `#11151C` | `#0A0A0D` | `surfaceContainerLow` / `codeWell` |
+| **Overlay Container (Lifted)** | `#FFFFFF` | `#151922` | `#121215` | `surfaceContainer` |
+| **Subtle Pill / Inset / Pressed** | `#ECEFF4` | `#1C212C` | `#1A1A1E` | `surfaceContainerHigh` / `surfaceInset` / `subtlePill` |
+| **Highest Container** | `#E2E6EC` | `#283040` | `#25252A` | `surfaceContainerHighest` |
+| **Segmented Track** | `#EEF1F5` | `#11151C` | `#0A0A0D` | `segmentedTrack` |
+| **Segmented Active Pill** | `#FFFFFF` | `#222836` | `#202024` | `segmentedActive` |
+| **Card Border (`0.5dp`, overlays/a11y)** | `rgba(15, 23, 42, 0.07)` | `rgba(255, 255, 255, 0.08)` | `rgba(255, 255, 255, 0.09)` | `cardBorder` |
+| **Inset Hairline Divider (`0.5dp`)** | `rgba(15, 23, 42, 0.06)` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.08)` | `outlineVariant` / `hairline` |
 | **Primary Ink** | `#0F172A` | `#F2F4F8` | `#F2F4F8` | `onSurface` / `onBackground` |
 | **Secondary Ink** | `#475569` | `#949BA6` | `#949BA6` | `onSurfaceVariant` / `secondary` |
 | **Muted / Tertiary Ink** | `#8896A8` | `#636B78` | `#636B78` | `outline` / `textTertiary` |
-| **Shimmer Base** | `#E6ECF3` | `#1E242D` | `#121212` | `shimmerBase` |
-| **Shimmer Highlight** | `#F6F8FB` | `#2B3442` | `#1A1A1A` | `shimmerHighlight` |
+| **Shimmer Base** | `#EAEEF3` | `#191E28` | `#121215` | `shimmerBase` |
+| **Shimmer Highlight** | `#F5F7FA` | `#242B38` | `#1E1E24` | `shimmerHighlight` |
 
-> **Surface Tint Rule:** Always set `surfaceTint = Color.Transparent` so elevation never muddies pure white or obsidian surfaces with automatic tint overlays.
+> **Surface Tint & Role Rule:** Always set `surfaceTint = Color.Transparent` so elevation never muddies surfaces with automatic tint overlays. `surfaceContainerLowest` / `cardSurface` equals `background` so zero floating boxes appear; `surfaceContainerLow` is the recessed tinted `codeWell`; `surfaceContainer` lifts modal sheets, dialogs, and dropdown menus cleanly above the flat canvas in Dark and AMOLED.
 
 ### 2.2 Brand Primary & Semantic Accents
 
@@ -58,7 +58,7 @@ Support three contrast levels (`STANDARD`, `MEDIUM`, `HIGH`) by interpolating in
 
 | Level | Primary Ink Lerp | Secondary Ink Lerp | Tertiary / Outline Lerp | Hairline Alpha (L / D) | Card Border Alpha (L / D) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `STANDARD` | `0%` | `0%` | `0%` | `0.05` / `0.05` | `0.08` / `0.08` |
+| `STANDARD` | `0%` | `0%` | `0%` | `0.06` / `0.06` | `0.07` / `0.08` *(overlays/inputs only)* |
 | `MEDIUM` | `35%` | `30%` | `25%` | `0.14` / `0.18` | `0.20` / `0.24` |
 | `HIGH` | `100%` | `65%` | `55%` | `0.28` / `0.32` | `0.38` / `0.42` |
 
@@ -99,22 +99,24 @@ Built on a strict **`4dp` / `4px` baseline grid**.
 
 ### 4.1 Corner Radii Scale
 
+**Sharp, Flat, Edge-to-Edge Editorial Geometry (`0dp`):** All structural surfaces (sections, list rows, code/diff wells, controls, menus, dialogs, and modal sheets) use `RectangleShape` (`0dp` corners) and run full-width (`100%`) directly on the canvas with zero floating box margins. Hierarchy comes from typography, natural whitespace, and sparing `0.5dp` inset hairlines. Circular geometry (`CircleShape`) is strictly reserved for avatars, unread/status indicator dots, and native toggle controls.
+
 | Token | Radius | Usage |
 | :--- | :--- | :--- |
-| `extraSmall` / `small` / `Control` | `8` | Buttons, chips, compact inputs, connected segment inner corners |
-| `medium` / `Code` | `10` | Recessed code/diff wells, nested media blocks, inline banners |
-| `large` / `Card` / `Menu` / `Dialog` | `14` | Grouped cards, dropdown menus, alert dialogs |
-| `extraLarge` / `Sheet` | `20` *(top corners)* | Modal bottom sheets |
-| `Pill` | `9999` *(full)* | Floating toolbars/docks, search wells, status pills, avatars, FABs |
+| `extraSmall` / `small` / `Control` | `0` (`RectangleShape`) | Buttons, chips, compact inputs, status badges, segmented segments |
+| `medium` / `Code` | `0` (`RectangleShape`) | Full-width recessed code/diff wells, nested media blocks, inline banners, snackbars |
+| `large` / `Card` / `Menu` / `Dialog` | `0` (`RectangleShape`) | Flat edge-to-edge sections, dropdown menus, alert dialogs |
+| `extraLarge` / `Sheet` | `0` (`RectangleShape`) | Modal bottom sheets |
+| `Pill` | `9999` *(full)* | Circular avatars, status dots, drag handle |
 
 ### 4.2 Spacing & Ergonomics
 
-- **Horizontal screen gutter:** `16`
-- **Gap between grouped cards:** `12`
-- **Internal card padding:** `14–16`
+- **Content horizontal padding:** `16` (internal row padding directly on full-width edge-to-edge surfaces — never outer box margins)
+- **Section top spacing:** `20` (`6` bottom before first row)
+- **Row vertical padding:** `10–14`
 - **Chip / icon inline gap:** `8`
-- **Resting elevation:** `0` (`cardBorder` `0.5dp` defines edges)
-- **Floating chrome elevation:** `1–2dp` whisper-light + `0.5dp` hairline border
+- **Resting elevation:** `0` (flat canvas; zero boxes, zero borders)
+- **Overlay elevation:** `3dp` light shadow + `0.5dp` `cardBorder` in Light; `0dp` + `0.5dp` `cardBorder` on lifted `surfaceContainer` in Dark / AMOLED
 - **Minimum touch target:** `48 × 48` on all interactive icons, chevrons, and inline actions
 - **Edge-to-edge:** Status bar icons match theme luminance; floating bottom docks always clear gesture insets + `16` margin
 
@@ -178,16 +180,18 @@ Map interactions by **meaning**, not raw vibration strength (respect global `hap
 
 | Component | Design Spec |
 | :--- | :--- |
-| **Grouped Card** | `14` radius, `cardSurface` fill, `0.5dp` `cardBorder`, `0dp` shadow, optional press-scale feedback (`PressScaleSpec`). Inner rows separated by `hairline` inset dividers. |
+| **Grouped Card (Flat Section)** | Full-width `RectangleShape` (`0dp`), `background` fill, `0dp` shadow, `null` border — seamlessly flat on the canvas. Inner rows rely on generous vertical padding (`10–14dp`) and sparing inset `0.5dp` `hairline` dividers. |
+| **Section Header** | `16dp` horizontal, `20dp` top, `6dp` bottom padding; `labelSmall` SemiBold muted ink (`textTertiary`), calm tracking (`+0.2sp`), no forced uppercase so English & CJK both read naturally. |
 | **Screen Header** | Top-level `headlineMedium` (`26/33 SemiBold -0.3`), quiet right-aligned status pill or action icons; collapses 1:1 with finger drag in reading/Zen views. |
 | **Segmented Control** | `36–40` height, `segmentedTrack` background, `segmentedActive` active pill, `labelLarge` text, `segmentTick()` haptic. |
-| **Floating Action Dock** | Full-pill (`52` height), `cardSurface` (or translucent blur), `0.5dp` `cardBorder`, `1–2dp` elevation, floats `16` above gesture inset. |
-| **Split Button** | Primary action + trailing chevron (`1` inner gap, `8` inner radius, full outer pill caps). |
-| **Status Pill** | Full-pill, semantic container fill + semantic ink text (`labelMedium`), optional leading `6dp` dot or `14dp` icon. |
+| **Floating Action Dock** | `0dp` (`RectangleShape`), `surfaceContainerHigh` (dark/AMOLED) or `#FFFFFF` (light), `0.5dp` `cardBorder`, `3dp` soft shadow in light, floats `16` above gesture inset. |
+| **Split Button** | Primary action + trailing chevron (`1` inner gap, `0dp` corners). |
+| **Status Pill** | Semantic container fill + semantic ink text (`labelMedium`), optional leading `6dp` dot or `14dp` icon. |
+| **Filter Chip / Input** | Flat `subtlePill` fill for unselected chips (selected `primaryContainer`) and recessed `codeWell` for text inputs/comment composers. Borders appear only on focus, error, or `MEDIUM` / `HIGH` contrast. |
 | **Wavy Progress Bar** | Subtle `2dp` stroke in Primary Blue directly beneath detail headers for active async/background sync work. |
-| **Zen Disclosure Row** | Quiet collapsible row (`hairline` border or `subtlePill` wash) that tucks lower-priority items without hiding them permanently. |
-| **Modal Bottom Sheet** | `20` top corners, centered pill drag handle, scrim fade, dismiss via window back / swipe down. |
-| **Dropdown Menu / Dialog** | `14` radius, `cardSurface` fill, `0.5dp` `cardBorder`. |
+| **Zen Disclosure Row** | Quiet collapsible row (`subtlePill` wash when pill-backed) that tucks lower-priority items without hiding them permanently. |
+| **Modal Bottom Sheet** | `0dp` corners (`RectangleShape`), `surfaceContainer` fill (lifted in Dark/AMOLED, `#FFFFFF` in Light), centered drag handle, scrim fade, dismiss via window back / swipe down. |
+| **Dropdown Menu / Dialog** | `0dp` corners (`RectangleShape`), `surfaceContainer` fill, `0.5dp` `cardBorder`, soft `3dp` shadow in light mode. |
 
 ---
 
@@ -219,15 +223,17 @@ Reusable across any content/productivity/developer app:
 
 ```css
 :root {
-  /* Surfaces (Light — Pure Crisp Paper) */
+  /* Surfaces (Light — Flat Edge-to-Edge Paper) */
   --canvas: #FFFFFF;
   --card: #FFFFFF;
+  --container: #FFFFFF;
   --inset: #ECEFF4;
-  --code-well: #F0F2F6;
-  --segmented-track: #E8ECF2;
+  --container-highest: #E2E6EC;
+  --code-well: #F3F5F8;
+  --segmented-track: #EEF1F5;
   --segmented-active: #FFFFFF;
-  --card-border: rgba(15, 23, 42, 0.08);
-  --hairline: rgba(15, 23, 42, 0.05);
+  --card-border: rgba(15, 23, 42, 0.07);
+  --hairline: rgba(15, 23, 42, 0.06);
 
   /* Inks */
   --ink-primary: #0F172A;
@@ -248,13 +254,13 @@ Reusable across any content/productivity/developer app:
   --purple-bg: #F2ECFC;
 
   /* Radii & Spacing */
-  --radius-control: 8px;
-  --radius-code: 10px;
-  --radius-card: 14px;
-  --radius-sheet: 20px;
+  --radius-control: 0px;
+  --radius-code: 0px;
+  --radius-card: 0px;
+  --radius-sheet: 0px;
   --radius-pill: 9999px;
   --space-gutter: 16px;
-  --space-card-gap: 12px;
+  --space-section-gap: 20px;
 
   /* Motion */
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
@@ -273,13 +279,15 @@ Reusable across any content/productivity/developer app:
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: #0B0D11;
-    --card: #13161C;
-    --inset: #1C2029;
-    --code-well: #0F1217;
-    --segmented-track: #0F1217;
-    --segmented-active: #242935;
+    --card: #0B0D11;
+    --container: #151922;
+    --inset: #1C212C;
+    --container-highest: #283040;
+    --code-well: #11151C;
+    --segmented-track: #11151C;
+    --segmented-active: #222836;
     --card-border: rgba(255, 255, 255, 0.08);
-    --hairline: rgba(255, 255, 255, 0.05);
+    --hairline: rgba(255, 255, 255, 0.06);
 
     --ink-primary: #F2F4F8;
     --ink-secondary: #949BA6;
@@ -301,13 +309,15 @@ Reusable across any content/productivity/developer app:
 
 .theme-amoled {
   --canvas: #000000;
-  --card: #0A0A0A;
-  --inset: #121212;
-  --code-well: #080808;
-  --segmented-track: #0C0C0C;
-  --segmented-active: #1E1E1E;
-  --card-border: rgba(255, 255, 255, 0.12);
-  --hairline: rgba(255, 255, 255, 0.09);
+  --card: #000000;
+  --container: #121215;
+  --inset: #1A1A1E;
+  --container-highest: #25252A;
+  --code-well: #0A0A0D;
+  --segmented-track: #0A0A0D;
+  --segmented-active: #202024;
+  --card-border: rgba(255, 255, 255, 0.09);
+  --hairline: rgba(255, 255, 255, 0.08);
 }
 
 .tabular {
@@ -318,39 +328,51 @@ Reusable across any content/productivity/developer app:
 ### 9.2 Jetpack Compose Tokens (Android / Compose Multiplatform)
 
 ```kotlin
-// Light (Pure Crisp Paper)
+// Light (Flat Edge-to-Edge Paper)
 val LightCanvas = Color(0xFFFFFFFF)
 val LightCard = Color(0xFFFFFFFF)
+val LightContainer = Color(0xFFFFFFFF)
 val LightInset = Color(0xFFECEFF4)
-val LightCodeWell = Color(0xFFF0F2F6)
-val LightCardBorder = Color(0x140F172A)   // 8%
-val LightHairline = Color(0x0D0F172A)     // 5%
+val LightContainerHighest = Color(0xFFE2E6EC)
+val LightCodeWell = Color(0xFFF3F5F8)
+val LightCardBorder = Color(0x120F172A)   // 7%
+val LightHairline = Color(0x0F0F172A)     // 6%
 val LightInkPrimary = Color(0xFF0F172A)
 val LightInkSecondary = Color(0xFF475569)
 val LightInkMuted = Color(0xFF8896A8)
 val PrimaryLight = Color(0xFF2574E8)
 val PrimaryContainerLight = Color(0xFFE6F0FD)
 
-// Dark (Linear Obsidian 4-Tier)
+// Dark (Linear Obsidian Flat)
 val DarkCanvas = Color(0xFF0B0D11)
-val DarkCard = Color(0xFF13161C)
-val DarkInset = Color(0xFF1C2029)
-val DarkCodeWell = Color(0xFF0F1217)
+val DarkCard = Color(0xFF0B0D11)
+val DarkContainer = Color(0xFF151922)
+val DarkInset = Color(0xFF1C212C)
+val DarkContainerHighest = Color(0xFF283040)
+val DarkCodeWell = Color(0xFF11151C)
 val DarkCardBorder = Color(0x14FFFFFF)    // 8%
-val DarkHairline = Color(0x0DFFFFFF)      // 5%
+val DarkHairline = Color(0x10FFFFFF)      // 6%
 val DarkInkPrimary = Color(0xFFF2F4F8)
 val DarkInkSecondary = Color(0xFF949BA6)
 val DarkInkMuted = Color(0xFF636B78)
 val PrimaryDark = Color(0xFF58A6FF)
 val PrimaryContainerDark = Color(0xFF1A2F4B)
 
-// Shapes
+// AMOLED Pure Black (Flat)
+val AmoledBlack = Color(0xFF000000)
+val AmoledCard = Color(0xFF000000)
+val AmoledCodeWell = Color(0xFF0A0A0D)
+val AmoledSurface = Color(0xFF121215)
+val AmoledSurfaceHigh = Color(0xFF1A1A1E)
+val AmoledSurfaceHighest = Color(0xFF25252A)
+
+// Shapes (sharp 0dp corners across all structural surfaces)
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp),
 )
 
 // Core Springs (120Hz)
@@ -373,7 +395,8 @@ val ExpressiveSpatialSpec = spring<Float>(dampingRatio = 0.82f, stiffness = 850f
 - Do not sacrifice core actions when reducing visual density.
 
 ### New-Project Adoption Checklist
-- [ ] Wire Light (`#FFFFFF`), Dark Obsidian (`#0B0D11`), and optional AMOLED (`#000000`) palettes with `surfaceTint = Transparent`.
+- [ ] Wire flat Light (`#FFFFFF` canvas & surface), Dark Obsidian (`#0B0D11`), and optional AMOLED (`#000000`) palettes with `surfaceTint = Transparent`.
+- [ ] Map `surfaceContainerLowest` / `cardSurface` to `background` (zero boxes), `surfaceContainerLow` to recessed `codeWell`, and `surfaceContainer` to lifted overlays.
 - [ ] Expose root accessibility toggles: `themeContrast` (`STANDARD`/`MEDIUM`/`HIGH`), `reducedMotion`, `hapticFeedbackEnabled`, `pureBlackDarkMode`.
 - [ ] Apply `tnum` on all dynamic numbers, counters, timestamps, and line numbers.
 - [ ] Use `4dp` spacing rhythm, `8 / 10 / 14 / 20 / full` radii, and `48×48` minimum touch targets.

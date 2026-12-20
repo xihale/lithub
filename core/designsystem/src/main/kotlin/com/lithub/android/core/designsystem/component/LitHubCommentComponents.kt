@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubPillShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 
 /**
@@ -118,11 +120,16 @@ fun LitHubCommentEmptyCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCardShape,
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        color = extended.codeWell,
+        border = if (contrast != ThemeContrast.STANDARD) {
+            BorderStroke(0.5.dp, extended.cardBorder)
+        } else {
+            null
+        },
         onClick = { onClick?.invoke() },
         enabled = onClick != null,
     ) {
@@ -175,11 +182,16 @@ fun LitHubCommentLoadingCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCardShape,
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        color = extended.codeWell,
+        border = if (contrast != ThemeContrast.STANDARD) {
+            BorderStroke(0.5.dp, extended.cardBorder)
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier
@@ -213,11 +225,16 @@ fun LitHubCommentErrorCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCardShape,
-        color = extended.coralContainer.copy(alpha = 0.35f),
-        border = BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.28f)),
+        color = extended.coralContainer.copy(alpha = 0.45f),
+        border = if (contrast != ThemeContrast.STANDARD) {
+            BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.35f))
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier
@@ -273,6 +290,7 @@ fun LitHubCommentComposerBar(
     contextBanner: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
     val haptics = rememberLitHubHaptics()
     var isFocused by remember { mutableStateOf(false) }
     val canSubmit = draft.isNotBlank() && !isPosting
@@ -281,7 +299,8 @@ fun LitHubCommentComposerBar(
         targetValue = when {
             errorMessage != null -> extended.coral.copy(alpha = 0.65f)
             isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
-            else -> extended.cardBorder
+            contrast != ThemeContrast.STANDARD -> extended.cardBorder
+            else -> Color.Transparent
         },
         animationSpec = LitHubMotion.ColorSpec,
         label = "comment_composer_border",
@@ -321,7 +340,7 @@ fun LitHubCommentComposerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.5.dp)
-                    .background(extended.hairline.copy(alpha = 0.55f)),
+                    .background(extended.hairline),
             )
         }
         Column(
@@ -343,9 +362,13 @@ fun LitHubCommentComposerBar(
             if (errorMessage != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = extended.coralContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.30f)),
+                    border = if (contrast != ThemeContrast.STANDARD) {
+                        BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.30f))
+                    } else {
+                        null
+                    },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -371,9 +394,13 @@ fun LitHubCommentComposerBar(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = extended.surfaceInset,
-                border = BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor),
+                shape = RoundedCornerShape(0.dp),
+                color = extended.codeWell,
+                border = if (isFocused || errorMessage != null || contrast != ThemeContrast.STANDARD) {
+                    BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor)
+                } else {
+                    null
+                },
             ) {
                 Row(
                     modifier = Modifier
@@ -479,12 +506,13 @@ fun LitHubCommentTextArea(
     focusRequester: FocusRequester? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
     var isFocused by remember { mutableStateOf(false) }
     val borderColor by animateColorAsState(
-        targetValue = if (isFocused) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
-        } else {
-            extended.cardBorder
+        targetValue = when {
+            isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
+            contrast != ThemeContrast.STANDARD -> extended.cardBorder
+            else -> Color.Transparent
         },
         animationSpec = LitHubMotion.ColorSpec,
         label = "comment_textarea_border",
@@ -493,8 +521,12 @@ fun LitHubCommentTextArea(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCardShape,
-        color = extended.surfaceInset,
-        border = BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor),
+        color = extended.codeWell,
+        border = if (isFocused || contrast != ThemeContrast.STANDARD) {
+            BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor)
+        } else {
+            null
+        },
     ) {
         val fieldModifier = Modifier
             .fillMaxWidth()

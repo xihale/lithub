@@ -11,7 +11,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -406,28 +405,23 @@ fun PrDetailScreen(
                         ) {
                             if (uiState.errorMessage != null) {
                                 item(key = "pr-error-banner", contentType = "error-banner") {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = uiState.errorMessage.orEmpty(),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = LitHubTheme.extendedColors.coral,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            TextButton(onClick = viewModel::refresh) {
-                                                Text("Retry")
-                                            }
-                                        }
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = LitHubTheme.extendedColors.hairline,
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f))
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = uiState.errorMessage.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LitHubTheme.extendedColors.coral,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        TextButton(onClick = viewModel::refresh) {
+                                            Text("Retry")
+                                        }
                                     }
                                 }
                             }
@@ -988,12 +982,8 @@ private fun PrDetailTopBar(
                         )
                     }
                 }
+            }
         }
-        }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -1166,10 +1156,6 @@ private fun PrHeaderBlock(
                 onEditTriage = onEditTriage,
             )
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -1221,11 +1207,7 @@ private fun PrChecksCard(
         extended.textTertiary
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1269,11 +1251,11 @@ private fun PrChecksCard(
             enter = LitHubMotion.expandEnter(),
             exit = LitHubMotion.collapseExit(),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = extended.hairline,
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+            ) {
                 checkRuns.forEachIndexed { index, check ->
                     CheckRunRow(
                         item = check,
@@ -1285,11 +1267,6 @@ private fun PrChecksCard(
                 }
             }
         }
-
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -1366,22 +1343,16 @@ private fun PrDescriptionReactionsFooter(
 ) {
     val extended = LitHubTheme.extendedColors
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-        ) {
-            CommentReactionBar(
-                reactions = reactions,
-                viewerReactions = viewerReactions,
-                onToggleReaction = onToggleReaction,
-                onReply = null,
-            )
-        }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+    ) {
+        CommentReactionBar(
+            reactions = reactions,
+            viewerReactions = viewerReactions,
+            onToggleReaction = onToggleReaction,
+            onReply = null,
         )
     }
 }
@@ -1498,10 +1469,7 @@ private fun TimelineCommentCard(
                 )
             }
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
+        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
     }
 }
 
@@ -1528,7 +1496,6 @@ private fun HighlightedCodeSnippetBlock(code: String) {
             .fillMaxWidth()
             .background(extended.codeWell),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
         LitHubFreePanInlineCodeViewport(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1543,7 +1510,6 @@ private fun HighlightedCodeSnippetBlock(code: String) {
                 )
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
     }
 }
 
@@ -1578,10 +1544,6 @@ private fun PrActionFloatingDock(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1720,7 +1682,6 @@ private fun PrActionFloatingDock(
                                     color = litHubOverlayContainerColor(),
                                     tonalElevation = 0.dp,
                                     shadowElevation = if (extended.isDark) 0.dp else 2.dp,
-                                    border = BorderStroke(1.dp, extended.cardBorder),
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -1837,7 +1798,6 @@ private fun QuickCommentBottomSheet(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
                         shape = LitHubPillShape,
                         color = extended.subtlePill,
-                        border = BorderStroke(0.5.dp, extended.cardBorder),
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
@@ -1855,7 +1815,6 @@ private fun QuickCommentBottomSheet(
                         onClick = { onDraftChange("$draft`code`") },
                         shape = LitHubPillShape,
                         color = extended.subtlePill,
-                        border = BorderStroke(0.5.dp, extended.cardBorder),
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Box(
@@ -1920,15 +1879,16 @@ private fun PrMergeBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-                PrMergeMethod.entries.forEachIndexed { index, method ->
+                PrMergeMethod.entries.forEach { method ->
                     val selected = method == selectedMethod
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent)
                             .clickable(enabled = !isMerging) { onSelectMethod(method) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -1951,11 +1911,7 @@ private fun PrMergeBottomSheet(
                             )
                         }
                     }
-                    if (index < PrMergeMethod.entries.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 36.dp, endIndent = 4.dp)
-                    }
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             }
         },
         dismissButton = {
@@ -2031,7 +1987,6 @@ private fun PrCommitsBottomSheet(
                             )
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -2065,7 +2020,7 @@ private fun PrCommitsBottomSheet(
                     else -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             itemsIndexed(
@@ -2081,7 +2036,7 @@ private fun PrCommitsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -2125,7 +2080,7 @@ private fun PrCommitsBottomSheet(
                                         }
                                         Surface(
                                             shape = LitHubControlShape,
-                                            color = extended.surfaceInset,
+                                            color = extended.subtlePill,
                                         ) {
                                             Text(
                                                 text = commit.shortSha.ifBlank { commit.sha.take(7) },
@@ -2136,12 +2091,9 @@ private fun PrCommitsBottomSheet(
                                         }
                                     }
                                     if (index < commits.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 42.dp, endIndent = 4.dp)
+                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                     }
                                 }
-                            }
-                            item(key = "commits-bottom-divider") {
-                                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                             }
                         }
                     }

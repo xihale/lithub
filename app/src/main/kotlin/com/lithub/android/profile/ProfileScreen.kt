@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -271,7 +270,7 @@ fun ProfileScreen(
                                         ),
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(RoundedCornerShape(0.dp))
                                             .clickable(role = Role.Button) {
                                                 onOpenUserProfile(
                                                     signedInUser.login,
@@ -607,7 +606,7 @@ private fun EditorialIdentityHeader(
                 // Quiet borderless account switcher trigger
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .clickable(role = Role.Button, onClick = onOpenAccountSwitcher)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -639,7 +638,7 @@ private fun EditorialIdentityHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .clickable { bioExpanded = !bioExpanded },
                 )
             }
@@ -667,7 +666,7 @@ private fun EditorialIdentityHeader(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .clickable(role = Role.Button) { onOpenUrl(entry.url) }
                                     .padding(vertical = 1.dp),
                             )
@@ -749,7 +748,7 @@ private fun IdentityStatCell(
     val extended = LitHubTheme.extendedColors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1072,22 +1071,19 @@ private fun SavedRepliesScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                Column {
-                    LitHubTopAppBar(
-                        title = "Saved Replies",
-                        subtitle = "Saved on this device",
-                        onBack = onDismiss,
-                        actions = {
-                            Text(
-                                text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
-                                style = LitHubMetaTextStyle.tabularNumbers(),
-                                color = extended.textTertiary,
-                                modifier = Modifier.padding(end = 16.dp),
-                            )
-                        },
-                    )
-                    LitHubHairlineDivider()
-                }
+                LitHubTopAppBar(
+                    title = "Saved Replies",
+                    subtitle = "Saved on this device",
+                    onBack = onDismiss,
+                    actions = {
+                        Text(
+                            text = if (savedReplies.size == 1) "1 reply" else "${savedReplies.size} replies",
+                            style = LitHubMetaTextStyle.tabularNumbers(),
+                            color = extended.textTertiary,
+                            modifier = Modifier.padding(end = 16.dp),
+                        )
+                    },
+                )
             },
         ) { innerPadding ->
             Column(
@@ -1107,7 +1103,7 @@ private fun SavedRepliesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 16.dp),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = extended.segmentedTrack,
                         ) {
                             Text(
@@ -1131,9 +1127,8 @@ private fun SavedRepliesScreen(
                                 val reply = savedReplies[index]
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.background,
-                                    border = BorderStroke(0.5.dp, extended.cardBorder),
+                                    shape = RoundedCornerShape(0.dp),
+                                    color = extended.cardSurface,
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1177,11 +1172,10 @@ private fun SavedRepliesScreen(
                     }
                 }
 
-                LitHubHairlineDivider()
-
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(extended.cardSurface)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1212,7 +1206,7 @@ private fun SavedRepliesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,

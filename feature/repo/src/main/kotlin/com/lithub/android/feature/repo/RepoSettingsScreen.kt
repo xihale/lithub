@@ -61,9 +61,9 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -382,7 +382,7 @@ fun RepoSettingsScreen(
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 shape = LitHubCardShape,
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -430,7 +430,6 @@ fun RepoSettingsScreen(
                                 enabled = editable,
                                 onClick = { showDescriptionDialog = true },
                             )
-                            LitHubHairlineDivider(startIndent = 48.dp, endIndent = 0.dp)
                             RepoSettingsValueRow(
                                 icon = LitHubIcons.Language,
                                 title = "Homepage",
@@ -440,14 +439,12 @@ fun RepoSettingsScreen(
                                 enabled = editable,
                                 onClick = { showHomepageDialog = true },
                             )
-                            LitHubHairlineDivider(startIndent = 48.dp, endIndent = 0.dp)
                             RepoSettingsTopicsRow(
                                 topics = settings.topics,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_TOPICS,
                                 enabled = editable,
                                 onClick = { showTopicsDialog = true },
                             )
-                            LitHubHairlineDivider(startIndent = 48.dp, endIndent = 0.dp)
                             RepoSettingsValueRow(
                                 icon = LitHubIcons.AccountTree,
                                 title = "Default branch",
@@ -479,7 +476,6 @@ fun RepoSettingsScreen(
                                     )
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Wiki",
                                 subtitle = "Host documentation in a repository wiki",
@@ -494,7 +490,6 @@ fun RepoSettingsScreen(
                                     )
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Discussions",
                                 subtitle = "Community Q&A and open-ended conversations",
@@ -509,7 +504,6 @@ fun RepoSettingsScreen(
                                     )
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Projects",
                                 subtitle = "Organize issues and PRs on project boards",
@@ -524,7 +518,6 @@ fun RepoSettingsScreen(
                                     )
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Template repository",
                                 subtitle = "Let others generate new repositories from this one",
@@ -570,7 +563,6 @@ fun RepoSettingsScreen(
                                     }
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Allow squash merging",
                                 subtitle = "Combine all commits from the head branch into a single commit",
@@ -589,7 +581,6 @@ fun RepoSettingsScreen(
                                     }
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Allow rebase merging",
                                 subtitle = "Add all commits from the head branch onto the base branch",
@@ -608,7 +599,6 @@ fun RepoSettingsScreen(
                                     }
                                 },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsToggleRow(
                                 title = "Automatically delete head branches",
                                 subtitle = "Deleted branches can still be restored after merging",
@@ -648,7 +638,6 @@ fun RepoSettingsScreen(
                                 enabled = editable,
                                 onClick = { showVisibilityConfirmDialog = true },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             RepoSettingsDangerRow(
                                 icon = LitHubIcons.ErrorOutline,
                                 title = if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
@@ -662,7 +651,6 @@ fun RepoSettingsScreen(
                                 enabled = !uiState.isSaving,
                                 onClick = { showArchiveConfirmDialog = true },
                             )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -945,37 +933,30 @@ fun RepoSettingsScreen(
 @Composable
 private fun RepoSettingsSectionLabel(
     title: String,
-    color: Color = LitHubTheme.extendedColors.textTertiary,
+    color: Color? = null,
 ) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = color,
-        maxLines = 1,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
-    )
+    if (color == null) {
+        LitHubSectionHeader(title = title)
+    } else {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+        )
+    }
 }
 
 @Composable
 private fun RepoSettingsGroupCard(
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    borderColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = LitHubCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            content = content,
-        )
-    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        content = content,
+    )
 }
 
 @Composable

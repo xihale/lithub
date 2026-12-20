@@ -81,7 +81,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -288,9 +287,8 @@ fun SignInScreen(
                                     }
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RoundedCornerShape(0.dp),
                                         color = bannerBg,
-                                        border = BorderStroke(0.5.dp, bannerAccent.copy(alpha = 0.35f)),
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -339,7 +337,7 @@ fun SignInScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -358,7 +356,7 @@ fun SignInScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     border = BorderStroke(
                                         width = 0.5.dp,
                                         color = if (useEnterpriseServer) {
@@ -399,9 +397,8 @@ fun SignInScreen(
                                 ) {
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(0.dp),
                                         color = LitHubTheme.extendedColors.cardSurface,
-                                        border = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -472,7 +469,7 @@ fun SignInScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(44.dp),
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape = RoundedCornerShape(0.dp),
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = MaterialTheme.colorScheme.primary,
                                                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -498,7 +495,7 @@ fun SignInScreen(
 
             TextButton(
                 onClick = { showMoreOptionsSheet = true },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(0.dp),
                 modifier = Modifier.padding(bottom = 16.dp),
             ) {
                 Text(
@@ -582,7 +579,7 @@ fun SignInScreen(
 internal fun LitHubMark(modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(0.dp)
 
     Box(
         modifier = modifier
@@ -690,12 +687,12 @@ private fun DeviceApprovalCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(extended.codeWell)
                 .border(
                     width = 1.dp,
                     color = codeBorderColor,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(0.dp),
                 )
                 .clickable(onClick = handleCopy),
             contentAlignment = Alignment.Center,
@@ -741,8 +738,8 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, copyButtonBorderColor),
+                shape = RoundedCornerShape(0.dp),
+                border = BorderStroke(0.5.dp, copyButtonBorderColor),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = extended.codeWell,
                     contentColor = copyButtonContentColor,
@@ -782,7 +779,7 @@ private fun DeviceApprovalCard(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = primary,
                     contentColor = onPrimary,
@@ -823,7 +820,7 @@ private fun DeviceApprovalCard(
         ) {
             TextButton(
                 onClick = onCancel,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(0.dp),
             ) {
                 Text(
                     text = "Cancel",
@@ -868,13 +865,11 @@ private fun MoreSignInOptionsSheet(
                     title = "Browser OAuth (PKCE)",
                     onClick = onBrowserPkce,
                 )
-                LitHubHairlineDivider(startIndent = 48.dp)
                 OptionRow(
                     icon = LitHubIcons.Key,
                     title = "Personal Access Token",
                     onClick = onPersonalAccessToken,
                 )
-                LitHubHairlineDivider(startIndent = 48.dp)
                 OptionRow(
                     icon = LitHubIcons.Business,
                     title = "Enterprise Server (GHES)",

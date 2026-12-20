@@ -1,6 +1,5 @@
 package com.lithub.android.feature.user
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,11 +51,11 @@ import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -337,7 +336,7 @@ internal fun GistCommentsSection(
                         onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
                     )
                     if (index < comments.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -461,9 +460,7 @@ internal fun LazyListScope.orgMembersTabItems(
                         onClick = { onUserClick(user.login) },
                     )
                     if (index < members.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 68.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -543,9 +540,7 @@ internal fun LazyListScope.orgTeamsTabItems(
                 ) {
                     OrgTeamRow(team = team)
                     if (index < teams.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -597,7 +592,7 @@ private fun OrgTeamRow(
             if (privacyLabel != null) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(extended.surfaceInset)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {

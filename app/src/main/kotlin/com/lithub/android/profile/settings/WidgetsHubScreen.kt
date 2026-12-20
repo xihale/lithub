@@ -429,15 +429,12 @@ private fun WidgetsOverviewHeader(
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Surface(
             shape = LitHubCardShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.5.dp, extended.hairline),
+            color = extended.cardSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -452,7 +449,7 @@ private fun WidgetsOverviewHeader(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(extended.emeraldContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -504,9 +501,8 @@ private fun WidgetsOverviewHeader(
 
         if (!isPinSupported) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = extended.amberContainer,
-                border = BorderStroke(0.5.dp, extended.amber.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -548,12 +544,9 @@ private fun WidgetGalleryCard(
     val previewBorder = if (previewDark) Color(0xFF1F2633) else Color(0xFFD9E2EC)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth(),
         shape = LitHubCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, extended.hairline),
+        color = extended.cardSurface,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -574,7 +567,7 @@ private fun WidgetGalleryCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(0.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -586,7 +579,7 @@ private fun WidgetGalleryCard(
                     }
                     if (activeCount > 0) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = extended.emeraldContainer,
                         ) {
                             Text(
@@ -606,7 +599,7 @@ private fun WidgetGalleryCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = previewBackdrop,
                 border = BorderStroke(0.5.dp, previewBorder),
                 modifier = Modifier.fillMaxWidth(),
@@ -638,7 +631,7 @@ private fun WidgetGalleryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(0.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.Add,

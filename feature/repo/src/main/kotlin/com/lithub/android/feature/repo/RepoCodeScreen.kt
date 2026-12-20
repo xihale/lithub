@@ -457,9 +457,6 @@ internal fun CodeBrowserScreen(
                     onSelectPath = onNavigateToPath,
                 )
             }
-            if (!hideTopChrome) {
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-            }
 
             when {
                 browserState.isLoading -> {
@@ -525,7 +522,7 @@ internal fun CodeBrowserScreen(
                                 onClick = { onOpenItem(item) },
                             )
                             if (index < browserState.entries.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 52.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -551,8 +548,8 @@ internal fun CodeBrowserScreen(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = LitHubTheme.extendedColors.cardSurface.copy(alpha = 0.94f),
+                border = BorderStroke(0.5.dp, LitHubTheme.extendedColors.cardBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 1.dp,
             ) {
@@ -868,7 +865,7 @@ private fun CodeFileViewer(
             ) {
                 Surface(
                     onClick = { useLightBackdrop = !useLightBackdrop },
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = Color.Black.copy(alpha = 0.68f),
                 ) {
                     Text(
@@ -881,7 +878,7 @@ private fun CodeFileViewer(
                 if (currentScale > 1.02f) {
                     Surface(
                         onClick = { resetSignal++ },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(0.dp),
                         color = Color.Black.copy(alpha = 0.68f),
                     ) {
                         Text(
@@ -902,7 +899,7 @@ private fun CodeFileViewer(
                                 ),
                             )
                         },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(0.dp),
                         color = Color.Black.copy(alpha = 0.68f),
                     ) {
                         Text(
@@ -1045,7 +1042,7 @@ private fun CodeFileViewer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .background(extended.codeWell)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1070,7 +1067,6 @@ private fun CodeFileViewer(
                     )
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         LitHubFreePanCodeSurface(
@@ -1165,7 +1161,6 @@ private fun CodeFinderSheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1282,7 +1277,6 @@ private fun CodeFinderSheet(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
             if (state.finderMode == CodeFinderMode.FILES) {
                 when {
@@ -1363,7 +1357,7 @@ private fun CodeFinderSheet(
                                     )
                                 }
                                 if (index < filteredPaths.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -1418,7 +1412,7 @@ private fun CodeFinderSheet(
                                     onClick = { onOpenFilePath(match.filePath) },
                                 )
                                 if (index < state.codeMatches.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -1550,7 +1544,6 @@ private fun FileCommitHistorySheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1626,7 +1619,7 @@ private fun FileCommitHistorySheet(
                                 onClick = { onOpenCommitInBrowser(commit.sha) },
                             )
                             if (index < state.fileHistoryCommits.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 56.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                         if (state.isLoadingMoreFileHistory) {

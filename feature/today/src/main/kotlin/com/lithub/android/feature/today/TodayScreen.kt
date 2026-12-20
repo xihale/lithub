@@ -327,22 +327,24 @@ fun TodayScreen(
                             { onOpenPr(pr.repoFullName, pr.number) }
                         }
                         Column(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
                         ) {
                             ActivePrRow(
                                 pr = pr,
                                 isMinimalistUi = zenMode.isMinimalistUiActive,
                                 onClick = onPrClick,
                             )
-                            val showDivider = index < primaryPrs.lastIndex ||
+                            if (index < primaryPrs.lastIndex ||
                                 (!zenMode.isFocusFilteringActive && uiState.openPrCount > 4) ||
                                 tuckedPrs.isNotEmpty()
-                            if (showDivider) {
-                                LitHubHairlineDivider(startIndent = 46.dp)
+                            ) {
+                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -370,11 +372,13 @@ fun TodayScreen(
                                     { onOpenPr(pr.repoFullName, pr.number) }
                                 }
                                 Column(
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                                 ) {
                                     ActivePrRow(
                                         pr = pr,
@@ -382,7 +386,7 @@ fun TodayScreen(
                                         onClick = onPrClick,
                                     )
                                     if (index < tuckedPrs.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 46.dp)
+                                        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -497,16 +501,12 @@ fun TodayScreen(
                             val selected = filter == uiState.trackedFilter
                             Surface(
                                 onClick = { viewModel.selectTrackedFilter(filter) },
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(0.dp),
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                    extended.cardSurface
                                 },
-                                border = if (selected) null else androidx.compose.foundation.BorderStroke(
-                                    width = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                ),
                             ) {
                                 Text(
                                     text = filter.label,
@@ -545,16 +545,12 @@ fun TodayScreen(
                                 val selected = kind == uiState.trackedKind
                                 Surface(
                                     onClick = { viewModel.selectTrackedKind(kind) },
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.secondaryContainer
                                     } else {
-                                        Color.Transparent
+                                        extended.surfaceInset
                                     },
-                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(
-                                        width = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                    ),
                                 ) {
                                     Text(
                                         text = kind.label,
@@ -579,12 +575,8 @@ fun TodayScreen(
                                 }
                                 Surface(
                                     onClick = viewModel::openTrackedMaintainedReposSheet,
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        width = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                    ),
+                                    shape = RoundedCornerShape(0.dp),
+                                    color = extended.surfaceInset,
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -692,11 +684,13 @@ fun TodayScreen(
                             { viewModel.togglePinTrackedItem(item) }
                         }
                         Column(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
                         ) {
                             TrackedItemRow(
                                 item = item,
@@ -704,7 +698,7 @@ fun TodayScreen(
                                 onTogglePin = onTogglePin,
                             )
                             if (index < uiState.trackedItems.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 46.dp)
+                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -748,11 +742,13 @@ fun TodayScreen(
                             { onUserClick(repo.owner) }
                         }
                         Column(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
                         ) {
                             LitHubRepoRow(
                                 owner = repo.owner,
@@ -767,7 +763,7 @@ fun TodayScreen(
                                 onOwnerClick = onRepoOwnerClick,
                             )
                             if (index < displayRepos.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 16.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -811,7 +807,7 @@ fun TodayScreen(
                                         val muteCount = uiState.followingFeedPreferences.activeMuteCount
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(RoundedCornerShape(0.dp))
                                                 .clickable(onClick = viewModel::openFollowingFilterSheet)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -839,7 +835,7 @@ fun TodayScreen(
                                         }
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(RoundedCornerShape(0.dp))
                                                 .clickable(onClick = viewModel::openFollowingFeed)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -909,11 +905,13 @@ fun TodayScreen(
                                     { viewModel.openEventMuteSheet(event) }
                                 }
                                 Column(
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
                                 ) {
                                     FollowingEventRow(
                                         displayItem = displayItem,
@@ -922,7 +920,7 @@ fun TodayScreen(
                                         onLongClick = onLongClick,
                                     )
                                     if (index < uiState.followingEvents.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 56.dp)
+                                        LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -966,11 +964,13 @@ fun TodayScreen(
                             }
                         }
                         Column(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
                         ) {
                             ActivityEventRow(
                                 event = event,
@@ -978,7 +978,7 @@ fun TodayScreen(
                                 onClick = onActivityClick,
                             )
                             if (index < visibleRecentActivity.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 56.dp)
+                                LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -1204,11 +1204,13 @@ private fun FollowingActivitySubpage(
                                 { onMuteEvent(event) }
                             }
                             Column(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
                             ) {
                                 FollowingEventRow(
                                     displayItem = displayItem,
@@ -1217,7 +1219,7 @@ private fun FollowingActivitySubpage(
                                     onLongClick = onLongClick,
                                 )
                                 if (index < state.events.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 56.dp)
+                                    LitHubHairlineDivider(startIndent = 56.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -1261,7 +1263,7 @@ private fun FollowingActivitySubpage(
                                             )
                                             Surface(
                                                 onClick = onLoadMore,
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = RoundedCornerShape(0.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 modifier = Modifier.height(28.dp),
                                             ) {
@@ -1767,7 +1769,7 @@ private fun FollowingEventRow(
                         ),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
@@ -1912,7 +1914,6 @@ private fun TodayQuickActionSheetContent(
                     ?: "Pick a repository to create a GitHub issue",
                 onClick = onNewIssue,
             )
-            LitHubHairlineDivider(startIndent = 48.dp)
             QuickActionRow(
                 icon = LitHubIcons.Add,
                 iconTint = extended.purple,
@@ -1921,7 +1922,6 @@ private fun TodayQuickActionSheetContent(
                 onClick = onCreateRepo,
             )
             if (topRepo != null) {
-                LitHubHairlineDivider(startIndent = 48.dp)
                 QuickActionRow(
                     icon = LitHubIcons.FolderOpen,
                     iconTint = MaterialTheme.colorScheme.primary,
@@ -1930,7 +1930,6 @@ private fun TodayQuickActionSheetContent(
                     onClick = { onJumpToRepo(topRepo) },
                 )
             }
-            LitHubHairlineDivider(startIndent = 48.dp)
             QuickActionRow(
                 icon = LitHubIcons.Search,
                 iconTint = extended.amber,
@@ -2030,7 +2029,6 @@ private fun NewIssueSheetContent(
                             )
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -2062,7 +2060,7 @@ private fun NewIssueSheetContent(
                             Box(
                                 modifier = Modifier
                                     .height(28.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .background(
                                         if (selected) {
                                             MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -2128,7 +2126,7 @@ private fun NewIssueSheetContent(
                     Button(
                         onClick = onSubmit,
                         enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -2199,7 +2197,6 @@ private fun CreateRepoSheetContent(
                             )
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -2297,7 +2294,7 @@ private fun CreateRepoSheetContent(
                     Button(
                         onClick = onSubmit,
                         enabled = !isCreating && name.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -2383,7 +2380,6 @@ private fun FollowingFeedFilterSheetContent(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -2401,7 +2397,7 @@ private fun FollowingFeedFilterSheetContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .clickable { onToggleHideStarForkNoise(!preferences.hideStarForkNoise) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2428,7 +2424,7 @@ private fun FollowingFeedFilterSheetContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .clickable { onToggleCollapseRepeated(!preferences.collapseRepeatedEvents) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2451,7 +2447,7 @@ private fun FollowingFeedFilterSheetContent(
                     )
                 }
 
-                LitHubHairlineDivider()
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
                     text = "Add mute rule",
@@ -2463,7 +2459,7 @@ private fun FollowingFeedFilterSheetContent(
                         val selected = selectedKind == kind
                         Surface(
                             onClick = { selectedKind = kind },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {
                             Text(
@@ -2503,7 +2499,7 @@ private fun FollowingFeedFilterSheetContent(
                             }
                         },
                         enabled = draftValue.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(0.dp),
                     ) {
                         Text("Mute")
                     }
@@ -2578,7 +2574,7 @@ private fun MutedChipGroup(
             items.forEach { entry ->
                 Surface(
                     onClick = { onRemove(entry) },
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = extended.surfaceInset,
                 ) {
                     Row(
@@ -2654,7 +2650,7 @@ private fun FollowingEventMuteSheetContent(
                 onClick = onMuteRepo,
             )
         }
-        LitHubHairlineDivider()
+        Spacer(modifier = Modifier.height(4.dp))
         MuteActionRow(
             title = "Manage filters & muted list…",
             subtitle = "Toggle noise filters or unmute entries",
@@ -2673,7 +2669,7 @@ private fun MuteActionRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2744,7 +2740,6 @@ private fun PinnedReposSheetContent(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
         Column(
             modifier = Modifier
@@ -2771,7 +2766,7 @@ private fun PinnedReposSheetContent(
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = extended.coral,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable(onClick = onClearAll)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -2846,14 +2841,12 @@ private fun PinnedReposSheetContent(
                         }
                     }
                     if (index < pinnedRepos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 text = "ADD REPOSITORY",
@@ -2915,7 +2908,7 @@ private fun PinnedReposSheetContent(
                         )
                     }
                     if (index < availableRepos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
             }
@@ -3009,7 +3002,6 @@ private fun TrackedMaintainedReposSheet(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
 
         Row(
             modifier = Modifier
@@ -3067,7 +3059,7 @@ private fun TrackedMaintainedReposSheet(
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = extended.coral,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable(onClick = onResetToAuto)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -3140,12 +3132,10 @@ private fun TrackedMaintainedReposSheet(
                         }
                     }
                     if (index < customWatchedRepos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 20.dp)
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
             if (maintainedRepos.size > 6) {
@@ -3303,7 +3293,7 @@ private fun TrackedMaintainedReposSheet(
                             }
                         }
                         if (index < filteredMaintainedRepos.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 52.dp, endIndent = 20.dp)
+                            Spacer(modifier = Modifier.height(4.dp))
                         }
                     }
                 }

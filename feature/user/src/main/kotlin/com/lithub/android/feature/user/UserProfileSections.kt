@@ -98,9 +98,9 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
@@ -249,7 +249,7 @@ internal fun UserProfileHeroCard(
                     if (isOrganization) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .background(extended.surfaceInset)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
@@ -295,7 +295,7 @@ internal fun UserProfileHeroCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .clickable { bioExpanded = !bioExpanded },
             )
         }
@@ -327,7 +327,7 @@ internal fun UserProfileHeroCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .clickable(role = Role.Button) { onOpenUrl(entry.url) }
                                 .padding(vertical = 1.dp),
                         )
@@ -389,7 +389,7 @@ private fun InlineEditorialStat(
     val extended = LitHubTheme.extendedColors
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -456,7 +456,7 @@ private fun FollowActionButton(
         onClick = onClick,
         enabled = !isPending,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(0.dp),
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(0.5.dp, borderColor),
@@ -512,13 +512,13 @@ internal fun UserProfileHeroSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth(0.45f)
                                 .height(20.dp),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(0.dp),
                         )
                         LitHubShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(0.3f)
                                 .height(13.dp),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(0.dp),
                         )
                     }
                 }
@@ -527,24 +527,23 @@ internal fun UserProfileHeroSkeleton(
                     modifier = Modifier
                         .fillMaxWidth(0.88f)
                         .height(12.dp),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(0.dp),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LitHubShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth(0.55f)
                         .height(12.dp),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(0.dp),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 LitHubShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth(0.42f)
                         .height(13.dp),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(0.dp),
                 )
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
     }
 }
@@ -576,18 +575,15 @@ internal fun UserProfileListSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.52f)
                                 .height(14.dp),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(0.dp),
                         )
                         LitHubShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(if (index % 3 == 0) 0.90f else 0.76f)
                                 .height(11.dp),
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(0.dp),
                         )
                     }
-                }
-                if (index < itemCount - 1) {
-                    LitHubHairlineDivider(startIndent = 62.dp, endIndent = 0.dp)
                 }
             }
         }
@@ -704,7 +700,6 @@ internal fun UserProfileTabStrip(
                 }
             }
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -751,13 +746,12 @@ internal fun LazyListScope.overviewTabItems(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable(onClick = onViewAllRepos)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 },
             )
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
         itemsIndexed(
             items = showcaseRepos,
@@ -778,9 +772,7 @@ internal fun LazyListScope.overviewTabItems(
                     onClick = { onRepoClick(repo.owner, repo.name) },
                 )
                 if (index < showcaseRepos.lastIndex) {
-                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
-                } else {
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 }
             }
         }
@@ -847,9 +839,7 @@ internal fun LazyListScope.overviewTabItems(
                         onRepoClick = onRepoClick,
                     )
                     if (index < events.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 60.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -987,7 +977,7 @@ internal fun LazyListScope.repositoriesTabItems(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(chipBg)
                             .clickable { onSelectSort(sort) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1002,7 +992,6 @@ internal fun LazyListScope.repositoriesTabItems(
                     }
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
     }
 
@@ -1055,9 +1044,7 @@ internal fun LazyListScope.repositoriesTabItems(
                         onClick = { onRepoClick(repo.owner, repo.name) },
                     )
                     if (index < repos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -1135,9 +1122,7 @@ internal fun LazyListScope.starredTabItems(
                         onClick = { onRepoClick(repo.owner, repo.name) },
                     )
                     if (index < starredRepos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -1267,7 +1252,6 @@ internal fun SocialTabContent(
                     }
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         val socialListState = rememberLazyListState()
@@ -1349,9 +1333,7 @@ internal fun SocialTabContent(
                                 onClick = { onUserClick(user.login) },
                             )
                             if (index < users.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 0.dp)
-                            } else {
-                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
                     }
@@ -1447,7 +1429,7 @@ internal fun UserSummaryRow(
                 if (user.type.equals("Organization", ignoreCase = true)) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(extended.surfaceInset)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
@@ -1497,7 +1479,6 @@ internal fun LazyListScope.gistsTabItems(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
     }
 
@@ -1542,9 +1523,7 @@ internal fun LazyListScope.gistsTabItems(
                         onClick = { onGistClick(gist) },
                     )
                     if (index < gists.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
-                    } else {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -1592,7 +1571,7 @@ private fun GistListRow(
             if (!gist.isPublic) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(extended.surfaceInset)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -1882,7 +1861,6 @@ internal fun GistDetailScreen(
                         }
                     },
                 )
-                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
         },
     ) { innerPadding ->
@@ -1972,15 +1950,13 @@ internal fun GistDetailScreen(
                         }
 
                         item(key = "gist_comments_header") {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                     Text(
                                         text = if (comments.isNotEmpty()) {
                                             "Comments · ${comments.size}"
@@ -1990,7 +1966,6 @@ internal fun GistDetailScreen(
                                         style = MaterialTheme.typography.titleSmall.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                }
                             }
                         }
 
@@ -2034,7 +2009,7 @@ internal fun GistDetailScreen(
                                         onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
                                     )
                                     if (index < comments.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
+                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -2294,7 +2269,6 @@ private fun GistInlineCodeBlock(
                     }
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         if (content == null) {
@@ -2458,9 +2432,8 @@ private fun GistQuoteContextBanner(
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(0.dp),
         color = extended.surfaceInset,
-        border = BorderStroke(0.5.dp, extended.hairline),
     ) {
         Row(
             modifier = Modifier

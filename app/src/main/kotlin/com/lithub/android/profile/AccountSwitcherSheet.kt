@@ -1,6 +1,5 @@
 package com.lithub.android.profile
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -131,9 +130,8 @@ fun AccountSwitcherSheet(
                             )
                             if (isEnterpriseHost) {
                                 Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = extended.segmentedTrack,
-                                    border = BorderStroke(0.5.dp, extended.cardBorder),
+                                    shape = RoundedCornerShape(0.dp),
+                                    color = extended.surfaceInset,
                                 ) {
                                     Text(
                                         text = account.host,

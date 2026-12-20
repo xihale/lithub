@@ -980,7 +980,7 @@ private fun InboxFilterSegmentedBar(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(2.dp)
-                                .background(indicatorColor, RoundedCornerShape(1.dp)),
+                                .background(indicatorColor, RoundedCornerShape(0.dp)),
                         )
                     }
                 }
@@ -990,7 +990,7 @@ private fun InboxFilterSegmentedBar(
                 Box(
                     modifier = Modifier
                         .padding(end = 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(
                             if (active) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -1013,7 +1013,6 @@ private fun InboxFilterSegmentedBar(
                 }
             }
         }
-        LitHubHairlineDivider()
     }
 }
 
@@ -1198,8 +1197,8 @@ private fun LocalSavedNoticeBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(0.dp),
+        color = LitHubTheme.extendedColors.codeWell,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1280,11 +1279,13 @@ private fun LazyListScope.notificationGroupSection(
         val onItemToggleSaved = remember(item, onToggleSaved) { { onToggleSaved(item) } }
         val onItemEnterSelection = remember(item, onEnterSelection) { { onEnterSelection(item) } }
         Column(
-            modifier = Modifier.animateItem(
-                fadeInSpec = null,
-                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateItem(
+                    fadeInSpec = null,
+                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                ),
         ) {
             SwipeableNotificationRow(
                 item = item,
@@ -1302,7 +1303,7 @@ private fun LazyListScope.notificationGroupSection(
                 onEnterSelection = onItemEnterSelection,
             )
             if (index < notifications.lastIndex) {
-                LitHubHairlineDivider(startIndent = 50.dp)
+                LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
             }
         }
     }
@@ -1537,7 +1538,7 @@ private fun NotificationRowContent(
     val rowBackground = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
     } else {
-        MaterialTheme.colorScheme.background
+        extended.cardSurface
     }
 
     Row(
@@ -1781,7 +1782,7 @@ private fun InboxBatchActionBar(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCardShape,
         color = litHubOverlayContainerColor(),
-        border = BorderStroke(1.dp, extended.cardBorder),
+        border = if (extended.isDark) BorderStroke(0.5.dp, extended.hairline) else null,
         tonalElevation = 0.dp,
         shadowElevation = if (extended.isDark) 0.dp else 4.dp,
     ) {
@@ -1845,7 +1846,7 @@ private fun BatchActionItem(
     }
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

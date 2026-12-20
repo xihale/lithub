@@ -1,6 +1,5 @@
 package com.lithub.android.feature.pr
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +44,7 @@ import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -164,10 +163,7 @@ internal fun FlatDetailSkeleton(
                     )
                 }
                 if (index < sectionCount - 1) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = extended.hairline,
-                    )
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -396,7 +392,6 @@ internal fun SuggestedChangeCard(
         modifier = modifier.fillMaxWidth(),
         shape = LitHubCodeShape,
         color = extended.codeWell,
-        border = BorderStroke(0.5.dp, extended.hairline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -419,10 +414,6 @@ internal fun SuggestedChangeCard(
                     color = extended.emerald,
                 )
             }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
             if (lines.isEmpty()) {
                 Text(
                     text = "Delete selected line(s)",

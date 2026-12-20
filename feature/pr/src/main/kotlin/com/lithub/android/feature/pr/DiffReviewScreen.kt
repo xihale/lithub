@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -50,7 +49,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +92,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -874,11 +873,6 @@ private fun DiffStickyHeader(
                     )
                 }
             }
-
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
         }
     }
 }
@@ -1164,10 +1158,6 @@ private fun DiffHunkCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
 
         segments.forEach { segment ->
             when (segment) {
@@ -1250,10 +1240,6 @@ private fun DiffHunkCard(
         }
 
         if (isCapped) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1268,11 +1254,6 @@ private fun DiffHunkCard(
                 )
             }
         }
-
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -1633,11 +1614,6 @@ private fun ReviewThreadCard(
             .fillMaxWidth()
             .background(extended.cardSurface),
     ) {
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
-
         // Thread status bar (line range / Outdated / Resolved)
         Row(
             modifier = Modifier
@@ -1685,7 +1661,7 @@ private fun ReviewThreadCard(
         }
 
         // All comments in thread
-        thread.comments.forEachIndexed { idx, comment ->
+        thread.comments.forEach { comment ->
             ReviewThreadCommentRow(
                 comment = comment,
                 baseRawImageUrl = baseRawImageUrl,
@@ -1693,13 +1669,6 @@ private fun ReviewThreadCard(
                 onUserClick = onUserClick,
                 onOpenUrl = onOpenUrl,
             )
-            if (idx < thread.comments.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    thickness = 0.5.dp,
-                    color = extended.hairline,
-                )
-            }
         }
 
         // Inline reply composer inside thread
@@ -1808,11 +1777,6 @@ private fun ReviewThreadCard(
                 )
             }
         }
-
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -1909,10 +1873,6 @@ private fun InlineCommentComposerCard(
             .fillMaxWidth()
             .background(extended.cardSurface),
     ) {
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1951,8 +1911,7 @@ private fun InlineCommentComposerCard(
                     onClick = onInsertSuggestion,
                     enabled = !isSubmitting,
                     shape = LitHubControlShape,
-                    color = extended.emeraldContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(0.5.dp, extended.emerald.copy(alpha = 0.35f)),
+                    color = extended.emeraldContainer.copy(alpha = 0.65f),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1983,7 +1942,6 @@ private fun InlineCommentComposerCard(
                         enabled = !isSubmitting,
                         shape = LitHubControlShape,
                         color = extended.subtlePill,
-                        border = BorderStroke(0.5.dp, extended.hairline),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -2052,10 +2010,6 @@ private fun InlineCommentComposerCard(
                 }
             }
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.hairline,
-        )
     }
 }
 
@@ -2079,10 +2033,6 @@ private fun DiffReviewFloatingDock(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = extended.hairline,
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2330,10 +2280,7 @@ private fun FileTreeBottomSheet(
                     }
 
                     if (idx < files.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = extended.hairline,
-                        )
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
 

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
@@ -112,7 +110,6 @@ fun ZenModeSettingsScreen(
                     },
                 )
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Description,
@@ -126,7 +123,6 @@ fun ZenModeSettingsScreen(
                     },
                 )
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Code,
@@ -140,7 +136,6 @@ fun ZenModeSettingsScreen(
                     },
                 )
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Inbox,
@@ -246,7 +241,6 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 val pureBlackSubtitle = if (state.themeMode == ThemeMode.LIGHT) {
                     "Uses true #000000 OLED surfaces when dark mode is active"
@@ -266,7 +260,6 @@ fun AppearanceSettingsScreen(
                 )
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     SettingsToggleRow(
                         icon = LitHubIcons.Star,
                         title = "Dynamic Color",
@@ -324,7 +317,6 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 Column(
                     modifier = Modifier
@@ -408,7 +400,6 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.CheckCircleOutline,
@@ -421,7 +412,6 @@ fun AppearanceSettingsScreen(
                     },
                 )
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Pause,
@@ -471,7 +461,6 @@ fun ReadingSettingsScreen(
                         callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_AUTO)
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsChoiceRow(
                     title = "Smart Invert",
                     subtitle = "Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode",
@@ -481,7 +470,6 @@ fun ReadingSettingsScreen(
                         callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT)
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsChoiceRow(
                     title = "Off",
                     subtitle = "Render all README and Markdown SVGs exactly as authored",
@@ -491,7 +479,6 @@ fun ReadingSettingsScreen(
                         callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_OFF)
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsSvgAdaptationPreviewCard(
                     svgModeKey = normalizedSvgMode,
                 )
@@ -506,11 +493,7 @@ fun ReadingSettingsScreen(
                     codeFontSizeSp = state.codeFontSizeSp,
                     wordWrap = state.codeWordWrapDefault,
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                CodeTheme.entries.forEachIndexed { index, theme ->
-                    if (index > 0) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
+                CodeTheme.entries.forEach { theme ->
                     CodeThemeRow(
                         theme = theme,
                         selected = state.codeTheme == theme,
@@ -522,7 +505,6 @@ fun ReadingSettingsScreen(
                     )
                 }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
                 Column(
@@ -572,7 +554,6 @@ fun ReadingSettingsScreen(
                     )
                 }
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 SettingsToggleRow(
                     icon = LitHubIcons.WrapText,
@@ -677,7 +658,6 @@ fun SyncSettingsScreen(
                     },
                 )
 
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
                 val pendingSubtitle = when {
                     state.isReplayingPending -> "Replaying queued offline actions…"
@@ -709,7 +689,7 @@ fun SyncSettingsScreen(
                         state.pendingActionsCount > 0 -> {
                             {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(0.dp),
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                 ) {
                                     Text(
@@ -786,7 +766,6 @@ fun NetworkSettingsScreen(
                         null
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsToggleRow(
                     icon = LitHubIcons.Language,
                     title = "DNS-only mode",
@@ -797,7 +776,6 @@ fun NetworkSettingsScreen(
                         callbacks.onToggleDnsOnlyMode(checked)
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsToggleRow(
                     icon = LitHubIcons.Schedule,
                     title = "Auto refresh nodes",
@@ -883,12 +861,9 @@ fun NetworkSettingsScreen(
             item(key = "network-empty-nodes") {
                 DnsSectionHeader(title = "Resolved Nodes", summary = null)
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = LitHubCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = LitHubTheme.extendedColors.cardSurface,
                 ) {
                     Column(
                         modifier = Modifier
@@ -924,7 +899,6 @@ fun NetworkSettingsScreen(
                         callbacks.onToggleDoh(checked)
                     },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
                     title = "SNI Optimization",
@@ -947,7 +921,6 @@ fun NetworkSettingsScreen(
                     value = state.activeHost.ifBlank { "github.com" },
                     subtitle = "Switch enterprise endpoints via Account Switcher",
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.DataObject,
                     title = "API endpoint",
@@ -1024,11 +997,9 @@ private fun DnsNodeCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
             .clickable(role = Role.Button, onClick = onClick),
         shape = LitHubCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = LitHubTheme.extendedColors.cardSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -1212,19 +1183,16 @@ fun StorageSettingsScreen(
                     title = "Total disk cache",
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.Description,
                     title = "Image cache",
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.imageCacheBytes),
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.Download,
                     title = "HTTP cache",
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.httpCacheBytes),
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.DataObject,
                     title = "In-memory entries",
@@ -1245,7 +1213,6 @@ fun StorageSettingsScreen(
                     subtitle = "Free disk space without signing out",
                     onClick = { showClearDialog = true },
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1366,19 +1333,16 @@ fun AboutSettingsScreen(
                     title = "Version",
                     value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.BugReport,
                     title = "Build type",
                     value = BuildConfig.BUILD_TYPE,
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.Code,
                     title = "Android runtime",
                     value = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 )
-                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                 SettingsInfoRow(
                     icon = LitHubIcons.Business,
                     title = "Active endpoint",

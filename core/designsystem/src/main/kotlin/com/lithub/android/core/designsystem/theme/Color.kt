@@ -8,15 +8,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-// Light Mode (Primary — Pure Crisp Paper Canvas)
+// Light Mode (Primary — Flat Edge-to-Edge Paper Canvas)
 val ThingsLightCanvas = Color(0xFFFFFFFF)
 val ThingsLightCard = Color(0xFFFFFFFF)
 val ThingsLightInset = Color(0xFFECEFF4)
-val ThingsLightCodeWell = Color(0xFFF0F2F6)
+val ThingsLightCodeWell = Color(0xFFF3F5F8) // recessed well
+val ThingsLightContainer = Color(0xFFFFFFFF) // overlays
+val ThingsLightContainerHighest = Color(0xFFE2E6EC)
 val ThingsLightSubtlePill = Color(0xFFECEFF4)
-val ThingsLightCardBorder = Color(0x140F172A) // 8% crisp 0.5dp card frame
-val ThingsLightHairline = Color(0x0D0F172A)   // 5% quieter inner divider
-val ThingsLightSegmentedTrack = Color(0xFFE8ECF2)
+val ThingsLightCardBorder = Color(0x120F172A) // 7% quiet frame (overlays / inputs / a11y)
+val ThingsLightHairline = Color(0x0F0F172A)   // 6% whisper-quiet inset hairline
+val ThingsLightSegmentedTrack = Color(0xFFEEF1F5)
 val ThingsLightSegmentedActive = Color(0xFFFFFFFF)
 val ThingsLightPrimaryInk = Color(0xFF0F172A)
 val ThingsLightSecondaryInk = Color(0xFF475569)
@@ -35,16 +37,18 @@ val LitHubAmberContainerLight = Color(0xFFFEF5E4)
 val LitHubPurpleLight = Color(0xFF7552BF)
 val LitHubPurpleContainerLight = Color(0xFFF2ECFC)
 
-// Dark Mode (Linear Obsidian Precision 4-Tier)
+// Dark Mode (Linear Obsidian Precision — Flat Edge-to-Edge)
 val ThingsDarkCanvas = Color(0xFF0B0D11)
-val ThingsDarkCard = Color(0xFF13161C)
-val ThingsDarkInset = Color(0xFF1C2029)
-val ThingsDarkCodeWell = Color(0xFF0F1217) // recessed darker than card
-val ThingsDarkSubtlePill = Color(0xFF1C2029)
-val ThingsDarkCardBorder = Color(0x14FFFFFF) // 8% crisp frame
-val ThingsDarkHairline = Color(0x0DFFFFFF)   // 5% quieter inner divider
-val ThingsDarkSegmentedTrack = Color(0xFF0F1217)
-val ThingsDarkSegmentedActive = Color(0xFF242935)
+val ThingsDarkCard = Color(0xFF0B0D11) // identical to canvas (zero boxes)
+val ThingsDarkInset = Color(0xFF1C212C)
+val ThingsDarkCodeWell = Color(0xFF11151C) // recessed tinted well
+val ThingsDarkContainer = Color(0xFF151922) // overlays lift off canvas
+val ThingsDarkContainerHighest = Color(0xFF283040)
+val ThingsDarkSubtlePill = Color(0xFF1C212C)
+val ThingsDarkCardBorder = Color(0x14FFFFFF) // 8% quiet frame
+val ThingsDarkHairline = Color(0x10FFFFFF)   // 6% whisper-quiet inset hairline
+val ThingsDarkSegmentedTrack = Color(0xFF11151C)
+val ThingsDarkSegmentedActive = Color(0xFF222836)
 val ThingsDarkPrimaryInk = Color(0xFFF2F4F8)
 val ThingsDarkSecondaryInk = Color(0xFF949BA6)
 val ThingsDarkMutedInk = Color(0xFF636B78)
@@ -62,18 +66,19 @@ val LitHubAmberContainerDark = Color(0xFF302410)
 val LitHubPurpleDark = Color(0xFFA371F7)
 val LitHubPurpleContainerDark = Color(0xFF241B38)
 
-// Pure Black (AMOLED / OLED) Dark Mode Tokens
+// Pure Black (AMOLED / OLED) Dark Mode Tokens (Flat Edge-to-Edge)
 val AmoledBlack = Color(0xFF000000)
-val AmoledSurfaceLow = Color(0xFF0A0A0A)
-val AmoledSurface = Color(0xFF121212)
-val AmoledSurfaceHigh = Color(0xFF1A1A1A)
-val AmoledSurfaceHighest = Color(0xFF242424)
-val AmoledOutlineVariant = Color(0x24FFFFFF)
-val AmoledCardBorder = Color(0x1FFFFFFF)
-val AmoledHairline = Color(0x18FFFFFF)
-val AmoledCodeWell = Color(0xFF080808)
-val AmoledSegmentedTrack = Color(0xFF0C0C0C)
-val AmoledSegmentedActive = Color(0xFF1E1E1E)
+val AmoledCard = Color(0xFF000000)          // surfaceContainerLowest / cardSurface (identical to canvas)
+val AmoledSurfaceLow = Color(0xFF0A0A0D)    // surfaceContainerLow / recessed codeWell
+val AmoledSurface = Color(0xFF121215)       // surfaceContainer (overlays lift off canvas)
+val AmoledSurfaceHigh = Color(0xFF1A1A1E)   // surfaceContainerHigh / surfaceInset / subtlePill
+val AmoledSurfaceHighest = Color(0xFF25252A) // surfaceContainerHighest
+val AmoledOutlineVariant = Color(0x14FFFFFF)
+val AmoledCardBorder = Color(0x18FFFFFF)
+val AmoledHairline = Color(0x14FFFFFF)
+val AmoledCodeWell = Color(0xFF0A0A0D)
+val AmoledSegmentedTrack = Color(0xFF0A0A0D)
+val AmoledSegmentedActive = Color(0xFF202024)
 
 val LitHubLightColorScheme = lightColorScheme(
     primary = ThingsBlue,
@@ -99,10 +104,10 @@ val LitHubLightColorScheme = lightColorScheme(
     surfaceVariant = ThingsLightInset,
     onSurfaceVariant = ThingsLightSecondaryInk,
     surfaceContainerLowest = ThingsLightCard,
-    surfaceContainerLow = ThingsLightCanvas,
-    surfaceContainer = ThingsLightCanvas,
+    surfaceContainerLow = ThingsLightCodeWell,
+    surfaceContainer = ThingsLightContainer,
     surfaceContainerHigh = ThingsLightInset,
-    surfaceContainerHighest = Color(0xFFDDE4EE),
+    surfaceContainerHighest = ThingsLightContainerHighest,
     outline = ThingsLightMutedInk,
     outlineVariant = ThingsLightHairline,
     inverseSurface = ThingsLightPrimaryInk,
@@ -135,10 +140,10 @@ val LitHubDarkColorScheme = darkColorScheme(
     surfaceVariant = ThingsDarkInset,
     onSurfaceVariant = ThingsDarkSecondaryInk,
     surfaceContainerLowest = ThingsDarkCard,
-    surfaceContainerLow = ThingsDarkCanvas,
-    surfaceContainer = ThingsDarkCanvas,
+    surfaceContainerLow = ThingsDarkCodeWell,
+    surfaceContainer = ThingsDarkContainer,
     surfaceContainerHigh = ThingsDarkInset,
-    surfaceContainerHighest = Color(0xFF2B3340),
+    surfaceContainerHighest = ThingsDarkContainerHighest,
     outline = ThingsDarkMutedInk,
     outlineVariant = ThingsDarkHairline,
     inverseSurface = ThingsDarkPrimaryInk,
@@ -195,8 +200,8 @@ val LightLitHubExtendedColors = LitHubExtendedColors(
     cardBorder = ThingsLightCardBorder,
     segmentedTrack = ThingsLightSegmentedTrack,
     segmentedActive = ThingsLightSegmentedActive,
-    shimmerBase = Color(0xFFE6ECF3),
-    shimmerHighlight = Color(0xFFF6F8FB),
+    shimmerBase = Color(0xFFEAEEF3),
+    shimmerHighlight = Color(0xFFF5F7FA),
     isDark = false,
 )
 
@@ -221,17 +226,17 @@ val DarkLitHubExtendedColors = LitHubExtendedColors(
     cardBorder = ThingsDarkCardBorder,
     segmentedTrack = ThingsDarkSegmentedTrack,
     segmentedActive = ThingsDarkSegmentedActive,
-    shimmerBase = Color(0xFF1E242D),
-    shimmerHighlight = Color(0xFF2B3442),
+    shimmerBase = Color(0xFF191E28),
+    shimmerHighlight = Color(0xFF242B38),
     isDark = true,
 )
 
 val PureBlackLitHubExtendedColors = DarkLitHubExtendedColors.copy(
     hairline = AmoledHairline,
     codeWell = AmoledCodeWell,
-    subtlePill = AmoledSurface,
-    cardSurface = AmoledSurfaceLow,
-    surfaceInset = AmoledSurface,
+    subtlePill = AmoledSurfaceHigh,
+    cardSurface = AmoledCard,
+    surfaceInset = AmoledSurfaceHigh,
     cardBorder = AmoledCardBorder,
     segmentedTrack = AmoledSegmentedTrack,
     segmentedActive = AmoledSegmentedActive,
@@ -242,21 +247,21 @@ val PureBlackLitHubExtendedColors = DarkLitHubExtendedColors.copy(
 
 /**
  * Converts any dark [ColorScheme] (static [LitHubDarkColorScheme] or Material You
- * `dynamicDarkColorScheme`) into a true AMOLED Pure Black scheme (`#000000` canvas)
- * with stepped dark-neutral elevated containers while preserving accent colors.
+ * `dynamicDarkColorScheme`) into a true AMOLED Pure Black flat editorial scheme (`#000000`
+ * canvas/cardSurface, `#0A0A0D` recessed codeWell, `#121215` lifted overlay container).
  */
 fun ColorScheme.toPureBlackDarkScheme(): ColorScheme = copy(
     background = AmoledBlack,
     surface = AmoledBlack,
     surfaceDim = AmoledBlack,
     surfaceBright = AmoledSurfaceHigh,
-    surfaceContainerLowest = AmoledBlack,
-    surfaceContainerLow = AmoledSurfaceLow,
+    surfaceContainerLowest = AmoledCard,
+    surfaceContainerLow = AmoledCodeWell,
     surfaceContainer = AmoledSurface,
     surfaceContainerHigh = AmoledSurfaceHigh,
     surfaceContainerHighest = AmoledSurfaceHighest,
-    surfaceVariant = AmoledSurface,
-    outlineVariant = AmoledOutlineVariant,
+    surfaceVariant = AmoledSurfaceHigh,
+    outlineVariant = AmoledHairline,
     inverseSurface = ThingsDarkPrimaryInk,
     inverseOnSurface = AmoledBlack,
     inversePrimary = ThingsBlue,

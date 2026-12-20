@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -43,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -255,16 +253,8 @@ internal fun CommentReactionBar(
                     color = if (selected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        extended.surfaceInset
+                        extended.subtlePill
                     },
-                    border = BorderStroke(
-                        width = 0.5.dp,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        } else {
-                            extended.cardBorder
-                        },
-                    ),
                 ) {
                     Row(
                         modifier = Modifier
@@ -299,8 +289,7 @@ internal fun CommentReactionBar(
         ) {
             Surface(
                 shape = LitHubControlShape,
-                color = extended.surfaceInset,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
+                color = extended.subtlePill,
             ) {
                 Box(
                     modifier = Modifier
@@ -351,8 +340,7 @@ internal fun CommentReactionBar(
             ) {
                 Surface(
                     shape = LitHubControlShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(0.5.dp, extended.cardBorder),
+                    color = extended.subtlePill,
                 ) {
                     Row(
                         modifier = Modifier
@@ -409,8 +397,7 @@ internal fun TriageMetadataSection(
         labels.forEach { label ->
             Surface(
                 shape = LitHubControlShape,
-                color = extended.surfaceInset,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
+                color = extended.subtlePill,
                 modifier = if (canTriage) {
                     Modifier
                         .clip(LitHubControlShape)
@@ -446,8 +433,7 @@ internal fun TriageMetadataSection(
         assignees.forEach { assignee ->
             Surface(
                 shape = LitHubControlShape,
-                color = extended.surfaceInset,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
+                color = extended.subtlePill,
                 modifier = Modifier
                     .clip(LitHubControlShape)
                     .clickable { onUserClick(assignee) },
@@ -478,8 +464,7 @@ internal fun TriageMetadataSection(
             reviewers.forEach { reviewer ->
                 Surface(
                     shape = LitHubControlShape,
-                    color = extended.surfaceInset,
-                    border = BorderStroke(0.5.dp, extended.cardBorder),
+                    color = extended.subtlePill,
                     modifier = Modifier
                         .clip(LitHubControlShape)
                         .clickable { onUserClick(reviewer) },
@@ -510,8 +495,7 @@ internal fun TriageMetadataSection(
         milestone?.takeIf { it.isNotBlank() }?.let { ms ->
             Surface(
                 shape = LitHubControlShape,
-                color = extended.surfaceInset,
-                border = BorderStroke(0.5.dp, extended.cardBorder),
+                color = extended.subtlePill,
                 modifier = if (canTriage) {
                     Modifier
                         .clip(LitHubControlShape)
@@ -596,8 +580,7 @@ private fun TriageActionTrigger(
     val extended = LitHubTheme.extendedColors
     Surface(
         shape = LitHubControlShape,
-        color = Color.Transparent,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        color = extended.subtlePill.copy(alpha = 0.65f),
         modifier = Modifier
             .clip(LitHubControlShape)
             .clickable(role = Role.Button, onClick = onClick),
@@ -636,8 +619,7 @@ private fun TriageIconTrigger(
     val extended = LitHubTheme.extendedColors
     Surface(
         shape = LitHubControlShape,
-        color = Color.Transparent,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+        color = extended.subtlePill.copy(alpha = 0.65f),
         modifier = Modifier
             .clip(LitHubControlShape)
             .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
@@ -719,8 +701,6 @@ internal fun TriagePickerSheet(
                     }
                 }
             }
-
-            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
 
             when {
                 isLoading -> {
@@ -820,7 +800,7 @@ internal fun TriagePickerSheet(
                                                 )
                                             }
                                         }
-                                        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -871,7 +851,7 @@ internal fun TriagePickerSheet(
                                                 )
                                             }
                                         }
-                                        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -900,7 +880,6 @@ internal fun TriagePickerSheet(
                                             )
                                         }
                                     }
-                                    HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                                 }
                                 if (availableMilestones.isEmpty()) {
                                     item(key = "empty-milestones") {
@@ -946,7 +925,7 @@ internal fun TriagePickerSheet(
                                                 )
                                             }
                                         }
-                                        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                     }
                                 }
                             }
@@ -1037,7 +1016,6 @@ internal fun EditCommentBottomSheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1142,31 +1120,25 @@ internal fun LockedConversationBanner(
         "This conversation is locked"
     }
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.surfaceInset),
+            .background(extended.amberContainer.copy(alpha = 0.55f))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Key,
-                contentDescription = "Locked",
-                tint = extended.amber,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+        Icon(
+            imageVector = LitHubIcons.Key,
+            contentDescription = "Locked",
+            tint = extended.amber,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1275,14 +1247,9 @@ internal fun PrReviewersSummaryStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
             Text(
                 text = "Reviews",
                 style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
@@ -1300,11 +1267,15 @@ internal fun PrReviewersSummaryStrip(
                         "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "Dismissed")
                         else -> Triple(LitHubIcons.ChatBubbleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "Commented")
                     }
+                    val chipContainer = when (normalizedState) {
+                        "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.65f)
+                        "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.65f)
+                        else -> extended.subtlePill
+                    }
                     Surface(
                         onClick = { onUserClick(review.reviewerLogin) },
                         shape = LitHubControlShape,
-                        color = extended.surfaceInset,
-                        border = BorderStroke(0.5.dp, extended.hairline),
+                        color = chipContainer,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1341,8 +1312,6 @@ internal fun PrReviewersSummaryStrip(
                     }
                 }
             }
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
     }
 }
 
@@ -1497,8 +1466,7 @@ internal fun PrTimelineEventRow(
                     )
                     Surface(
                         shape = LitHubControlShape,
-                        color = labelTint.copy(alpha = 0.14f),
-                        border = BorderStroke(0.5.dp, labelTint.copy(alpha = 0.4f)),
+                        color = labelTint.copy(alpha = 0.16f),
                     ) {
                         Text(
                             text = event.labelName.orEmpty(),
@@ -1523,9 +1491,8 @@ internal fun PrTimelineEventRow(
 
             if (type == "reviewed" && event.body.isNotBlank()) {
                 Surface(
-                    shape = LitHubControlShape,
-                    color = extended.surfaceInset,
-                    border = BorderStroke(0.5.dp, extended.hairline),
+                    shape = LitHubCodeShape,
+                    color = extended.codeWell,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 30.dp),
@@ -1544,7 +1511,6 @@ internal fun PrTimelineEventRow(
                 }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
     }
 }
 
@@ -1661,7 +1627,6 @@ internal fun CheckRunDetailSheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1675,7 +1640,10 @@ internal fun CheckRunDetailSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         if (!check.outputTitle.isNullOrBlank()) {
                             Text(
                                 text = check.outputTitle,
@@ -1691,7 +1659,6 @@ internal fun CheckRunDetailSheet(
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 }
 
                 // Annotations section
@@ -1755,9 +1722,8 @@ internal fun CheckRunDetailSheet(
                                 "${annotation.startLine}"
                             }
                             Surface(
-                                shape = LitHubControlShape,
-                                color = extended.surfaceInset,
-                                border = BorderStroke(0.5.dp, extended.hairline),
+                                shape = LitHubCodeShape,
+                                color = extended.codeWell,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -1812,8 +1778,6 @@ internal fun CheckRunDetailSheet(
             }
 
             if (isGitHubActions) {
-                HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1890,8 +1854,7 @@ internal fun CheckRunDetailSheet(
                             }
                             Surface(
                                 shape = LitHubCodeShape,
-                                color = extended.surfaceInset,
-                                border = BorderStroke(0.5.dp, extended.hairline),
+                                color = extended.codeWell,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(420.dp),
@@ -1974,10 +1937,9 @@ internal fun ZenImmersiveRevealPill(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = LitHubTheme.extendedColors.cardSurface.copy(alpha = 0.94f),
                 tonalElevation = 0.dp,
-                shadowElevation = 1.dp,
+                shadowElevation = 2.dp,
             ) {
                 Row(
                     modifier = Modifier

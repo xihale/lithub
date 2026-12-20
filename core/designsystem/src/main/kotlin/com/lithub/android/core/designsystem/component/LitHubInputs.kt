@@ -22,6 +22,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -31,10 +32,12 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalZenStatusBarHidden
+import com.lithub.android.core.designsystem.theme.ThemeContrast
 
 /**
- * Unified Things 3 × MD3E filter chip with crisp `surfaceContainerLowest` + `1.dp` `outlineVariant`
- * border when unselected and `primaryContainer`/`primary` fill when selected.
+ * Unified flat filter chip with quiet `subtlePill` fill when unselected and
+ * `primaryContainer`/`primary` fill when selected. Borders appear only in
+ * [ThemeContrast.MEDIUM] / [ThemeContrast.HIGH].
  */
 @Composable
 fun LitHubFilterChip(
@@ -49,6 +52,23 @@ fun LitHubFilterChip(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    val chipBorder = if (contrast == ThemeContrast.STANDARD) {
+        null
+    } else {
+        val strokeWidth = if (contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
+        FilterChipDefaults.filterChipBorder(
+            enabled = enabled,
+            selected = selected,
+            borderColor = extended.cardBorder,
+            selectedBorderColor = colorScheme.primary.copy(alpha = 0.35f),
+            disabledBorderColor = extended.cardBorder.copy(alpha = 0.5f),
+            disabledSelectedBorderColor = colorScheme.primary.copy(alpha = 0.20f),
+            borderWidth = strokeWidth,
+            selectedBorderWidth = strokeWidth,
+        )
+    }
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -59,14 +79,14 @@ fun LitHubFilterChip(
         trailingIcon = trailingIcon,
         shape = shape,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = colorScheme.surfaceContainerLowest,
+            containerColor = extended.subtlePill,
             labelColor = colorScheme.onSurfaceVariant,
             iconColor = colorScheme.onSurfaceVariant,
             selectedContainerColor = colorScheme.primaryContainer,
             selectedLabelColor = colorScheme.primary,
             selectedLeadingIconColor = colorScheme.primary,
             selectedTrailingIconColor = colorScheme.primary,
-            disabledContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.5f),
+            disabledContainerColor = extended.subtlePill.copy(alpha = 0.5f),
             disabledLabelColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             disabledLeadingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
             disabledTrailingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
@@ -79,23 +99,14 @@ fun LitHubFilterChip(
             draggedElevation = 0.dp,
             disabledElevation = 0.dp,
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
-            selected = selected,
-            borderColor = colorScheme.outlineVariant,
-            selectedBorderColor = colorScheme.primary.copy(alpha = 0.30f),
-            disabledBorderColor = colorScheme.outlineVariant.copy(alpha = 0.5f),
-            disabledSelectedBorderColor = colorScheme.primary.copy(alpha = 0.20f),
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.dp,
-        ),
+        border = chipBorder,
         interactionSource = interactionSource,
     )
 }
 
 /**
- * Unified Things 3 × MD3E outlined text field with `8.dp` corners, `outlineVariant` unfocused
- * hairline border, `primary` focused border, and crisp `surfaceContainerLowest` fill.
+ * Unified flat outlined text field with `0.dp` corners, quiet recessed `codeWell` fill,
+ * and borders shown on focus, error, or [ThemeContrast.MEDIUM] / [ThemeContrast.HIGH].
  */
 @Composable
 fun LitHubOutlinedTextField(
@@ -124,6 +135,12 @@ fun LitHubOutlinedTextField(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    val unfocusedBorder = if (contrast == ThemeContrast.STANDARD) {
+        Color.Transparent
+    } else {
+        extended.cardBorder
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -148,13 +165,13 @@ fun LitHubOutlinedTextField(
         interactionSource = interactionSource,
         shape = shape,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = colorScheme.surfaceContainerLowest,
-            disabledContainerColor = colorScheme.surfaceContainerLow,
-            errorContainerColor = colorScheme.surfaceContainerLowest,
+            focusedContainerColor = extended.codeWell,
+            unfocusedContainerColor = extended.codeWell,
+            disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
+            errorContainerColor = extended.codeWell,
             focusedBorderColor = colorScheme.primary,
-            unfocusedBorderColor = colorScheme.outlineVariant,
-            disabledBorderColor = colorScheme.outlineVariant.copy(alpha = 0.5f),
+            unfocusedBorderColor = unfocusedBorder,
+            disabledBorderColor = unfocusedBorder.copy(alpha = 0.5f),
             errorBorderColor = extended.coral,
             focusedTextColor = colorScheme.onSurface,
             unfocusedTextColor = colorScheme.onSurface,

@@ -366,7 +366,7 @@ fun SearchCodeScreen(
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .clickable(onClick = exitSearchMode)
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
                             )
@@ -774,7 +774,7 @@ private fun SearchInputBar(
             .heightIn(min = 48.dp),
         shape = LitHubPillShape,
         color = extended.surfaceInset,
-        border = BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor),
+        border = if (isFocused) BorderStroke(1.dp, borderColor) else null,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -865,20 +865,13 @@ private fun SearchSuggestionsStrip(
         items(suggestions, key = { it.id }, contentType = { "search_suggestion" }) { suggestion ->
             Surface(
                 onClick = { onSelectSuggestion(suggestion) },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = if (suggestion.isQualifierKey) {
                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 } else {
                     extended.cardSurface
                 },
-                border = BorderStroke(
-                    width = 0.5.dp,
-                    color = if (suggestion.isQualifierKey) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                    } else {
-                        extended.cardBorder
-                    },
-                ),
+                border = null,
                 modifier = Modifier.height(34.dp),
             ) {
                 Row(
@@ -928,7 +921,6 @@ private fun ParsedQualifiersStrip(
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                 modifier = Modifier.height(30.dp),
             ) {
                 Row(
@@ -1000,9 +992,8 @@ private fun DirectJumpBanner(
                 onOpenUser(userTarget)
             }
         },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(0.dp),
         color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1121,7 +1112,6 @@ private fun ScopeFilterRow(
                 }
             }
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -1167,7 +1157,6 @@ private fun FilterOptionPill(
         onClick = onClick,
         shape = CircleShape,
         color = bg,
-        border = BorderStroke(0.5.dp, borderColor),
         modifier = modifier.height(34.dp),
     ) {
         Row(
@@ -1397,7 +1386,7 @@ private fun SearchFocusPane(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(0.dp))
                                 .clickable(onClick = onClearHistory)
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -1459,9 +1448,6 @@ private fun SearchFocusPane(
                                 )
                             }
                         }
-                        if (index < visibleHistory.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 46.dp)
-                        }
                     }
                 }
             }
@@ -1487,9 +1473,8 @@ private fun SearchFocusPane(
                 ) { (label, insert) ->
                     Surface(
                         onClick = { onSelectQualifier(insert) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(0.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                         modifier = Modifier.height(34.dp),
                     ) {
                         Box(
@@ -1542,7 +1527,7 @@ private fun SearchFocusPane(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                         ) {
                             Text(
@@ -1603,9 +1588,6 @@ private fun SearchFocusPane(
                             tint = extended.textTertiary,
                         )
                     }
-                    if (index < specs.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp)
-                    }
                 }
             }
         }
@@ -1630,8 +1612,6 @@ private fun ExploreTopicCard(
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
-        } else if (minimalistUi) {
-            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             extended.cardSurface
         },
@@ -1670,9 +1650,9 @@ private fun ExploreTopicCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(0.dp),
         color = containerColor,
-        border = BorderStroke(if (selected) 1.dp else 0.5.dp, borderColor),
+        border = if (selected) BorderStroke(1.dp, borderColor) else null,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
         modifier = modifier
@@ -1828,14 +1808,13 @@ private fun ExploreTopicPickerSheet(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .padding(end = 8.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(0.dp))
                                         .clickable { onSelectTopic(null) }
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -1853,9 +1832,8 @@ private fun ExploreTopicPickerSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = extended.surfaceInset,
-                    border = BorderStroke(0.5.dp, extended.cardBorder),
                 ) {
                     Row(
                         modifier = Modifier
@@ -2023,7 +2001,6 @@ private fun ExploreTopicPickerSheet(
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                                LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
                             }
                         }
 
@@ -2127,7 +2104,7 @@ private fun ExploreTopicPickerSheet(
                                     }
                                 }
                                 if (index < topics.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 62.dp, endIndent = 20.dp)
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                             }
                         }
@@ -2207,7 +2184,7 @@ private fun ExploreDiscoveryFeed(
                 trailing = {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .clickable(onClick = onOpenAllTopics)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2291,7 +2268,7 @@ private fun ExploreDiscoveryFeed(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(0.dp))
                                     .clickable { onSelectTopic(null) }
                                     .padding(horizontal = 6.dp, vertical = 3.dp),
                             )
@@ -2391,14 +2368,18 @@ private fun ExploreDiscoveryFeed(
                     key = { _, repo -> "trending:${repo.id}" },
                     contentType = { _, _ -> "trending-repo-row" },
                 ) { index, repo ->
-                    Column(modifier = Modifier.animateItem()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
                         RepoResultCard(
                             repo = repo,
                             onClick = { onOpenRepo(repo.owner, repo.name) },
                             onOwnerClick = { onUserClick(repo.owner) },
                         )
                         if (index < trendingRepos.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 16.dp)
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
                     }
                 }
@@ -2481,18 +2462,19 @@ private fun ActiveSearchResultsPane(
                                     key = { _, repo -> "repo:${repo.id}" },
                                     contentType = { _, _ -> "repo-row" },
                                 ) { index, repo ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         RepoResultCard(
                                             repo = repo,
                                             onClick = { onOpenRepo(repo.owner, repo.name) },
                                             onOwnerClick = { onUserClick(repo.owner) },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.repos.lastIndex) 16.dp else 0.dp,
-                                        )
+                                        if (index < uiState.repos.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2541,17 +2523,18 @@ private fun ActiveSearchResultsPane(
                                     key = { _, user -> "user:${user.login}" },
                                     contentType = { _, _ -> "user-row" },
                                 ) { index, user ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         UserResultCard(
                                             user = user,
                                             onClick = { onUserClick(user.login) },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.users.lastIndex) 68.dp else 0.dp,
-                                        )
+                                        if (index < uiState.users.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2586,17 +2569,18 @@ private fun ActiveSearchResultsPane(
                                     key = { _, issue -> issue.id },
                                     contentType = { _, _ -> "issue-row" },
                                 ) { index, issue ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         IssueResultCard(
                                             issue = issue,
                                             onClick = { onIssueClick(issue) },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.issues.lastIndex) 44.dp else 0.dp,
-                                        )
+                                        if (index < uiState.issues.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2631,17 +2615,18 @@ private fun ActiveSearchResultsPane(
                                     key = { _, pr -> pr.id },
                                     contentType = { _, _ -> "pr-row" },
                                 ) { index, pr ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         PrResultCard(
                                             pr = pr,
                                             onClick = { onOpenPr(pr.repoFullName, pr.number) },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.pullRequests.lastIndex) 44.dp else 0.dp,
-                                        )
+                                        if (index < uiState.pullRequests.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2676,10 +2661,11 @@ private fun ActiveSearchResultsPane(
                                     key = { _, match -> match.id },
                                     contentType = { _, _ -> "code-row" },
                                 ) { index, match ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         CodeMatchResultCard(
                                             match = match,
                                             onClick = {
@@ -2689,9 +2675,9 @@ private fun ActiveSearchResultsPane(
                                                 }
                                             },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.codeMatches.lastIndex) 16.dp else 0.dp,
-                                        )
+                                        if (index < uiState.codeMatches.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2726,17 +2712,18 @@ private fun ActiveSearchResultsPane(
                                     key = { _, commit -> "commit:${commit.repoFullName}@${commit.sha}" },
                                     contentType = { _, _ -> "commit-row" },
                                 ) { index, commit ->
-                                    Column(modifier = Modifier.animateItem()) {
-                                        if (index == 0) {
-                                            LitHubHairlineDivider()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
                                         CommitResultCard(
                                             commit = commit,
                                             onClick = { onOpenCommit(commit) },
                                         )
-                                        LitHubHairlineDivider(
-                                            startIndent = if (index < uiState.commits.lastIndex) 44.dp else 0.dp,
-                                        )
+                                        if (index < uiState.commits.lastIndex) {
+                                            LitHubHairlineDivider(startIndent = 44.dp, endIndent = 16.dp)
+                                        }
                                     }
                                 }
                                 paginationFooterItem(
@@ -2820,7 +2807,7 @@ private fun UserResultCard(
                 if (!LitHubTheme.zenMode.isMinimalistUiActive || user.type.equals("Organization", ignoreCase = true)) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(extended.surfaceInset)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
@@ -3065,7 +3052,7 @@ private fun CodeMatchResultCard(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .background(extended.surfaceInset)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
@@ -3083,7 +3070,7 @@ private fun CodeMatchResultCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(0.dp))
                     .background(extended.surfaceInset)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
@@ -3172,7 +3159,7 @@ private fun CommitResultCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(0.dp))
                         .background(extended.surfaceInset)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -3285,7 +3272,7 @@ private fun LazyListScope.paginationFooterItem(
                         )
                         Surface(
                             onClick = onLoadMore,
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(0.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.height(28.dp),
                         ) {

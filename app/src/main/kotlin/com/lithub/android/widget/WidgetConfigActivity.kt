@@ -252,7 +252,6 @@ private fun WidgetConfigScreen(
             shape = LitHubCardShape,
             color = extended.cardSurface,
             tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, extended.cardBorder),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -347,10 +346,11 @@ private fun RepoOptionCard(
         shape = LitHubCardShape,
         color = containerColor,
         tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 0.75.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else extended.cardBorder,
-        ),
+        border = if (isSelected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
         modifier = Modifier
             .fillMaxWidth()
             .clip(LitHubCardShape)

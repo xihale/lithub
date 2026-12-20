@@ -78,7 +78,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -99,26 +100,15 @@ fun SettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = LitHubCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            content = content,
-        )
-    }
+    LitHubGroupedCard(
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**
- * Subtle uppercase/editorial section label above a [SettingsGroupCard].
+ * Calm editorial section label above a [SettingsGroupCard],
+ * visually aligned with [com.lithub.android.core.designsystem.component.LitHubSectionHeader].
  */
 @Composable
 fun SettingsGroupLabel(
@@ -128,10 +118,13 @@ fun SettingsGroupLabel(
     val extended = LitHubTheme.extendedColors
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+        ),
         color = extended.textTertiary,
         maxLines = 1,
-        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
     )
 }
 
@@ -156,12 +149,12 @@ fun SettingsCategoryRow(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             modifier = Modifier.size(38.dp),
-            shape = RoundedCornerShape(11.dp),
+            shape = RoundedCornerShape(0.dp),
             color = iconContainerColor,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -196,7 +189,7 @@ fun SettingsCategoryRow(
         if (!badgeText.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             ) {
                 Text(
@@ -505,7 +498,7 @@ fun <T> SettingsSegmentedRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(0.dp))
             .background(extended.segmentedTrack)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -531,7 +524,7 @@ fun <T> SettingsSegmentedRow(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = bgColor,
                 border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
                 shadowElevation = 0.dp,
@@ -573,13 +566,15 @@ fun SettingsMagneticDurationSliderRow(
     val previewStop = stops[previewIndex.coerceIn(0, stops.lastIndex)]
 
     Column(modifier = modifier.fillMaxWidth()) {
-        if (showTopDivider) {
-            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (showTopDivider) 14.dp else 12.dp,
+                    bottom = 12.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(

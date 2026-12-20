@@ -566,7 +566,6 @@ fun RepoDiscussionsSheet(
                             runCatching { uriHandler.openUri(url) }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
@@ -763,7 +762,6 @@ private fun DiscussionsListBody(
                     )
                 }
             }
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
         when {
@@ -800,7 +798,7 @@ private fun DiscussionsListBody(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                 ) {
                     items(
                         items = uiState.discussions,
@@ -811,7 +809,7 @@ private fun DiscussionsListBody(
                             discussion = discussion,
                             onClick = { onOpenDiscussion(discussion.number) },
                         )
-                        LitHubHairlineDivider()
+                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                     }
                 }
             }
@@ -1093,7 +1091,7 @@ private fun DiscussionDetailBody(
                                 onToggleAnswer = { onToggleMarkAsAnswer(comment) },
                                 onLinkClick = onLinkClick,
                             )
-                            LitHubHairlineDivider()
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
                     }
                 }
@@ -1385,16 +1383,13 @@ private fun DiscussionCommentItem(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                comment.replies.forEachIndexed { index, reply ->
+                comment.replies.forEach { reply ->
                     DiscussionReplyItem(
                         owner = owner,
                         repo = repo,
                         reply = reply,
                         onLinkClick = onLinkClick,
                     )
-                    if (index < comment.replies.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                    }
                 }
             }
         }

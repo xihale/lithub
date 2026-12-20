@@ -277,13 +277,9 @@ private fun TrackedWidgetConfigScreen(
                         color = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
+                            LitHubTheme.extendedColors.cardSurface
                         },
-                        border = if (selected) {
-                            null
-                        } else {
-                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                        },
+                        border = null,
                     ) {
                         Text(
                             text = when (kind) {
@@ -379,14 +375,11 @@ private fun TrackedWidgetConfigScreen(
                                     extended.cardSurface
                                 },
                                 tonalElevation = 0.dp,
-                                border = BorderStroke(
-                                    width = if (checked) 1.5.dp else 0.75.dp,
-                                    color = if (checked) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.cardBorder
-                                    },
-                                ),
+                                border = if (checked) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(LitHubCardShape)

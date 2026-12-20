@@ -17,7 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
-private val LabelChipShape = RoundedCornerShape(4.dp)
+private val LabelChipShape = RoundedCornerShape(0.dp)
 
 /**
  * GitHub issue/PR label micro-tag that automatically computes a crisp, WCAG-safe

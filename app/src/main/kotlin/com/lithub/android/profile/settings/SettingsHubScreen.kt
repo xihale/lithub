@@ -1,7 +1,6 @@
 package com.lithub.android.profile.settings
 
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lithub.android.BuildConfig
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -128,7 +128,7 @@ fun SettingsHubScreen(
                     SettingsGroupCard {
                         group.categories.forEachIndexed { index, category ->
                             if (index > 0) {
-                                LitHubHairlineDivider(startIndent = 66.dp, endIndent = 14.dp)
+                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                             val visual = categoryVisuals(category)
                             val rowTitle = if (category == SettingsCategory.WIDGETS) {
@@ -184,19 +184,14 @@ private fun SettingsAccountBanner(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, extended.hairline),
+    LitHubGroupedCard(
+        modifier = Modifier.padding(vertical = 4.dp),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LitHubAvatar(
@@ -235,7 +230,7 @@ private fun SettingsAccountBanner(
             }
             if (accountCount > 1) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(

@@ -131,8 +131,7 @@ internal fun WidgetConfigScaffold(
             // Live preview header + Light/Dark toggle
             Surface(
                 shape = LitHubCardShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = LitHubTheme.extendedColors.cardSurface,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -193,11 +192,7 @@ private fun PreviewThemeToggleChip(
         } else {
             MaterialTheme.colorScheme.surface
         },
-        border = if (selected) {
-            null
-        } else {
-            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-        },
+        border = null,
     ) {
         Text(
             text = label,
@@ -245,10 +240,11 @@ internal fun WidgetConfigChoiceCard(
             extended.cardSurface
         },
         tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 0.75.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else extended.cardBorder,
-        ),
+        border = if (isSelected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
         modifier = Modifier
             .fillMaxWidth()
             .clip(LitHubCardShape)

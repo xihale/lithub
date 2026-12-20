@@ -3,20 +3,21 @@ package com.lithub.android.core.designsystem.theme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 
-val LitHubCardShape = RoundedCornerShape(14.dp)
-val LitHubCodeShape = RoundedCornerShape(10.dp)
-val LitHubControlShape = RoundedCornerShape(8.dp)
-val LitHubMenuShape = RoundedCornerShape(14.dp)
-val LitHubDialogShape = RoundedCornerShape(14.dp)
-val LitHubSheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+val LitHubCardShape = RectangleShape
+val LitHubCodeShape = RectangleShape
+val LitHubControlShape = RectangleShape
+val LitHubMenuShape = RectangleShape
+val LitHubDialogShape = RectangleShape
+val LitHubSheetShape = RectangleShape
 val LitHubPillShape = CircleShape
 
 val LitHubShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp),
 )

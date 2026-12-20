@@ -564,7 +564,7 @@ fun RepoOverviewScreen(
                             RepoReadmeHeader(
                                 activeBranch = uiState.activeBranch,
                                 isLoading = uiState.isLoadingReadme,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
 
@@ -1663,7 +1663,7 @@ private fun RepoHeroCard(
             }
         }
 
-        // Full-bleed edge-to-edge 48.dp action strip: Star | Watch | Fork
+        // Full-width flat 48.dp action strip: Star | Watch | Fork
         val starContent by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
             animationSpec = LitHubMotion.ColorSpec,
@@ -1684,7 +1684,7 @@ private fun RepoHeroCard(
             label = "forkFg",
         )
 
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1749,7 +1749,7 @@ private fun RepoHeroCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
     }
 }
 
@@ -1855,7 +1855,7 @@ private fun RepoNavigationCard(
             },
             onClick = onCodeClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.IssueOpened,
@@ -1863,7 +1863,7 @@ private fun RepoNavigationCard(
             countText = if (repo.openIssuesCount > 0) formatCompactCount(repo.openIssuesCount) else null,
             onClick = onIssuesClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.GitPullRequest,
@@ -1871,14 +1871,14 @@ private fun RepoNavigationCard(
             countText = if (openPrsCount > 0) formatCompactCount(openPrsCount) else null,
             onClick = onPullRequestsClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Commit,
             title = "Commits",
             onClick = onCommitsClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         val activeCiDotColor = when (latestWorkflow?.status) {
             CheckStatus.FAILING -> extended.coral
@@ -1901,28 +1901,28 @@ private fun RepoNavigationCard(
             },
             onClick = onActionsClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.LocalOffer,
             title = "Releases",
             onClick = onReleasesClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.ChatBubbleOutline,
             title = "Discussions",
             onClick = onDiscussionsClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.ErrorOutline,
             title = "Security Alerts",
             onClick = onSecurityClick,
         )
-        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Group,
@@ -1930,14 +1930,14 @@ private fun RepoNavigationCard(
             onClick = onPeopleClick,
         )
         if (showSettings) {
-            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+            LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
             RepoNavRow(
                 icon = LitHubIcons.Settings,
                 title = "Settings",
                 onClick = onSettingsClick,
             )
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
     }
 }
 
@@ -2004,7 +2004,7 @@ private fun RepoReadmeHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -2037,6 +2037,5 @@ private fun RepoReadmeHeader(
                 )
             }
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }

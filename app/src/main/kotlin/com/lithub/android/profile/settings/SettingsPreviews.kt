@@ -193,7 +193,7 @@ fun SettingsSvgAdaptationPreviewCard(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(0.dp),
                 color = extended.segmentedTrack,
                 border = BorderStroke(0.5.dp, extended.hairline),
             ) {
@@ -227,7 +227,7 @@ fun SettingsSvgAdaptationPreviewCard(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(0.dp),
             color = canvasBg,
             border = BorderStroke(0.75.dp, canvasBorder),
         ) {
@@ -247,7 +247,6 @@ fun SettingsSvgAdaptationPreviewCard(
                     imageHeight = 88.dp,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LitHubHairlineDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -288,9 +287,9 @@ private fun PreviewSurfaceChip(
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(0.dp))
             .clickable(role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(0.dp),
         color = if (selected) extended.segmentedActive else Color.Transparent,
         border = if (selected) BorderStroke(0.5.dp, extended.hairline) else null,
     ) {
@@ -390,7 +389,7 @@ fun SettingsCodePreviewCard(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(0.dp),
             color = extended.codeWell,
             border = BorderStroke(0.5.dp, extended.hairline),
         ) {
@@ -495,17 +494,16 @@ fun ZenModePreviewCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(vertical = 4.dp),
         shape = LitHubCardShape,
-        color = scheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, scheme.outlineVariant),
+        color = extended.cardSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Header row: "Live preview" + status pill
@@ -521,7 +519,7 @@ fun ZenModePreviewCard(
                     maxLines = 1,
                 )
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = badgeContainer,
                 ) {
                     Text(
@@ -632,8 +630,6 @@ fun ZenModePreviewCard(
                 }
             }
 
-            LitHubHairlineDivider()
-
             // Row B: Miniature Inbox indicator
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -739,7 +735,7 @@ private fun ZenPreviewTag(
     contentColor: Color,
 ) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(0.dp),
         color = containerColor,
     ) {
         Text(

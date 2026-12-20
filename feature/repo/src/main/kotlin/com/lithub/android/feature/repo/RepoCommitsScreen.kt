@@ -220,7 +220,6 @@ internal fun RepoCommitsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
             if (selectedSha != null) {
                 val canComment = resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
                 val composerFocusRequester = remember(selectedSha) { FocusRequester() }
@@ -346,7 +345,7 @@ internal fun RepoCommitsScreen(
                                     },
                                 )
                                 if (index < state.commits.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 58.dp, endIndent = 0.dp)
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                             if (state.isLoadingMore) {
@@ -577,7 +576,6 @@ private fun CommitDetailDiffView(
                             )
                         }
                     }
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
 
                 if (detail.files.isEmpty()) {
@@ -619,9 +617,6 @@ private fun CommitDetailDiffView(
                                         isDark = extended.isDark,
                                         codeTheme = codeTheme,
                                     )
-                                    if (hunkIndex == diffFile.hunks.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                                    }
                                 }
                             }
                         }
@@ -749,7 +744,6 @@ private fun CommitDiffFileHeader(diffFile: DiffFile) {
                 )
             }
         }
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
     }
 }
 
@@ -920,7 +914,7 @@ private fun CommitDiffHunkBlock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(extended.codeWell)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -955,20 +949,12 @@ private fun CommitCommentRow(
     val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
     val author = comment.authorLogin.ifBlank { "ghost" }
 
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = LitHubCardShape,
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1026,7 +1012,6 @@ private fun CommitCommentRow(
                 Surface(
                     shape = LitHubControlShape,
                     color = extended.surfaceInset,
-                    border = BorderStroke(0.5.dp, extended.cardBorder),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1056,6 +1041,6 @@ private fun CommitCommentRow(
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
             )
-        }
     }
+    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 }

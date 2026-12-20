@@ -139,10 +139,10 @@ private const val BULLET_SECTION_SPLIT_THRESHOLD = 4_500
 private const val FALLBACK_SECTION_SPLIT_THRESHOLD = 6_000
 private val NoOpMarkdownAnimations: MarkdownAnimations =
     DefaultMarkdownAnimation(animateTextSize = { this })
-private val CopyButtonShape = RoundedCornerShape(6.dp)
-private val NestedCodeBlockShape = RoundedCornerShape(8.dp)
-private val TableScreenshotShape = RoundedCornerShape(4.dp)
-private val TableBadgeShape = RoundedCornerShape(3.dp)
+private val CopyButtonShape = RoundedCornerShape(0.dp)
+private val NestedCodeBlockShape = RoundedCornerShape(0.dp)
+private val TableScreenshotShape = RoundedCornerShape(0.dp)
+private val TableBadgeShape = RoundedCornerShape(0.dp)
 
 private data class MarkdownCacheKey(
     val markdown: String,
@@ -671,8 +671,8 @@ private val DetailsFooterShape = RoundedCornerShape(
     bottomStart = DetailsCardCornerRadius,
     bottomEnd = DetailsCardCornerRadius,
 )
-private val AlertCardShape = RoundedCornerShape(6.dp)
-private val CheckboxShape = RoundedCornerShape(4.dp)
+private val AlertCardShape = RoundedCornerShape(0.dp)
+private val CheckboxShape = RoundedCornerShape(0.dp)
 
 private fun Modifier.drawDetailsAncestorChrome(
     startPadding: Dp,
@@ -932,7 +932,7 @@ private fun MarkdownDetailsHeader(
                     },
                     modifier = Modifier
                         .size(16.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .clip(RoundedCornerShape(0.dp)),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
@@ -2659,7 +2659,7 @@ private data class MarkdownBlockImageSpec(
     val sizeHint: MarkdownImageSizeHint? = null,
 )
 
-private val BlockImageShape = RoundedCornerShape(8.dp)
+private val BlockImageShape = RoundedCornerShape(0.dp)
 
 private fun isLikelyBadgeUrl(url: String): Boolean {
     val lower = url.lowercase()

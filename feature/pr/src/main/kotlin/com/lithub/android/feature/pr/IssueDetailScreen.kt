@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -398,7 +397,6 @@ fun IssueDetailScreen(
                                 IssueCommentCard(
                                     comment = comment,
                                     issueAuthor = issue.author,
-                                    showDivider = index < issue.comments.lastIndex,
                                     canEditOrDelete = canEditOrDelete,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
@@ -412,6 +410,9 @@ fun IssueDetailScreen(
                                         viewModel.toggleCommentReaction(comment, apiContent)
                                     },
                                 )
+                                if (index < issue.comments.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                }
                             }
                         }
                     }
@@ -783,10 +784,6 @@ private fun IssueHeaderCard(
                 )
             }
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.cardBorder,
-        )
     }
 }
 
@@ -796,24 +793,16 @@ private fun IssueBodyReactionsFooter(
     userReactedContents: Set<String>,
     onReact: (String) -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-        ) {
-            CommentReactionBar(
-                reactions = reactionCounts,
-                viewerReactions = userReactedContents,
-                onToggleReaction = onReact,
-                onReply = null,
-            )
-        }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = extended.cardBorder,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+    ) {
+        CommentReactionBar(
+            reactions = reactionCounts,
+            viewerReactions = userReactedContents,
+            onToggleReaction = onReact,
+            onReply = null,
         )
     }
 }
@@ -822,7 +811,6 @@ private fun IssueBodyReactionsFooter(
 private fun IssueCommentCard(
     comment: TimelineComment,
     issueAuthor: String,
-    showDivider: Boolean,
     canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
@@ -855,7 +843,7 @@ private fun IssueCommentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 10.dp),
+                .padding(top = 14.dp, bottom = 12.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -891,16 +879,8 @@ private fun IssueCommentCard(
                             color = if (isHighlightedRole) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                             } else {
-                                extended.surfaceInset
+                                extended.subtlePill
                             },
-                            border = BorderStroke(
-                                width = 0.5.dp,
-                                color = if (isHighlightedRole) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                } else {
-                                    extended.cardBorder
-                                },
-                            ),
                         ) {
                             Text(
                                 text = roleLabel,
@@ -956,13 +936,6 @@ private fun IssueCommentCard(
                     onReply = onReplyClick,
                 )
             }
-        }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                thickness = 0.5.dp,
-                color = extended.cardBorder,
-            )
         }
     }
 }
@@ -1057,7 +1030,6 @@ private fun EditIssueBottomSheet(
                             }
                         },
                     )
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
                 }
             },
         ) { innerPadding ->
