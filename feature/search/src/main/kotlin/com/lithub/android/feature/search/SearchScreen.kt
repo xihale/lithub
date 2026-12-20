@@ -1955,7 +1955,24 @@ private fun ExploreTopicPickerSheet(
                         }
                     }
                     else -> {
+                        val topicsListState = rememberLazyListState()
+                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore) {
+                            if (!hasMore || isLoadingMore || topics.isEmpty()) return@LaunchedEffect
+                            snapshotFlow {
+                                val layoutInfo = topicsListState.layoutInfo
+                                val totalItems = layoutInfo.totalItemsCount
+                                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearBottom ->
+                                    if (nearBottom) {
+                                        onLoadMore()
+                                    }
+                                }
+                        }
                         LazyColumn(
+                            state = topicsListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -2121,7 +2138,7 @@ private fun ExploreTopicPickerSheet(
                             }
                         }
 
-                        if (hasMore) {
+                        if (isLoadingMore) {
                             item(key = "sheet-load-more") {
                                 Box(
                                     modifier = Modifier
@@ -2129,29 +2146,11 @@ private fun ExploreTopicPickerSheet(
                                         .padding(vertical = 12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (isLoadingMore) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    } else {
-                                        Surface(
-                                            onClick = onLoadMore,
-                                            shape = CircleShape,
-                                            color = extended.surfaceInset,
-                                            border = BorderStroke(0.5.dp, extended.cardBorder),
-                                        ) {
-                                            Text(
-                                                text = "Load more topics",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                            )
-                                        }
-                                    }
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
                             }
                         }
@@ -3248,7 +3247,7 @@ private fun LazyListScope.paginationFooterItem(
     pagination: ScopePaginationState,
     onLoadMore: () -> Unit,
 ) {
-    if (!pagination.isLoadingMore && !pagination.hasNextPage && pagination.loadMoreError == null) {
+    if (!pagination.isLoadingMore && pagination.loadMoreError == null) {
         return
     }
     item(key = "pagination-footer", contentType = "pagination-footer") {
@@ -3306,25 +3305,6 @@ private fun LazyListScope.paginationFooterItem(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                        }
-                    }
-                }
-                pagination.hasNextPage -> {
-                    Surface(
-                        onClick = onLoadMore,
-                        shape = RoundedCornerShape(4.dp),
-                        color = extended.surfaceInset,
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Load more",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         }
                     }
                 }

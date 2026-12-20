@@ -272,42 +272,15 @@ internal fun CollapsibleLitHubMarkdown(
     onLinkClick: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
 ) {
-    val isLong = markdown.length > COLLAPSIBLE_COMMENT_BODY_THRESHOLD
-    var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
-    val displayedMarkdown = remember(markdown, isLong, expanded) {
-        if (!isLong || expanded) {
-            markdown
-        } else {
-            val cutoff = markdown.lastIndexOf('\n', COLLAPSIBLE_COMMENT_BODY_THRESHOLD)
-                .takeIf { it > COLLAPSIBLE_COMMENT_BODY_THRESHOLD / 2 }
-                ?: COLLAPSIBLE_COMMENT_BODY_THRESHOLD
-            markdown.substring(0, cutoff).trimEnd() + "\n…"
-        }
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        LitHubMarkdown(
-            markdown = displayedMarkdown,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            contentHorizontalPadding = contentHorizontalPadding,
-            onLinkClick = onLinkClick,
-            onUserClick = onUserClick,
-        )
-        if (isLong) {
-            TextButton(
-                onClick = { expanded = !expanded },
-                contentPadding = PaddingValues(horizontal = contentHorizontalPadding, vertical = 2.dp),
-                modifier = Modifier.padding(top = 2.dp),
-            ) {
-                Text(
-                    text = if (expanded) "Show less" else "Show more",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
+    LitHubMarkdown(
+        markdown = markdown,
+        modifier = modifier.fillMaxWidth(),
+        baseRawImageUrl = baseRawImageUrl,
+        baseWebUrl = baseWebUrl,
+        contentHorizontalPadding = contentHorizontalPadding,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
+    )
 }
 
 internal fun LazyListScope.prMarkdownWithSuggestionsItems(

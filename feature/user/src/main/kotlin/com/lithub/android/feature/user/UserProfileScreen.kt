@@ -126,6 +126,68 @@ fun UserProfileScreen(
             }
     }
 
+    LaunchedEffect(
+        listState,
+        uiState.selectedTab,
+        uiState.repos.size,
+        uiState.hasMoreRepos,
+        uiState.isLoadingRepos,
+        uiState.isLoadingMoreRepos,
+    ) {
+        if (
+            uiState.selectedTab != UserProfileTab.REPOSITORIES ||
+            !uiState.hasMoreRepos ||
+            uiState.isLoadingRepos ||
+            uiState.isLoadingMoreRepos ||
+            uiState.repos.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    viewModel.loadMoreRepos()
+                }
+            }
+    }
+
+    LaunchedEffect(
+        listState,
+        uiState.selectedTab,
+        uiState.orgMembers.size,
+        uiState.hasMoreOrgMembers,
+        uiState.isLoadingOrgMembers,
+        uiState.isLoadingMoreOrgMembers,
+    ) {
+        if (
+            uiState.selectedTab != UserProfileTab.MEMBERS ||
+            !uiState.hasMoreOrgMembers ||
+            uiState.isLoadingOrgMembers ||
+            uiState.isLoadingMoreOrgMembers ||
+            uiState.orgMembers.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
+        }
+            .distinctUntilChanged()
+            .collect { nearBottom ->
+                if (nearBottom) {
+                    viewModel.loadMoreOrgMembers()
+                }
+            }
+    }
+
     val showTopBarTitle by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= 120

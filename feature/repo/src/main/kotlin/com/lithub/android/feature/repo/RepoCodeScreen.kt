@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -1580,7 +1582,35 @@ private fun FileCommitHistorySheet(
                     )
                 }
                 else -> {
+                    val historyListState = rememberLazyListState()
+                    LaunchedEffect(
+                        historyListState,
+                        state.fileHistoryCommits.size,
+                        state.fileHistoryHasMore,
+                        state.isLoadingFileHistory,
+                        state.isLoadingMoreFileHistory,
+                    ) {
+                        if (
+                            !state.fileHistoryHasMore ||
+                            state.isLoadingFileHistory ||
+                            state.isLoadingMoreFileHistory ||
+                            state.fileHistoryCommits.isEmpty()
+                        ) {
+                            return@LaunchedEffect
+                        }
+                        snapshotFlow {
+                            val lastVisible = historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            lastVisible >= (state.fileHistoryCommits.size - 4).coerceAtLeast(0)
+                        }
+                            .distinctUntilChanged()
+                            .collect { nearBottom ->
+                                if (nearBottom) {
+                                    onLoadMore()
+                                }
+                            }
+                    }
                     LazyColumn(
+                        state = historyListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -1599,7 +1629,7 @@ private fun FileCommitHistorySheet(
                                 LitHubHairlineDivider(startIndent = 56.dp, endIndent = 0.dp)
                             }
                         }
-                        if (state.fileHistoryHasMore) {
+                        if (state.isLoadingMoreFileHistory) {
                             item(key = "load_more_file_history") {
                                 Box(
                                     modifier = Modifier
@@ -1607,18 +1637,19 @@ private fun FileCommitHistorySheet(
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    OutlinedButton(
-                                        onClick = onLoadMore,
-                                        enabled = !state.isLoadingMoreFileHistory,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        if (state.isLoadingMoreFileHistory) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        Text("Load more commits")
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = "Loading more…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }

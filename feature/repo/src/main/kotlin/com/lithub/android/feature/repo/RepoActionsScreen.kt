@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +86,7 @@ import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.model.WorkflowSummary
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 // --- 6. Actions / Workflow Runs Sheet ---
@@ -101,6 +104,7 @@ internal fun RepoActionsScreen(
     canManageActions: Boolean,
     state: RepoActionsSheetState,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenRun: (WorkflowRunItem) -> Unit,
     onOpenJobLogs: (WorkflowJobItem) -> Unit,
     onRetryJobs: () -> Unit,
@@ -515,7 +519,30 @@ internal fun RepoActionsScreen(
                                 )
                             }
                             else -> {
+                                val runsListState = rememberLazyListState()
+                                LaunchedEffect(
+                                    runsListState,
+                                    state.runs.size,
+                                    state.hasMore,
+                                    state.isLoading,
+                                    state.isLoadingMore,
+                                ) {
+                                    if (!state.hasMore || state.isLoading || state.isLoadingMore || state.runs.isEmpty()) {
+                                        return@LaunchedEffect
+                                    }
+                                    snapshotFlow {
+                                        val lastVisible = runsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                        lastVisible >= (state.runs.size - 4).coerceAtLeast(0)
+                                    }
+                                        .distinctUntilChanged()
+                                        .collect { nearBottom ->
+                                            if (nearBottom) {
+                                                onLoadMore()
+                                            }
+                                        }
+                                }
                                 LazyColumn(
+                                    state = runsListState,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
@@ -539,6 +566,31 @@ internal fun RepoActionsScreen(
                                         )
                                         if (index < state.runs.lastIndex) {
                                             LitHubHairlineDivider(startIndent = 46.dp, endIndent = 0.dp)
+                                        }
+                                    }
+                                    if (state.isLoadingMore) {
+                                        item(key = "runs_loading_more") {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(16.dp),
+                                                        strokeWidth = 2.dp,
+                                                    )
+                                                    Text(
+                                                        text = "Loading more…",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

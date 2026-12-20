@@ -1643,6 +1643,7 @@ internal fun RepoIssuesScreen(
     onSortOptionChange: (RepoIssueSort) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenIssue: (Int) -> Unit,
     onOpenComposer: () -> Unit,
     onDismissComposer: () -> Unit,
@@ -1807,7 +1808,30 @@ internal fun RepoIssuesScreen(
                     }
                 }
                 else -> {
+                    val issuesListState = rememberLazyListState()
+                    LaunchedEffect(
+                        issuesListState,
+                        state.issues.size,
+                        state.hasMore,
+                        state.isLoading,
+                        state.isLoadingMore,
+                    ) {
+                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.issues.isEmpty()) {
+                            return@LaunchedEffect
+                        }
+                        snapshotFlow {
+                            val lastVisible = issuesListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            lastVisible >= (state.issues.size - 4).coerceAtLeast(0)
+                        }
+                            .distinctUntilChanged()
+                            .collect { nearBottom ->
+                                if (nearBottom) {
+                                    onLoadMore()
+                                }
+                            }
+                    }
                     LazyColumn(
+                        state = issuesListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -1825,6 +1849,31 @@ internal fun RepoIssuesScreen(
                             )
                             if (index < state.issues.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 42.dp, endIndent = 0.dp)
+                            }
+                        }
+                        if (state.isLoadingMore) {
+                            item(key = "issues_loading_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = "Loading more…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -2107,6 +2156,7 @@ internal fun RepoPullRequestsScreen(
     onSortOptionChange: (RepoIssueSort) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
     onOpenComposer: () -> Unit,
     onDismissComposer: () -> Unit,
@@ -2272,7 +2322,30 @@ internal fun RepoPullRequestsScreen(
                     }
                 }
                 else -> {
+                    val prsListState = rememberLazyListState()
+                    LaunchedEffect(
+                        prsListState,
+                        state.pullRequests.size,
+                        state.hasMore,
+                        state.isLoading,
+                        state.isLoadingMore,
+                    ) {
+                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.pullRequests.isEmpty()) {
+                            return@LaunchedEffect
+                        }
+                        snapshotFlow {
+                            val lastVisible = prsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            lastVisible >= (state.pullRequests.size - 4).coerceAtLeast(0)
+                        }
+                            .distinctUntilChanged()
+                            .collect { nearBottom ->
+                                if (nearBottom) {
+                                    onLoadMore()
+                                }
+                            }
+                    }
                     LazyColumn(
+                        state = prsListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -2294,6 +2367,31 @@ internal fun RepoPullRequestsScreen(
                             )
                             if (index < state.pullRequests.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 56.dp, endIndent = 0.dp)
+                            }
+                        }
+                        if (state.isLoadingMore) {
+                            item(key = "prs_loading_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = "Loading more…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -4258,6 +4356,7 @@ internal fun RepoForksScreen(
     state: RepoForksSheetState,
     onSelectSort: (RepoForksSort) -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onRepoClick: (owner: String, name: String) -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -4315,7 +4414,30 @@ internal fun RepoForksScreen(
                     )
                 }
                 else -> {
+                    val forksListState = rememberLazyListState()
+                    LaunchedEffect(
+                        forksListState,
+                        state.forks.size,
+                        state.hasMore,
+                        state.isLoading,
+                        state.isLoadingMore,
+                    ) {
+                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.forks.isEmpty()) {
+                            return@LaunchedEffect
+                        }
+                        snapshotFlow {
+                            val lastVisible = forksListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            lastVisible >= (state.forks.size - 4).coerceAtLeast(0)
+                        }
+                            .distinctUntilChanged()
+                            .collect { nearBottom ->
+                                if (nearBottom) {
+                                    onLoadMore()
+                                }
+                            }
+                    }
                     LazyColumn(
+                        state = forksListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -4340,6 +4462,31 @@ internal fun RepoForksScreen(
                             )
                             if (index < state.forks.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
+                            }
+                        }
+                        if (state.isLoadingMore) {
+                            item(key = "forks_loading_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = "Loading more…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

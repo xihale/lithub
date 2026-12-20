@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,11 +48,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
@@ -1240,7 +1244,31 @@ internal fun SocialTabContent(
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
 
+        val socialListState = rememberLazyListState()
+        LaunchedEffect(
+            socialListState,
+            segment,
+            users.size,
+            hasMore,
+            isLoading,
+            isLoadingMore,
+        ) {
+            if (!hasMore || isLoading || isLoadingMore || users.isEmpty()) return@LaunchedEffect
+            snapshotFlow {
+                val layoutInfo = socialListState.layoutInfo
+                val totalItems = layoutInfo.totalItemsCount
+                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
+            }
+                .distinctUntilChanged()
+                .collect { nearBottom ->
+                    if (nearBottom) {
+                        onLoadMore()
+                    }
+                }
+        }
         LazyColumn(
+            state = socialListState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -1318,7 +1346,7 @@ internal fun LazyListScope.userListLoadMoreFooter(
     hasMore: Boolean,
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
-    showButton: Boolean = true,
+    showButton: Boolean = false,
 ) {
     if (!isLoadingMore && (!hasMore || !showButton)) return
     item(key = key, contentType = "load_more") {
@@ -1345,7 +1373,7 @@ internal fun LazyListScope.userListLoadMoreFooter(
                 }
             } else {
                 OutlinedButton(onClick = onLoadMore) {
-                    Text("Load more")
+                    Text("Retry")
                 }
             }
         }

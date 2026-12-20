@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +91,7 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -99,6 +103,7 @@ internal fun RepoCommitsScreen(
     activeBranch: String,
     state: RepoCommitsSheetState,
     onRetryCommits: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onSelectCommit: (String) -> Unit,
     onCloseCommitDetail: () -> Unit,
     onRetryCommitDetail: () -> Unit,
@@ -297,7 +302,30 @@ internal fun RepoCommitsScreen(
                         )
                     }
                     else -> {
+                        val commitsListState = rememberLazyListState()
+                        LaunchedEffect(
+                            commitsListState,
+                            state.commits.size,
+                            state.hasMore,
+                            state.isLoading,
+                            state.isLoadingMore,
+                        ) {
+                            if (!state.hasMore || state.isLoading || state.isLoadingMore || state.commits.isEmpty()) {
+                                return@LaunchedEffect
+                            }
+                            snapshotFlow {
+                                val lastVisible = commitsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                lastVisible >= (state.commits.size - 4).coerceAtLeast(0)
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearBottom ->
+                                    if (nearBottom) {
+                                        onLoadMore()
+                                    }
+                                }
+                        }
                         LazyColumn(
+                            state = commitsListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -318,6 +346,31 @@ internal fun RepoCommitsScreen(
                                 )
                                 if (index < state.commits.lastIndex) {
                                     LitHubHairlineDivider(startIndent = 58.dp, endIndent = 0.dp)
+                                }
+                            }
+                            if (state.isLoadingMore) {
+                                item(key = "commits_loading_more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Text(
+                                                text = "Loading more…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

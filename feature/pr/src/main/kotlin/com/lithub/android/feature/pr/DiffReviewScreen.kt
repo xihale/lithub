@@ -69,6 +69,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
@@ -307,6 +309,33 @@ fun DiffReviewScreen(
                             listState.scrollToItem(0)
                             scrollChromeState.show()
                         }
+                        LaunchedEffect(
+                            listState,
+                            uiState.selectedFileIndex,
+                            uiState.files.size,
+                            uiState.hasMoreFiles,
+                            uiState.isLoadingMoreFiles,
+                        ) {
+                            if (
+                                uiState.selectedFileIndex != uiState.files.lastIndex ||
+                                !uiState.hasMoreFiles ||
+                                uiState.isLoadingMoreFiles
+                            ) {
+                                return@LaunchedEffect
+                            }
+                            snapshotFlow {
+                                val layoutInfo = listState.layoutInfo
+                                val totalItems = layoutInfo.totalItemsCount
+                                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                totalItems > 0 && lastVisible >= (totalItems - 3).coerceAtLeast(0)
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearBottom ->
+                                    if (nearBottom) {
+                                        viewModel.loadMoreFiles()
+                                    }
+                                }
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -397,7 +426,7 @@ fun DiffReviewScreen(
 
                             if (
                                 uiState.selectedFileIndex == uiState.files.lastIndex &&
-                                (uiState.hasMoreFiles || uiState.isLoadingMoreFiles)
+                                uiState.isLoadingMoreFiles
                             ) {
                                 item(key = "diff-load-more-files-footer") {
                                     Box(
@@ -406,25 +435,19 @@ fun DiffReviewScreen(
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (uiState.isLoadingMoreFiles) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(16.dp),
-                                                    strokeWidth = 2.dp,
-                                                )
-                                                Text(
-                                                    text = "Loading more files…",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        } else {
-                                            OutlinedButton(onClick = { viewModel.loadMoreFiles() }) {
-                                                Text("Load more files (${uiState.totalFiles} loaded)")
-                                            }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Text(
+                                                text = "Loading more files…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                     }
                                 }
@@ -2225,7 +2248,30 @@ private fun FileTreeBottomSheet(
                 )
             }
 
+            val fileTreeListState = rememberLazyListState()
+            LaunchedEffect(
+                fileTreeListState,
+                files.size,
+                hasMoreFiles,
+                isLoadingMoreFiles,
+            ) {
+                if (!hasMoreFiles || isLoadingMoreFiles || files.isEmpty()) {
+                    return@LaunchedEffect
+                }
+                snapshotFlow {
+                    val lastVisible = fileTreeListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    lastVisible >= (files.size - 4).coerceAtLeast(0)
+                }
+                    .distinctUntilChanged()
+                    .collect { nearBottom ->
+                        if (nearBottom) {
+                            onLoadMoreFiles()
+                        }
+                    }
+            }
+
             LazyColumn(
+                state = fileTreeListState,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
@@ -2306,7 +2352,7 @@ private fun FileTreeBottomSheet(
                     }
                 }
 
-                if (hasMoreFiles || isLoadingMoreFiles) {
+                if (isLoadingMoreFiles) {
                     item(key = "file-tree-load-more") {
                         Box(
                             modifier = Modifier
@@ -2314,25 +2360,19 @@ private fun FileTreeBottomSheet(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (isLoadingMoreFiles) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Text(
-                                        text = "Loading more files…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            } else {
-                                OutlinedButton(onClick = onLoadMoreFiles) {
-                                    Text("Load more files")
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = "Loading more files…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

@@ -123,7 +123,6 @@ fun TodayScreen(
     val zenMode = LitHubTheme.zenMode
     var otherPrsExpanded by rememberSaveable { mutableStateOf(false) }
     var followingExpanded by rememberSaveable { mutableStateOf(false) }
-    var recentActivityExpanded by rememberSaveable { mutableStateOf(false) }
     val collapseFollowing = zenMode.isFocusFilteringActive || zenMode.isHideSocialMetricsActive
     val listState = rememberLazyListState()
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
@@ -642,11 +641,7 @@ fun TodayScreen(
                         }
                     }
                 } else if (uiState.recentActivity.isNotEmpty()) {
-                    val visibleRecentActivity = if (zenMode.isMinimalistUiActive && !recentActivityExpanded && uiState.recentActivity.size > 3) {
-                        uiState.recentActivity.take(3)
-                    } else {
-                        uiState.recentActivity
-                    }
+                    val visibleRecentActivity = uiState.recentActivity
                     item(key = "recent-activity-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "RECENT ACTIVITY",
@@ -696,23 +691,6 @@ fun TodayScreen(
                             )
                             if (index < visibleRecentActivity.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 56.dp)
-                            }
-                        }
-                    }
-                    if (zenMode.isMinimalistUiActive && uiState.recentActivity.size > 3) {
-                        item(key = "recent-activity-toggle", contentType = "activity-toggle") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { recentActivityExpanded = !recentActivityExpanded }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (recentActivityExpanded) "Show fewer" else "Show more",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
                             }
                         }
                     }
@@ -1009,28 +987,7 @@ private fun FollowingActivitySubpage(
                                             }
                                         }
                                     }
-                                    state.hasNextPage -> {
-                                        Surface(
-                                            onClick = onLoadMore,
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = extended.surfaceInset,
-                                            modifier = Modifier.height(32.dp),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.padding(horizontal = 16.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = "Load more",
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    else -> {
+                                    !state.hasNextPage -> {
                                         Text(
                                             text = "You're all caught up",
                                             style = MaterialTheme.typography.labelMedium,

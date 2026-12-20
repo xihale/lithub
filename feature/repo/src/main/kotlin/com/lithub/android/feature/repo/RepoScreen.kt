@@ -696,6 +696,7 @@ fun RepoOverviewScreen(
                                     onSortOptionChange = viewModel::setIssuesSortOption,
                                     onClearFilters = viewModel::clearIssuesFilters,
                                     onRetry = { viewModel.loadIssues() },
+                                    onLoadMore = viewModel::loadMoreIssues,
                                     onOpenIssue = { issueNumber ->
                                         viewModel.dismissIssuesSheet()
                                         onIssueClick(repo.owner, repo.name, issueNumber)
@@ -714,14 +715,6 @@ fun RepoOverviewScreen(
                                         }
                                     },
                                     onDismiss = viewModel::dismissIssuesSheet,
-                                )
-                            }
-                            if (!uiState.issuesSheet.isComposerOpen) {
-                                RepoPaginationFooterBar(
-                                    hasMore = uiState.issuesSheet.hasMore,
-                                    isLoadingMore = uiState.issuesSheet.isLoadingMore,
-                                    label = "Load more issues",
-                                    onLoadMore = viewModel::loadMoreIssues,
                                 )
                             }
                         }
@@ -749,6 +742,7 @@ fun RepoOverviewScreen(
                                     onSortOptionChange = viewModel::setPullRequestsSortOption,
                                     onClearFilters = viewModel::clearPullRequestsFilters,
                                     onRetry = { viewModel.loadPullRequests() },
+                                    onLoadMore = viewModel::loadMorePullRequests,
                                     onOpenPr = { repoFullName, prNumber ->
                                         viewModel.dismissPullRequestsSheet()
                                         onOpenPr(repoFullName, prNumber)
@@ -776,14 +770,6 @@ fun RepoOverviewScreen(
                                     onDismiss = viewModel::dismissPullRequestsSheet,
                                 )
                             }
-                            if (!uiState.pullRequestsSheet.isComposerOpen) {
-                                RepoPaginationFooterBar(
-                                    hasMore = uiState.pullRequestsSheet.hasMore,
-                                    isLoadingMore = uiState.pullRequestsSheet.isLoadingMore,
-                                    label = "Load more pull requests",
-                                    onLoadMore = viewModel::loadMorePullRequests,
-                                )
-                            }
                         }
                     }
                 }
@@ -799,6 +785,7 @@ fun RepoOverviewScreen(
                                     activeBranch = uiState.activeBranch,
                                     state = uiState.commitsSheet,
                                     onRetryCommits = { viewModel.loadCommits() },
+                                    onLoadMore = viewModel::loadMoreCommits,
                                     onSelectCommit = viewModel::openCommitDetail,
                                     onCloseCommitDetail = viewModel::closeCommitDetail,
                                     onRetryCommitDetail = {
@@ -815,14 +802,6 @@ fun RepoOverviewScreen(
                                         onUserClick(login)
                                     },
                                     onDismiss = viewModel::dismissCommitsSheet,
-                                )
-                            }
-                            if (uiState.commitsSheet.selectedCommitSha == null) {
-                                RepoPaginationFooterBar(
-                                    hasMore = uiState.commitsSheet.hasMore,
-                                    isLoadingMore = uiState.commitsSheet.isLoadingMore,
-                                    label = "Load more commits",
-                                    onLoadMore = viewModel::loadMoreCommits,
                                 )
                             }
                         }
@@ -843,6 +822,7 @@ fun RepoOverviewScreen(
                                     canManageActions = uiState.canManageActions,
                                     state = uiState.actionsSheet,
                                     onRetry = viewModel::loadWorkflowRuns,
+                                    onLoadMore = viewModel::loadMoreWorkflowRuns,
                                     onOpenRun = viewModel::openWorkflowRun,
                                     onOpenJobLogs = viewModel::openWorkflowJobLogs,
                                     onRetryJobs = viewModel::retryJobs,
@@ -930,14 +910,6 @@ fun RepoOverviewScreen(
                                         }
                                     },
                                     onNavigateUp = viewModel::navigateUpInActions,
-                                )
-                            }
-                            if (uiState.actionsSheet.selectedRun == null && !uiState.actionsSheet.isDispatchSheetOpen) {
-                                RepoPaginationFooterBar(
-                                    hasMore = uiState.actionsSheet.hasMore,
-                                    isLoadingMore = uiState.actionsSheet.isLoadingMore,
-                                    label = "Load more runs",
-                                    onLoadMore = viewModel::loadMoreWorkflowRuns,
                                 )
                             }
                         }
@@ -1085,17 +1057,12 @@ fun RepoOverviewScreen(
                                     state = uiState.forksSheet,
                                     onSelectSort = viewModel::selectForksSort,
                                     onRetry = { viewModel.loadForks() },
+                                    onLoadMore = viewModel::loadMoreForks,
                                     onRepoClick = onOpenRepo,
                                     onUserClick = onUserClick,
                                     onDismiss = viewModel::dismissForksSheet,
                                 )
                             }
-                            RepoPaginationFooterBar(
-                                hasMore = uiState.forksSheet.hasMore,
-                                isLoadingMore = uiState.forksSheet.isLoadingMore,
-                                label = "Load more forks",
-                                onLoadMore = viewModel::loadMoreForks,
-                            )
                         }
                     }
                 }
@@ -2048,50 +2015,5 @@ private fun RepoReadmeHeader(
             }
         }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-    }
-}
-
-@Composable
-private fun RepoPaginationFooterBar(
-    hasMore: Boolean,
-    isLoadingMore: Boolean,
-    label: String,
-    onLoadMore: () -> Unit,
-) {
-    if (!hasMore && !isLoadingMore) return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding(),
-    ) {
-        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isLoadingMore) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = "Loading more…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                OutlinedButton(onClick = onLoadMore) {
-                    Text(label)
-                }
-            }
-        }
     }
 }
