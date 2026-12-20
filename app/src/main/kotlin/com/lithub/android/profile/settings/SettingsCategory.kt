@@ -150,6 +150,10 @@ enum class SettingsCategory(
         title = "Appearance & Display",
         description = "Theme, Pure Black OLED, Dynamic Color, language, motion & haptics",
     ),
+    WIDGETS(
+        title = "Home Screen Widgets",
+        description = "Live-preview, refresh & add LitHub widgets to your home screen",
+    ),
     READING(
         title = "Reading & Markdown",
         description = "SVG dark mode, code theme, font size, word wrap & link handling",
@@ -192,6 +196,7 @@ enum class SettingsGroup(
         categories = listOf(
             SettingsCategory.ZEN,
             SettingsCategory.APPEARANCE,
+            SettingsCategory.WIDGETS,
             SettingsCategory.READING,
             SettingsCategory.ACCOUNTS,
         ),

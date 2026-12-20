@@ -510,11 +510,97 @@ interface UserPreferencesStore : AuthSessionStore {
         setViewerStarListsCacheJson(null)
         setRepoNodeIdsCacheJson(null)
     }
+    suspend fun clearTransientDataStoreCaches() {
+        clearStarListsCache()
+    }
+    suspend fun getMaintainedReposCache(accountKey: String): MaintainedReposCacheEntry? = null
+    suspend fun saveMaintainedReposCache(
+        accountKey: String,
+        repos: List<com.lithub.android.core.model.RepoSummary>,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+    suspend fun clearWidgetRepo(appWidgetId: Int) {
+        setWidgetRepo(appWidgetId, null)
+    }
+    suspend fun getWidgetSpotlightCache(appWidgetId: Int, accountKey: String): WidgetSpotlightCacheEntry? = null
+    suspend fun saveWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+        repo: com.lithub.android.core.model.RepoSummary,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+    fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> =
+        kotlinx.coroutines.flow.flowOf(null)
+    suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? = null
+    suspend fun saveCachedContributionCalendarEntry(
+        accountKey: String,
+        calendar: com.lithub.android.core.model.ContributionCalendar,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
     fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
         kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
     suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
     fun observePinnedRepoIds(): Flow<List<String>> = kotlinx.coroutines.flow.flowOf(emptyList())
     suspend fun setPinnedRepoIds(ids: List<String>) {}
+    fun observeTrackedFilter(): Flow<com.lithub.android.core.model.TrackedFilter> =
+        kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.TrackedFilter.ASSIGNED)
+    suspend fun setTrackedFilter(filter: com.lithub.android.core.model.TrackedFilter) {}
+    fun observeTrackedKind(): Flow<com.lithub.android.core.model.TrackedItemKind> =
+        kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.TrackedItemKind.ALL)
+    suspend fun setTrackedKind(kind: com.lithub.android.core.model.TrackedItemKind) {}
+    fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {}
+    fun observeCachedTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    fun observeCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+        accountKey: String? = null,
+    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> = observeCachedTrackedItems()
+    suspend fun getCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+        accountKey: String? = null,
+    ): TrackedItemsCacheEntry? = null
+    suspend fun saveCachedTrackedItems(items: List<com.lithub.android.core.model.TrackedItemSummary>) {}
+    suspend fun saveCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+        accountKey: String? = null,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+    val trackedWatchedReposFlow: Flow<List<String>>
+        get() = kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun getTrackedWatchedRepos(): List<String> = emptyList()
+    suspend fun saveTrackedWatchedRepos(repos: List<String>) {}
+    suspend fun getWidgetTrackedFilter(widgetId: Int): com.lithub.android.core.model.TrackedFilter? = null
+    suspend fun setWidgetTrackedFilter(widgetId: Int, filter: com.lithub.android.core.model.TrackedFilter?) {}
+    suspend fun getWidgetTrackedKind(widgetId: Int): com.lithub.android.core.model.TrackedItemKind? = null
+    suspend fun setWidgetTrackedKind(widgetId: Int, kind: com.lithub.android.core.model.TrackedItemKind?) {}
+    suspend fun getWidgetTrackedRepos(appWidgetId: Int): List<String>? = null
+    suspend fun saveWidgetTrackedRepos(appWidgetId: Int, repos: List<String>?) {}
+    suspend fun getWidgetTrackedCache(appWidgetId: Int): List<com.lithub.android.core.model.TrackedItemSummary> =
+        emptyList()
+    suspend fun getWidgetTrackedCache(appWidgetId: Int, accountKey: String): WidgetTrackedCacheEntry? = null
+    suspend fun saveWidgetTrackedCache(
+        appWidgetId: Int,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+    ) {}
+    suspend fun saveWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) {}
+    suspend fun clearWidgetTrackedConfig(appWidgetId: Int) {}
     fun observeZenModeConfig(): Flow<ZenModeConfig> =
         kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
     suspend fun setZenModeConfig(config: ZenModeConfig) {}
@@ -523,4 +609,113 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setZenMinimalistUi(enabled: Boolean) {}
     suspend fun setZenImmersiveReading(enabled: Boolean) {}
     suspend fun setZenFocusFiltering(enabled: Boolean) {}
+}
+
+data class MaintainedReposCacheEntry(
+    val accountKey: String,
+    val updatedAtEpochMs: Long,
+    val repos: List<com.lithub.android.core.model.RepoSummary>,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 10L * 60_000L
+    }
+}
+
+data class TrackedItemsCacheEntry(
+    val accountKey: String,
+    val filter: com.lithub.android.core.model.TrackedFilter,
+    val kind: com.lithub.android.core.model.TrackedItemKind,
+    val watchedReposKey: String,
+    val perPage: Int,
+    val updatedAtEpochMs: Long,
+    val items: List<com.lithub.android.core.model.TrackedItemSummary>,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 2L * 60_000L
+        const val MAX_PERSISTED_ENTRIES = 16
+    }
+}
+
+data class WidgetTrackedCacheEntry(
+    val accountKey: String,
+    val updatedAtEpochMs: Long,
+    val items: List<com.lithub.android.core.model.TrackedItemSummary>,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 15L * 60_000L
+    }
+}
+
+data class WidgetSpotlightCacheEntry(
+    val accountKey: String,
+    val updatedAtEpochMs: Long,
+    val repo: com.lithub.android.core.model.RepoSummary,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 30L * 60_000L
+    }
+}
+
+data class ContributionCalendarCacheEntry(
+    val accountKey: String,
+    val updatedAtEpochMs: Long,
+    val calendar: com.lithub.android.core.model.ContributionCalendar,
+) {
+    fun isFresh(ttlMs: Long = DEFAULT_TTL_MS, nowMs: Long = System.currentTimeMillis()): Boolean =
+        updatedAtEpochMs > 0L && (nowMs - updatedAtEpochMs) in 0L..ttlMs
+
+    companion object {
+        const val DEFAULT_TTL_MS = 60L * 60_000L
+    }
+}
+
+object CacheKeyBuilders {
+    fun normalizeWatchedRepos(repos: List<String>): List<String> =
+        repos.asSequence()
+            .map { it.trim() }
+            .filter { entry ->
+                val slash = entry.indexOf('/')
+                slash > 0 &&
+                    slash < entry.lastIndex &&
+                    entry.indexOf('/', slash + 1) == -1 &&
+                    entry.none(Char::isWhitespace)
+            }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .toList()
+
+    fun watchedReposHash(repos: List<String>): String {
+        val normalized = normalizeWatchedRepos(repos)
+            .map { it.lowercase(Locale.ROOT) }
+            .sorted()
+        if (normalized.isEmpty()) return "auto"
+        return normalized.joinToString(",").hashCode().toUInt().toString(16)
+    }
+
+    fun trackedItemsKey(
+        accountKey: String,
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+    ): String {
+        val acct = accountKey.trim().lowercase(Locale.ROOT).ifBlank { "default" }
+        val repoHash = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+            watchedReposHash(watchedRepos)
+        } else {
+            "none"
+        }
+        return "$acct|${filter.storageKey}|${kind.storageKey}|$repoHash|${perPage.coerceIn(1, 50)}"
+    }
 }

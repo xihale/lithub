@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:text="1,284"
             android:textColor="@color/widget_ink_primary"
-            android:textSize="15sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -43,122 +43,137 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Row 1 (5x16 fluid edge-to-edge grid) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="3dp"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:background="@drawable/widget_tile_l3" />
+    <!-- 7x15 grid matching live ContributionHeatmapWidget -->
+    <!-- Row 1 -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l2" />
     </LinearLayout>
 
     <!-- Row 2 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="3dp"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:background="@drawable/widget_tile_l2" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l4" />
     </LinearLayout>
 
     <!-- Row 3 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="3dp"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:background="@drawable/widget_tile_l4" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l3" />
     </LinearLayout>
 
     <!-- Row 4 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="3dp"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:background="@drawable/widget_tile_l3" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l1" />
     </LinearLayout>
 
     <!-- Row 5 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
-        <FrameLayout android:layout_width="0dp" android:layout_height="12dp" android:layout_weight="1" android:background="@drawable/widget_tile_l4" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l4" />
+    </LinearLayout>
+
+    <!-- Row 6 -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="3dp" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l2" />
+    </LinearLayout>
+
+    <!-- Row 7 -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l0" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l1" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l3" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l2" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:background="@drawable/widget_tile_l4" />
+        <FrameLayout android:layout_width="0dp" android:layout_height="9dp" android:layout_weight="1" android:background="@drawable/widget_tile_l4" />
     </LinearLayout>
 </LinearLayout>

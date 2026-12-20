@@ -34,6 +34,9 @@
     @retrofit2.http.* <methods>;
 }
 
+# Jetpack Glance ActionCallback reflection (R8 full mode)
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { public <init>(); }
+
 # Hilt / Dagger (Hilt ships consumer rules; keep ViewModel constructors for factory reflection)
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);

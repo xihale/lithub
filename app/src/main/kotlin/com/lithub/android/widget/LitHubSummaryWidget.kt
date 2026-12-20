@@ -38,6 +38,7 @@ import com.lithub.android.R
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.ThemeMode
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 
 private enum class FocusDotKind {
@@ -56,6 +57,7 @@ private data class SummaryFocusItem(
 
 private data class WidgetSummarySnapshot(
     val isSignedIn: Boolean = false,
+    val loadError: Boolean = false,
     val userLogin: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val totalFocusCount: Int = 0,
@@ -80,21 +82,24 @@ class LitHubSummaryWidget : GlanceAppWidget() {
     }
 
     private suspend fun loadSnapshot(context: Context): WidgetSummarySnapshot {
-        return runCatching {
+        var resolvedThemeMode = ThemeMode.SYSTEM
+        var resolvedSignedIn = false
+        return try {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 LitHubWidgetEntryPoint::class.java,
             )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
-            val themeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
+            resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
             val user = prefs.cachedUserFlow.firstOrNull()
             if (user == null || user.login.isBlank()) {
-                return@runCatching WidgetSummarySnapshot(
+                return WidgetSummarySnapshot(
                     isSignedIn = false,
-                    themeMode = themeMode,
+                    themeMode = resolvedThemeMode,
                 )
             }
+            resolvedSignedIn = true
 
             val notifications = repo.observeNotifications().firstOrNull().orEmpty()
             val unread = notifications.filter { it.isUnread && !it.isDone }
@@ -168,11 +173,19 @@ class LitHubSummaryWidget : GlanceAppWidget() {
             WidgetSummarySnapshot(
                 isSignedIn = true,
                 userLogin = user.login,
-                themeMode = themeMode,
+                themeMode = resolvedThemeMode,
                 totalFocusCount = unread.size + extraPrCount,
                 focusItems = items,
             )
-        }.getOrDefault(WidgetSummarySnapshot())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            WidgetSummarySnapshot(
+                isSignedIn = resolvedSignedIn,
+                loadError = true,
+                themeMode = resolvedThemeMode,
+            )
+        }
     }
 }
 
@@ -188,6 +201,14 @@ private fun LitHubSummaryContent(
     val openToday = actionStartActivity(tabIntent(context, "today"))
 
     EditorialWidgetCard(themeMode = snapshot.themeMode) {
+        if (snapshot.loadError && snapshot.focusItems.isEmpty()) {
+            EditorialErrorState(
+                context = context,
+                palette = palette,
+                onRetry = actionRunCallback<RefreshAllWidgetsAction>(),
+            )
+            return@EditorialWidgetCard
+        }
         if (!snapshot.isSignedIn) {
             EditorialSignedOutState(
                 context = context,
@@ -232,7 +253,7 @@ private fun LitHubSummaryContent(
             }
             Box(
                 modifier = GlanceModifier
-                    .padding(start = 6.dp)
+                    .size(34.dp)
                     .clickable(actionRunCallback<RefreshAllWidgetsAction>()),
                 contentAlignment = Alignment.Center,
             ) {

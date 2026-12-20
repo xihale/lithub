@@ -43,6 +43,7 @@ class SettingsFormattersAndStateTest {
             listOf(
                 SettingsCategory.ZEN,
                 SettingsCategory.APPEARANCE,
+                SettingsCategory.WIDGETS,
                 SettingsCategory.READING,
                 SettingsCategory.ACCOUNTS,
             ),

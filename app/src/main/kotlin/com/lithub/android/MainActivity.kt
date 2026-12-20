@@ -1285,6 +1285,7 @@ private fun LitHubAppShell(
                         TopLevelTab.TODAY -> TodayScreen(
                             onOpenRepo = onOpenRepo,
                             onOpenPr = onOpenPr,
+                            onOpenIssue = onOpenIssue,
                             onOpenSearch = onOpenSearch,
                             onUserClick = onOpenUser,
                         )

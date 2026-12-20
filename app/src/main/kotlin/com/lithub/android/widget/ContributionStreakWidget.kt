@@ -15,6 +15,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
@@ -31,14 +32,17 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.lithub.android.R
+import com.lithub.android.core.database.ContributionCalendarCacheEntry
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.ThemeMode
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 
 private data class StreakWidgetSnapshot(
     val isSignedIn: Boolean = false,
+    val loadError: Boolean = false,
     val userLogin: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val currentStreak: Int = 0,
@@ -63,28 +67,40 @@ class ContributionStreakWidget : GlanceAppWidget() {
     }
 
     private suspend fun loadSnapshot(context: Context): StreakWidgetSnapshot {
-        return runCatching {
+        var resolvedThemeMode = ThemeMode.SYSTEM
+        var resolvedSignedIn = false
+        return try {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 LitHubWidgetEntryPoint::class.java,
             )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
-            val themeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
+            resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
             val user = prefs.cachedUserFlow.firstOrNull()
             if (user == null || user.login.isBlank()) {
-                return@runCatching StreakWidgetSnapshot(
+                return StreakWidgetSnapshot(
                     isSignedIn = false,
-                    themeMode = themeMode,
+                    themeMode = resolvedThemeMode,
                 )
             }
+            resolvedSignedIn = true
 
-            var calendar = prefs.observeCachedContributionCalendar(user.login).firstOrNull()
-            if (calendar == null || calendar.isEmpty) {
-                val fetched = runCatching { repo.getUserContributionCalendar(user.login).getOrNull() }.getOrNull()
+            val accountKey = resolveWidgetAccountKey(prefs, user.login)
+            val cachedEntry = prefs.getCachedContributionCalendarEntry(accountKey)
+            var calendar = cachedEntry?.calendar
+            var networkFailed = false
+            val shouldFetch = cachedEntry == null ||
+                cachedEntry.calendar.isEmpty ||
+                !cachedEntry.isFresh(ContributionCalendarCacheEntry.DEFAULT_TTL_MS)
+            if (shouldFetch) {
+                val fetchResult = runCatching { repo.getUserContributionCalendar(user.login) }
+                val fetched = fetchResult.getOrNull()?.getOrNull()
                 if (fetched != null && !fetched.isEmpty) {
                     calendar = fetched
-                    runCatching { prefs.saveCachedContributionCalendar(user.login, fetched) }
+                    runCatching { prefs.saveCachedContributionCalendarEntry(accountKey, fetched) }
+                } else if (fetchResult.isFailure || fetchResult.getOrNull()?.isFailure == true) {
+                    networkFailed = true
                 }
             }
 
@@ -93,13 +109,22 @@ class ContributionStreakWidget : GlanceAppWidget() {
             val lastSevenDays = LitHubWidgetLogic.extractLastSevenDays(safeCalendar)
             StreakWidgetSnapshot(
                 isSignedIn = true,
+                loadError = networkFailed && (calendar == null || calendar.isEmpty),
                 userLogin = user.login,
-                themeMode = themeMode,
+                themeMode = resolvedThemeMode,
                 currentStreak = stats.currentStreak,
                 todayCount = stats.todayCount,
                 lastSevenDays = lastSevenDays,
             )
-        }.getOrDefault(StreakWidgetSnapshot())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            StreakWidgetSnapshot(
+                isSignedIn = resolvedSignedIn,
+                loadError = true,
+                themeMode = resolvedThemeMode,
+            )
+        }
     }
 }
 
@@ -113,6 +138,17 @@ private fun ContributionStreakContent(
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
     val isDark = LitHubWidgetColors.isDarkModeActive(context, snapshot.themeMode)
     val openToday = actionStartActivity(tabIntent(context, "today"))
+
+    if (snapshot.loadError && snapshot.lastSevenDays.isEmpty()) {
+        EditorialWidgetCard(themeMode = snapshot.themeMode) {
+            EditorialErrorState(
+                context = context,
+                palette = palette,
+                onRetry = actionRunCallback<RefreshAllWidgetsAction>(),
+            )
+        }
+        return
+    }
 
     if (!snapshot.isSignedIn) {
         EditorialWidgetCard(themeMode = snapshot.themeMode) {

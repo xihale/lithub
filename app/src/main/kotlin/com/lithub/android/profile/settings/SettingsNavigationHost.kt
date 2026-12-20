@@ -77,6 +77,9 @@ fun SettingsNavigationHost(
                                 callbacks = callbacks,
                                 onBack = popToHub,
                             )
+                            SettingsCategory.WIDGETS -> WidgetsHubScreen(
+                                onBack = popToHub,
+                            )
                             SettingsCategory.READING -> ReadingSettingsScreen(
                                 state = state,
                                 callbacks = callbacks,

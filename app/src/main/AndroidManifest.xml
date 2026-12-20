@@ -96,6 +96,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.TrackedWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.LitHub">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.LitHubSummaryWidgetReceiver"
             android:exported="false"
@@ -142,6 +151,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lithub_widget_spotlight_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TrackedItemsWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_tracked_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lithub_widget_tracked_info" />
         </receiver>
 
         <service

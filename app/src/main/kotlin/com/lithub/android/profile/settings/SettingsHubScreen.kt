@@ -27,16 +27,25 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lithub.android.BuildConfig
+import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -60,6 +69,11 @@ fun SettingsHubScreen(
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
+    val context = LocalContext.current
+    var activeWidgetCount by remember { mutableStateOf(queryTotalActiveWidgets(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        activeWidgetCount = queryTotalActiveWidgets(context)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -117,13 +131,32 @@ fun SettingsHubScreen(
                                 LitHubHairlineDivider(startIndent = 66.dp, endIndent = 14.dp)
                             }
                             val visual = categoryVisuals(category)
+                            val rowTitle = if (category == SettingsCategory.WIDGETS) {
+                                stringResource(R.string.settings_widgets_title)
+                            } else {
+                                category.title
+                            }
+                            val rowSummary = if (category == SettingsCategory.WIDGETS) {
+                                if (activeWidgetCount > 0) {
+                                    stringResource(R.string.settings_widgets_hub_summary_active, activeWidgetCount)
+                                } else {
+                                    stringResource(R.string.settings_widgets_hub_summary_none)
+                                }
+                            } else {
+                                categorySummary(category, state)
+                            }
+                            val rowBadge = if (category == SettingsCategory.WIDGETS) {
+                                activeWidgetCount.takeIf { it > 0 }?.toString()
+                            } else {
+                                categoryBadge(category, state)
+                            }
                             SettingsCategoryRow(
                                 icon = visual.icon,
                                 iconContainerColor = visual.containerColor,
                                 iconTint = visual.iconTint,
-                                title = category.title,
-                                summary = categorySummary(category, state),
-                                badgeText = categoryBadge(category, state),
+                                title = rowTitle,
+                                summary = rowSummary,
+                                badgeText = rowBadge,
                                 onClick = {
                                     haptics.segmentTick()
                                     onOpenCategory(category)
@@ -245,6 +278,11 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
             containerColor = scheme.primary.copy(alpha = 0.14f),
             iconTint = scheme.primary,
         )
+        SettingsCategory.WIDGETS -> CategoryVisual(
+            icon = WidgetsGridIcon,
+            containerColor = extended.emeraldContainer,
+            iconTint = extended.emerald,
+        )
         SettingsCategory.READING -> CategoryVisual(
             icon = LitHubIcons.Code,
             containerColor = scheme.tertiary.copy(alpha = 0.14f),
@@ -294,6 +332,7 @@ private fun categorySummary(
         dynamicColor = state.dynamicColor,
         appLanguageTag = state.appLanguageTag,
     )
+    SettingsCategory.WIDGETS -> "5 widgets available"
     SettingsCategory.READING -> SettingsFormatters.readingSummary(
         codeTheme = state.codeTheme,
         codeFontSizeSp = state.codeFontSizeSp,

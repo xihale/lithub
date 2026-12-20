@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -105,6 +108,9 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -113,6 +119,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun TodayScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
+    onOpenIssue: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenSearch: () -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
     onUserClick: (String) -> Unit = {},
@@ -428,6 +435,276 @@ fun TodayScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Tracked PRs & Issues (Assigned / Review / Created / Mentioned / Pinned)
+                item(key = "tracked-header", contentType = "section-header") {
+                    LitHubSectionHeader(
+                        title = "TRACKED",
+                        modifier = Modifier
+                            .padding(top = 18.dp, bottom = 2.dp)
+                            .animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
+                        trailing = {
+                            when (uiState.trackedFilter) {
+                                TrackedFilter.REVIEW_REQUESTED -> {
+                                    Text(
+                                        text = "PRs",
+                                        style = LitHubMetaTextStyle,
+                                        color = extended.textTertiary,
+                                    )
+                                }
+                                TrackedFilter.MAINTAINED -> Unit
+                                else -> {
+                                    TextButton(
+                                        onClick = viewModel::cycleTrackedKind,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(28.dp),
+                                    ) {
+                                        Text(
+                                            text = uiState.trackedKind.label,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                item(key = "tracked-filters", contentType = "tracked-filters") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
+                    ) {
+                        items(
+                            items = TrackedFilter.entries,
+                            key = { it.storageKey },
+                        ) { filter ->
+                            val selected = filter == uiState.trackedFilter
+                            Surface(
+                                onClick = { viewModel.selectTrackedFilter(filter) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(
+                                    width = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {
+                                Text(
+                                    text = filter.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
+                    item(key = "tracked-maintained-controls", contentType = "tracked-controls") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                ),
+                        ) {
+                            items(
+                                items = TrackedItemKind.entries,
+                                key = { "kind-${it.storageKey}" },
+                            ) { kind ->
+                                val selected = kind == uiState.trackedKind
+                                Surface(
+                                    onClick = { viewModel.selectTrackedKind(kind) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(
+                                        width = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = kind.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                            item(key = "manage-maintained-repos") {
+                                val watchCount = uiState.trackedWatchedRepos.size
+                                val manageLabel = if (watchCount == 0) {
+                                    "Auto · Manage repos"
+                                } else {
+                                    "Manage repos ($watchCount)"
+                                }
+                                Surface(
+                                    onClick = viewModel::openTrackedMaintainedReposSheet,
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                    ),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.Settings,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = manageLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (uiState.isLoadingTracked) {
+                    item(key = "tracked-loading", contentType = "loading-row") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = "Loading ${uiState.trackedFilter.label.lowercase()}…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else if (uiState.trackedItems.isEmpty()) {
+                    item(key = "tracked-empty", contentType = "empty-section") {
+                        LitHubGroupedCard(
+                            modifier = Modifier.padding(top = 4.dp),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = when (uiState.trackedFilter) {
+                                        TrackedFilter.PINNED -> "No pinned PRs or issues yet. Tap Track on any PR or issue to keep it here."
+                                        TrackedFilter.MAINTAINED -> if (uiState.trackedWatchedRepos.isEmpty()) {
+                                            "No open items across your top maintained repos. Tap \"Manage repos\" to pick specific repos."
+                                        } else {
+                                            "No open items matching your watched repos."
+                                        }
+                                        else -> "No open items matching ${uiState.trackedFilter.label.lowercase()}."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
+                                    TextButton(
+                                        onClick = viewModel::openTrackedMaintainedReposSheet,
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                    ) {
+                                        Text(
+                                            text = "Manage repos",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    itemsIndexed(
+                        items = uiState.trackedItems,
+                        key = { _, item -> "tracked-${item.stableKey}" },
+                        contentType = { _, _ -> "tracked-row" },
+                    ) { index, item ->
+                        val onItemClick = remember(item, onOpenPr, onOpenIssue) {
+                            {
+                                if (item.isPullRequest) {
+                                    onOpenPr(item.repoFullName, item.number)
+                                } else {
+                                    onOpenIssue(item.owner, item.repo, item.number)
+                                }
+                            }
+                        }
+                        val onTogglePin = remember(item, viewModel) {
+                            { viewModel.togglePinTrackedItem(item) }
+                        }
+                        Column(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
+                        ) {
+                            TrackedItemRow(
+                                item = item,
+                                onClick = onItemClick,
+                                onTogglePin = onTogglePin,
+                            )
+                            if (index < uiState.trackedItems.lastIndex) {
+                                LitHubHairlineDivider(startIndent = 46.dp)
                             }
                         }
                     }
@@ -757,6 +1034,10 @@ fun TodayScreen(
         topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
         pinnedRepos = uiState.pinnedRepos,
         allRepos = uiState.allRepos,
+        trackedWatchedRepos = uiState.trackedWatchedRepos,
+        maintainedRepos = uiState.maintainedRepos,
+        isLoadingMaintainedRepos = uiState.isLoadingMaintainedRepos,
+        maintainedReposErrorMessage = uiState.maintainedReposErrorMessage,
         followingFeedPreferences = uiState.followingFeedPreferences,
         onOpenRepo = onOpenRepo,
         onOpenSearch = onOpenSearch,
@@ -1023,6 +1304,10 @@ private fun TodaySheetsHost(
     topRepo: RepoSummary?,
     pinnedRepos: List<RepoSummary>,
     allRepos: List<RepoSummary>,
+    trackedWatchedRepos: List<String>,
+    maintainedRepos: List<RepoSummary>,
+    isLoadingMaintainedRepos: Boolean,
+    maintainedReposErrorMessage: String?,
     followingFeedPreferences: FollowingFeedPreferences,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenSearch: () -> Unit,
@@ -1110,6 +1395,26 @@ private fun TodaySheetsHost(
         }
     }
 
+    if (sheetState.isTrackedMaintainedReposSheetOpen) {
+        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LitHubModalBottomSheet(
+            onDismissRequest = viewModel::dismissTrackedMaintainedReposSheet,
+            sheetState = modalState,
+        ) {
+            TrackedMaintainedReposSheet(
+                watchedRepos = trackedWatchedRepos,
+                maintainedRepos = maintainedRepos,
+                isLoading = isLoadingMaintainedRepos,
+                errorMessage = maintainedReposErrorMessage,
+                onLoadMaintainedRepos = viewModel::loadMaintainedRepos,
+                onToggleRepo = viewModel::toggleWatchedRepo,
+                onAddCustomRepo = viewModel::addCustomWatchedRepo,
+                onResetToAuto = { viewModel.saveWatchedRepos(emptyList()) },
+                onDismiss = viewModel::dismissTrackedMaintainedReposSheet,
+            )
+        }
+    }
+
     if (sheetState.isFollowingFilterSheetOpen) {
         FollowingFeedFilterSheetContent(
             preferences = followingFeedPreferences,
@@ -1145,6 +1450,84 @@ private fun TodaySheetsHost(
                     viewModel.dismissEventMuteSheet()
                     viewModel.openFollowingFilterSheet()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackedItemRow(
+    item: TrackedItemSummary,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val iconTint = when {
+        item.isPullRequest && item.state == "MERGED" -> extended.purple
+        item.state == "CLOSED" -> extended.coral
+        else -> extended.emerald
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = when {
+                item.isPullRequest && item.state == "MERGED" -> LitHubIcons.GitMerge
+                item.isPullRequest -> LitHubIcons.GitPullRequest
+                else -> LitHubIcons.ErrorOutline
+            },
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = buildString {
+                append(item.repoFullName)
+                append(" · #")
+                append(item.number)
+                if (item.updatedAt.isNotBlank()) {
+                    append(" · ")
+                    append(formatRelativeTime(item.updatedAt).removeSuffix(" ago"))
+                }
+            }
+            Text(
+                text = meta,
+                style = LitHubMetaTextStyle,
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onTogglePin,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.PushPin,
+                contentDescription = if (item.isPinnedManual) "Untrack" else "Track",
+                tint = if (item.isPinnedManual) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    extended.textTertiary.copy(alpha = 0.55f)
+                },
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -2533,6 +2916,395 @@ private fun PinnedReposSheetContent(
                     }
                     if (index < availableRepos.lastIndex) {
                         LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackedMaintainedReposSheet(
+    watchedRepos: List<String>,
+    maintainedRepos: List<RepoSummary>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onLoadMaintainedRepos: (forceRefresh: Boolean) -> Unit,
+    onToggleRepo: (String) -> Unit,
+    onAddCustomRepo: (String) -> Boolean,
+    onResetToAuto: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    var customInput by remember { mutableStateOf("") }
+    var customInputError by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        onLoadMaintainedRepos(false)
+    }
+
+    val watchedLowerSet = remember(watchedRepos) {
+        watchedRepos.mapTo(HashSet(watchedRepos.size)) { it.lowercase() }
+    }
+    val maintainedLowerSet = remember(maintainedRepos) {
+        maintainedRepos.mapTo(HashSet(maintainedRepos.size)) { it.fullName.lowercase() }
+    }
+    val customWatchedRepos = remember(watchedRepos, maintainedLowerSet) {
+        watchedRepos.filter { it.lowercase() !in maintainedLowerSet }
+    }
+    val filteredMaintainedRepos = remember(maintainedRepos, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            maintainedRepos
+        } else {
+            maintainedRepos.filter { repo ->
+                repo.fullName.contains(q, ignoreCase = true) ||
+                    repo.description.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    val submitCustomRepo = {
+        val normalized = normalizeWatchedRepoInput(customInput)
+        if (normalized == null) {
+            customInputError = "Enter owner/repo or a GitHub URL"
+        } else {
+            val accepted = onAddCustomRepo(customInput)
+            if (accepted) {
+                customInput = ""
+                customInputError = null
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(bottom = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Maintained Repos",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Leave all unchecked to auto-track top maintained repos, or check specific repos to focus on them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+            }
+            TextButton(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubOutlinedTextField(
+                value = customInput,
+                onValueChange = {
+                    customInput = it
+                    if (customInputError != null) customInputError = null
+                },
+                placeholder = { Text("owner/repo or GitHub URL") },
+                isError = customInputError != null,
+                supportingText = customInputError?.let { msg -> { Text(msg) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitCustomRepo() }),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = submitCustomRepo,
+                enabled = customInput.isNotBlank(),
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
+                Text("Add")
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (watchedRepos.isEmpty()) {
+                    "AUTO MODE · TOP 8"
+                } else {
+                    "WATCHING (${watchedRepos.size})"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = extended.textTertiary,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (watchedRepos.isNotEmpty()) {
+                    Text(
+                        text = "Reset to Auto",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = extended.coral,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onResetToAuto)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { onLoadMaintainedRepos(true) },
+                    enabled = !isLoading,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Sync,
+                        contentDescription = "Refresh maintained repos",
+                        tint = extended.textTertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+
+        if (isLoading && maintainedRepos.isNotEmpty()) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(380.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+        ) {
+            if (customWatchedRepos.isNotEmpty()) {
+                Text(
+                    text = "CUSTOM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+                customWatchedRepos.forEachIndexed { index, fullName ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleRepo(fullName) }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.CheckBox,
+                            contentDescription = "Watched",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = fullName,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Custom repository",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                            )
+                        }
+                    }
+                    if (index < customWatchedRepos.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 52.dp, endIndent = 20.dp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            if (maintainedRepos.size > 6) {
+                LitHubOutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Filter maintained repositories") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+
+            when {
+                isLoading && maintainedRepos.isEmpty() -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            text = "Loading maintained repositories…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                errorMessage != null && maintainedRepos.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.coral,
+                        )
+                        TextButton(
+                            onClick = { onLoadMaintainedRepos(true) },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                }
+                filteredMaintainedRepos.isEmpty() -> {
+                    Text(
+                        text = if (searchQuery.isBlank()) {
+                            "No maintained repositories found. Add any owner/repo above."
+                        } else {
+                            "No matching repositories."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
+                else -> {
+                    filteredMaintainedRepos.forEachIndexed { index, repo ->
+                        val isWatched = repo.fullName.lowercase() in watchedLowerSet
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleRepo(repo.fullName) }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isWatched) {
+                                    LitHubIcons.CheckBox
+                                } else {
+                                    LitHubIcons.CheckBoxOutlineBlank
+                                },
+                                contentDescription = if (isWatched) "Watched" else "Not watched",
+                                tint = if (isWatched) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    extended.textTertiary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = repo.fullName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isWatched) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (repo.isPrivate) {
+                                        Text(
+                                            text = "Private",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extended.textTertiary,
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (repo.openIssuesCount > 0) {
+                                        Text(
+                                            text = "${repo.openIssuesCount} open",
+                                            style = LitHubMetaTextStyle,
+                                            color = extended.emerald,
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.Star,
+                                            contentDescription = null,
+                                            tint = extended.textTertiary,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                        Text(
+                                            text = repo.starsCount.toString(),
+                                            style = LitHubMetaTextStyle,
+                                            color = extended.textTertiary,
+                                        )
+                                    }
+                                    if (repo.primaryLanguage.isNotBlank()) {
+                                        Text(
+                                            text = repo.primaryLanguage,
+                                            style = LitHubMetaTextStyle,
+                                            color = extended.textTertiary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (index < filteredMaintainedRepos.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 52.dp, endIndent = 20.dp)
+                        }
                     }
                 }
             }

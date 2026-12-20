@@ -2,7 +2,6 @@ package com.lithub.android
 
 import android.app.Activity
 import android.app.Application
-import android.content.ComponentCallbacks2
 import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -352,12 +351,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
             runCatching {
                 val memoryCache = SingletonImageLoader.get(this).memoryCache
                 when {
-                    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
-                        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                    level >= RepositoryMemoryCache.TRIM_MEMORY_UI_HIDDEN ||
+                        level >= RepositoryMemoryCache.TRIM_MEMORY_BACKGROUND ||
+                        level == RepositoryMemoryCache.TRIM_MEMORY_RUNNING_CRITICAL -> {
                         memoryCache?.clear()
                     }
-                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                    level >= RepositoryMemoryCache.TRIM_MEMORY_RUNNING_MODERATE -> {
                         memoryCache?.let { cache -> cache.trimToSize(cache.size / 2) }
                     }
                 }
@@ -367,7 +366,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
 
     override fun onLowMemory() {
         super.onLowMemory()
-        onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        onTrimMemory(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

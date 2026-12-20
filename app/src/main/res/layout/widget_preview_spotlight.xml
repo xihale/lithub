@@ -19,13 +19,24 @@
             android:background="@drawable/widget_dot_amber" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="Kotlin"
-            android:textColor="@color/widget_ink_secondary"
-            android:textSize="12sp"
+            android:textColor="@color/widget_ink_muted"
+            android:textSize="11sp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="@string/widget_next_repo"
+            android:src="@drawable/ic_widget_chevron"
+            android:tint="@color/widget_ink_muted"
+            tools:ignore="UseAppTint" />
     </LinearLayout>
 
     <LinearLayout
@@ -40,14 +51,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
-            android:text="128"
+            android:text="1.3k"
             android:textColor="@color/widget_ink_primary"
             android:textSize="34sp"
             android:textStyle="bold" />
 
         <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:layout_marginStart="6dp"
             android:contentDescription="@string/widget_spotlight_label"
             android:src="@drawable/ic_widget_star"
@@ -65,18 +76,33 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="goke"
+            android:text="android"
             android:textColor="@color/widget_ink_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="xihale"
-            android:textColor="@color/widget_ink_muted"
-            android:textSize="11sp" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="lithub · "
+                android:textColor="@color/widget_ink_muted"
+                android:textSize="11sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_preview_spotlight_forks"
+                android:textColor="@color/widget_ink_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

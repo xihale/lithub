@@ -19,6 +19,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -96,6 +97,7 @@ data class PrDetailUiState(
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    val isTracked: Boolean = false,
     val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
@@ -247,7 +249,11 @@ class PrDetailViewModel @Inject constructor(
         observedPr,
         localState,
         authRepository.authState,
-    ) { key, pr, local, auth ->
+        repository.observeManualTrackedItems(),
+    ) { key, pr, local, auth, trackedItems ->
+        val isCurrentTracked = key != null && trackedItems.any {
+            it.repoFullName.equals(key.repoFullName, ignoreCase = true) && it.number == key.prNumber
+        }
         val currentLogin = (auth as? AuthState.SignedIn)?.user?.login
         val matchingObservedPr = pr?.takeIf {
             key != null &&
@@ -313,6 +319,7 @@ class PrDetailViewModel @Inject constructor(
             checkJobLogsError = local.checkJobLogsError,
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
+            isTracked = isCurrentTracked,
             descriptionReactions = local.descriptionReactions.toImmutableMap(),
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
@@ -620,6 +627,28 @@ class PrDetailViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun toggleTracked() {
+        val key = prKey.value ?: return
+        val owner = key.repoFullName.substringBefore("/", "")
+        val repo = key.repoFullName.substringAfter("/", "")
+        if (owner.isBlank() || repo.isBlank() || key.prNumber <= 0) return
+        viewModelScope.launch {
+            val nowTracked = repository.toggleManualTrackedItem(
+                TrackedItemKey(
+                    owner = owner,
+                    repo = repo,
+                    number = key.prNumber,
+                    isPullRequest = true,
+                ),
+            )
+            localState.update {
+                it.copy(
+                    snackbarMessage = if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
+                )
+            }
         }
     }
 

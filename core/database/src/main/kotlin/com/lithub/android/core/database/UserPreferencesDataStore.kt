@@ -3,6 +3,7 @@ package com.lithub.android.core.database
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -33,8 +34,20 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private val trackedItemsJson = Json { ignoreUnknownKeys = true }
 
 private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "lithub_user_preferences",
@@ -178,13 +191,26 @@ class UserPreferencesDataStore internal constructor(
         val FOLLOWING_HIDE_STAR_FORK_NOISE = booleanPreferencesKey("following_hide_star_fork_noise")
         val FOLLOWING_COLLAPSE_REPEATED = booleanPreferencesKey("following_collapse_repeated")
         val PINNED_REPO_IDS = stringPreferencesKey("pinned_repo_ids")
+        val TRACKED_FILTER = stringPreferencesKey("tracked_items_filter")
+        val TRACKED_KIND = stringPreferencesKey("tracked_items_kind")
+        val MANUAL_TRACKED_ITEMS_JSON = stringPreferencesKey("manual_tracked_items_json")
+        val CACHED_TRACKED_ITEMS_JSON = stringPreferencesKey("cached_tracked_items_json")
+        val MAINTAINED_REPOS_CACHE_JSON = stringPreferencesKey("maintained_repos_cache_json")
+        val TRACKED_WATCHED_REPOS_JSON = stringPreferencesKey("tracked_watched_repos_json")
         val ZEN_MODE_ENABLED = booleanPreferencesKey("zen_mode_enabled")
         val ZEN_HIDE_SOCIAL_METRICS = booleanPreferencesKey("zen_mode_hide_social_metrics")
         val ZEN_MINIMALIST_UI = booleanPreferencesKey("zen_mode_minimalist_ui")
         val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
         val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        const val WIDGET_TRACKED_CACHE_PREFIX = "widget_tracked_cache_"
+        const val WIDGET_SPOTLIGHT_CACHE_PREFIX = "widget_spotlight_cache_"
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
+        fun widgetSpotlightCacheKey(widgetId: Int) = stringPreferencesKey("$WIDGET_SPOTLIGHT_CACHE_PREFIX$widgetId")
+        fun widgetTrackedFilterKey(widgetId: Int) = stringPreferencesKey("widget_tracked_filter_$widgetId")
+        fun widgetTrackedKindKey(widgetId: Int) = stringPreferencesKey("widget_tracked_kind_$widgetId")
+        fun widgetTrackedReposKey(widgetId: Int) = stringPreferencesKey("widget_tracked_repos_$widgetId")
+        fun widgetTrackedCacheKey(widgetId: Int) = stringPreferencesKey("$WIDGET_TRACKED_CACHE_PREFIX$widgetId")
     }
 
     override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
@@ -251,6 +277,348 @@ class UserPreferencesDataStore internal constructor(
             } else {
                 store[Keys.PINNED_REPO_IDS] = normalized.joinToString("\n")
             }
+        }
+    }
+
+    override fun observeTrackedFilter(): Flow<com.lithub.android.core.model.TrackedFilter> =
+        dataStore.data.map { prefs ->
+            com.lithub.android.core.model.TrackedFilter.fromStorageKey(prefs[Keys.TRACKED_FILTER])
+        }.distinctUntilChanged()
+
+    override suspend fun setTrackedFilter(filter: com.lithub.android.core.model.TrackedFilter) {
+        dataStore.edit { store ->
+            store[Keys.TRACKED_FILTER] = filter.storageKey
+        }
+    }
+
+    override fun observeTrackedKind(): Flow<com.lithub.android.core.model.TrackedItemKind> =
+        dataStore.data.map { prefs ->
+            com.lithub.android.core.model.TrackedItemKind.fromStorageKey(prefs[Keys.TRACKED_KIND])
+        }.distinctUntilChanged()
+
+    override suspend fun setTrackedKind(kind: com.lithub.android.core.model.TrackedItemKind) {
+        dataStore.edit { store ->
+            store[Keys.TRACKED_KIND] = kind.storageKey
+        }
+    }
+
+    override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> =
+        dataStore.data.map { prefs ->
+            val raw = prefs[Keys.MANUAL_TRACKED_ITEMS_JSON].orEmpty()
+            if (raw.isBlank()) {
+                emptyList()
+            } else {
+                runCatching {
+                    trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
+                }.getOrDefault(emptyList())
+            }
+        }.distinctUntilChanged()
+
+    override suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {
+        val deduped = items.distinctBy { it.stableKey }
+        dataStore.edit { store ->
+            if (deduped.isEmpty()) {
+                store.remove(Keys.MANUAL_TRACKED_ITEMS_JSON)
+            } else {
+                store[Keys.MANUAL_TRACKED_ITEMS_JSON] = trackedItemsJson.encodeToString(deduped)
+            }
+        }
+    }
+
+    private fun effectiveAccountKey(explicit: String?): String =
+        explicit?.trim()?.takeIf { it.isNotBlank() }
+            ?: _activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }
+            ?: "default"
+
+    override suspend fun getMaintainedReposCache(accountKey: String): MaintainedReposCacheEntry? {
+        val targetAccountKey = effectiveAccountKey(accountKey)
+        val raw = dataStore.data.first()[Keys.MAINTAINED_REPOS_CACHE_JSON].orEmpty()
+        return CacheEnvelopeCodecs.decodeMaintainedRepos(raw, targetAccountKey)
+    }
+
+    override suspend fun saveMaintainedReposCache(
+        accountKey: String,
+        repos: List<com.lithub.android.core.model.RepoSummary>,
+        updatedAtEpochMs: Long,
+    ) {
+        val targetAccountKey = effectiveAccountKey(accountKey)
+        val encoded = CacheEnvelopeCodecs.encodeMaintainedRepos(
+            MaintainedReposCacheEntry(
+                accountKey = targetAccountKey,
+                updatedAtEpochMs = updatedAtEpochMs,
+                repos = repos,
+            ),
+        )
+        dataStore.edit { store ->
+            store[Keys.MAINTAINED_REPOS_CACHE_JSON] = encoded
+        }
+    }
+
+    override fun observeCachedTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        dataStore.data.map { prefs ->
+            val targetAccount = effectiveAccountKey(null)
+            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(prefs[Keys.CACHED_TRACKED_ITEMS_JSON])
+            entries.values
+                .filter { it.accountKey.equals(targetAccount, ignoreCase = true) }
+                .maxByOrNull { it.updatedAtEpochMs }
+                ?.items
+                .orEmpty()
+        }.distinctUntilChanged()
+
+    override fun observeCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String>,
+        perPage: Int,
+        accountKey: String?,
+    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        dataStore.data.map { prefs ->
+            val targetAccount = effectiveAccountKey(accountKey)
+            val key = CacheKeyBuilders.trackedItemsKey(
+                accountKey = targetAccount,
+                filter = filter,
+                kind = kind,
+                watchedRepos = watchedRepos,
+                perPage = perPage,
+            )
+            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(prefs[Keys.CACHED_TRACKED_ITEMS_JSON])
+            entries[key]
+                ?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
+                ?.items
+                .orEmpty()
+        }.distinctUntilChanged()
+
+    override suspend fun getCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String>,
+        perPage: Int,
+        accountKey: String?,
+    ): TrackedItemsCacheEntry? {
+        val targetAccount = effectiveAccountKey(accountKey)
+        val key = CacheKeyBuilders.trackedItemsKey(
+            accountKey = targetAccount,
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+        )
+        val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(dataStore.data.first()[Keys.CACHED_TRACKED_ITEMS_JSON])
+        return entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
+    }
+
+    override suspend fun saveCachedTrackedItems(items: List<com.lithub.android.core.model.TrackedItemSummary>) {
+        val prefs = dataStore.data.first()
+        val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(prefs[Keys.TRACKED_FILTER])
+        val kind = com.lithub.android.core.model.TrackedItemKind.fromStorageKey(prefs[Keys.TRACKED_KIND])
+        val watchedRepos = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+            decodeWatchedRepos(prefs[Keys.TRACKED_WATCHED_REPOS_JSON])
+        } else {
+            emptyList()
+        }
+        saveCachedTrackedItems(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = 20,
+            items = items,
+            accountKey = null,
+        )
+    }
+
+    override suspend fun saveCachedTrackedItems(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String>,
+        perPage: Int,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+        accountKey: String?,
+        updatedAtEpochMs: Long,
+    ) {
+        val targetAccount = effectiveAccountKey(accountKey)
+        val normalizedWatched = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+            CacheKeyBuilders.normalizeWatchedRepos(watchedRepos)
+        } else {
+            emptyList()
+        }
+        val key = CacheKeyBuilders.trackedItemsKey(
+            accountKey = targetAccount,
+            filter = filter,
+            kind = kind,
+            watchedRepos = normalizedWatched,
+            perPage = perPage,
+        )
+        val watchedReposKey = if (filter == com.lithub.android.core.model.TrackedFilter.MAINTAINED) {
+            CacheKeyBuilders.watchedReposHash(normalizedWatched)
+        } else {
+            "none"
+        }
+        val entry = TrackedItemsCacheEntry(
+            accountKey = targetAccount,
+            filter = filter,
+            kind = kind,
+            watchedReposKey = watchedReposKey,
+            perPage = perPage.coerceIn(1, 50),
+            updatedAtEpochMs = updatedAtEpochMs,
+            items = items,
+        )
+        dataStore.edit { store ->
+            val current = CacheEnvelopeCodecs.decodeTrackedItemsMap(store[Keys.CACHED_TRACKED_ITEMS_JSON])
+                .toMutableMap()
+            current[key] = entry
+            val bounded = if (current.size > TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES) {
+                current.entries
+                    .sortedByDescending { it.value.updatedAtEpochMs }
+                    .take(TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES)
+                    .associate { it.key to it.value }
+            } else {
+                current
+            }
+            store[Keys.CACHED_TRACKED_ITEMS_JSON] = CacheEnvelopeCodecs.encodeTrackedItemsMap(bounded)
+        }
+    }
+
+    private fun normalizeWatchedRepos(repos: List<String>): List<String> =
+        repos.asSequence()
+            .map { it.trim() }
+            .filter { entry ->
+                val slash = entry.indexOf('/')
+                slash > 0 && slash < entry.lastIndex && entry.indexOf('/', slash + 1) == -1 && entry.none(Char::isWhitespace)
+            }
+            .distinctBy { it.lowercase() }
+            .toList()
+
+    private fun decodeWatchedRepos(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            normalizeWatchedRepos(trackedItemsJson.decodeFromString<List<String>>(raw))
+        }.getOrDefault(emptyList())
+    }
+
+    override val trackedWatchedReposFlow: Flow<List<String>> = dataStore.data.map { prefs ->
+        decodeWatchedRepos(prefs[Keys.TRACKED_WATCHED_REPOS_JSON])
+    }.distinctUntilChanged()
+
+    override suspend fun getTrackedWatchedRepos(): List<String> =
+        trackedWatchedReposFlow.first()
+
+    override suspend fun saveTrackedWatchedRepos(repos: List<String>) {
+        val normalized = normalizeWatchedRepos(repos)
+        dataStore.edit { store ->
+            if (normalized.isEmpty()) {
+                store.remove(Keys.TRACKED_WATCHED_REPOS_JSON)
+            } else {
+                store[Keys.TRACKED_WATCHED_REPOS_JSON] = trackedItemsJson.encodeToString(normalized)
+            }
+        }
+    }
+
+    override suspend fun getWidgetTrackedFilter(widgetId: Int): com.lithub.android.core.model.TrackedFilter? {
+        val raw = dataStore.data.first()[Keys.widgetTrackedFilterKey(widgetId)]
+        return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedFilter.fromStorageKey(raw)
+    }
+
+    override suspend fun setWidgetTrackedFilter(
+        widgetId: Int,
+        filter: com.lithub.android.core.model.TrackedFilter?,
+    ) {
+        dataStore.edit { prefs ->
+            val key = Keys.widgetTrackedFilterKey(widgetId)
+            if (filter == null) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = filter.storageKey
+            }
+        }
+    }
+
+    override suspend fun getWidgetTrackedKind(widgetId: Int): com.lithub.android.core.model.TrackedItemKind? {
+        val raw = dataStore.data.first()[Keys.widgetTrackedKindKey(widgetId)]
+        return if (raw.isNullOrBlank()) null else com.lithub.android.core.model.TrackedItemKind.fromStorageKey(raw)
+    }
+
+    override suspend fun setWidgetTrackedKind(
+        widgetId: Int,
+        kind: com.lithub.android.core.model.TrackedItemKind?,
+    ) {
+        dataStore.edit { prefs ->
+            val key = Keys.widgetTrackedKindKey(widgetId)
+            if (kind == null) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = kind.storageKey
+            }
+        }
+    }
+
+    override suspend fun getWidgetTrackedRepos(appWidgetId: Int): List<String>? {
+        val raw = dataStore.data.first()[Keys.widgetTrackedReposKey(appWidgetId)]
+        if (raw.isNullOrBlank()) return null
+        return decodeWatchedRepos(raw).takeIf { it.isNotEmpty() }
+    }
+
+    override suspend fun saveWidgetTrackedRepos(appWidgetId: Int, repos: List<String>?) {
+        val normalized = repos?.let(::normalizeWatchedRepos).orEmpty()
+        dataStore.edit { prefs ->
+            val key = Keys.widgetTrackedReposKey(appWidgetId)
+            if (normalized.isEmpty()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = trackedItemsJson.encodeToString(normalized)
+            }
+        }
+    }
+
+    override suspend fun getWidgetTrackedCache(
+        appWidgetId: Int,
+    ): List<com.lithub.android.core.model.TrackedItemSummary> =
+        getWidgetTrackedCache(appWidgetId, effectiveAccountKey(null))?.items.orEmpty()
+
+    override suspend fun getWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetTrackedCacheEntry? {
+        val targetAccount = effectiveAccountKey(accountKey)
+        val raw = dataStore.data.first()[Keys.widgetTrackedCacheKey(appWidgetId)].orEmpty()
+        return CacheEnvelopeCodecs.decodeWidgetTracked(raw, targetAccount)
+    }
+
+    override suspend fun saveWidgetTrackedCache(
+        appWidgetId: Int,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+    ) {
+        saveWidgetTrackedCache(appWidgetId, effectiveAccountKey(null), items)
+    }
+
+    override suspend fun saveWidgetTrackedCache(
+        appWidgetId: Int,
+        accountKey: String,
+        items: List<com.lithub.android.core.model.TrackedItemSummary>,
+        updatedAtEpochMs: Long,
+    ) {
+        val targetAccount = effectiveAccountKey(accountKey)
+        dataStore.edit { prefs ->
+            val key = Keys.widgetTrackedCacheKey(appWidgetId)
+            if (items.isEmpty()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = CacheEnvelopeCodecs.encodeWidgetTracked(
+                    WidgetTrackedCacheEntry(
+                        accountKey = targetAccount,
+                        updatedAtEpochMs = updatedAtEpochMs,
+                        items = items,
+                    ),
+                )
+            }
+        }
+    }
+
+    override suspend fun clearWidgetTrackedConfig(appWidgetId: Int) {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.widgetTrackedFilterKey(appWidgetId))
+            prefs.remove(Keys.widgetTrackedKindKey(appWidgetId))
+            prefs.remove(Keys.widgetTrackedReposKey(appWidgetId))
+            prefs.remove(Keys.widgetTrackedCacheKey(appWidgetId))
         }
     }
 
@@ -345,7 +713,36 @@ class UserPreferencesDataStore internal constructor(
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
         val normalized = login.trim()
         if (normalized.isEmpty()) return
-        val encoded = ContributionCalendarCacheCodec.encode(normalized, calendar)
+        val accountKey = _activeAccountKey.value?.takeIf { it.isNotBlank() }
+            ?: StoredAccount.buildAccountKey(cachedHost, normalized)
+        saveCachedContributionCalendarEntry(accountKey, calendar)
+    }
+
+    override fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> {
+        val normalized = accountKey.trim()
+        if (normalized.isEmpty()) return flowOf(null)
+        return dataStore.data.map { prefs ->
+            ContributionCalendarCacheCodec.decodeEntry(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
+        }.distinctUntilChanged()
+    }
+
+    override suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? {
+        val normalized = accountKey.trim()
+        if (normalized.isEmpty()) return null
+        return ContributionCalendarCacheCodec.decodeEntry(
+            dataStore.data.first()[Keys.WIDGET_CONTRIBUTION_CACHE],
+            normalized,
+        )
+    }
+
+    override suspend fun saveCachedContributionCalendarEntry(
+        accountKey: String,
+        calendar: ContributionCalendar,
+        updatedAtEpochMs: Long,
+    ) {
+        val normalized = accountKey.trim()
+        if (normalized.isEmpty()) return
+        val encoded = ContributionCalendarCacheCodec.encodeEntry(normalized, calendar, updatedAtEpochMs)
         dataStore.edit { prefs ->
             prefs[Keys.WIDGET_CONTRIBUTION_CACHE] = encoded
         }
@@ -642,9 +1039,48 @@ class UserPreferencesDataStore internal constructor(
             val key = Keys.widgetRepoKey(widgetId)
             if (trimmed.isNullOrEmpty()) {
                 prefs.remove(key)
+                prefs.remove(Keys.widgetSpotlightCacheKey(widgetId))
             } else {
+                val previous = prefs[key]
                 prefs[key] = trimmed
+                if (!previous.isNullOrBlank() && !previous.equals(trimmed, ignoreCase = true)) {
+                    prefs.remove(Keys.widgetSpotlightCacheKey(widgetId))
+                }
             }
+        }
+    }
+
+    override suspend fun clearWidgetRepo(appWidgetId: Int) {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.widgetRepoKey(appWidgetId))
+            prefs.remove(Keys.widgetSpotlightCacheKey(appWidgetId))
+        }
+    }
+
+    override suspend fun getWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+    ): WidgetSpotlightCacheEntry? {
+        val targetAccount = effectiveAccountKey(accountKey)
+        val raw = dataStore.data.first()[Keys.widgetSpotlightCacheKey(appWidgetId)].orEmpty()
+        return CacheEnvelopeCodecs.decodeWidgetSpotlight(raw, targetAccount)
+    }
+
+    override suspend fun saveWidgetSpotlightCache(
+        appWidgetId: Int,
+        accountKey: String,
+        repo: com.lithub.android.core.model.RepoSummary,
+        updatedAtEpochMs: Long,
+    ) {
+        val targetAccount = effectiveAccountKey(accountKey)
+        dataStore.edit { prefs ->
+            prefs[Keys.widgetSpotlightCacheKey(appWidgetId)] = CacheEnvelopeCodecs.encodeWidgetSpotlight(
+                WidgetSpotlightCacheEntry(
+                    accountKey = targetAccount,
+                    updatedAtEpochMs = updatedAtEpochMs,
+                    repo = repo,
+                ),
+            )
         }
     }
 
@@ -679,6 +1115,26 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
             prefs.remove(Keys.REPO_NODE_IDS_CACHE_JSON)
         }
+    }
+
+    override suspend fun clearTransientDataStoreCaches() {
+        dataStore.edit { prefs ->
+            prefs.removeTransientCaches()
+        }
+    }
+
+    private fun MutablePreferences.removeTransientCaches() {
+        remove(Keys.CACHED_TRACKED_ITEMS_JSON)
+        remove(Keys.MAINTAINED_REPOS_CACHE_JSON)
+        remove(Keys.WIDGET_CONTRIBUTION_CACHE)
+        remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+        remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
+        remove(Keys.REPO_NODE_IDS_CACHE_JSON)
+        val dynamicKeys = asMap().keys.filter { key ->
+            key.name.startsWith(Keys.WIDGET_TRACKED_CACHE_PREFIX) ||
+                key.name.startsWith(Keys.WIDGET_SPOTLIGHT_CACHE_PREFIX)
+        }
+        dynamicKeys.forEach { remove(it) }
     }
 
     override suspend fun setActiveEndpoint(
@@ -882,10 +1338,9 @@ class UserPreferencesDataStore internal constructor(
             prefs.remove(Keys.PKCE_STATE)
             prefs.remove(Keys.PKCE_REDIRECT_URI)
             prefs.remove(Keys.PKCE_CREATED_AT_EPOCH_MS)
-            prefs.remove(Keys.WIDGET_CONTRIBUTION_CACHE)
-            prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
-            prefs.remove(Keys.VIEWER_STAR_LISTS_CACHE_JSON)
-            prefs.remove(Keys.REPO_NODE_IDS_CACHE_JSON)
+            prefs.removeTransientCaches()
+            prefs.remove(Keys.MANUAL_TRACKED_ITEMS_JSON)
+            prefs.remove(Keys.TRACKED_WATCHED_REPOS_JSON)
         }
         cachedToken = null
         tokenLoaded = true
@@ -1304,7 +1759,7 @@ class UserPreferencesDataStore internal constructor(
                 prefs[Keys.USER_PUBLIC_REPOS] = cachedUser.publicRepos
                 prefs[Keys.USER_FOLLOWERS] = cachedUser.followers
                 if (clearProfileStats) {
-                    prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+                    prefs.removeTransientCaches()
                 }
             } else {
                 prefs[Keys.USER_LOGIN] = active.login
@@ -1314,7 +1769,7 @@ class UserPreferencesDataStore internal constructor(
                     prefs.remove(Keys.USER_BIO)
                     prefs.remove(Keys.USER_PUBLIC_REPOS)
                     prefs.remove(Keys.USER_FOLLOWERS)
-                    prefs.remove(Keys.WIDGET_SPOTLIGHT_REPO_INDEX)
+                    prefs.removeTransientCaches()
                 }
             }
         }
@@ -1370,28 +1825,74 @@ class UserPreferencesDataStore internal constructor(
 }
 
 object ContributionCalendarCacheCodec {
+    private const val VERSION_PREFIX = "v2"
+
     fun encode(login: String, calendar: ContributionCalendar): String {
         val cleanLogin = login.trim().replace("|", "")
-        val weeksEncoded = calendar.weeks.joinToString(";") { week ->
-            week.joinToString(",") { day ->
-                "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
-            }
-        }
+        val weeksEncoded = encodeWeeks(calendar)
         return "$cleanLogin|${calendar.totalContributions}|$weeksEncoded"
+    }
+
+    fun encodeEntry(
+        accountKey: String,
+        calendar: ContributionCalendar,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ): String {
+        val cleanKey = accountKey.trim().replace("|", "")
+        val weeksEncoded = encodeWeeks(calendar)
+        return "$VERSION_PREFIX|$cleanKey|$updatedAtEpochMs|${calendar.totalContributions}|$weeksEncoded"
+    }
+
+    fun decodeEntry(raw: String?, expectedAccountKey: String): ContributionCalendarCacheEntry? {
+        if (raw.isNullOrBlank()) return null
+        if (!raw.startsWith("$VERSION_PREFIX|")) return null
+        val parts = raw.split("|", limit = 5)
+        if (parts.size != 5) return null
+        val storedKey = parts[1].trim()
+        if (!storedKey.equals(expectedAccountKey.trim(), ignoreCase = true)) return null
+        val updatedAtMs = parts[2].toLongOrNull() ?: return null
+        val total = parts[3].toIntOrNull() ?: return null
+        val weeks = decodeWeeks(parts[4])
+        return ContributionCalendarCacheEntry(
+            accountKey = storedKey,
+            updatedAtEpochMs = updatedAtMs,
+            calendar = ContributionCalendar(totalContributions = total, weeks = weeks),
+        )
     }
 
     fun decode(raw: String?, expectedLogin: String): ContributionCalendar? {
         if (raw.isNullOrBlank()) return null
+        val targetLogin = expectedLogin.trim()
+        if (targetLogin.isEmpty()) return null
+        if (raw.startsWith("$VERSION_PREFIX|")) {
+            val parts = raw.split("|", limit = 5)
+            if (parts.size != 5) return null
+            val storedLogin = StoredAccount.parseAccountKey(parts[1]).second
+            if (!storedLogin.equals(targetLogin, ignoreCase = true)) return null
+            val total = parts[3].toIntOrNull() ?: return null
+            return ContributionCalendar(totalContributions = total, weeks = decodeWeeks(parts[4]))
+        }
         val parts = raw.split("|", limit = 3)
         if (parts.size != 3) return null
         val storedLogin = parts[0].trim()
-        if (!storedLogin.equals(expectedLogin.trim(), ignoreCase = true)) return null
+        if (!storedLogin.equals(targetLogin, ignoreCase = true)) return null
         val total = parts[1].toIntOrNull() ?: return null
-        val body = parts[2]
-        if (body.isBlank()) {
-            return ContributionCalendar(totalContributions = total, weeks = emptyList())
+        return ContributionCalendar(
+            totalContributions = total,
+            weeks = decodeWeeks(parts[2]),
+        )
+    }
+
+    private fun encodeWeeks(calendar: ContributionCalendar): String =
+        calendar.weeks.joinToString(";") { week ->
+            week.joinToString(",") { day ->
+                "${day.date}:${day.count}:${day.level.coerceIn(0, 4)}"
+            }
         }
-        val weeks: List<List<ContributionDay>> = if (body.contains(';')) {
+
+    private fun decodeWeeks(body: String): List<List<ContributionDay>> {
+        if (body.isBlank()) return emptyList()
+        return if (body.contains(';')) {
             body.split(";").mapNotNull { weekRaw ->
                 if (weekRaw.isBlank()) return@mapNotNull emptyList()
                 weekRaw.split(",").mapNotNull(::parseDay)
@@ -1399,10 +1900,6 @@ object ContributionCalendarCacheCodec {
         } else {
             body.split(",").mapNotNull(::parseDay).chunked(7)
         }
-        return ContributionCalendar(
-            totalContributions = total,
-            weeks = weeks,
-        )
     }
 
     private fun parseDay(token: String): ContributionDay? {
@@ -1413,5 +1910,147 @@ object ContributionCalendarCacheCodec {
         val level = segs[2].toIntOrNull()?.coerceIn(0, 4) ?: return null
         if (date.isEmpty()) return null
         return ContributionDay(date = date, count = count, level = level)
+    }
+}
+
+internal object CacheEnvelopeCodecs {
+    fun encodeMaintainedRepos(entry: MaintainedReposCacheEntry): String {
+        val obj = buildJsonObject {
+            put("accountKey", entry.accountKey)
+            put("updatedAtEpochMs", entry.updatedAtEpochMs)
+            put("repos", trackedItemsJson.encodeToJsonElement(entry.repos))
+        }
+        return obj.toString()
+    }
+
+    fun decodeMaintainedRepos(raw: String?, expectedAccountKey: String): MaintainedReposCacheEntry? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null
+            val storedAccount = obj["accountKey"]?.jsonPrimitive?.content ?: return null
+            if (!storedAccount.equals(expectedAccountKey, ignoreCase = true)) return null
+            val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return null
+            val reposEl = obj["repos"] ?: return null
+            val repos = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.RepoSummary>>(reposEl)
+            MaintainedReposCacheEntry(
+                accountKey = storedAccount,
+                updatedAtEpochMs = updatedAt,
+                repos = repos,
+            )
+        }.getOrNull()
+    }
+
+    fun encodeTrackedItemsMap(entries: Map<String, TrackedItemsCacheEntry>): String {
+        val root = buildJsonObject {
+            put(
+                "entries",
+                buildJsonObject {
+                    entries.forEach { (key, entry) ->
+                        put(
+                            key,
+                            buildJsonObject {
+                                put("accountKey", entry.accountKey)
+                                put("filter", entry.filter.storageKey)
+                                put("kind", entry.kind.storageKey)
+                                put("watchedReposKey", entry.watchedReposKey)
+                                put("perPage", entry.perPage)
+                                put("updatedAtEpochMs", entry.updatedAtEpochMs)
+                                put("items", trackedItemsJson.encodeToJsonElement(entry.items))
+                            },
+                        )
+                    }
+                },
+            )
+        }
+        return root.toString()
+    }
+
+    fun decodeTrackedItemsMap(raw: String?): Map<String, TrackedItemsCacheEntry> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return emptyMap()
+            val entriesObj = root["entries"]?.jsonObject ?: return emptyMap()
+            buildMap {
+                entriesObj.forEach { (key, value) ->
+                    val obj = value as? JsonObject ?: return@forEach
+                    val accountKey = obj["accountKey"]?.jsonPrimitive?.content ?: return@forEach
+                    val filter = com.lithub.android.core.model.TrackedFilter.fromStorageKey(
+                        obj["filter"]?.jsonPrimitive?.content,
+                    )
+                    val kind = com.lithub.android.core.model.TrackedItemKind.fromStorageKey(
+                        obj["kind"]?.jsonPrimitive?.content,
+                    )
+                    val watchedReposKey = obj["watchedReposKey"]?.jsonPrimitive?.content ?: "none"
+                    val perPage = obj["perPage"]?.jsonPrimitive?.intOrNull ?: 20
+                    val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return@forEach
+                    val itemsEl = obj["items"] ?: return@forEach
+                    val items = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
+                    put(
+                        key,
+                        TrackedItemsCacheEntry(
+                            accountKey = accountKey,
+                            filter = filter,
+                            kind = kind,
+                            watchedReposKey = watchedReposKey,
+                            perPage = perPage,
+                            updatedAtEpochMs = updatedAt,
+                            items = items,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun encodeWidgetTracked(entry: WidgetTrackedCacheEntry): String {
+        val obj = buildJsonObject {
+            put("accountKey", entry.accountKey)
+            put("updatedAtEpochMs", entry.updatedAtEpochMs)
+            put("items", trackedItemsJson.encodeToJsonElement(entry.items))
+        }
+        return obj.toString()
+    }
+
+    fun decodeWidgetTracked(raw: String?, expectedAccountKey: String): WidgetTrackedCacheEntry? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null
+            val storedAccount = obj["accountKey"]?.jsonPrimitive?.content ?: return null
+            if (!storedAccount.equals(expectedAccountKey, ignoreCase = true)) return null
+            val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return null
+            val itemsEl = obj["items"] ?: return null
+            val items = trackedItemsJson.decodeFromJsonElement<List<com.lithub.android.core.model.TrackedItemSummary>>(itemsEl)
+            WidgetTrackedCacheEntry(
+                accountKey = storedAccount,
+                updatedAtEpochMs = updatedAt,
+                items = items,
+            )
+        }.getOrNull()
+    }
+
+    fun encodeWidgetSpotlight(entry: WidgetSpotlightCacheEntry): String {
+        val obj = buildJsonObject {
+            put("accountKey", entry.accountKey)
+            put("updatedAtEpochMs", entry.updatedAtEpochMs)
+            put("repo", trackedItemsJson.encodeToJsonElement(entry.repo))
+        }
+        return obj.toString()
+    }
+
+    fun decodeWidgetSpotlight(raw: String?, expectedAccountKey: String): WidgetSpotlightCacheEntry? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val obj = trackedItemsJson.parseToJsonElement(raw) as? JsonObject ?: return null
+            val storedAccount = obj["accountKey"]?.jsonPrimitive?.content ?: return null
+            if (!storedAccount.equals(expectedAccountKey, ignoreCase = true)) return null
+            val updatedAt = obj["updatedAtEpochMs"]?.jsonPrimitive?.longOrNull ?: return null
+            val repoEl = obj["repo"] ?: return null
+            val repo = trackedItemsJson.decodeFromJsonElement<com.lithub.android.core.model.RepoSummary>(repoEl)
+            WidgetSpotlightCacheEntry(
+                accountKey = storedAccount,
+                updatedAtEpochMs = updatedAt,
+                repo = repo,
+            )
+        }.getOrNull()
     }
 }

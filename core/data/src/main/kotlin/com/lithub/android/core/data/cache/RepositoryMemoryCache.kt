@@ -22,6 +22,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
@@ -126,6 +127,8 @@ class RepositoryMemoryCache internal constructor(
     val repoMilestones = TtlLruCache<String, List<RepoMilestone>>(maxSize = 40, ttlMs = 15 * MINUTE_MS, clock = clock)
     val orgTeams = TtlLruCache<String, List<OrgTeamSummary>>(maxSize = 30, ttlMs = 6 * HOUR_MS, clock = clock)
     val repoContributorStats = TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val maintainedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 4, ttlMs = 10 * MINUTE_MS, clock = clock)
+    val trackedItems = TtlLruCache<String, List<TrackedItemSummary>>(maxSize = 24, ttlMs = 2 * MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> = listOf(
         repoOverviews,
@@ -168,6 +171,8 @@ class RepositoryMemoryCache internal constructor(
         repoMilestones,
         orgTeams,
         repoContributorStats,
+        maintainedRepos,
+        trackedItems,
     )
 
     /**

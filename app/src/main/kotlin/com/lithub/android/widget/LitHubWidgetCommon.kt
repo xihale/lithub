@@ -37,11 +37,14 @@ import androidx.glance.unit.ColorProvider as FixedColorProvider
 import com.lithub.android.MainActivity
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKind
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -64,7 +67,18 @@ object LitHubWidgetUpdater {
         runCatching { ContributionHeatmapWidget().updateAll(appContext) }
         runCatching { ContributionStreakWidget().updateAll(appContext) }
         runCatching { RepoSpotlightWidget().updateAll(appContext) }
+        runCatching { TrackedItemsWidget().updateAll(appContext) }
     }
+}
+
+internal suspend fun resolveWidgetAccountKey(
+    preferences: UserPreferencesDataStore,
+    login: String,
+): String {
+    preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+    runCatching { preferences.getAccessToken() }
+    preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+    return StoredAccount.buildAccountKey(preferences.host, login)
 }
 
 class RefreshAllWidgetsAction : ActionCallback {
@@ -83,10 +97,12 @@ class RefreshAllWidgetsAction : ActionCallback {
             repository.refreshAll(force = true)
             val user = preferences.cachedUserFlow.firstOrNull()
             if (user != null && user.login.isNotBlank()) {
-                repository.getUserContributionCalendar(user.login)
-                    .onSuccess { calendar ->
-                        preferences.saveCachedContributionCalendar(user.login, calendar)
-                    }
+                val accountKey = resolveWidgetAccountKey(preferences, user.login)
+                repository.withForceRefresh {
+                    repository.getUserContributionCalendar(user.login)
+                }.onSuccess { calendar ->
+                    preferences.saveCachedContributionCalendarEntry(accountKey, calendar)
+                }
             }
         }
         LitHubWidgetUpdater.updateAll(context)
@@ -276,6 +292,55 @@ internal fun EditorialSignedOutState(
     }
 }
 
+@Composable
+internal fun EditorialErrorState(
+    context: Context,
+    palette: LitHubWidgetPalette,
+    onRetry: Action,
+) {
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .clickable(onRetry),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.Start,
+    ) {
+        Text(
+            text = context.getString(R.string.widget_error_title),
+            maxLines = 1,
+            style = TextStyle(
+                color = palette.primaryInk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(4.dp))
+        Text(
+            text = context.getString(R.string.widget_error_subtitle),
+            maxLines = 2,
+            style = TextStyle(
+                color = palette.mutedInk,
+                fontSize = 12.sp,
+            ),
+        )
+    }
+}
+
+internal fun trackedFilterDisplayLabel(context: Context, filter: TrackedFilter): String = when (filter) {
+    TrackedFilter.ASSIGNED -> context.getString(R.string.widget_tracked_filter_assigned)
+    TrackedFilter.REVIEW_REQUESTED -> context.getString(R.string.widget_tracked_filter_review)
+    TrackedFilter.AUTHORED -> context.getString(R.string.widget_tracked_filter_created)
+    TrackedFilter.MENTIONED -> context.getString(R.string.widget_tracked_filter_mentioned)
+    TrackedFilter.MAINTAINED -> context.getString(R.string.widget_tracked_filter_maintained)
+    TrackedFilter.PINNED -> context.getString(R.string.widget_tracked_filter_pinned)
+}
+
+internal fun trackedKindDisplayLabel(context: Context, kind: TrackedItemKind): String = when (kind) {
+    TrackedItemKind.ALL -> context.getString(R.string.widget_tracked_kind_all)
+    TrackedItemKind.PR -> context.getString(R.string.widget_tracked_kind_pr)
+    TrackedItemKind.ISSUE -> context.getString(R.string.widget_tracked_kind_issue)
+}
+
 internal fun tabIntent(context: Context, tab: String): Intent {
     return Intent(Intent.ACTION_VIEW, Uri.parse("lithub://tab/$tab"), context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -409,6 +474,77 @@ object LitHubWidgetLogic {
             emptyList()
         }
         return primary to runnerUps
+    }
+
+    private val GITHUB_OWNER_REGEX = Regex("""^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$""")
+    private val GITHUB_REPO_REGEX = Regex("""^[A-Za-z0-9._-]{1,100}$""")
+    private val GITHUB_URL_PREFIX_REGEX = Regex(
+        """^(?:https?://)?(?:www\.)?github\.com/""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Normalizes either `owner/repo` or a GitHub repository URL (e.g. `https://github.com/owner/repo.git/`)
+     * into canonical `owner/repo` form, or returns null when invalid.
+     */
+    fun normalizeOwnerRepo(input: String): String? {
+        var cleaned = input.trim()
+        if (cleaned.isEmpty()) return null
+
+        if (GITHUB_URL_PREFIX_REGEX.containsMatchIn(cleaned)) {
+            cleaned = cleaned.replaceFirst(GITHUB_URL_PREFIX_REGEX, "")
+            cleaned = cleaned.substringBefore('?').substringBefore('#')
+        } else if (cleaned.contains("://")) {
+            return null
+        }
+
+        cleaned = cleaned.trimEnd('/').removeSuffix(".git").trimEnd('/')
+        val parts = cleaned.split('/')
+        if (parts.size != 2) return null
+
+        val owner = parts[0]
+        val repo = parts[1]
+        if (!GITHUB_OWNER_REGEX.matches(owner)) return null
+        if (!GITHUB_REPO_REGEX.matches(repo)) return null
+        if (repo == "." || repo == ".." || repo.contains("..") || repo.endsWith('.')) return null
+        return "$owner/$repo"
+    }
+
+    fun isValidOwnerRepo(input: String): Boolean = normalizeOwnerRepo(input) != null
+
+    /**
+     * Resolves a configured `owner/repo` (or URL) against local pinned and cached repositories.
+     * Returns null when not cached locally so callers can fetch details or show an unknown state
+     * instead of fabricating misleading `0 ★` metrics.
+     */
+    fun resolveConfiguredRepo(
+        configuredRepoFullName: String,
+        pinned: List<RepoSummary>,
+        all: List<RepoSummary>,
+    ): RepoSummary? {
+        val normalized = normalizeOwnerRepo(configuredRepoFullName) ?: return null
+        return pinned.firstOrNull { it.fullName.equals(normalized, ignoreCase = true) }
+            ?: all.firstOrNull { it.fullName.equals(normalized, ignoreCase = true) }
+    }
+
+    /**
+     * Formats the header label for the tracked widget (e.g. `Assigned · PRs`, `Maintained · Issues (3)`).
+     */
+    fun formatTrackedHeaderLabel(
+        filterLabel: String,
+        kindLabel: String?,
+        watchedReposCount: Int = 0,
+    ): String = buildString {
+        append(filterLabel.trim())
+        if (!kindLabel.isNullOrBlank()) {
+            append(" · ")
+            append(kindLabel.trim())
+        }
+        if (watchedReposCount > 0) {
+            append(" (")
+            append(watchedReposCount)
+            append(')')
+        }
     }
 
     fun formatCompactCount(count: Int): String {

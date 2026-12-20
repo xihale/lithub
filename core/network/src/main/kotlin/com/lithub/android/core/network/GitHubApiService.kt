@@ -977,6 +977,8 @@ interface GitHubApiService {
     suspend fun getUserRepos(
         @Query("sort") sort: String = "updated",
         @Query("per_page") perPage: Int = 20,
+        @Query("affiliation") affiliation: String? = null,
+        @Query("page") page: Int = 1,
     ): List<GitHubRepoDto>
 
     @GET("repos/{owner}/{repo}")

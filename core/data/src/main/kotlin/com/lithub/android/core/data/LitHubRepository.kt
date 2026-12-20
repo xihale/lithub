@@ -10,6 +10,10 @@ import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.TopicSearchItem
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKey
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.CreateRepoRequest
@@ -69,6 +73,30 @@ interface LitHubRepository {
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
     suspend fun setPinnedRepoIds(ids: List<String>) {}
     suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
+    fun observeTrackedFilter(): Flow<TrackedFilter> = flowOf(TrackedFilter.ASSIGNED)
+    suspend fun setTrackedFilter(filter: TrackedFilter) {}
+    fun observeTrackedKind(): Flow<TrackedItemKind> = flowOf(TrackedItemKind.ALL)
+    suspend fun setTrackedKind(kind: TrackedItemKind) {}
+    fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
+    suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean = false
+    fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> = flowOf(emptyList())
+    fun observeCachedTrackedItems(
+        filter: TrackedFilter,
+        kind: TrackedItemKind = TrackedItemKind.ALL,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+    ): Flow<List<TrackedItemSummary>> = observeCachedTrackedItems()
+    fun observeTrackedWatchedRepos(): Flow<List<String>> = flowOf(emptyList())
+    suspend fun saveTrackedWatchedRepos(repos: List<String>) {}
+    suspend fun fetchMaintainedRepos(forceRefresh: Boolean = false): Result<List<RepoSummary>> = Result.success(emptyList())
+    suspend fun fetchTrackedItems(
+        filter: TrackedFilter,
+        kind: TrackedItemKind = TrackedItemKind.ALL,
+        perPage: Int = 20,
+        persistCache: Boolean = false,
+        watchedReposOverride: List<String>? = null,
+        forceRefresh: Boolean = false,
+    ): Result<List<TrackedItemSummary>> = Result.success(emptyList())
     fun observeAllRepos(): Flow<List<RepoSummary>>
     fun observeRepo(owner: String, name: String): Flow<RepoSummary?>
     fun observeActivePullRequests(): Flow<List<PullRequestDetail>>

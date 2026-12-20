@@ -231,9 +231,11 @@ fun PrDetailScreen(
                     isUpdatingState = uiState.isUpdatingState,
                     isUpdatingDraft = uiState.isUpdatingDraft,
                     isUpdatingLock = uiState.isUpdatingLock,
+                    isTracked = uiState.isTracked,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
                     onBack = onBack,
+                    onToggleTracked = viewModel::toggleTracked,
                     onOpenDiff = { onOpenDiff(effectiveRepo, effectiveNumber) },
                     onOpenCommits = viewModel::openCommitsSheet,
                     onOpenMerge = viewModel::openMergeSheet,
@@ -803,9 +805,11 @@ private fun PrDetailTopBar(
     isUpdatingState: Boolean,
     isUpdatingDraft: Boolean,
     isUpdatingLock: Boolean,
+    isTracked: Boolean = false,
     showImmersiveToggle: Boolean = false,
     onEnterImmersive: () -> Unit = {},
     onBack: () -> Unit,
+    onToggleTracked: () -> Unit = {},
     onOpenDiff: () -> Unit,
     onOpenCommits: () -> Unit,
     onOpenMerge: () -> Unit,
@@ -874,6 +878,22 @@ private fun PrDetailTopBar(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onToggleTracked,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.PushPin,
+                    contentDescription = if (isTracked) "Untrack pull request" else "Track pull request",
+                    tint = if (isTracked) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp),
+                )
             }
 
             Box {

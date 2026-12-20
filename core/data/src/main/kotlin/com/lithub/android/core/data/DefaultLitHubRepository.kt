@@ -4,9 +4,11 @@ import com.lithub.android.core.data.cache.ImageCacheCleaner
 import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.data.cache.SingleFlight
+import com.lithub.android.core.database.CacheKeyBuilders
 import com.lithub.android.core.database.CacheMetadataEntity
 import com.lithub.android.core.database.DatabaseCleaner
 import com.lithub.android.core.database.HomeCacheDao
+import com.lithub.android.core.database.MaintainedReposCacheEntry
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.OfflinePendingActionDao
@@ -16,6 +18,7 @@ import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SavedReplyEntity
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.SearchHistoryEntity
+import com.lithub.android.core.database.TrackedItemsCacheEntry
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.network.HttpCacheController
@@ -30,6 +33,13 @@ import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.TopicSearchItem
+import com.lithub.android.core.model.TrackedFilter
+import com.lithub.android.core.model.TrackedItemKey
+import com.lithub.android.core.model.TrackedItemKind
+import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.buildTrackedRepoSearchQueries
+import com.lithub.android.core.model.buildTrackedSearchQuery
+import com.lithub.android.core.model.toTrackedItemSummary
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
@@ -282,6 +292,320 @@ class DefaultLitHubRepository private constructor(
 
     override fun observePinnedRepoIds(): Flow<List<String>> =
         preferences.observePinnedRepoIds()
+
+    override fun observeTrackedFilter(): Flow<TrackedFilter> =
+        preferences.observeTrackedFilter()
+
+    override suspend fun setTrackedFilter(filter: TrackedFilter) {
+        preferences.setTrackedFilter(filter)
+    }
+
+    override fun observeTrackedKind(): Flow<TrackedItemKind> =
+        preferences.observeTrackedKind()
+
+    override suspend fun setTrackedKind(kind: TrackedItemKind) {
+        preferences.setTrackedKind(kind)
+    }
+
+    override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> =
+        preferences.observeManualTrackedItems()
+
+    override suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean {
+        val current = preferences.observeManualTrackedItems().first()
+        val alreadyTracked = current.any { it.stableKey == item.stableKey }
+        val next = if (alreadyTracked) {
+            current.filterNot { it.stableKey == item.stableKey }
+        } else {
+            listOf(item) + current
+        }
+        preferences.setManualTrackedItems(next)
+        memoryCache.trackedItems.clear()
+        return !alreadyTracked
+    }
+
+    override fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> =
+        preferences.observeCachedTrackedItems()
+
+    override fun observeCachedTrackedItems(
+        filter: TrackedFilter,
+        kind: TrackedItemKind,
+        watchedRepos: List<String>,
+        perPage: Int,
+    ): Flow<List<TrackedItemSummary>> =
+        preferences.observeCachedTrackedItems(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+        )
+
+    override fun observeTrackedWatchedRepos(): Flow<List<String>> =
+        preferences.trackedWatchedReposFlow
+
+    override suspend fun saveTrackedWatchedRepos(repos: List<String>) {
+        preferences.saveTrackedWatchedRepos(repos)
+        val maintainedToken = "|${TrackedFilter.MAINTAINED.storageKey}|"
+        memoryCache.trackedItems.invalidateIf { it.contains(maintainedToken) }
+    }
+
+    override suspend fun fetchMaintainedRepos(forceRefresh: Boolean): Result<List<RepoSummary>> {
+        val accountKey = currentStarListsAccountKey()
+        val effectiveForceRefresh = forceRefresh || httpCacheController.isForceRefreshActive
+        if (!effectiveForceRefresh) {
+            memoryCache.maintainedRepos.getFresh(accountKey)?.let { return Result.success(it) }
+            val persisted = preferences.getMaintainedReposCache(accountKey)
+            if (persisted != null && persisted.isFresh(MaintainedReposCacheEntry.DEFAULT_TTL_MS)) {
+                memoryCache.maintainedRepos.put(accountKey, persisted.repos)
+                return Result.success(persisted.repos)
+            }
+        }
+        val result = memoryCache.getOrFetchResult(
+            namespace = "maintainedRepos",
+            cache = memoryCache.maintainedRepos,
+            key = accountKey,
+            forceRefresh = effectiveForceRefresh,
+        ) {
+            val viewerLogin = preferences.cachedUserFlow.first()?.login
+                ?: runCatching { apiService.getAuthenticatedUser().login }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
+            val pinnedIds = preferences.observePinnedRepoIds().first().toSet()
+            val repos = apiService.getUserRepos(
+                affiliation = "owner,collaborator,organization_member",
+                sort = "updated",
+                perPage = 100,
+            ).filter { dto ->
+                !dto.archived && (
+                    dto.permissions?.admin == true ||
+                        dto.permissions?.maintain == true ||
+                        dto.permissions?.push == true ||
+                        (!viewerLogin.isNullOrBlank() && dto.owner.login.equals(viewerLogin, ignoreCase = true))
+                    )
+            }.sortedByDescending { it.updatedAt }
+                .map { dto -> dto.toSummary(isPinned = dto.id.toString() in pinnedIds) }
+            preferences.saveMaintainedReposCache(accountKey, repos)
+            repos
+        }
+        if (result.isFailure && !effectiveForceRefresh) {
+            val stalePersisted = preferences.getMaintainedReposCache(accountKey)
+            if (stalePersisted != null) {
+                return Result.success(stalePersisted.repos)
+            }
+        }
+        return result.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch maintained repositories")
+        }
+    }
+
+    override suspend fun fetchTrackedItems(
+        filter: TrackedFilter,
+        kind: TrackedItemKind,
+        perPage: Int,
+        persistCache: Boolean,
+        watchedReposOverride: List<String>?,
+        forceRefresh: Boolean,
+    ): Result<List<TrackedItemSummary>> {
+        val accountKey = currentStarListsAccountKey()
+        val effectiveWatchedRepos = if (filter == TrackedFilter.MAINTAINED) {
+            watchedReposOverride?.takeIf { it.isNotEmpty() }
+                ?: preferences.getTrackedWatchedRepos()
+        } else {
+            emptyList()
+        }
+        val coercedPerPage = perPage.coerceIn(1, 50)
+        val cacheKey = CacheKeyBuilders.trackedItemsKey(
+            accountKey = accountKey,
+            filter = filter,
+            kind = kind,
+            watchedRepos = effectiveWatchedRepos,
+            perPage = coercedPerPage,
+        )
+        val effectiveForceRefresh = forceRefresh || httpCacheController.isForceRefreshActive
+        if (!effectiveForceRefresh) {
+            memoryCache.trackedItems.getFresh(cacheKey)?.let { return Result.success(it) }
+            val persisted = preferences.getCachedTrackedItems(
+                filter = filter,
+                kind = kind,
+                watchedRepos = effectiveWatchedRepos,
+                perPage = coercedPerPage,
+                accountKey = accountKey,
+            )
+            if (persisted != null && persisted.isFresh(TrackedItemsCacheEntry.DEFAULT_TTL_MS)) {
+                memoryCache.trackedItems.put(cacheKey, persisted.items)
+                return Result.success(persisted.items)
+            }
+        }
+        val result = memoryCache.getOrFetchResult(
+            namespace = "trackedItems",
+            cache = memoryCache.trackedItems,
+            key = cacheKey,
+            forceRefresh = effectiveForceRefresh,
+        ) {
+            val manualKeys = preferences.observeManualTrackedItems().first()
+            val manualKeySet = manualKeys.mapTo(HashSet(manualKeys.size)) { it.stableKey }
+            val items = when (filter) {
+                TrackedFilter.PINNED -> fetchManualTrackedItemsInternal(manualKeys, kind)
+                TrackedFilter.MAINTAINED -> fetchMaintainedTrackedItemsInternal(
+                    kind = kind,
+                    manualKeySet = manualKeySet,
+                    watchedReposOverride = effectiveWatchedRepos.takeIf { it.isNotEmpty() },
+                )
+                else -> {
+                    val query = buildTrackedSearchQuery(filter = filter, kind = kind, includeClosed = false)
+                        ?: return@getOrFetchResult emptyList()
+                    val response = apiService.searchIssuesPaged(
+                        query = query,
+                        sort = "updated",
+                        order = "desc",
+                        perPage = coercedPerPage,
+                        page = 1,
+                    )
+                    response.requireBody().items.map { dto ->
+                        val summary = dto.toIssueSummary()
+                        val key = "${summary.owner.lowercase()}/${summary.repo.lowercase()}#${summary.number}"
+                        summary.toTrackedItemSummary(isPinnedManual = key in manualKeySet)
+                    }
+                }
+            }
+            if (persistCache) {
+                preferences.saveCachedTrackedItems(
+                    filter = filter,
+                    kind = kind,
+                    watchedRepos = effectiveWatchedRepos,
+                    perPage = coercedPerPage,
+                    items = items,
+                    accountKey = accountKey,
+                )
+            }
+            items
+        }
+        if (result.isFailure && !effectiveForceRefresh) {
+            val stalePersisted = preferences.getCachedTrackedItems(
+                filter = filter,
+                kind = kind,
+                watchedRepos = effectiveWatchedRepos,
+                perPage = coercedPerPage,
+                accountKey = accountKey,
+            )
+            if (stalePersisted != null) {
+                return Result.success(stalePersisted.items)
+            }
+        }
+        return result.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch tracked items (filter=%s, kind=%s)", filter, kind)
+        }
+    }
+
+    private suspend fun fetchMaintainedTrackedItemsInternal(
+        kind: TrackedItemKind,
+        manualKeySet: Set<String>,
+        watchedReposOverride: List<String>?,
+    ): List<TrackedItemSummary> {
+        val targetRepos = watchedReposOverride?.takeIf { it.isNotEmpty() }
+            ?: preferences.getTrackedWatchedRepos().takeIf { it.isNotEmpty() }
+            ?: fetchMaintainedRepos()
+                .getOrThrow()
+                .take(8)
+                .map { "${it.owner}/${it.name}" }
+        val queries = buildTrackedRepoSearchQueries(repos = targetRepos, kind = kind)
+        if (queries.isEmpty()) return emptyList()
+
+        val chunkResults = coroutineScope {
+            queries.map { query ->
+                async {
+                    runCatching {
+                        apiService.searchIssuesPaged(
+                            query = query,
+                            sort = "updated",
+                            order = "desc",
+                            perPage = 30,
+                            page = 1,
+                        ).requireBody().items.map { dto ->
+                            val rawUpdatedAt = dto.updatedAt.ifBlank { dto.createdAt }
+                            val summary = dto.toIssueSummary()
+                            val key = "${summary.owner.lowercase()}/${summary.repo.lowercase()}#${summary.number}"
+                            rawUpdatedAt to summary.toTrackedItemSummary(isPinnedManual = key in manualKeySet)
+                        }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to search maintained tracked items (query=%s)", query)
+                    }
+                }
+            }.map { it.await() }
+        }
+
+        val successes = chunkResults.filter { it.isSuccess }
+        if (successes.isEmpty()) {
+            chunkResults.firstOrNull()?.exceptionOrNull()?.let { throw it }
+            return emptyList()
+        }
+
+        return successes
+            .flatMap { it.getOrThrow() }
+            .distinctBy { it.second.stableKey }
+            .sortedByDescending { it.first }
+            .map { it.second }
+            .take(30)
+    }
+
+    private suspend fun fetchManualTrackedItemsInternal(
+        keys: List<TrackedItemKey>,
+        kind: TrackedItemKind,
+    ): List<TrackedItemSummary> = coroutineScope {
+        val filteredKeys = keys.filter { key ->
+            when (kind) {
+                TrackedItemKind.ALL -> true
+                TrackedItemKind.PR -> key.isPullRequest
+                TrackedItemKind.ISSUE -> !key.isPullRequest
+            }
+        }.take(20)
+        filteredKeys.map { key ->
+            async {
+                runCatching {
+                    if (key.isPullRequest) {
+                        val pr = apiService.getPullRequest(key.owner, key.repo, key.number)
+                        val state = when {
+                            pr.merged -> "MERGED"
+                            pr.state.equals("closed", ignoreCase = true) -> "CLOSED"
+                            else -> "OPEN"
+                        }
+                        TrackedItemSummary(
+                            owner = key.owner,
+                            repo = key.repo,
+                            number = pr.number,
+                            title = pr.title,
+                            state = state,
+                            isPullRequest = true,
+                            author = pr.user.login,
+                            updatedAt = formatRelativeIsoTime(pr.updatedAt.ifBlank { pr.createdAt }),
+                            labels = pr.labels.map { it.name },
+                            isPinnedManual = true,
+                        )
+                    } else {
+                        val issue = apiService.getIssue(key.owner, key.repo, key.number)
+                        TrackedItemSummary(
+                            owner = key.owner,
+                            repo = key.repo,
+                            number = issue.number,
+                            title = issue.title,
+                            state = issue.state.uppercase(),
+                            isPullRequest = issue.pullRequest != null,
+                            author = issue.user.login,
+                            updatedAt = formatRelativeIsoTime(issue.updatedAt.ifBlank { issue.createdAt }),
+                            labels = issue.labels.map { it.name },
+                            commentsCount = issue.comments,
+                            isPinnedManual = true,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to fetch manually tracked item %s", key.stableKey)
+                }.getOrNull()
+            }
+        }.mapNotNull { it.await() }
+    }
 
     override suspend fun setPinnedRepoIds(ids: List<String>) {
         val normalized = ids.asSequence()
@@ -1451,7 +1775,7 @@ class DefaultLitHubRepository private constructor(
         refreshSingleFlight.clear()
         repoPermissionsCache.clear()
         memoryCache.clearAll()
-        preferences.clearStarListsCache()
+        preferences.clearTransientDataStoreCaches()
         httpCacheController.evictAll()
         imageCacheCleaner?.clear()
     }

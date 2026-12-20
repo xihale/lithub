@@ -12,6 +12,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -70,6 +71,7 @@ data class IssueDetailUiState(
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    val isTracked: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
     val isOpen: Boolean
@@ -157,6 +159,32 @@ class IssueDetailViewModel @Inject constructor(
             }
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
+        viewModelScope.launch {
+            val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
+            repository.observeManualTrackedItems().collect { tracked ->
+                _uiState.update { it.copy(isTracked = tracked.any { item -> item.stableKey == targetKey }) }
+            }
+        }
+    }
+
+    fun toggleTracked() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
+        viewModelScope.launch {
+            val key = TrackedItemKey(
+                owner = state.owner,
+                repo = state.repo,
+                number = state.issueNumber,
+                isPullRequest = false,
+            )
+            val nowTracked = repository.toggleManualTrackedItem(key)
+            _uiState.update {
+                it.copy(
+                    isTracked = nowTracked,
+                    snackbarMessage = if (nowTracked) "Tracking #${state.issueNumber}" else "Stopped tracking #${state.issueNumber}",
+                )
+            }
+        }
     }
 
     fun refresh() {

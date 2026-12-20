@@ -17,6 +17,43 @@
     <string name="widget_streak_description">连续提交天数与近 7 天提交节奏</string>
     <string name="widget_spotlight_label">单仓库星标追踪</string>
     <string name="widget_spotlight_description">实时追踪常用仓库的 Star 数与动态</string>
+    <string name="widget_tracked_label">PR 与 Issue 跟踪</string>
+    <string name="widget_tracked_description">跟踪分配给我、待我审查、我创建、我维护、提到我或置顶的 PR 与 Issue</string>
+    <string name="widget_tracked_filter_assigned">已分配</string>
+    <string name="widget_tracked_filter_review">待审查</string>
+    <string name="widget_tracked_filter_created">我创建</string>
+    <string name="widget_tracked_filter_mentioned">提到我</string>
+    <string name="widget_tracked_filter_maintained">维护项目</string>
+    <string name="widget_tracked_filter_pinned">已置顶</string>
+    <string name="widget_tracked_kind_all">全部</string>
+    <string name="widget_tracked_kind_pr">PR</string>
+    <string name="widget_tracked_kind_issue">Issue</string>
+    <string name="widget_tracked_empty">暂无待跟进项</string>
+    <string name="widget_tracked_config_title">配置跟踪小组件</string>
+    <string name="widget_tracked_config_filter">跟踪筛选</string>
+    <string name="widget_tracked_config_kind">类型</string>
+    <string name="widget_tracked_config_repos">维护的仓库</string>
+    <string name="widget_tracked_config_repos_auto">跟随应用设置（自动）</string>
+    <string name="widget_tracked_config_repos_auto_desc">使用全局关注的仓库或最近更新的前 8 个维护仓库</string>
+    <string name="widget_tracked_config_repos_selected">已选 %d 个</string>
+    <string name="widget_tracked_config_repos_loading">正在加载维护的仓库…</string>
+    <string name="widget_tracked_config_repos_empty">未找到可维护的仓库</string>
+    <string name="widget_tracked_config_save">保存小组件</string>
+
+    <!-- Shared Widget Config Strings -->
+    <string name="widget_config_close">关闭</string>
+    <string name="widget_config_selected">已选中</string>
+    <string name="widget_config_apply">应用</string>
+    <string name="widget_config_preview">实时预览</string>
+    <string name="widget_config_preview_light">浅色</string>
+    <string name="widget_config_preview_dark">深色</string>
+    <string name="widget_spotlight_config_title">配置仓库星标小组件</string>
+    <string name="widget_spotlight_config_auto">自动 / 默认</string>
+    <string name="widget_spotlight_config_auto_desc">自动轮播置顶与热门仓库</string>
+    <string name="widget_spotlight_config_custom">自定义仓库</string>
+    <string name="widget_spotlight_config_custom_placeholder">owner/repo 或 GitHub 链接</string>
+    <string name="widget_spotlight_config_custom_error">请输入 owner/repo 或 https://github.com/owner/repo</string>
+    <string name="widget_spotlight_config_cached_repos">置顶与缓存仓库</string>
 
     <!-- In-Widget Strings -->
     <string name="widget_today_title">今日</string>
@@ -30,6 +67,9 @@
     <string name="widget_issues_short">%s 议题</string>
     <string name="widget_sign_in_title">LitHub</string>
     <string name="widget_sign_in_subtitle">点击连接 GitHub</string>
+    <string name="widget_error_title">暂时无法刷新</string>
+    <string name="widget_error_subtitle">点击重试</string>
+    <string name="widget_repo_unavailable">暂无统计数据</string>
     <string name="widget_all_clear">今日已清空</string>
     <string name="widget_no_repos">暂无仓库数据</string>
     <string name="widget_refresh">刷新</string>
@@ -37,13 +77,14 @@
 
     <!-- Widget Picker Preview Strings -->
     <string name="widget_preview_item1_title">审查 PR #142：桌面微件改版</string>
-    <string name="widget_preview_item1_sub">xihale/lithub · 12分钟前</string>
-    <string name="widget_preview_item2_title">在 #98 讨论中提到了你</string>
-    <string name="widget_preview_item2_sub">compose-multiplatform · 1小时前</string>
-    <string name="widget_preview_item3_title">修复暗色卡片边框色值</string>
-    <string name="widget_preview_item3_sub">xihale/goke · 3小时前</string>
+    <string name="widget_preview_item1_sub">lithub/android · #142 · 12分钟前</string>
+    <string name="widget_preview_item2_title">修复暗色卡片边框色值</string>
+    <string name="widget_preview_item2_sub">lithub/android · #98 · 1小时前</string>
+    <string name="widget_preview_item3_title">新增小组件预览画廊</string>
+    <string name="widget_preview_item3_sub">lithub/core · #56 · 3小时前</string>
     <string name="widget_preview_heatmap_today">今日 +6</string>
     <string name="widget_preview_streak_today">今日 +4 次提交</string>
+    <string name="widget_preview_spotlight_forks">148 复刻</string>
 
     <!-- File Download Notification -->
     <string name="download_channel_name">文件下载</string>
@@ -84,4 +125,25 @@
     <string name="onboarding_action_finish">完成</string>
     <string name="onboarding_action_get_started">进入</string>
     <string name="onboarding_action_skip">跳过</string>
+
+    <!-- Settings: Home Screen Widgets Hub -->
+    <string name="settings_widgets_title">桌面微件</string>
+    <string name="settings_widgets_hub_summary_none">共 5 款微件 · 实时预览与添加</string>
+    <string name="settings_widgets_hub_summary_active">共 5 款微件 · 已添加 %d 个</string>
+    <string name="settings_widgets_refresh_all">全部刷新</string>
+    <string name="settings_widgets_refreshed">已刷新全部桌面微件</string>
+    <string name="settings_widgets_preview_theme">预览主题</string>
+    <string name="settings_widgets_overview_none">实时预览 LitHub 桌面微件，一键添加到主屏幕。</string>
+    <string name="settings_widgets_overview_active">桌面已添加 %d 个微件</string>
+    <string name="settings_widgets_active_count">已添加 %d 个</string>
+    <string name="settings_widgets_add_to_home">添加到桌面</string>
+    <string name="settings_widgets_pin_requested">请在桌面弹窗中确认添加「%s」</string>
+    <string name="settings_widgets_pin_unsupported">当前桌面不支持一键添加。请长按桌面空白处 → 微件 / 小组件 → LitHub。</string>
+    <string name="settings_widgets_pin_unsupported_banner">当前桌面启动器不支持一键添加。请长按桌面空白处 → 微件 / 小组件 → LitHub 手动添加。</string>
+    <string name="settings_widgets_preview_filter_label">预览筛选</string>
+    <string name="settings_widgets_preview_review_note">待审查筛选仅显示 Pull Request。</string>
+    <string name="settings_widgets_section_featured">推荐</string>
+    <string name="settings_widgets_section_all">全部微件</string>
+    <string name="settings_widgets_size_4x2">4×2</string>
+    <string name="settings_widgets_size_2x2">2×2</string>
 </resources>

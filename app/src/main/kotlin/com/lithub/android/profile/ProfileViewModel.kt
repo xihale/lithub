@@ -500,6 +500,7 @@ class ProfileViewModel @Inject constructor(
             when {
                 nextActiveKey == null -> {
                     clearRemoteProfileData()
+                    LitHubWidgetUpdater.updateAll(appContext)
                 }
                 nextActiveKey != previousActiveKey && !nextActiveLogin.isNullOrBlank() -> {
                     clearRemoteProfileData()
@@ -523,6 +524,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             repository.clearLocalData()
             cacheStorageStats.value = repository.getCacheStorageStats()
+            LitHubWidgetUpdater.updateAll(appContext)
             statusMessage.value = "Local cache cleared"
         }
     }
@@ -544,6 +546,7 @@ class ProfileViewModel @Inject constructor(
         } else {
             viewModelScope.launch {
                 authRepository.signOut()
+                LitHubWidgetUpdater.updateAll(appContext)
             }
         }
     }

@@ -5,6 +5,7 @@ import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.RepoSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -298,6 +299,97 @@ class LitHubWidgetLogicTest {
         assertEquals("3天前", LitHubWidgetLogic.formatRelativeTime("3d ago", isChinese = true))
         assertEquals("2周前", LitHubWidgetLogic.formatRelativeTime("2w", isChinese = true))
         assertEquals("1h ago", LitHubWidgetLogic.formatRelativeTime("1h ago", isChinese = false))
+    }
+
+    @Test
+    fun normalizeOwnerRepo_and_isValidOwnerRepo_acceptsValidNamesAndGithubUrls() {
+        assertEquals("torvalds/linux", LitHubWidgetLogic.normalizeOwnerRepo("torvalds/linux"))
+        assertEquals("torvalds/linux", LitHubWidgetLogic.normalizeOwnerRepo("  torvalds/linux  "))
+        assertEquals("xihale/lithub", LitHubWidgetLogic.normalizeOwnerRepo("https://github.com/xihale/lithub"))
+        assertEquals("xihale/lithub", LitHubWidgetLogic.normalizeOwnerRepo("http://www.github.com/xihale/lithub.git/"))
+        assertEquals("xihale/lithub", LitHubWidgetLogic.normalizeOwnerRepo("github.com/xihale/lithub?tab=readme#top"))
+        assertEquals("org-1/.github", LitHubWidgetLogic.normalizeOwnerRepo("org-1/.github"))
+        assertTrue(LitHubWidgetLogic.isValidOwnerRepo("https://github.com/kotlin/kotlinx.coroutines"))
+        assertTrue(isValidOwnerRepo("owner/repo_name-2.0"))
+    }
+
+    @Test
+    fun normalizeOwnerRepo_and_isValidOwnerRepo_rejectsInvalidInputs() {
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo(""))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("   "))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("onlyowner"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("owner/repo/issues/1"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("https://github.com/owner/repo/tree/main"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("https://gitlab.com/owner/repo"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("owner/repo..bad"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("owner/repo."))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("owner/."))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("owner/.."))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("-badowner/repo"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("bad--owner/repo"))
+        assertNull(LitHubWidgetLogic.normalizeOwnerRepo("own er/repo"))
+        assertFalse(isValidOwnerRepo("owner/repo."))
+        assertFalse(LitHubWidgetLogic.isValidOwnerRepo("https://example.com/a/b"))
+    }
+
+    @Test
+    fun resolveConfiguredRepo_prefersPinnedCaseInsensitivelyAndReturnsNullWhenMissing() {
+        val pinnedAlpha = fakeRepo("Octo", "Alpha", stars = 100, isPinned = true)
+        val cachedAlpha = fakeRepo("octo", "alpha", stars = 50, isPinned = false)
+        val cachedBeta = fakeRepo("lithub", "android", stars = 240, isPinned = false)
+
+        val matchedPinned = LitHubWidgetLogic.resolveConfiguredRepo(
+            configuredRepoFullName = "https://github.com/octo/alpha.git",
+            pinned = listOf(pinnedAlpha),
+            all = listOf(cachedAlpha, cachedBeta),
+        )
+        assertEquals(pinnedAlpha, matchedPinned)
+
+        val matchedCached = LitHubWidgetLogic.resolveConfiguredRepo(
+            configuredRepoFullName = "LITHUB/ANDROID",
+            pinned = listOf(pinnedAlpha),
+            all = listOf(cachedAlpha, cachedBeta),
+        )
+        assertEquals(cachedBeta, matchedCached)
+
+        assertNull(
+            LitHubWidgetLogic.resolveConfiguredRepo(
+                configuredRepoFullName = "unknown/missing",
+                pinned = listOf(pinnedAlpha),
+                all = listOf(cachedBeta),
+            ),
+        )
+        assertNull(
+            LitHubWidgetLogic.resolveConfiguredRepo(
+                configuredRepoFullName = "invalid-input",
+                pinned = listOf(pinnedAlpha),
+                all = listOf(cachedBeta),
+            ),
+        )
+    }
+
+    @Test
+    fun formatTrackedHeaderLabel_formatsFilterKindAndRepoCountCleanly() {
+        assertEquals(
+            "Assigned · All",
+            LitHubWidgetLogic.formatTrackedHeaderLabel("Assigned", "All", watchedReposCount = 0),
+        )
+        assertEquals(
+            "Review · PRs",
+            LitHubWidgetLogic.formatTrackedHeaderLabel("Review", "PRs"),
+        )
+        assertEquals(
+            "Maintained · Issues (3)",
+            LitHubWidgetLogic.formatTrackedHeaderLabel("Maintained", "Issues", watchedReposCount = 3),
+        )
+        assertEquals(
+            "维护项目",
+            LitHubWidgetLogic.formatTrackedHeaderLabel("维护项目", null, watchedReposCount = 0),
+        )
+        assertEquals(
+            "维护项目 (2)",
+            LitHubWidgetLogic.formatTrackedHeaderLabel("维护项目", "", watchedReposCount = 2),
+        )
     }
 
     private fun fakeRepo(
