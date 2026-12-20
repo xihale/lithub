@@ -10,6 +10,7 @@ import android.view.WindowInsetsController as PlatformWindowInsetsController
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
@@ -57,7 +58,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +84,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -125,6 +130,88 @@ fun litHubFloatingBarContainerColor(): Color = when {
  * spinner without initializing Material 3's heavy `LoadingIndicatorDefaults` / `RoundedPolygon`
  * tables on the startup critical path.
  */
+private val PullToRefreshSettleSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMedium,
+)
+
+@Stable
+internal class LitHubPullToRefreshState(
+    internal val thresholdPx: Float,
+    internal val maxPullPx: Float,
+    internal val refreshingOffsetPx: Float,
+) {
+    var offsetPx: Float by mutableFloatStateOf(0f)
+        private set
+
+    private var settleJob: Job? = null
+    private var activeTargetPx: Float? = null
+
+    fun onDragUp(availableY: Float): Float {
+        if (availableY >= 0f || offsetPx <= 0f) return 0f
+        cancelSettle()
+        val consumed = availableY.coerceAtLeast(-offsetPx)
+        offsetPx = (offsetPx + consumed).coerceAtLeast(0f)
+        return consumed
+    }
+
+    fun onPullDelta(availableY: Float): Float {
+        if (availableY <= 0f) return 0f
+        cancelSettle()
+        offsetPx = (offsetPx + availableY * 0.5f).coerceAtMost(maxPullPx)
+        return availableY
+    }
+
+    fun resolveRelease(
+        availableVelocityY: Float,
+        onRefresh: () -> Unit,
+        onSettleTo: (targetPx: Float) -> Unit,
+    ): Float {
+        val current = offsetPx
+        if (current <= 0f) return 0f
+        val shouldRefresh = current >= thresholdPx
+        if (shouldRefresh) {
+            onRefresh()
+        }
+        onSettleTo(if (shouldRefresh) refreshingOffsetPx else 0f)
+        // Consume positive downward fling velocity whenever releasing an active pull so
+        // native stretch overscroll doesn't fire right after the indicator settles/refreshes.
+        return availableVelocityY.coerceAtLeast(0f)
+    }
+
+    fun animateTo(targetPx: Float, scope: CoroutineScope) {
+        if (activeTargetPx == targetPx && settleJob?.isActive == true) return
+        if (offsetPx == targetPx) {
+            cancelSettle()
+            return
+        }
+        settleJob?.cancel()
+        activeTargetPx = targetPx
+        settleJob = scope.launch {
+            try {
+                animate(
+                    initialValue = offsetPx,
+                    targetValue = targetPx,
+                    animationSpec = PullToRefreshSettleSpec,
+                ) { value, _ ->
+                    offsetPx = value
+                }
+            } finally {
+                if (activeTargetPx == targetPx) {
+                    activeTargetPx = null
+                    settleJob = null
+                }
+            }
+        }
+    }
+
+    fun cancelSettle() {
+        settleJob?.cancel()
+        settleJob = null
+        activeTargetPx = null
+    }
+}
+
 @Composable
 fun LitHubPullToRefreshBox(
     isRefreshing: Boolean,
@@ -141,41 +228,32 @@ fun LitHubPullToRefreshBox(
     val indicatorStartOffsetPx = with(density) { (-48).dp.toPx() }
 
     val scope = rememberCoroutineScope()
-    val pullOffset = remember { Animatable(0f) }
+    val state = remember(thresholdPx, maxPullPx, refreshingOffsetPx) {
+        LitHubPullToRefreshState(
+            thresholdPx = thresholdPx,
+            maxPullPx = maxPullPx,
+            refreshingOffsetPx = refreshingOffsetPx,
+        )
+    }
     val currentRefreshing by rememberUpdatedState(isRefreshing)
     val currentOnRefresh by rememberUpdatedState(onRefresh)
 
-    LaunchedEffect(isRefreshing) {
+    LaunchedEffect(isRefreshing, state) {
         if (isRefreshing) {
-            pullOffset.animateTo(
-                targetValue = refreshingOffsetPx,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        } else if (pullOffset.value > 0f) {
-            pullOffset.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
+            state.animateTo(refreshingOffsetPx, scope)
+        } else if (state.offsetPx > 0f) {
+            state.animateTo(0f, scope)
         }
     }
 
-    val nestedScrollConnection = remember(thresholdPx, maxPullPx, refreshingOffsetPx, scope) {
+    val nestedScrollConnection = remember(state, scope) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y >= 0f || currentRefreshing) {
                     return Offset.Zero
                 }
-                val current = pullOffset.value
-                if (current <= 0f) return Offset.Zero
-                val consumed = available.y.coerceAtLeast(-current)
-                scope.launch { pullOffset.snapTo((current + consumed).coerceAtLeast(0f)) }
-                return Offset(0f, consumed)
+                val consumed = state.onDragUp(available.y)
+                return if (consumed == 0f) Offset.Zero else Offset(0f, consumed)
             }
 
             override fun onPostScroll(
@@ -186,37 +264,20 @@ fun LitHubPullToRefreshBox(
                 if (source != NestedScrollSource.UserInput || available.y <= 0f || currentRefreshing) {
                     return Offset.Zero
                 }
-                val current = pullOffset.value
-                val dampedDelta = available.y * 0.5f
-                val next = (current + dampedDelta).coerceAtMost(maxPullPx)
-                scope.launch { pullOffset.snapTo(next) }
-                return Offset(0f, available.y)
+                val consumedY = state.onPullDelta(available.y)
+                return if (consumedY == 0f) Offset.Zero else Offset(0f, consumedY)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (currentRefreshing) return Velocity.Zero
-                val current = pullOffset.value
-                if (current <= 0f) return Velocity.Zero
-                return if (current >= thresholdPx) {
-                    currentOnRefresh()
-                    pullOffset.animateTo(
-                        targetValue = refreshingOffsetPx,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                    )
-                    Velocity(0f, available.y.coerceAtLeast(0f))
-                } else {
-                    pullOffset.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                    )
-                    Velocity.Zero
-                }
+                // Settle asynchronously so onPreFling never stalls the nested scroll fling chain
+                // (which otherwise releases stale velocity into LazyColumn overscroll after a delay).
+                val consumedVelocityY = state.resolveRelease(
+                    availableVelocityY = available.y,
+                    onRefresh = { currentOnRefresh() },
+                    onSettleTo = { target -> state.animateTo(target, scope) },
+                )
+                return if (consumedVelocityY == 0f) Velocity.Zero else Velocity(0f, consumedVelocityY)
             }
         }
     }
@@ -226,7 +287,7 @@ fun LitHubPullToRefreshBox(
         contentAlignment = contentAlignment,
     ) {
         content()
-        val offsetPx = pullOffset.value
+        val offsetPx = state.offsetPx
         if (isRefreshing || offsetPx > 0.5f) {
             val progress = (offsetPx / thresholdPx).coerceIn(0f, 1f)
             Surface(
