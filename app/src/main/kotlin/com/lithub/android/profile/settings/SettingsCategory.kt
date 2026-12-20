@@ -213,6 +213,34 @@ enum class SettingsGroup(
     ),
 }
 
+internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
+    SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
+)
+
+internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {
+    if (minutes <= DNS_REFRESH_INTERVAL_STOPS.first().minutes) return 0
+    if (minutes >= DNS_REFRESH_INTERVAL_STOPS.last().minutes) return DNS_REFRESH_INTERVAL_STOPS.lastIndex
+    return DNS_REFRESH_INTERVAL_STOPS.indices.minByOrNull { index ->
+        kotlin.math.abs(DNS_REFRESH_INTERVAL_STOPS[index].minutes - minutes)
+    } ?: 2
+}
+
+internal fun formatRelativeRefreshTime(lastRefreshedAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    if (lastRefreshedAtMs <= 0L) return "Never refreshed"
+    val diffMs = (nowMs - lastRefreshedAtMs).coerceAtLeast(0L)
+    val minutes = diffMs / 60_000L
+    return when {
+        minutes < 1L -> "Just now"
+        minutes < 60L -> "${minutes}m ago"
+        minutes < 24L * 60L -> "${minutes / 60L}h ago"
+        else -> "${minutes / (24L * 60L)}d ago"
+    }
+}
+
 /**
  * Pure formatting helpers for live category summaries and setting labels.
  */

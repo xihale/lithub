@@ -8,12 +8,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -30,19 +35,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.DnsHostSnapshot
+import com.lithub.android.core.model.DnsNodeGroup
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 
@@ -726,26 +738,176 @@ fun NetworkSettingsScreen(
     onBack: () -> Unit,
 ) {
     val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+    val snapshot = state.dnsSnapshot
+    val fastlyHosts = remember(snapshot.hosts) {
+        snapshot.hosts.filter { it.group == DnsNodeGroup.FASTLY_CDN }
+    }
+    val coreHosts = remember(snapshot.hosts) {
+        snapshot.hosts.filter { it.group == DnsNodeGroup.GITHUB_CORE }
+    }
+
+    val refreshTimeLabel = remember(snapshot.lastRefreshedAtMs) {
+        formatRelativeRefreshTime(snapshot.lastRefreshedAtMs)
+    }
+
+    val refreshSubtitle = when {
+        snapshot.isRefreshing -> "Querying DoH and probing node latency…"
+        state.dnsOnlyMode -> "$refreshTimeLabel · Encrypted DNS only (speed tests skipped)"
+        else -> "$refreshTimeLabel · Resolve DNS and optimize GitHub & Fastly nodes"
+    }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.NETWORK.title,
         onBack = onBack,
     ) {
-        item(key = "network-endpoint") {
-            SettingsGroupLabel(title = "Active GitHub Endpoint")
+        item(key = "network-node-updates") {
+            SettingsGroupLabel(title = "Node Updates")
             SettingsGroupCard {
-                SettingsInfoRow(
-                    icon = LitHubIcons.Business,
-                    title = "GitHub host",
-                    value = state.activeHost.ifBlank { "github.com" },
-                    subtitle = "Switch enterprise endpoints via Account Switcher",
+                SettingsActionRow(
+                    icon = LitHubIcons.Sync,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = if (snapshot.isRefreshing) "Optimizing nodes…" else "Re-resolve & optimize",
+                    subtitle = refreshSubtitle,
+                    enabled = state.dohEnabled && !snapshot.isRefreshing,
+                    onClick = {
+                        haptics.confirm()
+                        callbacks.onRefreshDnsNodes()
+                    },
+                    trailing = if (snapshot.isRefreshing) {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 1.8.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                SettingsInfoRow(
-                    icon = LitHubIcons.DataObject,
-                    title = "API endpoint",
-                    value = state.activeApiBaseUrl.removePrefix("https://").trimEnd('/'),
+                SettingsToggleRow(
+                    icon = LitHubIcons.Language,
+                    title = "DNS-only mode",
+                    subtitle = "Skip speed tests and resolve all domains via encrypted DNS",
+                    checked = state.dnsOnlyMode,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleDnsOnlyMode(checked)
+                    },
                 )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsToggleRow(
+                    icon = LitHubIcons.Schedule,
+                    title = "Auto refresh nodes",
+                    subtitle = "Periodically re-resolve and probe preferred IPs in the background",
+                    checked = state.dnsAutoRefreshEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleDnsAutoRefresh(checked)
+                    },
+                )
+                AnimatedVisibility(
+                    visible = state.dnsAutoRefreshEnabled,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    val committedIndex = remember(state.dnsAutoRefreshIntervalMinutes) {
+                        nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
+                    }
+                    SettingsMagneticDurationSliderRow(
+                        title = "Refresh interval",
+                        stops = DNS_REFRESH_INTERVAL_STOPS,
+                        committedIndex = committedIndex,
+                        onCommitIndex = { index ->
+                            callbacks.onSelectDnsAutoRefreshInterval(DNS_REFRESH_INTERVAL_STOPS[index].minutes)
+                        },
+                        accessibilityLabel = "DNS node auto refresh interval",
+                    )
+                }
+            }
+        }
+
+        if (fastlyHosts.isNotEmpty()) {
+            item(key = "network-fastly-header") {
+                val summary = buildNodeSummary(snapshot.fastlyBestIp, snapshot.fastlyBestRttMs)
+                DnsSectionHeader(title = "Fastly CDN Nodes", summary = summary)
+            }
+            items(
+                count = fastlyHosts.size,
+                key = { index -> "fastly-${fastlyHosts[index].host}" },
+            ) { index ->
+                val hostSnap = fastlyHosts[index]
+                DnsNodeCard(
+                    hostSnapshot = hostSnap,
+                    onClick = {
+                        if (hostSnap.ips.isNotEmpty()) {
+                            haptics.segmentTick()
+                            callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
+                        }
+                    },
+                )
+                if (index < fastlyHosts.lastIndex) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+
+        if (coreHosts.isNotEmpty()) {
+            item(key = "network-core-header") {
+                val summary = buildNodeSummary(snapshot.coreBestIp, snapshot.coreBestRttMs)
+                DnsSectionHeader(title = "GitHub Core Nodes", summary = summary)
+            }
+            items(
+                count = coreHosts.size,
+                key = { index -> "core-${coreHosts[index].host}" },
+            ) { index ->
+                val hostSnap = coreHosts[index]
+                DnsNodeCard(
+                    hostSnapshot = hostSnap,
+                    onClick = {
+                        if (hostSnap.ips.isNotEmpty()) {
+                            haptics.segmentTick()
+                            callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
+                        }
+                    },
+                )
+                if (index < coreHosts.lastIndex) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+
+        if (fastlyHosts.isEmpty() && coreHosts.isEmpty()) {
+            item(key = "network-empty-nodes") {
+                DnsSectionHeader(title = "Resolved Nodes", summary = null)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = LitHubCardShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "No node list yet",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Tap “Re-resolve & optimize” above to fetch DoH records and benchmark GitHub & Fastly nodes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -772,6 +934,162 @@ fun NetworkSettingsScreen(
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
                         callbacks.onToggleSniDisguise(checked)
                     },
+                )
+            }
+        }
+
+        item(key = "network-endpoint") {
+            SettingsGroupLabel(title = "Active GitHub Endpoint")
+            SettingsGroupCard {
+                SettingsInfoRow(
+                    icon = LitHubIcons.Business,
+                    title = "GitHub host",
+                    value = state.activeHost.ifBlank { "github.com" },
+                    subtitle = "Switch enterprise endpoints via Account Switcher",
+                )
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                SettingsInfoRow(
+                    icon = LitHubIcons.DataObject,
+                    title = "API endpoint",
+                    value = state.activeApiBaseUrl.removePrefix("https://").trimEnd('/'),
+                )
+            }
+        }
+
+        item(key = "network-footer-note") {
+            Text(
+                text = "When using a proxy or VPN, set GitHub domains or this app to direct access for accurate IP optimization. Tap any domain card to copy its IP list.",
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.textTertiary,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+            )
+        }
+    }
+}
+
+private fun buildNodeSummary(ip: String?, rttMs: Long?): String? {
+    if (ip.isNullOrBlank()) return null
+    return if (rttMs != null) "$ip · ${rttMs}ms" else ip
+}
+
+@Composable
+private fun DnsSectionHeader(
+    title: String,
+    summary: String?,
+) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = extended.textTertiary,
+            maxLines = 1,
+        )
+        if (!summary.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = summary,
+                style = LitHubMetaTextStyle.copy(
+                    fontFamily = LitHubMonoFamily,
+                    fontSize = 11.5.sp,
+                ).tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DnsNodeCard(
+    hostSnapshot: DnsHostSnapshot,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val failedSet = remember(hostSnapshot.failedIps) { hostSnapshot.failedIps.toSet() }
+    val allFailed = hostSnapshot.ips.isNotEmpty() && hostSnapshot.ips.all { it in failedSet }
+    val ipLine = if (hostSnapshot.ips.isEmpty()) {
+        "No IP resolved"
+    } else {
+        hostSnapshot.ips.joinToString(", ")
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = LitHubCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = hostSnapshot.host,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val badgeText = when {
+                    allFailed -> "Timeout"
+                    hostSnapshot.bestRttMs != null -> "${hostSnapshot.bestRttMs}ms"
+                    else -> null
+                }
+                if (badgeText != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = badgeText,
+                        style = LitHubMetaTextStyle.copy(
+                            fontFamily = LitHubMonoFamily,
+                            fontWeight = FontWeight.Medium,
+                        ).tabularNumbers(),
+                        color = if (allFailed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                text = ipLine,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = LitHubMonoFamily,
+                    lineHeight = 18.sp,
+                ).tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (hostSnapshot.failedIps.isNotEmpty() && !allFailed) {
+                Text(
+                    text = "Deprioritized: ${hostSnapshot.failedIps.joinToString(", ")}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = LitHubMonoFamily,
+                    ),
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

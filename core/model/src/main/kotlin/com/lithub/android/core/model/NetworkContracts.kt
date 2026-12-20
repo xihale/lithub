@@ -103,6 +103,50 @@ interface GitHubEndpointProvider {
 }
 
 /**
+ * Grouping for GitHub DNS optimization display.
+ */
+enum class DnsNodeGroup {
+    FASTLY_CDN,
+    GITHUB_CORE,
+    OTHER,
+}
+
+/**
+ * Resolved and optionally probed IP candidates for a single GitHub domain.
+ */
+data class DnsHostSnapshot(
+    val host: String,
+    val group: DnsNodeGroup,
+    val ips: List<String> = emptyList(),
+    val bestIp: String? = null,
+    val bestRttMs: Long? = null,
+    val failedIps: List<String> = emptyList(),
+    val ipRttMs: Map<String, Long> = emptyMap(),
+)
+
+/**
+ * Snapshot of current GitHub DNS resolution and preferred-IP probing state.
+ */
+data class DnsOptimizationSnapshot(
+    val lastRefreshedAtMs: Long = 0L,
+    val isRefreshing: Boolean = false,
+    val dnsOnlyMode: Boolean = false,
+    val autoRefreshEnabled: Boolean = true,
+    val autoRefreshIntervalMinutes: Int = DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+    val lastError: String? = null,
+    val fastlyBestIp: String? = null,
+    val fastlyBestRttMs: Long? = null,
+    val coreBestIp: String? = null,
+    val coreBestRttMs: Long? = null,
+    val hosts: List<DnsHostSnapshot> = emptyList(),
+) {
+    companion object {
+        const val DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES = 360
+        const val MIN_AUTO_REFRESH_INTERVAL_MINUTES = 60
+    }
+}
+
+/**
  * Provides runtime feature toggles for GitHub domestic network acceleration (DoH + SNI).
  */
 interface NetworkAccelerationConfigProvider {
@@ -112,9 +156,13 @@ interface NetworkAccelerationConfigProvider {
     val isSniDisguiseEnabled: Boolean
         get() = DEFAULT_SNI_DISGUISE_ENABLED
 
+    val isDnsOnlyMode: Boolean
+        get() = DEFAULT_DNS_ONLY_MODE
+
     companion object {
         const val DEFAULT_DOH_ENABLED = true
         const val DEFAULT_SNI_DISGUISE_ENABLED = true
+        const val DEFAULT_DNS_ONLY_MODE = false
 
         val Default: NetworkAccelerationConfigProvider = object : NetworkAccelerationConfigProvider {}
     }

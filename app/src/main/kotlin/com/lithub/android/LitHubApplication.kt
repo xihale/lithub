@@ -18,8 +18,10 @@ import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.DarkModeSvgDecoder
+import com.lithub.android.core.network.DohGitHubDns
 import com.lithub.android.core.network.SniFallbackInterceptor
 import com.lithub.android.security.AppLockManager
+import com.lithub.android.worker.DnsOptimizationScheduler
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -55,6 +57,12 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
 
     @Inject
     lateinit var syncScheduler: Lazy<LitHubSyncScheduler>
+
+    @Inject
+    lateinit var dnsOptimizationScheduler: Lazy<DnsOptimizationScheduler>
+
+    @Inject
+    lateinit var dohGitHubDns: Lazy<DohGitHubDns>
 
     @Inject
     lateinit var userPreferencesDataStore: Lazy<UserPreferencesDataStore>
@@ -118,6 +126,19 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         applicationScope.launch {
             val prefs = userPreferencesDataStore.get()
             prefs.preload()
+            // Seed ranked preferred GitHub/Fastly IPs before cold-start preconnect runs.
+            runCatching {
+                val persistedDns = prefs.getDnsOptimizationSnapshotJson()
+                val dns = dohGitHubDns.get()
+                dns.updateMetadata(
+                    dnsOnlyMode = prefs.getDnsOnlyMode(),
+                    autoRefreshEnabled = prefs.getDnsAutoRefreshEnabled(),
+                    autoRefreshIntervalMinutes = prefs.getDnsAutoRefreshIntervalMinutes(),
+                )
+                if (!persistedDns.isNullOrBlank()) {
+                    dns.seedFromPersisted(persistedDns)
+                }
+            }
             // Prewarm the token cache asynchronously so cold-start request bursts hit the
             // interceptor's non-blocking cached-token fast path instead of tokenMutex.
             launch { runCatching { prefs.getAccessToken() } }
@@ -142,6 +163,17 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                 )
             } else {
                 syncScheduler.get().cancelPeriodicSync()
+            }
+            val dnsAutoEnabled = runCatching { prefs.getDnsAutoRefreshEnabled() }.getOrDefault(true)
+            val dnsAutoInterval = runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }
+                .getOrDefault(com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+            if (prefs.isDohEnabled && dnsAutoEnabled) {
+                dnsOptimizationScheduler.get().schedulePeriodicRefresh(
+                    intervalMinutes = dnsAutoInterval,
+                    replaceExisting = false,
+                )
+            } else {
+                dnsOptimizationScheduler.get().cancelPeriodicRefresh()
             }
         }
     }

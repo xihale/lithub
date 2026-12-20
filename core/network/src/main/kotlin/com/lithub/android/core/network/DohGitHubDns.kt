@@ -1,9 +1,16 @@
 package com.lithub.android.core.network
 
 import android.util.Log
+import com.lithub.android.core.model.DnsHostSnapshot
+import com.lithub.android.core.model.DnsNodeGroup
+import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Connection
@@ -18,7 +25,6 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
-import java.net.UnknownHostException
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -38,6 +44,28 @@ internal data class DohJsonAnswer(
     @SerialName("type") val type: Int = 0,
     @SerialName("TTL") val ttl: Long = 60L,
     @SerialName("data") val data: String = "",
+)
+
+@Serializable
+internal data class PersistedDnsHost(
+    val host: String,
+    val group: String,
+    val ips: List<String> = emptyList(),
+    val bestIp: String? = null,
+    val bestRttMs: Long? = null,
+    val failedIps: List<String> = emptyList(),
+    val ipRttMs: Map<String, Long> = emptyMap(),
+)
+
+@Serializable
+internal data class PersistedDnsSnapshot(
+    val lastRefreshedAtMs: Long = 0L,
+    val dnsOnlyMode: Boolean = false,
+    val fastlyBestIp: String? = null,
+    val fastlyBestRttMs: Long? = null,
+    val coreBestIp: String? = null,
+    val coreBestRttMs: Long? = null,
+    val hosts: List<PersistedDnsHost> = emptyList(),
 )
 
 /**
@@ -63,7 +91,9 @@ class DohGitHubDns(
     )
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val preferredAddresses = ConcurrentHashMap<String, List<InetAddress>>()
     private val failedIpTimestamps = ConcurrentHashMap<String, Long>()
+    private val failedHostIpTimestamps = ConcurrentHashMap<String, Pair<Long, Long>>()
     private val connectRttEmaMs = ConcurrentHashMap<String, Double>()
     private val rttLock = Any()
     private class HostLock {
@@ -73,6 +103,9 @@ class DohGitHubDns(
     private val hostLocks = ConcurrentHashMap<String, HostLock>()
     private val refreshingHosts = ConcurrentHashMap.newKeySet<String>()
     private val dohFailureCooldownUntilMs = AtomicLong(0L)
+    private val lastRefreshedAtMs = AtomicLong(0L)
+    private val _snapshotFlow = MutableStateFlow(DnsOptimizationSnapshot())
+    val snapshotFlow: StateFlow<DnsOptimizationSnapshot> = _snapshotFlow.asStateFlow()
 
     override fun lookup(hostname: String): List<InetAddress> {
         val normalized = GitHubAccelerationPolicy.normalizeHost(hostname)
@@ -81,6 +114,22 @@ class DohGitHubDns(
         }
 
         val now = clockMs()
+        if (!configProvider.isDnsOnlyMode) {
+            val preferred = preferredAddresses[normalized]
+            if (!preferred.isNullOrEmpty()) {
+                val cached = cache[normalized]
+                if (cached != null && now >= cached.expiresAtMs && now >= dohFailureCooldownUntilMs.get()) {
+                    scheduleBackgroundRefresh(normalized)
+                }
+                val merged = if (cached != null && cached.addresses.isNotEmpty()) {
+                    mergeAddresses(preferred, cached.addresses)
+                } else {
+                    preferred
+                }
+                return orderByHealth(normalized, merged, now)
+            }
+        }
+
         val cached = cache[normalized]
         if (cached != null && cached.addresses.isNotEmpty()) {
             if (now < cached.expiresAtMs) {
@@ -175,11 +224,36 @@ class DohGitHubDns(
     }
 
     /**
+     * Records a host-scoped failure (TCP connect, TLS handshake, or L7 read/response timeout)
+     * so IPs that pass TCP connect but blackhole HTTP traffic are deprioritized for [host].
+     */
+    fun recordHostIpFailure(
+        host: String,
+        address: InetAddress,
+        cooldownMs: Long = FAILED_HOST_IP_COOLDOWN_MS,
+    ) {
+        val hostAddress = address.hostAddress ?: return
+        val normalized = GitHubAccelerationPolicy.normalizeHost(host)
+        if (normalized.isEmpty()) return
+        failedHostIpTimestamps[rttKey(normalized, hostAddress)] = clockMs() to cooldownMs
+    }
+
+    /**
      * Clears any recorded failure penalty when a connection to [address] succeeds.
      */
     fun recordConnectSuccess(address: InetAddress) {
         val hostAddress = address.hostAddress ?: return
         failedIpTimestamps.remove(hostAddress)
+    }
+
+    /**
+     * Clears host-scoped failure penalty when an L7 request to [address] under [host] succeeds.
+     */
+    fun recordHostIpSuccess(host: String, address: InetAddress) {
+        val hostAddress = address.hostAddress ?: return
+        val normalized = GitHubAccelerationPolicy.normalizeHost(host)
+        if (normalized.isEmpty()) return
+        failedHostIpTimestamps.remove(rttKey(normalized, hostAddress))
     }
 
     /**
@@ -206,8 +280,195 @@ class DohGitHubDns(
     fun clearCache() {
         cache.clear()
         failedIpTimestamps.clear()
+        failedHostIpTimestamps.clear()
         synchronized(rttLock) { connectRttEmaMs.clear() }
         dohFailureCooldownUntilMs.set(0L)
+        if (configProvider.isDnsOnlyMode) {
+            preferredAddresses.clear()
+        }
+        publishSnapshot(_snapshotFlow.value.copy(dnsOnlyMode = configProvider.isDnsOnlyMode))
+    }
+
+    /**
+     * Clears preferred IP rankings (used when switching to DNS-only mode or changing networks).
+     */
+    fun clearPreferredNodes() {
+        preferredAddresses.clear()
+        failedIpTimestamps.clear()
+        failedHostIpTimestamps.clear()
+        synchronized(rttLock) { connectRttEmaMs.clear() }
+    }
+
+    /**
+     * Queries all configured DoH endpoints in parallel and merges unique IPv4 results.
+     */
+    fun resolveAllEndpoints(hostname: String): List<String> {
+        val normalized = GitHubAccelerationPolicy.normalizeHost(hostname)
+        if (normalized.isEmpty() || dohEndpoints.isEmpty()) return emptyList()
+        val now = clockMs()
+        val futures = dohEndpoints.map { endpoint ->
+            submitDohEndpoint(endpoint, normalized, now)
+        }
+        val merged = LinkedHashSet<String>()
+        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DOH_ALL_DEADLINE_MS)
+        for (future in futures) {
+            val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime())
+                .coerceAtLeast(1L)
+            val entry = runCatching { future.get(remainingMs, TimeUnit.MILLISECONDS) }.getOrNull()
+            entry?.addresses?.forEach { addr ->
+                addr.hostAddress?.let { merged.add(it) }
+            }
+        }
+        futures.forEach { it.cancel(true) }
+        if (merged.isNotEmpty()) {
+            val inetList = merged.mapNotNull { ip -> runCatching { InetAddress.getByName(ip) }.getOrNull() }
+            if (inetList.isNotEmpty()) {
+                cache[normalized] = CacheEntry(
+                    addresses = inetList,
+                    expiresAtMs = now + MAX_TTL_SECONDS * 1000L,
+                )
+            }
+        }
+        return merged.toList()
+    }
+
+    internal fun setRefreshing(refreshing: Boolean) {
+        _snapshotFlow.value = _snapshotFlow.value.copy(
+            isRefreshing = refreshing,
+            lastError = if (refreshing) null else _snapshotFlow.value.lastError,
+        )
+    }
+
+    /**
+     * Applies a newly resolved/probed optimization snapshot atomically to DNS caches and UI state.
+     */
+    fun applyOptimizationSnapshot(snapshot: DnsOptimizationSnapshot) {
+        val now = clockMs()
+        val usePreferred = !snapshot.dnsOnlyMode
+        if (!usePreferred) {
+            preferredAddresses.clear()
+        }
+        for (hostSnap in snapshot.hosts) {
+            val normalized = GitHubAccelerationPolicy.normalizeHost(hostSnap.host)
+            val orderedInet = hostSnap.ips.mapNotNull { ip ->
+                if (!GitHubAccelerationPolicy.isIpLiteral(ip)) return@mapNotNull null
+                runCatching { InetAddress.getByName(ip) }.getOrNull()
+            }.distinctBy { it.hostAddress }
+            if (orderedInet.isNotEmpty()) {
+                cache[normalized] = CacheEntry(
+                    addresses = orderedInet,
+                    expiresAtMs = now + MAX_TTL_SECONDS * 1000L,
+                )
+                if (usePreferred) {
+                    preferredAddresses[normalized] = orderedInet
+                }
+            }
+            val failedSet = hostSnap.failedIps.toSet()
+            synchronized(rttLock) {
+                hostSnap.ipRttMs.forEach { (ip, rttMs) ->
+                    if (rttMs >= 0L && ip !in failedSet) {
+                        connectRttEmaMs[rttKey(normalized, ip)] = rttMs.toDouble()
+                    }
+                }
+            }
+            for (failedIp in hostSnap.failedIps) {
+                failedHostIpTimestamps[rttKey(normalized, failedIp)] = now to FAILED_HOST_IP_COOLDOWN_MS
+            }
+            for (okIp in hostSnap.ips) {
+                if (okIp !in failedSet) {
+                    failedHostIpTimestamps.remove(rttKey(normalized, okIp))
+                }
+            }
+        }
+        if (snapshot.lastRefreshedAtMs > 0L) {
+            lastRefreshedAtMs.set(snapshot.lastRefreshedAtMs)
+        }
+        publishSnapshot(snapshot.copy(isRefreshing = false))
+    }
+
+    /**
+     * Seeds preferred IPs and UI snapshot from persisted JSON on cold start.
+     */
+    fun seedFromPersisted(rawJson: String?) {
+        if (rawJson.isNullOrBlank()) return
+        val persisted = runCatching { json.decodeFromString<PersistedDnsSnapshot>(rawJson) }.getOrNull()
+            ?: return
+        val hosts = persisted.hosts.map { host ->
+            val group = runCatching { DnsNodeGroup.valueOf(host.group) }.getOrDefault(DnsNodeGroup.OTHER)
+            DnsHostSnapshot(
+                host = host.host,
+                group = group,
+                ips = host.ips,
+                bestIp = host.bestIp,
+                bestRttMs = host.bestRttMs,
+                failedIps = host.failedIps,
+                ipRttMs = host.ipRttMs,
+            )
+        }
+        applyOptimizationSnapshot(
+            DnsOptimizationSnapshot(
+                lastRefreshedAtMs = persisted.lastRefreshedAtMs,
+                isRefreshing = false,
+                dnsOnlyMode = persisted.dnsOnlyMode,
+                autoRefreshEnabled = _snapshotFlow.value.autoRefreshEnabled,
+                autoRefreshIntervalMinutes = _snapshotFlow.value.autoRefreshIntervalMinutes,
+                fastlyBestIp = persisted.fastlyBestIp,
+                fastlyBestRttMs = persisted.fastlyBestRttMs,
+                coreBestIp = persisted.coreBestIp,
+                coreBestRttMs = persisted.coreBestRttMs,
+                hosts = hosts,
+            ),
+        )
+    }
+
+    /**
+     * Serializes the latest snapshot for lightweight DataStore persistence.
+     */
+    fun exportSnapshotJson(snapshot: DnsOptimizationSnapshot = _snapshotFlow.value): String {
+        val persisted = PersistedDnsSnapshot(
+            lastRefreshedAtMs = snapshot.lastRefreshedAtMs,
+            dnsOnlyMode = snapshot.dnsOnlyMode,
+            fastlyBestIp = snapshot.fastlyBestIp,
+            fastlyBestRttMs = snapshot.fastlyBestRttMs,
+            coreBestIp = snapshot.coreBestIp,
+            coreBestRttMs = snapshot.coreBestRttMs,
+            hosts = snapshot.hosts.map { host ->
+                PersistedDnsHost(
+                    host = host.host,
+                    group = host.group.name,
+                    ips = host.ips,
+                    bestIp = host.bestIp,
+                    bestRttMs = host.bestRttMs,
+                    failedIps = host.failedIps,
+                    ipRttMs = host.ipRttMs,
+                )
+            },
+        )
+        return json.encodeToString(persisted)
+    }
+
+    /**
+     * Updates auto-refresh metadata inside [snapshotFlow] when preferences change.
+     */
+    fun updateMetadata(
+        dnsOnlyMode: Boolean? = null,
+        autoRefreshEnabled: Boolean? = null,
+        autoRefreshIntervalMinutes: Int? = null,
+    ) {
+        val current = _snapshotFlow.value
+        _snapshotFlow.value = current.copy(
+            dnsOnlyMode = dnsOnlyMode ?: current.dnsOnlyMode,
+            autoRefreshEnabled = autoRefreshEnabled ?: current.autoRefreshEnabled,
+            autoRefreshIntervalMinutes = autoRefreshIntervalMinutes ?: current.autoRefreshIntervalMinutes,
+        )
+    }
+
+    private fun publishSnapshot(snapshot: DnsOptimizationSnapshot) {
+        val current = _snapshotFlow.value
+        _snapshotFlow.value = snapshot.copy(
+            autoRefreshEnabled = current.autoRefreshEnabled,
+            autoRefreshIntervalMinutes = current.autoRefreshIntervalMinutes,
+        )
     }
 
     private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
@@ -223,47 +484,82 @@ class DohGitHubDns(
         var secondConsumed = false
         var firstFailed = false
         var secondFailed = false
+        var winningEntry: CacheEntry? = null
+        var mergeDeadlineNanos = 0L
 
         try {
             while (true) {
-                if (clockMs() >= deadlineMs || System.nanoTime() >= hardDeadlineNanos) return null
+                val nowNanos = System.nanoTime()
+                if (clockMs() >= deadlineMs || nowNanos >= hardDeadlineNanos) return winningEntry
+                if (winningEntry != null && nowNanos >= mergeDeadlineNanos) return winningEntry
 
                 if (!firstConsumed && first.isDone) {
                     firstConsumed = true
                     val result = runCatching { first.get() }.getOrNull()
-                    if (result != null && result.addresses.isNotEmpty()) return result
-                    firstFailed = true
-                    if (endpoints.size > 1 && second == null) {
-                        second = submitDohEndpoint(endpoints[1], hostname, nowMs)
-                    } else if (second == null) {
-                        return null
+                    if (result != null && result.addresses.isNotEmpty()) {
+                        winningEntry = mergeEntries(winningEntry, result)
+                        if (endpoints.size <= 1 || second == null) return winningEntry
+                        mergeDeadlineNanos = nowNanos + TimeUnit.MILLISECONDS.toNanos(DOH_MERGE_GRACE_MS)
+                    } else {
+                        firstFailed = true
+                        if (endpoints.size > 1 && second == null) {
+                            second = submitDohEndpoint(endpoints[1], hostname, nowMs)
+                        } else if (second == null) {
+                            return winningEntry
+                        }
                     }
                 }
 
-                if (second == null && endpoints.size > 1 && System.nanoTime() - startNanos >= hedgeNanos) {
+                if (second == null && winningEntry == null && endpoints.size > 1 && nowNanos - startNanos >= hedgeNanos) {
                     second = submitDohEndpoint(endpoints[1], hostname, nowMs)
                 }
 
                 if (second != null && !secondConsumed && second.isDone) {
                     secondConsumed = true
                     val result = runCatching { second.get() }.getOrNull()
-                    if (result != null && result.addresses.isNotEmpty()) return result
+                    if (result != null && result.addresses.isNotEmpty()) {
+                        winningEntry = mergeEntries(winningEntry, result)
+                        return winningEntry
+                    }
                     secondFailed = true
+                    if (winningEntry != null) return winningEntry
                 }
 
-                if (firstFailed && (second == null || secondFailed)) return null
+                if (firstFailed && (second == null || secondFailed)) return winningEntry
 
                 try {
                     Thread.sleep(DOH_RACE_POLL_MS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    return null
+                    return winningEntry
                 }
             }
         } finally {
             first.cancel(true)
             second?.cancel(true)
         }
+    }
+
+    private fun mergeEntries(first: CacheEntry?, second: CacheEntry): CacheEntry {
+        if (first == null) return second
+        return CacheEntry(
+            addresses = mergeAddresses(first.addresses, second.addresses),
+            expiresAtMs = minOf(first.expiresAtMs, second.expiresAtMs),
+        )
+    }
+
+    private fun mergeAddresses(primary: List<InetAddress>, secondary: List<InetAddress>): List<InetAddress> {
+        val seen = LinkedHashSet<String>(primary.size + secondary.size)
+        val out = ArrayList<InetAddress>(primary.size + secondary.size)
+        for (addr in primary) {
+            val key = addr.hostAddress ?: continue
+            if (seen.add(key)) out.add(addr)
+        }
+        for (addr in secondary) {
+            val key = addr.hostAddress ?: continue
+            if (seen.add(key)) out.add(addr)
+        }
+        return out
     }
 
     private fun submitDohEndpoint(endpoint: String, hostname: String, nowMs: Long): Future<CacheEntry?> =
@@ -298,21 +594,28 @@ class DohGitHubDns(
 
     private fun orderByHealth(host: String, addresses: List<InetAddress>, nowMs: Long): List<InetAddress> {
         if (addresses.size <= 1) return addresses
+        val dotHost = host.lowercase().trimEnd('.')
         val healthy = ArrayList<InetAddress>(addresses.size)
         val penalized = ArrayList<InetAddress>()
         for (addr in addresses) {
             val ip = addr.hostAddress
             val failedAt = if (ip != null) failedIpTimestamps[ip] else null
-            if (failedAt != null && nowMs - failedAt < FAILED_IP_COOLDOWN_MS) {
+            val hostKey = if (ip != null) rttKey(dotHost, ip) else null
+            val hostPenalty = if (hostKey != null) failedHostIpTimestamps[hostKey] else null
+            val globalPenalized = failedAt != null && nowMs - failedAt < FAILED_IP_COOLDOWN_MS
+            val hostPenalized = hostPenalty != null && nowMs - hostPenalty.first < hostPenalty.second
+            if (globalPenalized || hostPenalized) {
                 penalized.add(addr)
             } else {
                 if (failedAt != null && ip != null) {
                     failedIpTimestamps.remove(ip)
                 }
+                if (hostPenalty != null && hostKey != null) {
+                    failedHostIpTimestamps.remove(hostKey)
+                }
                 healthy.add(addr)
             }
         }
-        val dotHost = host.lowercase().trimEnd('.')
         val rttLookup = synchronized(rttLock) {
             healthy.associateWith { addr ->
                 addr.hostAddress?.let { connectRttEmaMs[rttKey(dotHost, it)] }
@@ -339,8 +642,11 @@ class DohGitHubDns(
         private const val MIN_TTL_SECONDS = 30L
         private const val MAX_TTL_SECONDS = 600L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
+        internal const val FAILED_HOST_IP_COOLDOWN_MS = 180_000L
         private const val DOH_OVERALL_DEADLINE_MS = 4_000L
+        private const val DOH_ALL_DEADLINE_MS = 3_500L
         private const val DOH_HEDGE_DELAY_MS = 150L
+        private const val DOH_MERGE_GRACE_MS = 120L
         private const val DOH_RACE_POLL_MS = 5L
         private const val DOH_RACED_ENDPOINT_COUNT = 2
         private const val DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS = 1_500L
@@ -348,7 +654,7 @@ class DohGitHubDns(
         private const val DOH_PER_ENDPOINT_CALL_TIMEOUT_MS = 2_000L
         internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
 
-        private val dohExecutor: ExecutorService = Executors.newFixedThreadPool(4) { runnable ->
+        private val dohExecutor: ExecutorService = Executors.newFixedThreadPool(6) { runnable ->
             Thread(runnable, "lithub-doh").apply { isDaemon = true }
         }
 
@@ -416,6 +722,8 @@ private class TimingEventListener(
     private var responseProtocol = "n/a"
     private var isCacheHit = false
     private var contentLength = -1L
+    private var lastRemoteAddress: InetAddress? = null
+    private var lastProxyType: Proxy.Type = Proxy.Type.DIRECT
 
     override fun callStart(call: Call) {
         synchronized(lock) { callStart = System.nanoTime() }
@@ -430,7 +738,12 @@ private class TimingEventListener(
     }
 
     override fun connectionAcquired(call: Call, connection: Connection) {
-        synchronized(lock) { connectionAcquired = true }
+        val route = connection.route()
+        synchronized(lock) {
+            connectionAcquired = true
+            lastRemoteAddress = route.socketAddress.address
+            lastProxyType = route.proxy.type()
+        }
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
@@ -481,7 +794,10 @@ private class TimingEventListener(
         ioe: IOException,
     ) {
         if (proxy.type() == Proxy.Type.DIRECT) {
-            inetSocketAddress.address?.let { dohGitHubDns.recordConnectFailure(it) }
+            inetSocketAddress.address?.let { addr ->
+                dohGitHubDns.recordConnectFailure(addr)
+                dohGitHubDns.recordHostIpFailure(call.request().url.host, addr)
+            }
         }
     }
 
@@ -494,6 +810,8 @@ private class TimingEventListener(
         val endNanos = System.nanoTime()
         val startNanos = synchronized(lock) {
             connectEnd = endNanos
+            lastRemoteAddress = inetSocketAddress.address
+            lastProxyType = proxy.type()
             connectStart
         }
         if (proxy.type() == Proxy.Type.DIRECT) {
@@ -509,7 +827,11 @@ private class TimingEventListener(
 
     override fun callEnd(call: Call) {
         val now = System.nanoTime()
+        val remoteAddr: InetAddress?
+        val proxyType: Proxy.Type
         val timing = synchronized(lock) {
+            remoteAddr = lastRemoteAddress
+            proxyType = lastProxyType
             TimingSnapshot(
                 host = call.request().url.host,
                 path = call.request().url.encodedPath,
@@ -525,12 +847,19 @@ private class TimingEventListener(
                 bytes = if (bytes > 0L) bytes else contentLength,
             )
         }
+        if (proxyType == Proxy.Type.DIRECT && remoteAddr != null && !timing.cacheHit && timing.code in 100..499) {
+            dohGitHubDns.recordHostIpSuccess(timing.host, remoteAddr)
+        }
         logTiming(timing)
     }
 
     override fun callFailed(call: Call, ioe: IOException) {
         val now = System.nanoTime()
+        val remoteAddr: InetAddress?
+        val proxyType: Proxy.Type
         val timing = synchronized(lock) {
+            remoteAddr = lastRemoteAddress
+            proxyType = lastProxyType
             TimingSnapshot(
                 host = call.request().url.host,
                 path = call.request().url.encodedPath,
@@ -544,6 +873,13 @@ private class TimingEventListener(
                 totalMs = if (callStart != 0L) (now - callStart) / 1_000_000 else -1L,
                 cacheHit = false,
                 bytes = bytes,
+            )
+        }
+        if (!call.isCanceled() && proxyType == Proxy.Type.DIRECT && remoteAddr != null) {
+            dohGitHubDns.recordHostIpFailure(
+                host = timing.host,
+                address = remoteAddr,
+                cooldownMs = DohGitHubDns.FAILED_HOST_IP_COOLDOWN_MS,
             )
         }
         logTiming(timing)

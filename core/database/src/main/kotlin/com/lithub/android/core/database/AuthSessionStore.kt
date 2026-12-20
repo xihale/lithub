@@ -355,6 +355,9 @@ data class ProfilePrefsSnapshot(
     val codeWordWrapDefault: Boolean = false,
     val dohEnabled: Boolean = true,
     val sniDisguiseEnabled: Boolean = true,
+    val dnsOnlyMode: Boolean = false,
+    val dnsAutoRefreshEnabled: Boolean = true,
+    val dnsAutoRefreshIntervalMinutes: Int = 360,
 )
 
 sealed interface TokenReadResult {
@@ -458,6 +461,12 @@ interface UserPreferencesStore : AuthSessionStore {
         get() = kotlinx.coroutines.flow.flowOf(true)
     val sniDisguiseEnabled: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(true)
+    val dnsOnlyMode: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+    val dnsAutoRefreshEnabled: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(true)
+    val dnsAutoRefreshIntervalMinutes: Flow<Int>
+        get() = kotlinx.coroutines.flow.flowOf(360)
     val onboardingCompleted: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -477,6 +486,14 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setAppLanguageTag(tag: String) {}
     suspend fun setDohEnabled(enabled: Boolean) {}
     suspend fun setSniDisguiseEnabled(enabled: Boolean) {}
+    suspend fun setDnsOnlyMode(enabled: Boolean) {}
+    suspend fun setDnsAutoRefreshEnabled(enabled: Boolean) {}
+    suspend fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {}
+    suspend fun getDnsOnlyMode(): Boolean = false
+    suspend fun getDnsAutoRefreshEnabled(): Boolean = true
+    suspend fun getDnsAutoRefreshIntervalMinutes(): Int = 360
+    suspend fun getDnsOptimizationSnapshotJson(): String? = null
+    suspend fun setDnsOptimizationSnapshotJson(json: String) {}
     suspend fun getOnboardingCompleted(): Boolean = false
     suspend fun setOnboardingCompleted(completed: Boolean) {}
     suspend fun getWidgetRepo(widgetId: Int): String? = null

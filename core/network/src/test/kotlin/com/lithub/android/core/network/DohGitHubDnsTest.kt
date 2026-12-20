@@ -1,9 +1,13 @@
 package com.lithub.android.core.network
 
+import com.lithub.android.core.model.DnsHostSnapshot
+import com.lithub.android.core.model.DnsNodeGroup
+import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
@@ -126,5 +130,161 @@ class DohGitHubDnsTest {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun `host-scoped L7 failure cooldown demotes blackholed IP only for that host`() {
+        var now = 10_000L
+        val badIp = InetAddress.getByName("20.247.166.64")
+        val goodIp = InetAddress.getByName("20.6.7.17")
+
+        val dns = DohGitHubDns(
+            configProvider = object : NetworkAccelerationConfigProvider {
+                override val isDohEnabled: Boolean = true
+                override val isSniDisguiseEnabled: Boolean = false
+            },
+            json = json,
+            fallbackDns = Dns { emptyList() },
+            clockMs = { now },
+            dohFetcher = { null },
+        )
+
+        dns.applyOptimizationSnapshot(
+            DnsOptimizationSnapshot(
+                lastRefreshedAtMs = now,
+                hosts = listOf(
+                    DnsHostSnapshot(
+                        host = "github.com",
+                        group = DnsNodeGroup.GITHUB_CORE,
+                        ips = listOf("20.247.166.64", "20.6.7.17"),
+                        bestIp = "20.247.166.64",
+                        bestRttMs = 58L,
+                        ipRttMs = mapOf("20.247.166.64" to 58L, "20.6.7.17" to 180L),
+                    ),
+                ),
+            ),
+        )
+
+        // Initially fastest TCP IP comes first
+        assertEquals(listOf(badIp, goodIp), dns.lookup("github.com"))
+
+        // L7 timeout demotes 20.247.166.64 despite lower TCP RTT
+        dns.recordHostIpFailure("github.com", badIp)
+        assertEquals(listOf(goodIp, badIp), dns.lookup("github.com"))
+
+        // After 180s cooldown expires, order recovers
+        now += DohGitHubDns.FAILED_HOST_IP_COOLDOWN_MS + 1_000L
+        assertEquals(listOf(badIp, goodIp), dns.lookup("github.com"))
+    }
+
+    @Test
+    fun `persisted snapshot round-trips and seeds preferred order`() {
+        val dns = DohGitHubDns(
+            configProvider = object : NetworkAccelerationConfigProvider {
+                override val isDohEnabled: Boolean = true
+                override val isSniDisguiseEnabled: Boolean = false
+            },
+            json = json,
+            fallbackDns = Dns { emptyList() },
+            clockMs = { 5_000L },
+            dohFetcher = { null },
+        )
+
+        val snapshot = DnsOptimizationSnapshot(
+            lastRefreshedAtMs = 5_000L,
+            dnsOnlyMode = false,
+            fastlyBestIp = "185.199.110.133",
+            fastlyBestRttMs = 69L,
+            hosts = listOf(
+                DnsHostSnapshot(
+                    host = "avatars.githubusercontent.com",
+                    group = DnsNodeGroup.FASTLY_CDN,
+                    ips = listOf("185.199.110.133", "185.199.108.133"),
+                    bestIp = "185.199.110.133",
+                    bestRttMs = 69L,
+                    ipRttMs = mapOf("185.199.110.133" to 69L, "185.199.108.133" to 252L),
+                ),
+            ),
+        )
+        val encoded = dns.exportSnapshotJson(snapshot)
+
+        val coldDns = DohGitHubDns(
+            configProvider = object : NetworkAccelerationConfigProvider {
+                override val isDohEnabled: Boolean = true
+                override val isSniDisguiseEnabled: Boolean = false
+            },
+            json = json,
+            fallbackDns = Dns { error("Should use seeded preferred IPs") },
+            clockMs = { 6_000L },
+            dohFetcher = { error("Should not hit DoH when seeded") },
+        )
+        coldDns.seedFromPersisted(encoded)
+
+        val lookedUp = coldDns.lookup("avatars.githubusercontent.com").map { it.hostAddress }
+        assertEquals(listOf("185.199.110.133", "185.199.108.133"), lookedUp)
+        assertEquals("185.199.110.133", coldDns.snapshotFlow.value.fastlyBestIp)
+        assertEquals(69L, coldDns.snapshotFlow.value.fastlyBestRttMs)
+    }
+
+    @Test
+    fun `resolveAllEndpoints merges unique IPv4 records across all DoH endpoints`() {
+        val dns = DohGitHubDns(
+            configProvider = object : NetworkAccelerationConfigProvider {
+                override val isDohEnabled: Boolean = true
+                override val isSniDisguiseEnabled: Boolean = false
+            },
+            json = json,
+            dohEndpoints = listOf(
+                "https://223.5.5.5/resolve",
+                "https://1.12.12.12/resolve",
+                "https://223.6.6.6/resolve",
+            ),
+            dohFetcher = { url ->
+                when {
+                    url.startsWith("https://223.5.5.5/") ->
+                        """{"Status":0,"Answer":[{"type":1,"TTL":60,"data":"20.247.166.64"}]}"""
+                    url.startsWith("https://1.12.12.12/") ->
+                        """{"Status":0,"Answer":[{"type":1,"TTL":60,"data":"20.6.7.17"}]}"""
+                    url.startsWith("https://223.6.6.6/") ->
+                        """{"Status":0,"Answer":[{"type":1,"TTL":60,"data":"20.205.243.166"}]}"""
+                    else -> null
+                }
+            },
+        )
+
+        val merged = dns.resolveAllEndpoints("github.com")
+        assertEquals(3, merged.size)
+        assertTrue(merged.containsAll(listOf("20.247.166.64", "20.6.7.17", "20.205.243.166")))
+    }
+
+    @Test
+    fun `optimizer parses GitHub520 and Meta single IPv4 entries`() {
+        val optimizer = GitHubIpOptimizer(
+            dohGitHubDns = DohGitHubDns(
+                configProvider = NetworkAccelerationConfigProvider.Default,
+                json = json,
+            ),
+            configProvider = NetworkAccelerationConfigProvider.Default,
+            sniSocketFactory = SniDisguiseSocketFactory(
+                delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(
+                    SniDisguiseSocketFactory.createPlatformTrustManager(),
+                ),
+                configProvider = NetworkAccelerationConfigProvider.Default,
+            ),
+            trustManager = SniDisguiseSocketFactory.createPlatformTrustManager(),
+            json = json,
+        )
+
+        val g520 = optimizer.parseGitHub520Json(
+            """[["185.199.109.133","avatars.githubusercontent.com"],["20.6.7.17","github.com"]]""",
+        )
+        assertEquals("185.199.109.133", g520["avatars.githubusercontent.com"])
+        assertEquals("20.6.7.17", g520["github.com"])
+
+        val meta = optimizer.parseGitHubMetaJson(
+            """{"api":["192.30.252.0/22","2606:50c0::/32","20.205.243.168/32","20.27.177.116/32"],"web":["20.200.245.247/32","20.247.166.64/28"]}""",
+        )
+        assertEquals(listOf("20.205.243.168", "20.27.177.116"), meta["api"])
+        assertEquals(listOf("20.200.245.247"), meta["web"])
     }
 }

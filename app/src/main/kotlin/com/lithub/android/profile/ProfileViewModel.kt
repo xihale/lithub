@@ -8,11 +8,14 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.network.DohGitHubDns
+import com.lithub.android.core.network.GitHubIpOptimizer
 import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PullRequestDetail
@@ -23,6 +26,7 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.notification.LitHubLiveUpdateManager
 import com.lithub.android.widget.LitHubWidgetUpdater
+import com.lithub.android.worker.DnsOptimizationScheduler
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -77,6 +81,10 @@ data class ProfileUiState(
     val savedReplies: List<SavedReply> = emptyList(),
     val dohEnabled: Boolean = true,
     val sniDisguiseEnabled: Boolean = true,
+    val dnsOnlyMode: Boolean = false,
+    val dnsAutoRefreshEnabled: Boolean = true,
+    val dnsAutoRefreshIntervalMinutes: Int = DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+    val dnsSnapshot: DnsOptimizationSnapshot = DnsOptimizationSnapshot(),
     val pureBlackDarkMode: Boolean = false,
     val svgDarkModeAdaptation: String = UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
     val hapticFeedbackEnabled: Boolean = true,
@@ -134,6 +142,9 @@ class ProfileViewModel @Inject constructor(
     private val userPreferences: UserPreferencesDataStore,
     private val liveUpdateManager: LitHubLiveUpdateManager,
     private val syncScheduler: LitHubSyncScheduler,
+    private val dnsOptimizationScheduler: DnsOptimizationScheduler,
+    private val dohGitHubDns: DohGitHubDns,
+    private val gitHubIpOptimizer: GitHubIpOptimizer,
     private val networkAccelerationController: NetworkAccelerationController,
 ) : ViewModel() {
 
@@ -308,7 +319,8 @@ class ProfileViewModel @Inject constructor(
     private val prefsAndLocalFlow = combine(
         userPreferences.profilePrefsSnapshot,
         localDataFlow,
-    ) { prefs, local -> prefs to local }
+        dohGitHubDns.snapshotFlow,
+    ) { prefs, local, dnsSnap -> Triple(prefs, local, dnsSnap) }
 
     val uiState: StateFlow<ProfileUiState> = combine(
         prefsAndLocalFlow,
@@ -316,7 +328,7 @@ class ProfileViewModel @Inject constructor(
         metaBundleFlow,
         remoteBundleFlow,
         syncStatusFlow,
-    ) { (prefs, local), accountBundle, meta, remote, syncStatus ->
+    ) { (prefs, local, dnsSnap), accountBundle, meta, remote, syncStatus ->
         val rootTheme = prefs.rootTheme
         ProfileUiState(
             themeMode = rootTheme.themeMode,
@@ -352,6 +364,14 @@ class ProfileViewModel @Inject constructor(
             savedReplies = local.savedReplies,
             dohEnabled = prefs.dohEnabled,
             sniDisguiseEnabled = prefs.sniDisguiseEnabled,
+            dnsOnlyMode = prefs.dnsOnlyMode,
+            dnsAutoRefreshEnabled = prefs.dnsAutoRefreshEnabled,
+            dnsAutoRefreshIntervalMinutes = prefs.dnsAutoRefreshIntervalMinutes,
+            dnsSnapshot = dnsSnap.copy(
+                dnsOnlyMode = prefs.dnsOnlyMode,
+                autoRefreshEnabled = prefs.dnsAutoRefreshEnabled,
+                autoRefreshIntervalMinutes = prefs.dnsAutoRefreshIntervalMinutes,
+            ),
             pureBlackDarkMode = rootTheme.pureBlackDarkMode,
             svgDarkModeAdaptation = rootTheme.svgDarkModeAdaptation,
             hapticFeedbackEnabled = rootTheme.hapticFeedbackEnabled,
@@ -605,6 +625,14 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferences.setDohEnabled(enabled)
             networkAccelerationController.onSettingsChanged()
+            if (enabled && userPreferences.getDnsAutoRefreshEnabled()) {
+                dnsOptimizationScheduler.schedulePeriodicRefresh(
+                    intervalMinutes = userPreferences.getDnsAutoRefreshIntervalMinutes(),
+                    replaceExisting = false,
+                )
+            } else {
+                dnsOptimizationScheduler.cancelPeriodicRefresh()
+            }
         }
     }
 
@@ -613,6 +641,76 @@ class ProfileViewModel @Inject constructor(
             userPreferences.setSniDisguiseEnabled(enabled)
             networkAccelerationController.onSettingsChanged()
         }
+    }
+
+    fun refreshDnsNodes() {
+        if (dohGitHubDns.snapshotFlow.value.isRefreshing) return
+        viewModelScope.launch {
+            val dnsOnly = userPreferences.getDnsOnlyMode()
+            val result = runCatching {
+                val snapshot = gitHubIpOptimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
+                userPreferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
+                snapshot
+            }
+            statusMessage.value = result.fold(
+                onSuccess = { snap ->
+                    val fastlyPart = snap.fastlyBestRttMs?.let { "Fastly ${it}ms" }
+                    val corePart = snap.coreBestRttMs?.let { "Core ${it}ms" }
+                    val summary = listOfNotNull(fastlyPart, corePart).joinToString(" · ")
+                    if (snap.dnsOnlyMode) {
+                        "DNS records refreshed"
+                    } else if (summary.isNotEmpty()) {
+                        "Optimized · $summary"
+                    } else {
+                        "DNS nodes refreshed"
+                    }
+                },
+                onFailure = { "DNS optimization failed" },
+            )
+        }
+    }
+
+    fun setDnsOnlyMode(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setDnsOnlyMode(enabled)
+            dohGitHubDns.updateMetadata(dnsOnlyMode = enabled)
+            if (enabled) {
+                dohGitHubDns.clearPreferredNodes()
+            }
+            networkAccelerationController.onSettingsChanged()
+            val snapshot = gitHubIpOptimizer.refreshAndOptimize(dnsOnlyMode = enabled)
+            userPreferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
+        }
+    }
+
+    fun setDnsAutoRefreshEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setDnsAutoRefreshEnabled(enabled)
+            dohGitHubDns.updateMetadata(autoRefreshEnabled = enabled)
+            if (enabled && userPreferences.isDohEnabled) {
+                val interval = userPreferences.getDnsAutoRefreshIntervalMinutes()
+                dnsOptimizationScheduler.schedulePeriodicRefresh(intervalMinutes = interval, replaceExisting = true)
+            } else {
+                dnsOptimizationScheduler.cancelPeriodicRefresh()
+            }
+        }
+    }
+
+    fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            val clamped = minutes.coerceAtLeast(DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+            userPreferences.setDnsAutoRefreshIntervalMinutes(clamped)
+            dohGitHubDns.updateMetadata(autoRefreshIntervalMinutes = clamped)
+            if (userPreferences.isDohEnabled && userPreferences.getDnsAutoRefreshEnabled()) {
+                dnsOptimizationScheduler.schedulePeriodicRefresh(intervalMinutes = clamped, replaceExisting = true)
+            }
+        }
+    }
+
+    fun copyDnsNodeIps(host: String, ipsText: String) {
+        val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(host, ipsText))
+        statusMessage.value = "Copied $host IPs"
     }
 
     fun setPureBlackDarkMode(enabled: Boolean) {

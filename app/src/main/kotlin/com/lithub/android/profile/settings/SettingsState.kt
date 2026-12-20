@@ -2,6 +2,7 @@ package com.lithub.android.profile.settings
 
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 
@@ -33,6 +34,10 @@ data class SettingsDisplayState(
     val unreadNotificationCount: Int,
     val dohEnabled: Boolean,
     val sniDisguiseEnabled: Boolean,
+    val dnsOnlyMode: Boolean = false,
+    val dnsAutoRefreshEnabled: Boolean = true,
+    val dnsAutoRefreshIntervalMinutes: Int = DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+    val dnsSnapshot: DnsOptimizationSnapshot = DnsOptimizationSnapshot(),
     val activeHost: String,
     val activeApiBaseUrl: String,
     val biometricLockEnabled: Boolean,
@@ -70,6 +75,11 @@ data class SettingsCallbacks(
     val onSyncNow: () -> Unit,
     val onToggleDoh: (Boolean) -> Unit,
     val onToggleSniDisguise: (Boolean) -> Unit,
+    val onRefreshDnsNodes: () -> Unit = {},
+    val onToggleDnsOnlyMode: (Boolean) -> Unit = {},
+    val onToggleDnsAutoRefresh: (Boolean) -> Unit = {},
+    val onSelectDnsAutoRefreshInterval: (Int) -> Unit = {},
+    val onCopyDnsNodeIps: (String, String) -> Unit = { _, _ -> },
     val onToggleBiometricLock: (Boolean) -> Unit,
     val onSelectBiometricTimeout: (Int) -> Unit,
     val onTogglePrivacyScreen: (Boolean) -> Unit,

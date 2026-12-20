@@ -1,0 +1,516 @@
+package com.lithub.android.core.network
+
+import com.lithub.android.core.model.DnsHostSnapshot
+import com.lithub.android.core.model.DnsNodeGroup
+import com.lithub.android.core.model.DnsOptimizationSnapshot
+import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.ConnectionPool
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import javax.net.ssl.X509TrustManager
+
+/**
+ * Multi-source GitHub DNS candidate resolver and active TCP + TLS/HTTP probe optimizer.
+ *
+ * Design grounded in real-device measurements on China mainland Wi-Fi:
+ * 1. Queries all configured domestic DoH endpoints in parallel and merges unique IPv4s so a
+ *    single dead GeoDNS answer never poisons a host.
+ * 2. Augments candidates from GitHub520 (`raw.hellogithub.com/hosts.json`) and GitHub's
+ *    official `api.github.com/meta` `/32` edge IPs when probing is enabled.
+ * 3. Uses 2-round TCP median probes to filter SYN jitter, then verifies top candidates with
+ *    a real HTTPS HEAD probe (through [SniDisguiseSocketFactory] with strict cert validation)
+ *    to detect L7 blackhole nodes that accept TCP/TLS but time out on HTTP.
+ */
+@Singleton
+class GitHubIpOptimizer @Inject constructor(
+    private val dohGitHubDns: DohGitHubDns,
+    private val configProvider: NetworkAccelerationConfigProvider,
+    private val sniSocketFactory: SniDisguiseSocketFactory,
+    private val trustManager: X509TrustManager,
+    private val json: Json,
+) {
+    private val refreshMutex = Mutex()
+    private val probeSemaphore = Semaphore(MAX_CONCURRENT_PROBES)
+
+    private val auxHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(dohGitHubDns)
+            .sslSocketFactory(sniSocketFactory, trustManager)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(AUX_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(AUX_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(AUX_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
+    private val probeBaseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+            .sslSocketFactory(sniSocketFactory, trustManager)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(TCP_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(HTTP_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(HTTP_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
+    internal data class HostSpec(
+        val host: String,
+        val group: DnsNodeGroup,
+        val probePath: String,
+    )
+
+    internal data class IpProbeResult(
+        val ip: String,
+        val tcpMedianMs: Long?,
+        val httpTotalMs: Long?,
+        val httpVerified: Boolean,
+        val failed: Boolean,
+    ) {
+        val displayRttMs: Long?
+            get() = when {
+                httpVerified && httpTotalMs != null -> httpTotalMs
+                !failed && tcpMedianMs != null -> tcpMedianMs
+                else -> null
+            }
+    }
+
+    /**
+     * Resolves all managed GitHub hosts via DoH and optionally probes candidates for lowest
+     * stable latency. Coalesces concurrent calls via [refreshMutex].
+     */
+    suspend fun refreshAndOptimize(
+        dnsOnlyMode: Boolean = configProvider.isDnsOnlyMode,
+    ): DnsOptimizationSnapshot = withContext(Dispatchers.IO) {
+        refreshMutex.withLock {
+            dohGitHubDns.setRefreshing(true)
+            val nowMs = System.currentTimeMillis()
+            val currentMeta = dohGitHubDns.snapshotFlow.value
+
+            // 1. Query all domestic DoH endpoints in parallel for every managed host.
+            val dohByHost = coroutineScope {
+                MANAGED_HOSTS.map { spec ->
+                    async {
+                        spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
+                            .filter { GitHubAccelerationPolicy.isIpLiteral(it) && !it.contains(':') }
+                    }
+                }.awaitAll().toMap()
+            }
+
+            if (dnsOnlyMode) {
+                val hostSnapshots = MANAGED_HOSTS.map { spec ->
+                    val ips = dohByHost[spec.host].orEmpty().distinct()
+                    DnsHostSnapshot(
+                        host = spec.host,
+                        group = spec.group,
+                        ips = ips,
+                        bestIp = ips.firstOrNull(),
+                        bestRttMs = null,
+                    )
+                }
+                val fastlyFirst = hostSnapshots.firstOrNull { it.group == DnsNodeGroup.FASTLY_CDN && it.bestIp != null }
+                val coreFirst = hostSnapshots.firstOrNull { it.group == DnsNodeGroup.GITHUB_CORE && it.bestIp != null }
+                val snapshot = DnsOptimizationSnapshot(
+                    lastRefreshedAtMs = nowMs,
+                    isRefreshing = false,
+                    dnsOnlyMode = true,
+                    autoRefreshEnabled = currentMeta.autoRefreshEnabled,
+                    autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
+                    fastlyBestIp = fastlyFirst?.bestIp,
+                    fastlyBestRttMs = null,
+                    coreBestIp = coreFirst?.bestIp,
+                    coreBestRttMs = null,
+                    hosts = hostSnapshots,
+                )
+                dohGitHubDns.applyOptimizationSnapshot(snapshot)
+                return@withLock snapshot
+            }
+
+            // 2. Fetch supplementary candidate lists in parallel (best-effort, non-fatal).
+            val (hosts520, metaCandidates) = coroutineScope {
+                val g520 = async { runCatching { fetchGitHub520Map() }.getOrDefault(emptyMap()) }
+                val meta = async { runCatching { fetchGitHubMetaMap() }.getOrDefault(emptyMap()) }
+                g520.await() to meta.await()
+            }
+
+            // 3. Build deduplicated candidate lists per host (DoH first, then GitHub520, then Meta /32s).
+            val fastlyPool = LinkedHashSet<String>().apply {
+                MANAGED_HOSTS.filter { it.group == DnsNodeGroup.FASTLY_CDN }.forEach { spec ->
+                    addAll(dohByHost[spec.host].orEmpty())
+                    hosts520[spec.host]?.let { add(it) }
+                }
+                if (isEmpty()) {
+                    addAll(FALLBACK_FASTLY_IPS)
+                }
+            }.take(MAX_FASTLY_CANDIDATES)
+
+            // Probe shared Fastly pool once using avatars.githubusercontent.com for L7 verification.
+            val fastlyResults = probeCandidateSet(
+                host = FASTLY_PROBE_HOST,
+                probePath = FASTLY_PROBE_PATH,
+                candidates = fastlyPool,
+                httpVerifyTopN = 4,
+            )
+            val fastlySnapshotBase = buildHostSnapshotFromResults(
+                spec = MANAGED_HOSTS.first { it.host == FASTLY_PROBE_HOST },
+                results = fastlyResults,
+            )
+
+            // 4. Probe GitHub Core hosts in parallel.
+            val coreSnapshots = coroutineScope {
+                MANAGED_HOSTS.filter { it.group == DnsNodeGroup.GITHUB_CORE }.map { spec ->
+                    async {
+                        val candidates = buildCoreCandidates(
+                            host = spec.host,
+                            dohIps = dohByHost[spec.host].orEmpty(),
+                            hosts520 = hosts520,
+                            metaMap = metaCandidates,
+                        )
+                        if (candidates.isEmpty()) {
+                            DnsHostSnapshot(host = spec.host, group = spec.group)
+                        } else {
+                            val results = probeCandidateSet(
+                                host = spec.host,
+                                probePath = spec.probePath,
+                                candidates = candidates,
+                                httpVerifyTopN = if (spec.host in L7_PRIORITY_HOSTS) 5 else 3,
+                            )
+                            buildHostSnapshotFromResults(spec, results)
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val fastlySnapshots = MANAGED_HOSTS
+                .filter { it.group == DnsNodeGroup.FASTLY_CDN }
+                .map { spec ->
+                    val hostSpecificDoh = dohByHost[spec.host].orEmpty()
+                    val orderedIps = if (fastlySnapshotBase.ips.isNotEmpty()) {
+                        fastlySnapshotBase.ips
+                    } else {
+                        hostSpecificDoh
+                    }
+                    DnsHostSnapshot(
+                        host = spec.host,
+                        group = spec.group,
+                        ips = orderedIps,
+                        bestIp = fastlySnapshotBase.bestIp ?: orderedIps.firstOrNull(),
+                        bestRttMs = fastlySnapshotBase.bestRttMs,
+                        failedIps = fastlySnapshotBase.failedIps,
+                        ipRttMs = fastlySnapshotBase.ipRttMs,
+                    )
+                }
+
+            val allSnapshots = fastlySnapshots + coreSnapshots
+            val bestCore = coreSnapshots
+                .filter { it.bestIp != null && it.bestRttMs != null }
+                .minByOrNull { it.bestRttMs ?: Long.MAX_VALUE }
+                ?: coreSnapshots.firstOrNull { it.bestIp != null }
+
+            val finalSnapshot = DnsOptimizationSnapshot(
+                lastRefreshedAtMs = nowMs,
+                isRefreshing = false,
+                dnsOnlyMode = false,
+                autoRefreshEnabled = currentMeta.autoRefreshEnabled,
+                autoRefreshIntervalMinutes = currentMeta.autoRefreshIntervalMinutes,
+                fastlyBestIp = fastlySnapshotBase.bestIp,
+                fastlyBestRttMs = fastlySnapshotBase.bestRttMs,
+                coreBestIp = bestCore?.bestIp,
+                coreBestRttMs = bestCore?.bestRttMs,
+                hosts = allSnapshots,
+            )
+            dohGitHubDns.applyOptimizationSnapshot(finalSnapshot)
+            finalSnapshot
+        }
+    }
+
+    private fun buildCoreCandidates(
+        host: String,
+        dohIps: List<String>,
+        hosts520: Map<String, String>,
+        metaMap: Map<String, List<String>>,
+    ): List<String> {
+        val merged = LinkedHashSet<String>()
+        merged.addAll(dohIps)
+        hosts520[host]?.let { merged.add(it) }
+        val metaKey = when (host) {
+            "api.github.com" -> "api"
+            "github.com" -> "web"
+            else -> null
+        }
+        if (metaKey != null) {
+            // Prioritized regional PoPs first (verified low latency on OnePlus 9R China Wi-Fi),
+            // then remaining /32 entries from api.github.com/meta up to MAX_CORE_CANDIDATES.
+            val metaList = metaMap[metaKey].orEmpty()
+            val prioritized = when (host) {
+                "api.github.com" -> listOf("20.205.243.168", "20.27.177.116", "20.200.245.245", "20.29.134.17")
+                "github.com" -> listOf("20.6.7.17", "20.200.245.247", "20.205.243.166", "20.27.177.113")
+                else -> emptyList()
+            }
+            merged.addAll(prioritized)
+            merged.addAll(metaList)
+        }
+        return merged.filter { GitHubAccelerationPolicy.isIpLiteral(it) && !it.contains(':') }
+            .take(MAX_CORE_CANDIDATES)
+    }
+
+    private suspend fun probeCandidateSet(
+        host: String,
+        probePath: String,
+        candidates: List<String>,
+        httpVerifyTopN: Int,
+    ): List<IpProbeResult> = coroutineScope {
+        // Stage 1: 2-round TCP connect median to smooth SYN jitter.
+        val tcpResults = candidates.map { ip ->
+            async {
+                probeSemaphore.withPermit {
+                    val medianTcp = tcpMedianProbeMs(ip)
+                    ip to medianTcp
+                }
+            }
+        }.awaitAll()
+
+        val passingSorted = tcpResults
+            .filter { it.second != null }
+            .sortedBy { it.second!! }
+
+        val toHttpVerify = passingSorted.take(httpVerifyTopN).map { it.first }.toSet()
+
+        // Stage 2: Real HTTPS HEAD probe through LitHub's SNI socket factory & strict cert check
+        // to catch L7 blackholes (e.g., nodes that accept TCP/TLS but time out on HTTP).
+        val httpResults = toHttpVerify.map { ip ->
+            async {
+                probeSemaphore.withPermit {
+                    ip to httpHeadProbeMs(host, ip, probePath)
+                }
+            }
+        }.awaitAll().toMap()
+
+        val tcpMap = tcpResults.toMap()
+        val combined = candidates.map { ip ->
+            val tcpMs = tcpMap[ip]
+            val httpMs = httpResults[ip]
+            when {
+                tcpMs == null -> IpProbeResult(
+                    ip = ip,
+                    tcpMedianMs = null,
+                    httpTotalMs = null,
+                    httpVerified = false,
+                    failed = true,
+                )
+                ip in toHttpVerify -> IpProbeResult(
+                    ip = ip,
+                    tcpMedianMs = tcpMs,
+                    httpTotalMs = httpMs,
+                    httpVerified = httpMs != null,
+                    failed = httpMs == null,
+                )
+                else -> IpProbeResult(
+                    ip = ip,
+                    tcpMedianMs = tcpMs,
+                    httpTotalMs = null,
+                    httpVerified = false,
+                    failed = false,
+                )
+            }
+        }
+
+        // Rank: L7-verified fastest first, then TCP-only ascending, then failed/timeout last.
+        combined.sortedWith(
+            compareBy<IpProbeResult>(
+                { it.failed },
+                { !it.httpVerified },
+                { it.displayRttMs ?: Long.MAX_VALUE },
+            ),
+        )
+    }
+
+    private fun buildHostSnapshotFromResults(
+        spec: HostSpec,
+        results: List<IpProbeResult>,
+    ): DnsHostSnapshot {
+        val orderedIps = results.map { it.ip }
+        val failedIps = results.filter { it.failed }.map { it.ip }
+        val rttMap = buildMap {
+            results.forEach { result ->
+                result.displayRttMs?.let { put(result.ip, it) }
+            }
+        }
+        val best = results.firstOrNull { !it.failed }
+        return DnsHostSnapshot(
+            host = spec.host,
+            group = spec.group,
+            ips = orderedIps,
+            bestIp = best?.ip,
+            bestRttMs = best?.displayRttMs,
+            failedIps = failedIps,
+            ipRttMs = rttMap,
+        )
+    }
+
+    private fun tcpMedianProbeMs(ip: String): Long? {
+        val samples = ArrayList<Long>(TCP_PROBE_ROUNDS)
+        val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return null
+        repeat(TCP_PROBE_ROUNDS) {
+            val startNanos = System.nanoTime()
+            val ok = runCatching {
+                Socket().use { socket ->
+                    socket.tcpNoDelay = true
+                    socket.connect(InetSocketAddress(addr, 443), TCP_PROBE_TIMEOUT_MS.toInt())
+                }
+            }.isSuccess
+            if (ok) {
+                samples.add(((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(1L))
+            }
+        }
+        if (samples.isEmpty()) return null
+        samples.sort()
+        return samples[samples.size / 2]
+    }
+
+    private fun httpHeadProbeMs(host: String, ip: String, path: String): Long? {
+        val inet = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return null
+        val client = probeBaseClient.newBuilder()
+            .dns(Dns { listOf(inet) })
+            .build()
+        val request = Request.Builder()
+            .url("https://$host$path")
+            .head()
+            .header("User-Agent", "LitHub-Android/1.0")
+            .build()
+        val startNanos = System.nanoTime()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (response.code in 100..499) {
+                    ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(1L)
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchGitHub520Map(): Map<String, String> {
+        val request = Request.Builder()
+            .url(GITHUB520_HOSTS_JSON_URL)
+            .header("Accept", "application/json")
+            .build()
+        val body = auxHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return emptyMap()
+            response.body.string()
+        }
+        return parseGitHub520Json(body)
+    }
+
+    internal fun parseGitHub520Json(raw: String): Map<String, String> {
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull()
+            ?: return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (item in root) {
+            val pair = item as? JsonArray ?: continue
+            if (pair.size < 2) continue
+            val ip = runCatching { pair[0].jsonPrimitive.content.trim() }.getOrNull() ?: continue
+            val host = runCatching {
+                GitHubAccelerationPolicy.normalizeHost(pair[1].jsonPrimitive.content)
+            }.getOrNull() ?: continue
+            if (GitHubAccelerationPolicy.isIpLiteral(ip) && !ip.contains(':')) {
+                result[host] = ip
+            }
+        }
+        return result
+    }
+
+    private fun fetchGitHubMetaMap(): Map<String, List<String>> {
+        val request = Request.Builder()
+            .url(GITHUB_META_URL)
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        val body = auxHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return emptyMap()
+            response.body.string()
+        }
+        return parseGitHubMetaJson(body)
+    }
+
+    internal fun parseGitHubMetaJson(raw: String): Map<String, List<String>> {
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            ?: return emptyMap()
+        fun extractSingleIpv4s(field: String): List<String> {
+            val array = root[field] as? JsonArray ?: return emptyList()
+            return array.mapNotNull { elem ->
+                val cidr = runCatching { elem.jsonPrimitive.content.trim() }.getOrNull() ?: return@mapNotNull null
+                if (!cidr.endsWith("/32") || cidr.contains(':')) return@mapNotNull null
+                val ip = cidr.removeSuffix("/32")
+                if (GitHubAccelerationPolicy.isIpLiteral(ip)) ip else null
+            }.distinct()
+        }
+        return mapOf(
+            "api" to extractSingleIpv4s("api"),
+            "web" to extractSingleIpv4s("web"),
+        )
+    }
+
+    companion object {
+        private const val GITHUB520_HOSTS_JSON_URL = "https://raw.hellogithub.com/hosts.json"
+        private const val GITHUB_META_URL = "https://api.github.com/meta"
+        private const val FASTLY_PROBE_HOST = "avatars.githubusercontent.com"
+        private const val FASTLY_PROBE_PATH = "/u/9919?s=160"
+
+        private const val MAX_CONCURRENT_PROBES = 8
+        private const val MAX_FASTLY_CANDIDATES = 8
+        private const val MAX_CORE_CANDIDATES = 10
+        private const val TCP_PROBE_ROUNDS = 2
+        private const val TCP_PROBE_TIMEOUT_MS = 1_200L
+        private const val HTTP_PROBE_TIMEOUT_MS = 2_800L
+        private const val AUX_CONNECT_TIMEOUT_MS = 2_000L
+        private const val AUX_READ_TIMEOUT_MS = 3_000L
+        private const val AUX_CALL_TIMEOUT_MS = 4_000L
+
+        private val FALLBACK_FASTLY_IPS = listOf(
+            "185.199.108.133",
+            "185.199.109.133",
+            "185.199.110.133",
+            "185.199.111.133",
+        )
+
+        private val L7_PRIORITY_HOSTS = setOf("api.github.com", "github.com", "codeload.github.com")
+
+        internal val MANAGED_HOSTS: List<HostSpec> = listOf(
+            HostSpec("avatars.githubusercontent.com", DnsNodeGroup.FASTLY_CDN, FASTLY_PROBE_PATH),
+            HostSpec("raw.githubusercontent.com", DnsNodeGroup.FASTLY_CDN, "/github/gitignore/main/README.md"),
+            HostSpec("github.githubassets.com", DnsNodeGroup.FASTLY_CDN, "/"),
+            HostSpec("camo.githubusercontent.com", DnsNodeGroup.FASTLY_CDN, "/"),
+            HostSpec("objects.githubusercontent.com", DnsNodeGroup.FASTLY_CDN, "/"),
+            HostSpec("api.github.com", DnsNodeGroup.GITHUB_CORE, "/zen"),
+            HostSpec("github.com", DnsNodeGroup.GITHUB_CORE, "/robots.txt"),
+            HostSpec("codeload.github.com", DnsNodeGroup.GITHUB_CORE, "/"),
+            HostSpec("uploads.github.com", DnsNodeGroup.GITHUB_CORE, "/"),
+            HostSpec("gist.github.com", DnsNodeGroup.GITHUB_CORE, "/"),
+        )
+    }
+}

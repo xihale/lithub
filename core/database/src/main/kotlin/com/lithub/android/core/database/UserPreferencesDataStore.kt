@@ -83,6 +83,9 @@ class UserPreferencesDataStore internal constructor(
     private var cachedSniDisguiseEnabled: Boolean = NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
 
     @Volatile
+    private var cachedDnsOnlyMode: Boolean = NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+
+    @Volatile
     private var cachedFastSessionSnapshot: FastSessionSnapshot? = null
 
     @Volatile
@@ -93,6 +96,9 @@ class UserPreferencesDataStore internal constructor(
 
     override val isSniDisguiseEnabled: Boolean
         get() = cachedSniDisguiseEnabled
+
+    override val isDnsOnlyMode: Boolean
+        get() = cachedDnsOnlyMode
 
     override val host: String
         get() = cachedHost
@@ -155,6 +161,10 @@ class UserPreferencesDataStore internal constructor(
         val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
         val DOH_ENABLED = booleanPreferencesKey("network_doh_enabled")
         val SNI_DISGUISE_ENABLED = booleanPreferencesKey("network_sni_disguise_enabled")
+        val DNS_ONLY_MODE = booleanPreferencesKey("network_dns_only_mode")
+        val DNS_AUTO_REFRESH_ENABLED = booleanPreferencesKey("network_dns_auto_refresh_enabled")
+        val DNS_AUTO_REFRESH_INTERVAL_MINUTES = intPreferencesKey("network_dns_auto_refresh_interval_minutes")
+        val DNS_OPTIMIZATION_SNAPSHOT_JSON = stringPreferencesKey("network_dns_optimization_snapshot_json")
         val PURE_BLACK_DARK_MODE = booleanPreferencesKey("pure_black_dark_mode")
         val SVG_DARK_MODE_ADAPTATION = stringPreferencesKey("svg_dark_mode_adaptation")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
@@ -406,6 +416,22 @@ class UserPreferencesDataStore internal constructor(
         enabled
     }.distinctUntilChanged()
 
+    override val dnsOnlyMode: Flow<Boolean> = dataStore.data.map { prefs ->
+        val enabled = prefs[Keys.DNS_ONLY_MODE] ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+        cachedDnsOnlyMode = enabled
+        enabled
+    }.distinctUntilChanged()
+
+    override val dnsAutoRefreshEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
+    }.distinctUntilChanged()
+
+    override val dnsAutoRefreshIntervalMinutes: Flow<Int> = dataStore.data.map { prefs ->
+        (prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+            .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+    }.distinctUntilChanged()
+
     val pureBlackDarkMode: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[Keys.PURE_BLACK_DARK_MODE] ?: false
     }.distinctUntilChanged()
@@ -486,6 +512,48 @@ class UserPreferencesDataStore internal constructor(
         cachedSniDisguiseEnabled = enabled
         dataStore.edit { prefs ->
             prefs[Keys.SNI_DISGUISE_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setDnsOnlyMode(enabled: Boolean) {
+        cachedDnsOnlyMode = enabled
+        dataStore.edit { prefs ->
+            prefs[Keys.DNS_ONLY_MODE] = enabled
+        }
+    }
+
+    override suspend fun setDnsAutoRefreshEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DNS_AUTO_REFRESH_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {
+        val clamped = minutes.coerceAtLeast(
+            com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES,
+        )
+        dataStore.edit { prefs ->
+            prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES] = clamped
+        }
+    }
+
+    override suspend fun getDnsOnlyMode(): Boolean =
+        dataStore.data.first()[Keys.DNS_ONLY_MODE] ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+
+    override suspend fun getDnsAutoRefreshEnabled(): Boolean =
+        dataStore.data.first()[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
+
+    override suspend fun getDnsAutoRefreshIntervalMinutes(): Int =
+        (dataStore.data.first()[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+            ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+            .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
+
+    override suspend fun getDnsOptimizationSnapshotJson(): String? =
+        dataStore.data.first()[Keys.DNS_OPTIMIZATION_SNAPSHOT_JSON]?.takeIf { it.isNotBlank() }
+
+    override suspend fun setDnsOptimizationSnapshotJson(json: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DNS_OPTIMIZATION_SNAPSHOT_JSON] = json
         }
     }
 
@@ -816,8 +884,15 @@ class UserPreferencesDataStore internal constructor(
             val doh = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
             val sni = prefs[Keys.SNI_DISGUISE_ENABLED]
                 ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+            val dnsOnly = prefs[Keys.DNS_ONLY_MODE]
+                ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+            val dnsAutoEnabled = prefs[Keys.DNS_AUTO_REFRESH_ENABLED] ?: true
+            val dnsAutoInterval = (prefs[Keys.DNS_AUTO_REFRESH_INTERVAL_MINUTES]
+                ?: com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES)
+                .coerceAtLeast(com.lithub.android.core.model.DnsOptimizationSnapshot.MIN_AUTO_REFRESH_INTERVAL_MINUTES)
             cachedDohEnabled = doh
             cachedSniDisguiseEnabled = sni
+            cachedDnsOnlyMode = dnsOnly
             ProfilePrefsSnapshot(
                 rootTheme = extractRootThemeSnapshot(prefs).also { cachedRootThemeSnapshot = it },
                 biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
@@ -830,6 +905,9 @@ class UserPreferencesDataStore internal constructor(
                 codeWordWrapDefault = prefs[Keys.CODE_WORD_WRAP_DEFAULT] ?: false,
                 dohEnabled = doh,
                 sniDisguiseEnabled = sni,
+                dnsOnlyMode = dnsOnly,
+                dnsAutoRefreshEnabled = dnsAutoEnabled,
+                dnsAutoRefreshIntervalMinutes = dnsAutoInterval,
             )
         }
         .distinctUntilChanged()
@@ -889,6 +967,8 @@ class UserPreferencesDataStore internal constructor(
             cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
             cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
                 ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+            cachedDnsOnlyMode = prefs[Keys.DNS_ONLY_MODE]
+                ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
             prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
                 cachedHost = it
             }
