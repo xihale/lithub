@@ -229,7 +229,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             allSelectedRead = allSelectedRead,
             isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
             isBatchActionInProgress = selection.isBatchActionInProgress,
-            isLoading = false,
+            isLoading = status.isRefreshing && visibleAll.isEmpty() && status.errorMessage == null,
             isRefreshing = status.isRefreshing,
             errorMessage = status.errorMessage,
             snackbarMessage = status.snackbarMessage,

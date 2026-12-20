@@ -1912,18 +1912,12 @@ private fun ExploreTopicPickerSheet(
 
                 when {
                     isLoading && topics.isEmpty() -> {
-                        Box(
+                        LitHubListSkeleton(
+                            itemCount = 6,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(26.dp),
-                                strokeWidth = 2.5.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                        )
                     }
                     errorMessage != null && topics.isEmpty() -> {
                         Column(

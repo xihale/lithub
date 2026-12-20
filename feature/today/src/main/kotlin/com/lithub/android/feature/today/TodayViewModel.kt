@@ -105,6 +105,7 @@ private data class TodayFeedLocalState(
     val showAllPrs: Boolean = false,
     val followingEvents: List<GitHubEventItem> = emptyList(),
     val quickFeedbackMessage: String? = null,
+    val hasResolvedInitialFollowing: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -148,6 +149,13 @@ class TodayViewModel @Inject constructor(
         val displayRepos = if (isUsingPinned) pinnedRepos else availableRepos.take(5)
         val rawFollowing = local.followingEvents.ifEmpty { persistedFollowing }
         val processedFollowing = FollowingFeedProcessor.process(rawFollowing, feedPrefs).take(15)
+        val hasAnyContent = openPrs.isNotEmpty() ||
+            availableRepos.isNotEmpty() ||
+            activity.isNotEmpty() ||
+            rawFollowing.isNotEmpty()
+        val isLoading = !hasAnyContent &&
+            (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
+            local.errorMessage == null
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
             visiblePullRequests = visiblePrs.toImmutableList(),
@@ -161,7 +169,7 @@ class TodayViewModel @Inject constructor(
             rawFollowingEventCount = rawFollowing.size,
             followingFeedPreferences = feedPrefs,
             quickFeedbackMessage = local.quickFeedbackMessage,
-            isLoading = false,
+            isLoading = isLoading,
             isRefreshing = local.isRefreshing,
             errorMessage = local.errorMessage,
         )
@@ -192,8 +200,20 @@ class TodayViewModel @Inject constructor(
             repository.getReceivedEvents()
                 .onSuccess { events ->
                     feedLocalState.update { current ->
-                        if (current.followingEvents == events) current
-                        else current.copy(followingEvents = events)
+                        if (current.followingEvents == events && current.hasResolvedInitialFollowing) {
+                            current
+                        } else {
+                            current.copy(
+                                followingEvents = events,
+                                hasResolvedInitialFollowing = true,
+                            )
+                        }
+                    }
+                }
+                .onFailure {
+                    feedLocalState.update { current ->
+                        if (current.hasResolvedInitialFollowing) current
+                        else current.copy(hasResolvedInitialFollowing = true)
                     }
                 }
         }
@@ -211,13 +231,20 @@ class TodayViewModel @Inject constructor(
             }
             refreshResult
                 .onSuccess {
-                    feedLocalState.update { it.copy(isRefreshing = false, errorMessage = null) }
+                    feedLocalState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            hasResolvedInitialFollowing = true,
+                            errorMessage = null,
+                        )
+                    }
                 }
                 .onFailure { error ->
                     val message = GitHubErrorFormatter.format(error)
                     feedLocalState.update {
                         it.copy(
                             isRefreshing = false,
+                            hasResolvedInitialFollowing = true,
                             errorMessage = message,
                             quickFeedbackMessage = message,
                         )

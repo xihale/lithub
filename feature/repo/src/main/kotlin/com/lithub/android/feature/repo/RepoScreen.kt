@@ -98,9 +98,11 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubMarkdownSkeleton
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
+import com.lithub.android.core.designsystem.component.LitHubRepoHeroSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -441,7 +443,7 @@ fun RepoOverviewScreen(
                         ),
                     ) {
                         item(key = "hero_skeleton") {
-                            LitHubListSkeleton(itemCount = 2)
+                            LitHubRepoHeroSkeleton()
                         }
                         item(key = "nav_skeleton") {
                             LitHubListSkeleton(itemCount = 5)
@@ -560,6 +562,10 @@ fun RepoOverviewScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = readmeDetailsState,
                             )
+                        } else if (uiState.isLoadingReadme) {
+                            item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
+                                LitHubMarkdownSkeleton()
+                            }
                         } else if (!uiState.isLoadingReadme && repo.readmeError != null) {
                             item(key = "repo_readme_error", contentType = "readme_error") {
                                 Column(

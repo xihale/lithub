@@ -86,6 +86,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTodaySkeleton
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -255,15 +256,12 @@ fun TodayScreen(
 
                 if (uiState.isLoading) {
                     item(key = "today-loading-state", contentType = "loading") {
-                        LitHubListSkeleton(
-                            itemCount = 5,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                        LitHubTodaySkeleton(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
                         )
                     }
                 } else if (

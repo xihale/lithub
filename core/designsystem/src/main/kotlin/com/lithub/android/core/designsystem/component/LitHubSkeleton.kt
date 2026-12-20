@@ -175,6 +175,342 @@ fun LitHubListSkeleton(
 }
 
 /**
+ * Architectural skeleton matching the Today screen layout:
+ * Active PRs section + Pinned Repos section + Following Activity section.
+ * Runs on a single shared shimmer clock with zero recomposition.
+ */
+@Composable
+fun LitHubTodaySkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
+            // ACTIVE PRS section
+            SkeletonSectionHeader(
+                labelWidth = 0.24f,
+                trailingWidth = 0.14f,
+                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+            )
+            repeat(3) { index ->
+                SkeletonCompactRow(
+                    iconSize = 20.dp,
+                    iconShape = CircleShape,
+                    titleWidth = if (index == 0) 0.72f else if (index == 1) 0.58f else 0.64f,
+                    subtitleWidth = if (index == 0) 0.44f else 0.52f,
+                    dividerIndent = 46.dp,
+                    showDivider = index < 2,
+                )
+            }
+
+            // PINNED / REPOS section
+            SkeletonSectionHeader(
+                labelWidth = 0.28f,
+                trailingWidth = null,
+                modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
+            )
+            repeat(3) { index ->
+                SkeletonCompactRow(
+                    iconSize = 22.dp,
+                    iconShape = RoundedCornerShape(6.dp),
+                    titleWidth = if (index == 0) 0.46f else if (index == 1) 0.56f else 0.40f,
+                    subtitleWidth = if (index == 1) 0.80f else 0.66f,
+                    dividerIndent = 16.dp,
+                    showDivider = index < 2,
+                )
+            }
+
+            // FOLLOWING ACTIVITY section
+            SkeletonSectionHeader(
+                labelWidth = 0.34f,
+                trailingWidth = 0.15f,
+                modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
+            )
+            repeat(3) { index ->
+                SkeletonCompactRow(
+                    iconSize = 30.dp,
+                    iconShape = CircleShape,
+                    titleWidth = if (index == 0) 0.76f else if (index == 1) 0.62f else 0.70f,
+                    subtitleWidth = if (index == 0) 0.50f else 0.38f,
+                    dividerIndent = 56.dp,
+                    showDivider = index < 2,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Architectural skeleton matching the Repo overview hero card (owner/name, description, stats).
+ */
+@Composable
+fun LitHubRepoHeroSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier.size(28.dp),
+                        shape = CircleShape,
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.56f)
+                            .height(18.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                }
+                LitHubShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(12.dp),
+                    shape = RoundedCornerShape(4.dp),
+                )
+                LitHubShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(12.dp),
+                    shape = RoundedCornerShape(4.dp),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(22.dp),
+                        shape = RoundedCornerShape(11.dp),
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(22.dp),
+                        shape = RoundedCornerShape(11.dp),
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(22.dp),
+                        shape = RoundedCornerShape(11.dp),
+                    )
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+    }
+}
+
+/**
+ * Calm markdown / README shimmer placeholder with heading and varied paragraph lines.
+ */
+@Composable
+fun LitHubMarkdownSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.46f)
+                    .height(20.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.36f)
+                    .height(16.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.90f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.74f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Shimmer skeleton matching a code diff review surface (hunk header + varied code lines).
+ */
+@Composable
+fun LitHubDiffSkeleton(
+    hunkCount: Int = 2,
+    modifier: Modifier = Modifier,
+) {
+    val lineWidths = floatArrayOf(0.58f, 0.82f, 0.66f, 0.44f, 0.78f, 0.52f, 0.70f)
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
+            repeat(hunkCount) { hunk ->
+                // Hunk header band
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(if (hunk == 0) 0.52f else 0.44f)
+                            .height(14.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                }
+                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    lineWidths.forEachIndexed { i, width ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LitHubShimmerBox(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(10.dp),
+                                shape = RoundedCornerShape(3.dp),
+                            )
+                            LitHubShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(((width + (hunk * 0.07f)) % 0.88f).coerceAtLeast(0.28f))
+                                    .height(11.dp),
+                                shape = RoundedCornerShape(3.dp),
+                            )
+                        }
+                        if (i == lineWidths.lastIndex) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                    }
+                }
+                if (hunk < hunkCount - 1) {
+                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonSectionHeader(
+    labelWidth: Float,
+    trailingWidth: Float?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LitHubShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(labelWidth)
+                .height(10.dp),
+            shape = RoundedCornerShape(3.dp),
+        )
+        if (trailingWidth != null) {
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(trailingWidth)
+                    .height(10.dp),
+                shape = RoundedCornerShape(3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkeletonCompactRow(
+    iconSize: androidx.compose.ui.unit.Dp,
+    iconShape: Shape,
+    titleWidth: Float,
+    subtitleWidth: Float,
+    dividerIndent: androidx.compose.ui.unit.Dp,
+    showDivider: Boolean,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LitHubShimmerBox(
+                modifier = Modifier.size(iconSize),
+                shape = iconShape,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                LitHubShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(titleWidth)
+                        .height(13.dp),
+                    shape = RoundedCornerShape(4.dp),
+                )
+                LitHubShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(subtitleWidth)
+                        .height(10.dp),
+                    shape = RoundedCornerShape(4.dp),
+                )
+            }
+        }
+        if (showDivider) {
+            LitHubHairlineDivider(startIndent = dividerIndent)
+        }
+    }
+}
+
+/**
  * Flat, editorial empty state sitting directly on the canvas with optional action button.
  */
 @Composable

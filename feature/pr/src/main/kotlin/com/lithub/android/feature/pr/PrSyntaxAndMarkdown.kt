@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubShimmerBox
+import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -131,46 +133,44 @@ internal fun FlatDetailSkeleton(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val blockColor = extended.surfaceInset
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        repeat(sectionCount) { index ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
+    LitHubShimmerGroup {
+        Column(modifier = modifier.fillMaxWidth()) {
+            repeat(sectionCount) { index ->
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
-                        .height(if (index == 0) 20.dp else 14.dp)
-                        .clip(LitHubControlShape)
-                        .background(blockColor),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .height(12.dp)
-                        .clip(LitHubControlShape)
-                        .background(blockColor),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.64f)
-                        .height(12.dp)
-                        .clip(LitHubControlShape)
-                        .background(blockColor),
-                )
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(if (index == 0) 0.72f else 0.45f)
+                            .height(if (index == 0) 20.dp else 14.dp),
+                        shape = LitHubControlShape,
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(12.dp),
+                        shape = LitHubControlShape,
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.64f)
+                            .height(12.dp),
+                        shape = LitHubControlShape,
+                    )
+                }
+                if (index < sectionCount - 1) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = extended.hairline,
+                    )
+                }
             }
-            if (index < sectionCount - 1) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = extended.hairline,
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
