@@ -18,6 +18,7 @@ import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.cache.RepositoryMemoryCache
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.DarkModeSvgDecoder
+import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.network.DohGitHubDns
 import com.lithub.android.core.network.SniFallbackInterceptor
 import com.lithub.android.security.AppLockManager
@@ -75,6 +76,9 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
 
     @Inject
     lateinit var sniFallbackInterceptor: Lazy<SniFallbackInterceptor>
+
+    @Inject
+    lateinit var tokenRefresher: Lazy<TokenRefresher>
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -188,6 +192,9 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
                     ) {
                         backgroundedAtMs = 0L
                         preconnectCriticalHostsIfStale()
+                        applicationScope.launch {
+                            runCatching { tokenRefresher.get().refreshIfExpiringSoon() }
+                        }
                     }
                 }
             }

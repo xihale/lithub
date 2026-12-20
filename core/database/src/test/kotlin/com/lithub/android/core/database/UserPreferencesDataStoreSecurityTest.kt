@@ -182,4 +182,60 @@ class UserPreferencesDataStoreSecurityTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `setCachedUser preserves refreshToken expiry and oauthClientId across restart`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "preserve_refresh.preferences_pb") },
+            )
+            val crypto = TokenCrypto(TestKeyProvider())
+            val store = UserPreferencesDataStore(dataStore, crypto)
+            val expiresAt = 1_900_000_000_000L
+
+            store.commitSignedInAccount(
+                account = StoredAccount(
+                    login = "octocat",
+                    displayName = "Octocat",
+                    avatarUrl = "https://example/old.png",
+                    accessToken = "ghu_initial",
+                    authMethod = "device",
+                    refreshToken = "ghr_persistent_secret",
+                    accessTokenExpiresAtEpochMs = expiresAt,
+                    oauthClientId = "Ov23liClientId",
+                ),
+                user = com.lithub.android.core.model.GitHubUser(
+                    login = "octocat",
+                    name = "Octocat",
+                    avatarUrl = "https://example/old.png",
+                ),
+            )
+
+            // Simulate restoreSession() updating cached profile from GET /user
+            store.setCachedUser(
+                com.lithub.android.core.model.GitHubUser(
+                    login = "octocat",
+                    name = "Octocat Updated",
+                    avatarUrl = "https://example/new.png",
+                    bio = "Updated bio",
+                    publicRepos = 42,
+                    followers = 100,
+                ),
+            )
+
+            val freshStore = UserPreferencesDataStore(dataStore, crypto)
+            assertEquals("ghu_initial", freshStore.getAccessToken())
+            val reloaded = freshStore.accounts.value.single()
+            assertEquals("Octocat Updated", reloaded.displayName)
+            assertEquals("https://example/new.png", reloaded.avatarUrl)
+            assertEquals("device", reloaded.authMethod)
+            assertEquals("ghr_persistent_secret", reloaded.refreshToken)
+            assertEquals(expiresAt, reloaded.accessTokenExpiresAtEpochMs)
+            assertEquals("Ov23liClientId", reloaded.oauthClientId)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

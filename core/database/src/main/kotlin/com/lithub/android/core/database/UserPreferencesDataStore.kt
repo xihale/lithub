@@ -739,15 +739,20 @@ class UserPreferencesDataStore internal constructor(
             val nextState = if (!activeToken.isNullOrBlank()) {
                 val targetKey = StoredAccount.buildAccountKey(cachedHost, user.login)
                 val existing = _accounts.value.firstOrNull { it.accountKey == targetKey }
-                val account = StoredAccount(
+                val account = existing?.copy(
                     login = user.login,
                     displayName = user.name.takeIf { it.isNotBlank() },
                     avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
                     accessToken = activeToken,
-                    authMethod = existing?.authMethod ?: "token",
-                    host = existing?.host ?: cachedHost,
-                    apiBaseUrl = existing?.apiBaseUrl ?: cachedApiBaseUrl,
-                    webBaseUrl = existing?.webBaseUrl ?: cachedWebBaseUrl,
+                ) ?: StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = activeToken,
+                    authMethod = "token",
+                    host = cachedHost,
+                    apiBaseUrl = cachedApiBaseUrl,
+                    webBaseUrl = cachedWebBaseUrl,
                 )
                 MultiAccountStoreLogic.addOrUpdate(
                     MultiAccountState(_accounts.value, _activeAccountLogin.value, _activeAccountKey.value),

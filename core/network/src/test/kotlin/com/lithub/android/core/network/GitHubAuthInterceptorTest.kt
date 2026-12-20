@@ -2,6 +2,8 @@ package com.lithub.android.core.network
 
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.TokenProvider
+import com.lithub.android.core.model.TokenRefreshResult
+import com.lithub.android.core.model.TokenRefresher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -287,5 +289,92 @@ class GitHubAuthInterceptorTest {
 
         assertEquals("Bearer gho_valid_token", chain.proceededRequest?.header("Authorization"))
         assertNull("Redirected 401 from external host must not clear GitHub session", collected.await())
+    }
+
+    @Test
+    fun `retries once with refreshed token when TokenRefresher returns Refreshed on 401`() = runBlocking {
+        var currentToken: String? = "ghu_expired"
+        var refreshCalls = 0
+        val tokenProvider = object : TokenProvider {
+            override suspend fun getAccessToken(): String? = currentToken
+            override fun getCachedAccessToken(): String? = currentToken
+            override fun isTokenCacheReady(): Boolean = true
+        }
+        val refresher = object : TokenRefresher {
+            override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
+                refreshCalls++
+                assertEquals("ghu_expired", failedToken)
+                currentToken = "ghu_refreshed"
+                return TokenRefreshResult.Refreshed
+            }
+
+            override suspend fun refreshIfExpiringSoon(): TokenRefreshResult = TokenRefreshResult.Refreshed
+        }
+        val interceptor = GitHubAuthInterceptor(
+            tokenProvider = tokenProvider,
+            unauthorizedEventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L }),
+            tokenRefresher = refresher,
+        )
+
+        val requests = mutableListOf<Request>()
+        val chain = object : StubInterceptorChain() {
+            override fun request(): Request = Request.Builder().url("https://api.github.com/user").build()
+            override fun proceed(request: Request): Response {
+                requests += request
+                val code = if (request.header("Authorization") == "Bearer ghu_refreshed") 200 else 401
+                return Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code == 200) "OK" else "Unauthorized")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+        }
+
+        val response = interceptor.intercept(chain)
+        assertEquals(200, response.code)
+        assertEquals(1, refreshCalls)
+        assertEquals(2, requests.size)
+        assertEquals("Bearer ghu_expired", requests[0].header("Authorization"))
+        assertEquals("Bearer ghu_refreshed", requests[1].header("Authorization"))
+    }
+
+    @Test
+    fun `does not retry when TokenRefresher returns TransientFailure on 401`() = runBlocking {
+        var refreshCalls = 0
+        val refresher = object : TokenRefresher {
+            override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
+                refreshCalls++
+                return TokenRefreshResult.TransientFailure
+            }
+
+            override suspend fun refreshIfExpiringSoon(): TokenRefreshResult = TokenRefreshResult.TransientFailure
+        }
+        val interceptor = GitHubAuthInterceptor(
+            tokenProvider = FakeTokenProvider("ghu_expired"),
+            unauthorizedEventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L }),
+            tokenRefresher = refresher,
+        )
+
+        var proceedCalls = 0
+        val chain = object : StubInterceptorChain() {
+            override fun request(): Request = Request.Builder().url("https://api.github.com/user").build()
+            override fun proceed(request: Request): Response {
+                proceedCalls++
+                return Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(401)
+                    .message("Unauthorized")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+        }
+
+        val response = interceptor.intercept(chain)
+        assertEquals(401, response.code)
+        assertEquals(1, refreshCalls)
+        assertEquals(1, proceedCalls)
     }
 }

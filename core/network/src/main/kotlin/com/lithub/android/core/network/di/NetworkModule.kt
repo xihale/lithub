@@ -13,6 +13,7 @@ import com.lithub.android.core.network.HttpCachePolicyInterceptor
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import com.lithub.android.core.network.NetworkAccelerationController
 import com.lithub.android.core.network.NetworkAccelerationEventListenerFactory
+import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.network.OAuthClientIdProvider
 import com.lithub.android.core.network.SniDisguiseSocketFactory
 import com.lithub.android.core.network.SniFallbackInterceptor
@@ -201,8 +202,13 @@ object NetworkModule {
                 .build()
             chain.proceed(request)
         }
+        val oauthDispatcher = Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 8
+        }
         val oauthClient = baseOkHttpClient.newBuilder()
             .cache(null)
+            .dispatcher(oauthDispatcher)
             .apply {
                 interceptors().clear()
                 addInterceptor(acceptJsonInterceptor)
@@ -241,4 +247,7 @@ object NetworkModule {
 abstract class OAuthBindingModule {
     @BindsOptionalOf
     abstract fun bindOptionalOAuthClientIdProvider(): OAuthClientIdProvider
+
+    @BindsOptionalOf
+    abstract fun bindOptionalTokenRefresher(): TokenRefresher
 }

@@ -10,6 +10,8 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.TokenRefreshResult
+import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
@@ -52,7 +54,7 @@ class DefaultAuthRepository private constructor(
     private val scope: CoroutineScope,
     private val autoStart: Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
-) : AuthRepository {
+) : AuthRepository, TokenRefresher {
 
     internal constructor(
         oauthApi: Lazy<GitHubOAuthApi>,
@@ -205,6 +207,7 @@ class DefaultAuthRepository private constructor(
             }
         }
 
+        val accountKeyBeforeCall = findActiveAccount()?.accountKey
         val activeAccount = findActiveAccount()
         val expiresAtMs = activeAccount?.accessTokenExpiresAtEpochMs
         if (activeAccount?.refreshToken != null &&
@@ -218,12 +221,12 @@ class DefaultAuthRepository private constructor(
                     return@withLock null
                 }
                 when (tryRefreshActiveSessionLocked()) {
-                    RefreshOutcome.Refreshed -> preferences.getAccessToken()
-                    RefreshOutcome.PermanentFailure -> {
+                    TokenRefreshResult.Refreshed -> preferences.getAccessToken()
+                    TokenRefreshResult.PermanentFailure -> {
                         clearSessionAsExpiredLocked()
                         return
                     }
-                    RefreshOutcome.NoRefreshToken, RefreshOutcome.TransientFailure -> null
+                    TokenRefreshResult.NoRefreshToken, TokenRefreshResult.TransientFailure -> null
                 }
             }
             if (refreshedToken != null) {
@@ -234,9 +237,10 @@ class DefaultAuthRepository private constructor(
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
             val applied = sessionMutex.withLock {
-                if (_authState.value is AuthState.SignedOut ||
-                    preferences.getAccessToken() != tokenBeforeCall
-                ) {
+                val currentAccountKey = findActiveAccount()?.accountKey
+                val sameSession = preferences.getAccessToken() == tokenBeforeCall ||
+                    (accountKeyBeforeCall != null && currentAccountKey == accountKeyBeforeCall)
+                if (_authState.value is AuthState.SignedOut || !sameSession) {
                     return@withLock false
                 }
                 preferences.setCachedUser(remoteUser)
@@ -251,21 +255,24 @@ class DefaultAuthRepository private constructor(
             Timber.w(error, "Unable to refresh GitHub user profile on startup")
             if (error is HttpException && error.code() == 401) {
                 val refreshedAfter401 = sessionMutex.withLock {
-                    if (_authState.value is AuthState.SignedOut ||
-                        preferences.getAccessToken() != tokenBeforeCall
-                    ) {
+                    if (_authState.value is AuthState.SignedOut) {
                         return@withLock false
                     }
+                    val currentToken = preferences.getAccessToken()
+                    if (currentToken != null && currentToken != tokenBeforeCall) {
+                        // Already rotated by interceptor during the request; do not burn another refresh token.
+                        return@withLock true
+                    }
                     when (tryRefreshActiveSessionLocked()) {
-                        RefreshOutcome.Refreshed -> {
+                        TokenRefreshResult.Refreshed -> {
                             Timber.i("Refreshed GitHub access token on startup after 401")
                             true
                         }
-                        RefreshOutcome.TransientFailure -> {
+                        TokenRefreshResult.TransientFailure -> {
                             Timber.w("Skipping startup session clear after 401: token refresh failed transiently")
                             false
                         }
-                        RefreshOutcome.NoRefreshToken, RefreshOutcome.PermanentFailure -> {
+                        TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
                             clearSessionAsExpiredLocked()
                             false
                         }
@@ -284,38 +291,78 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun handleUnauthorizedEvent() {
-        val refreshed = sessionMutex.withLock {
-            if (_authState.value !is AuthState.SignedIn) return@withLock false
+    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
+        val result = sessionMutex.withLock {
+            if (_authState.value is AuthState.SignedOut) return@withLock TokenRefreshResult.NoRefreshToken
             val currentToken = preferences.getAccessToken()
-            if (currentToken.isNullOrBlank()) return@withLock false
+            if (currentToken.isNullOrBlank()) return@withLock TokenRefreshResult.NoRefreshToken
+            if (!failedToken.isNullOrBlank() && currentToken != failedToken) {
+                // Another concurrent request already rotated the token.
+                return@withLock TokenRefreshResult.Refreshed
+            }
 
-            when (tryRefreshActiveSessionLocked()) {
-                RefreshOutcome.Refreshed -> {
+            when (val outcome = tryRefreshActiveSessionLocked()) {
+                TokenRefreshResult.Refreshed -> {
                     Timber.i("Refreshed GitHub access token after 401")
-                    true
+                    outcome
                 }
-                RefreshOutcome.TransientFailure -> {
+                TokenRefreshResult.TransientFailure -> {
                     Timber.w("Skipping session clear after 401: token refresh failed transiently")
-                    false
+                    outcome
                 }
-                RefreshOutcome.NoRefreshToken, RefreshOutcome.PermanentFailure -> {
-                    Timber.w("Clearing expired session after 401 (no valid refresh token)")
+                TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
+                    Timber.w("Clearing expired session after 401 (outcome=%s)", outcome)
                     clearSessionAsExpiredLocked()
-                    false
+                    outcome
                 }
             }
         }
-        if (refreshed) {
-            scope.launch { litHubRepository.refreshAll() }
+        return result
+    }
+
+    override suspend fun refreshIfExpiringSoon(): TokenRefreshResult {
+        val tokenResult = preferences.readAccessToken()
+        if (tokenResult !is TokenReadResult.Present) {
+            return TokenRefreshResult.NoRefreshToken
+        }
+        val activeAccount = findActiveAccount() ?: return TokenRefreshResult.NoRefreshToken
+        val expiresAtMs = activeAccount.accessTokenExpiresAtEpochMs
+        if (activeAccount.refreshToken.isNullOrBlank() || expiresAtMs == null) {
+            return TokenRefreshResult.NoRefreshToken
+        }
+        if (clock() + TOKEN_REFRESH_LEAD_TIME_MS < expiresAtMs) {
+            return TokenRefreshResult.Refreshed
+        }
+        return sessionMutex.withLock {
+            if (_authState.value is AuthState.SignedOut) return@withLock TokenRefreshResult.NoRefreshToken
+            val currentAccount = findActiveAccount() ?: return@withLock TokenRefreshResult.NoRefreshToken
+            val currentExpiry = currentAccount.accessTokenExpiresAtEpochMs
+            if (currentAccount.refreshToken.isNullOrBlank() || currentExpiry == null) {
+                return@withLock TokenRefreshResult.NoRefreshToken
+            }
+            if (clock() + TOKEN_REFRESH_LEAD_TIME_MS < currentExpiry) {
+                return@withLock TokenRefreshResult.Refreshed
+            }
+            when (val outcome = tryRefreshActiveSessionLocked()) {
+                TokenRefreshResult.Refreshed -> {
+                    Timber.i("Proactively refreshed expiring GitHub access token")
+                    outcome
+                }
+                TokenRefreshResult.PermanentFailure -> {
+                    Timber.w("Clearing expired session after permanent proactive refresh failure")
+                    clearSessionAsExpiredLocked()
+                    outcome
+                }
+                TokenRefreshResult.NoRefreshToken, TokenRefreshResult.TransientFailure -> outcome
+            }
         }
     }
 
-    private enum class RefreshOutcome {
-        Refreshed,
-        NoRefreshToken,
-        PermanentFailure,
-        TransientFailure,
+    private suspend fun handleUnauthorizedEvent() {
+        val refreshed = refreshOnUnauthorized(failedToken = null) == TokenRefreshResult.Refreshed
+        if (refreshed) {
+            scope.launch { litHubRepository.refreshAll() }
+        }
     }
 
     private fun findActiveAccount(): StoredAccount? {
@@ -329,13 +376,21 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun tryRefreshActiveSessionLocked(): RefreshOutcome {
-        val activeAccount = findActiveAccount() ?: return RefreshOutcome.NoRefreshToken
-        val refreshToken = activeAccount.refreshToken?.takeIf { it.isNotBlank() }
-            ?: return RefreshOutcome.NoRefreshToken
+    private suspend fun tryRefreshActiveSessionLocked(): TokenRefreshResult {
+        val activeAccount = findActiveAccount() ?: run {
+            Timber.w("OAuth token refresh skipped: no active stored account")
+            return TokenRefreshResult.NoRefreshToken
+        }
+        val refreshToken = activeAccount.refreshToken?.takeIf { it.isNotBlank() } ?: run {
+            Timber.w("OAuth token refresh skipped: no refresh token (authMethod=%s)", activeAccount.authMethod)
+            return TokenRefreshResult.NoRefreshToken
+        }
         val clientId = activeAccount.oauthClientId?.takeIf { it.isNotBlank() }
             ?: resolveClientId(null)
-            ?: return RefreshOutcome.NoRefreshToken
+            ?: run {
+                Timber.w("OAuth token refresh skipped: missing OAuth clientId (authMethod=%s)", activeAccount.authMethod)
+                return TokenRefreshResult.NoRefreshToken
+            }
 
         val response = try {
             oauthApi.get().refreshAccessToken(
@@ -345,24 +400,31 @@ class DefaultAuthRepository private constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
-            Timber.w(e, "OAuth token refresh failed with HTTP %d", e.code())
-            return if (e.code() in 400..499) {
-                RefreshOutcome.PermanentFailure
+            Timber.w(e, "OAuth token refresh failed with HTTP %d (authMethod=%s)", e.code(), activeAccount.authMethod)
+            return if (e.code() in PERMANENT_REFRESH_HTTP_CODES) {
+                TokenRefreshResult.PermanentFailure
             } else {
-                RefreshOutcome.TransientFailure
+                TokenRefreshResult.TransientFailure
             }
         } catch (e: Throwable) {
-            Timber.w(e, "OAuth token refresh failed transiently")
-            return RefreshOutcome.TransientFailure
+            Timber.w(e, "OAuth token refresh failed transiently (authMethod=%s)", activeAccount.authMethod)
+            return TokenRefreshResult.TransientFailure
         }
 
         val newAccessToken = response.accessToken?.takeIf { it.isNotBlank() }
         if (newAccessToken == null) {
+            val errorCode = response.error?.trim()?.lowercase()
             Timber.w(
-                "OAuth token refresh returned no access token (error=%s)",
-                response.error ?: response.errorDescription,
+                "OAuth token refresh returned no access token (authMethod=%s, error=%s, description=%s)",
+                activeAccount.authMethod,
+                errorCode,
+                response.errorDescription,
             )
-            return RefreshOutcome.PermanentFailure
+            return if (errorCode != null && errorCode in PERMANENT_REFRESH_ERROR_CODES) {
+                TokenRefreshResult.PermanentFailure
+            } else {
+                TokenRefreshResult.TransientFailure
+            }
         }
 
         val updatedAccount = activeAccount.copy(
@@ -372,7 +434,13 @@ class DefaultAuthRepository private constructor(
             oauthClientId = clientId,
         )
         preferences.addOrUpdateAccount(updatedAccount)
-        return RefreshOutcome.Refreshed
+        Timber.i(
+            "OAuth token refresh succeeded (authMethod=%s, expiresIn=%s, rotated=%s)",
+            activeAccount.authMethod,
+            response.expiresIn,
+            !response.refreshToken.isNullOrBlank(),
+        )
+        return TokenRefreshResult.Refreshed
     }
 
     private suspend fun handleUnauthorizedSession() {
@@ -858,6 +926,17 @@ class DefaultAuthRepository private constructor(
         internal const val PKCE_SESSION_TTL_MS: Long = 10L * 60L * 1_000L
         internal const val TOKEN_REFRESH_LEAD_TIME_MS: Long = 5L * 60L * 1_000L
         private const val POST_FIRST_FRAME_VALIDATION_DELAY_MS: Long = 250L
+        private val PERMANENT_REFRESH_HTTP_CODES: Set<Int> = setOf(400, 401, 403, 404)
+        private val PERMANENT_REFRESH_ERROR_CODES: Set<String> = setOf(
+            "bad_refresh_token",
+            "invalid_grant",
+            "incorrect_client_credentials",
+            "invalid_client",
+            "access_denied",
+            "unauthorized_client",
+            "unverified_user_email",
+            "unsupported_grant_type",
+        )
     }
 }
 

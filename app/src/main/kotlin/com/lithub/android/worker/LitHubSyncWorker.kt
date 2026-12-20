@@ -20,6 +20,8 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.TokenRefreshResult
+import com.lithub.android.core.model.TokenRefresher
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -32,10 +34,16 @@ class LitHubSyncWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val repository: LitHubRepository,
     private val preferences: UserPreferencesDataStore,
+    private val tokenRefresher: TokenRefresher,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         if (preferences.getAccessToken().isNullOrBlank()) {
+            return Result.success()
+        }
+
+        if (tokenRefresher.refreshIfExpiringSoon() == TokenRefreshResult.PermanentFailure) {
+            Timber.w("LitHubSyncWorker stopping: session permanently expired")
             return Result.success()
         }
 

@@ -9,6 +9,7 @@ import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.TokenReadResult
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.TokenRefreshResult
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
@@ -994,6 +995,128 @@ class DefaultAuthRepositoryTest {
             assertTrue(store.accounts.value.isEmpty())
             assertEquals(AuthState.SignedOut, repo.authState.value)
             assertEquals(3, clearLocalCount.get())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `refreshOnUnauthorized skips redundant rotation when token already changed`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghu_new", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghu_new",
+                authMethod = "device",
+                refreshToken = "ghr_new",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+        val oauthCalls = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                if (method.name == "refreshAccessToken") {
+                    oauthCalls.incrementAndGet()
+                }
+                error("Should not rotate when token already changed")
+            } as GitHubOAuthApi
+        }
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            repo.restoreSession()
+            val result = repo.refreshOnUnauthorized(failedToken = "ghu_old")
+
+            assertEquals(TokenRefreshResult.Refreshed, result)
+            assertEquals(0, oauthCalls.get())
+            assertEquals("ghu_new", store.token)
+            assertEquals(0, store.clearCount)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `refreshOnUnauthorized preserves session on HTTP 429 and temporarily_unavailable OAuth errors`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghu_old", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghu_old",
+                authMethod = "device",
+                refreshToken = "ghr_valid",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+        var mode = 0
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                if (method.name == "refreshAccessToken") {
+                    if (mode == 0) {
+                        throw HttpException(
+                            Response.error<Any>(429, "{}".toResponseBody("application/json".toMediaType())),
+                        )
+                    } else {
+                        OAuthTokenDto(error = "temporarily_unavailable", errorDescription = "Try again")
+                    }
+                } else {
+                    error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            repo.restoreSession()
+            assertEquals(TokenRefreshResult.TransientFailure, repo.refreshOnUnauthorized("ghu_old"))
+            assertEquals(0, store.clearCount)
+            assertEquals("ghu_old", store.token)
+
+            mode = 1
+            assertEquals(TokenRefreshResult.TransientFailure, repo.refreshOnUnauthorized("ghu_old"))
+            assertEquals(0, store.clearCount)
+            assertEquals("ghu_old", store.token)
+            assertTrue(repo.authState.value is AuthState.SignedIn)
         } finally {
             testScope.cancel()
         }

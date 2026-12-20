@@ -5,6 +5,7 @@ import com.lithub.android.core.data.DefaultAuthRepository
 import com.lithub.android.core.data.DefaultLitHubRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.cache.ImageCacheCleaner
+import com.lithub.android.core.model.TokenRefresher
 import dagger.Binds
 import dagger.BindsOptionalOf
 import dagger.Module
@@ -22,6 +23,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     abstract fun bindAuthRepository(impl: DefaultAuthRepository): AuthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTokenRefresher(impl: DefaultAuthRepository): TokenRefresher
 
     @BindsOptionalOf
     abstract fun bindOptionalImageCacheCleaner(): ImageCacheCleaner

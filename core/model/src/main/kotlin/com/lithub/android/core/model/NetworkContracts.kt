@@ -11,6 +11,19 @@ interface TokenProvider {
     fun isTokenCacheReady(): Boolean = false
 }
 
+enum class TokenRefreshResult {
+    Refreshed,
+    NoRefreshToken,
+    PermanentFailure,
+    TransientFailure,
+}
+
+interface TokenRefresher {
+    suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult
+
+    suspend fun refreshIfExpiringSoon(): TokenRefreshResult
+}
+
 data class GitHubEndpoint(
     val host: String = GitHubEndpointProvider.DEFAULT_HOST,
     val apiBaseUrl: String = GitHubEndpointProvider.DEFAULT_API_BASE_URL,
@@ -141,8 +154,8 @@ data class DnsOptimizationSnapshot(
     val hosts: List<DnsHostSnapshot> = emptyList(),
 ) {
     companion object {
-        const val DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES = 360
-        const val MIN_AUTO_REFRESH_INTERVAL_MINUTES = 60
+        const val DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES = 10_080 // 7 days
+        const val MIN_AUTO_REFRESH_INTERVAL_MINUTES = 1_440 // 1 day
     }
 }
 
