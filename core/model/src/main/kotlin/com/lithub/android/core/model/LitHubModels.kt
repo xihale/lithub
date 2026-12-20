@@ -389,12 +389,16 @@ data class UserProfileDetail(
     val twitterUsername: String = "",
     val publicRepos: Int = 0,
     val publicGists: Int = 0,
+    val privateGists: Int = 0,
     val followers: Int = 0,
     val following: Int = 0,
     val createdAt: String = "",
     val isFollowing: Boolean = false,
     val isCurrentUser: Boolean = false,
-)
+) {
+    val totalGists: Int
+        get() = publicGists + privateGists
+}
 
 @Serializable
 data class UserSummary(

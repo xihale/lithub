@@ -201,7 +201,7 @@ fun ProfileScreen(
                 val publicRepos = detail?.publicRepos ?: signedInUser?.publicRepos ?: 0
                 val followers = detail?.followers ?: signedInUser?.followers ?: 0
                 val following = detail?.following ?: 0
-                val publicGists = detail?.publicGists ?: 0
+                val publicGists = detail?.totalGists ?: 0
 
                 LazyColumn(
                     state = listState,

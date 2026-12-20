@@ -1569,11 +1569,20 @@ class DefaultLitHubRepository private constructor(
             forceRefresh = httpCacheController.isForceRefreshActive,
         ) {
             val hasToken = !preferences.getAccessToken().isNullOrBlank()
+            val currentLogin = preferences.cachedUserFlow.first()?.login
+            val isRequestedCurrentUser = hasToken &&
+                !currentLogin.isNullOrBlank() &&
+                cleanUsername.equals(currentLogin, ignoreCase = true)
             coroutineScope {
-                val userDeferred = async { apiService.getUser(cleanUsername) }
-                val cachedUserDeferred = async { preferences.cachedUserFlow.first() }
+                val userDeferred = async {
+                    if (isRequestedCurrentUser) {
+                        apiService.getAuthenticatedUser()
+                    } else {
+                        apiService.getUser(cleanUsername)
+                    }
+                }
                 val followingDeferred = async {
-                    if (!hasToken) {
+                    if (!hasToken || isRequestedCurrentUser) {
                         false
                     } else {
                         runCatching {
@@ -1586,7 +1595,6 @@ class DefaultLitHubRepository private constructor(
                 }
 
                 val userDto = userDeferred.await()
-                val currentLogin = cachedUserDeferred.await()?.login
                 val isCurrentUser = !currentLogin.isNullOrBlank() &&
                     userDto.login.equals(currentLogin, ignoreCase = true)
                 val isFollowing = if (isCurrentUser) {
@@ -1823,14 +1831,23 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> {
         val clean = username.trim()
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        val currentLogin = preferences.cachedUserFlow.first()?.login
+        val isOwnGists = hasToken &&
+            !currentLogin.isNullOrBlank() &&
+            clean.equals(currentLogin, ignoreCase = true)
         return memoryCache.getOrFetchResult(
             namespace = "user_gists",
             cache = memoryCache.userGists,
-            key = clean.lowercase(),
+            key = "${clean.lowercase()}:${if (isOwnGists) "auth" else "public"}",
             forceRefresh = httpCacheController.isForceRefreshActive,
         ) {
-            apiService.getUserGists(username = clean, perPage = 30)
-                .map { it.toGistSummary() }
+            val dtos = if (isOwnGists) {
+                apiService.getAuthenticatedUserGists(perPage = 30)
+            } else {
+                apiService.getUserGists(username = clean, perPage = 30)
+            }
+            dtos.map { it.toGistSummary() }
         }.onFailure { error ->
             Timber.w(error, "Failed to fetch gists for %s", username)
         }

@@ -766,6 +766,7 @@ internal fun GitHubUserDto.toUserProfileDetail(
     twitterUsername = twitterUsername.orEmpty(),
     publicRepos = publicRepos,
     publicGists = publicGists,
+    privateGists = if (isCurrentUser) privateGists else 0,
     followers = followers,
     following = following,
     createdAt = createdAt,

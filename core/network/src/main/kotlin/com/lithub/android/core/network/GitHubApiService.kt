@@ -34,6 +34,7 @@ data class GitHubUserDto(
     @SerialName("twitter_username") val twitterUsername: String? = null,
     @SerialName("public_repos") val publicRepos: Int = 0,
     @SerialName("public_gists") val publicGists: Int = 0,
+    @SerialName("private_gists") val privateGists: Int = 0,
     val followers: Int = 0,
     val following: Int = 0,
     @SerialName("created_at") val createdAt: String = "",
@@ -1339,6 +1340,11 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 30,
         @Query("page") page: Int = 1,
     ): Response<List<GitHubEventDto>>
+
+    @GET("gists")
+    suspend fun getAuthenticatedUserGists(
+        @Query("per_page") perPage: Int = 30,
+    ): List<GitHubGistDto>
 
     @GET("users/{username}/gists")
     suspend fun getUserGists(

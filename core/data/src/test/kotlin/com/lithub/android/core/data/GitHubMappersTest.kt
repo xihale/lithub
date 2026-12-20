@@ -51,6 +51,7 @@ class GitHubMappersTest {
             twitterUsername = "github",
             publicRepos = 12,
             publicGists = 5,
+            privateGists = 3,
             followers = 999,
             following = 10,
             createdAt = "2011-01-25T18:44:36Z",
@@ -61,9 +62,15 @@ class GitHubMappersTest {
         assertEquals("octocat", profile.name)
         assertEquals("Organization", profile.type)
         assertEquals(5, profile.publicGists)
+        assertEquals(0, profile.privateGists)
+        assertEquals(5, profile.totalGists)
         assertEquals(10, profile.following)
         assertTrue(profile.isFollowing)
         assertFalse(profile.isCurrentUser)
+
+        val ownProfile = dto.toUserProfileDetail(isFollowing = false, isCurrentUser = true)
+        assertEquals(3, ownProfile.privateGists)
+        assertEquals(8, ownProfile.totalGists)
     }
 
     @Test
