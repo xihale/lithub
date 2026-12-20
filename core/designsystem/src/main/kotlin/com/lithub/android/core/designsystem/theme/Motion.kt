@@ -242,19 +242,20 @@ object LitHubMotion {
 
     // --- Unified 1:1 Predictive Back Tokens ---
     const val PredictiveBackScaleDelta = 0.10f
-    const val PredictiveBackShiftFraction = 0.08f
+    const val PredictiveBackShiftFraction = 0.03f
     val PredictiveBackCornerRadius: Dp = 24.dp
     val PredictiveBackShadowElevation: Dp = 12.dp
     const val PredictiveBackScrimAlpha = 0.14f
-    const val PredictiveBackPivotLeftEdge = 0.85f
-    const val PredictiveBackPivotRightEdge = 0.15f
+    const val PredictiveBackPivotLeftEdge = 0.5f
+    const val PredictiveBackPivotRightEdge = 0.5f
     const val PredictiveBackDurationMs = 140
 
     /**
      * Unified 1:1 finger-tracked predictive back transition for Navigation 3.
      *
      * Matches [com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer]:
-     * linear 1:1 tracking, scale 1.0 -> 0.90, horizontal shift ±8% width, opaque rounded card
+     * linear 1:1 tracking, scale 1.0 -> 0.90, centered pivot with horizontal shift ±3% width
+     * (keeping all four rounded corners inside the viewport), opaque rounded card
      * (corners & shadow applied by the Nav entry container), with subtle reveal underneath.
      */
     fun predictivePopTransform(

@@ -162,7 +162,6 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
 import com.lithub.android.core.designsystem.component.isLikelyImageUrl
-import com.lithub.android.core.designsystem.component.litHubPredictiveBackCard
 import com.lithub.android.core.designsystem.component.lithubPressScale
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolveGitHubBlobToRawImageUrl
@@ -1658,9 +1657,6 @@ private fun KeepAliveTopLevelTabs(
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
     val reducedMotion = LitHubTheme.reducedMotion
-    val density = LocalDensity.current
-    val cornerRadiusPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
-    val shadowElevationPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
     val hasTodayMounted = TopLevelTab.TODAY in mountedTabs
 
     var lastDisplayedTab by remember { mutableStateOf(selectedTab) }
@@ -1766,21 +1762,35 @@ private fun KeepAliveTopLevelTabs(
                             } else {
                                 0f
                             }
-                            if (backP > 0.001f && isTodayRevealCandidate) {
-                                if (reducedMotion) {
-                                    alpha = 0.7f + 0.3f * backP
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                } else {
-                                    val revealScale = 0.96f + 0.04f * backP
-                                    scaleX = revealScale
-                                    scaleY = revealScale
-                                    alpha = 1f
-                                }
-                                translationX = 0f
+                            if (backP > 0.001f) {
+                                val width = size.width
+                                val dir = if (predictiveBackIsLeftEdge()) 1f else -1f
+                                scaleX = 1f
+                                scaleY = 1f
                                 clip = false
                                 shadowElevation = 0f
-                                return@graphicsLayer
+                                when {
+                                    isSelected -> {
+                                        if (reducedMotion) {
+                                            alpha = (1f - backP).coerceIn(0f, 1f)
+                                            translationX = 0f
+                                        } else {
+                                            alpha = 1f
+                                            translationX = dir * width * backP
+                                        }
+                                        return@graphicsLayer
+                                    }
+                                    isTodayRevealCandidate -> {
+                                        if (reducedMotion) {
+                                            alpha = backP
+                                            translationX = 0f
+                                        } else {
+                                            alpha = 1f
+                                            translationX = -dir * width * (1f - backP)
+                                        }
+                                        return@graphicsLayer
+                                    }
+                                }
                             }
                             val slide = if (hasPendingSwitch) {
                                 if (reducedMotion) 1f else 0f
@@ -1812,39 +1822,7 @@ private fun KeepAliveTopLevelTabs(
                                 }
                             }
                         }
-                        .then(
-                            if (isSelected) {
-                                Modifier.litHubPredictiveBackCard(
-                                    progress = {
-                                        if (selectedTab != TopLevelTab.TODAY) {
-                                            predictiveBackProgress()
-                                        } else {
-                                            0f
-                                        }
-                                    },
-                                    isLeftEdge = predictiveBackIsLeftEdge,
-                                    reducedMotion = reducedMotion,
-                                    cornerRadiusPx = cornerRadiusPx,
-                                    shadowElevationPx = shadowElevationPx,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
                         .background(backgroundColor)
-                        .drawWithContent {
-                            drawContent()
-                            if (isTodayRevealCandidate) {
-                                val backP = predictiveBackProgress().coerceIn(0f, 1f)
-                                if (backP > 0.001f) {
-                                    drawRect(
-                                        Color.Black.copy(
-                                            alpha = (1f - backP) * LitHubMotion.PredictiveBackScrimAlpha,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
                         .focusProperties { canFocus = isSelected }
                         .then(
                             if (!isSelected) {

@@ -108,7 +108,7 @@ fun Modifier.litHubPredictiveBackCard(
  * directly hosted as separate Navigation 3 entries.
  *
  * Uses the unified linear 1:1 rounded-corner card style defined in [LitHubMotion]:
- * - scale `1.0 -> 0.90`, shift `±8%` width, corners `0 -> 24dp`, shadow `0 -> 12dp`, scrim `0.14`
+ * - scale `1.0 -> 0.90`, centered pivot, shift `±3%` width (stays inside viewport), corners `0 -> 24dp`, shadow `0 -> 12dp`, scrim `0.14`
  * - reads gesture progress strictly inside [graphicsLayer] and [drawBehind] to avoid
  *   per-frame recomposition at 120Hz during edge-swipe gestures
  * - respects [LitHubTheme.reducedMotion]
