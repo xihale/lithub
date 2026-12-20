@@ -1316,12 +1316,6 @@ private fun SwipeableNotificationRow(
         }
     }
 
-    LaunchedEffect(dismissState.currentValue, hasTriggeredDismiss) {
-        if (!hasTriggeredDismiss && dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
-            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-        }
-    }
-
     val isThresholdReached = swipeEnabled && dismissState.targetValue != SwipeToDismissBoxValue.Settled
     LaunchedEffect(isThresholdReached) {
         if (isThresholdReached && !hasTriggeredDismiss && hapticFeedbackEnabled) {
