@@ -422,6 +422,7 @@ fun UserProfileScreen(
                         when (uiState.selectedTab) {
                             UserProfileTab.OVERVIEW -> overviewTabItems(
                                 ownerLogin = profile.login,
+                                pinnedRepos = uiState.pinnedRepos,
                                 popularRepos = uiState.popularRepos,
                                 isLoadingRepos = uiState.isLoadingRepos,
                                 contributionCalendar = uiState.contributionCalendar,

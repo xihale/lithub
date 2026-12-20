@@ -66,6 +66,9 @@ import kotlinx.coroutines.flow.flowOf
 
 interface LitHubRepository {
     fun observePinnedRepos(): Flow<List<RepoSummary>>
+    fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
+    suspend fun setPinnedRepoIds(ids: List<String>) {}
+    suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
     fun observeAllRepos(): Flow<List<RepoSummary>>
     fun observeRepo(owner: String, name: String): Flow<RepoSummary?>
     fun observeActivePullRequests(): Flow<List<PullRequestDetail>>
@@ -158,6 +161,8 @@ interface LitHubRepository {
 
     // --- Users & Social ---
     suspend fun getUserProfile(username: String): Result<UserProfileDetail>
+    suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> =
+        Result.success(emptyList())
     suspend fun getUserRepos(username: String, sort: String = "updated"): Result<List<RepoSummary>>
     suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>>
     suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>>

@@ -732,6 +732,14 @@ class RepoViewModel @Inject constructor(
         }
     }
 
+    fun togglePinned(onResult: (Boolean) -> Unit = {}) {
+        val repo = uiState.value.repo ?: return
+        viewModelScope.launch {
+            val isPinned = repository.toggleRepoPinned(repo.owner, repo.name)
+            onResult(isPinned)
+        }
+    }
+
     fun onStarActionClick(onStarred: (Result<Boolean>) -> Unit = {}) {
         val repo = uiState.value.repo ?: return
         val key = repoKey.value ?: return

@@ -513,6 +513,8 @@ interface UserPreferencesStore : AuthSessionStore {
     fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
         kotlinx.coroutines.flow.flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
     suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
+    fun observePinnedRepoIds(): Flow<List<String>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun setPinnedRepoIds(ids: List<String>) {}
     fun observeZenModeConfig(): Flow<ZenModeConfig> =
         kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
     suspend fun setZenModeConfig(config: ZenModeConfig) {}

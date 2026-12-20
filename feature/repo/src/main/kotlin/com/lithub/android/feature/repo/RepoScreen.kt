@@ -409,6 +409,23 @@ fun RepoOverviewScreen(
                                     }
                                 },
                             )
+                            if (repo != null) {
+                                LitHubDropdownMenuItem(
+                                    text = if (repo.isPinned) "Unpin from Today" else "Pin to Today",
+                                    leadingIcon = LitHubIcons.PushPin,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        viewModel.togglePinned { isPinned ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    if (isPinned) "Pinned ${repo.fullName} to Today"
+                                                    else "Unpinned ${repo.fullName}",
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            }
                             if (uiState.canManageSettings && repo != null) {
                                 LitHubDropdownMenuItem(
                                     text = "Settings",

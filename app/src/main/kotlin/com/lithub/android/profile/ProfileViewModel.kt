@@ -121,6 +121,7 @@ private data class ProfileRemoteBundle(
     val profileDetail: UserProfileDetail?,
     val recentEvents: List<GitHubEventItem>,
     val contributionCalendar: ContributionCalendar,
+    val remotePinnedRepos: List<RepoSummary>,
     val isLoadingActivity: Boolean,
 )
 
@@ -155,6 +156,7 @@ class ProfileViewModel @Inject constructor(
     private val profileDetail = MutableStateFlow<UserProfileDetail?>(null)
     private val recentEvents = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val contributionCalendar = MutableStateFlow(ContributionCalendar())
+    private val remotePinnedRepos = MutableStateFlow<List<RepoSummary>>(emptyList())
     private val isLoadingActivity = MutableStateFlow(false)
     private val profileFetchGeneration = AtomicLong(0L)
     private var profileFetchJob: Job? = null
@@ -216,6 +218,7 @@ class ProfileViewModel @Inject constructor(
         profileDetail.value = null
         recentEvents.value = emptyList()
         contributionCalendar.value = ContributionCalendar()
+        remotePinnedRepos.value = emptyList()
         isLoadingActivity.value = false
     }
 
@@ -244,6 +247,14 @@ class ProfileViewModel @Inject constructor(
                             }
                     }
                     launch {
+                        repository.getUserPinnedRepos(login)
+                            .onSuccess { pinned ->
+                                if (generation == profileFetchGeneration.get()) {
+                                    remotePinnedRepos.value = pinned
+                                }
+                            }
+                    }
+                    launch {
                         repository.getUserPublicEvents(login)
                             .onSuccess { events ->
                                 if (generation == profileFetchGeneration.get()) {
@@ -263,18 +274,16 @@ class ProfileViewModel @Inject constructor(
     }
 
     private val metaBundleFlow = combine(
-        repository.observePinnedRepos(),
         repository.observeAllRepos(),
         repository.observeActivePullRequests(),
         repository.observeNotifications().map { list -> list.count { it.isUnread && !it.isDone } }.distinctUntilChanged(),
-    ) { pinned, allRepos, prs, unread ->
-        val recentSource = if (pinned.isNotEmpty()) pinned else allRepos
+    ) { allRepos, prs, unread ->
         ProfileMetaBundle(
             cachedRepoCount = allRepos.size,
             cachedPrCount = prs.size,
             activePullRequests = prs.take(3),
             unreadNotificationCount = unread,
-            recentRepos = recentSource.take(5),
+            recentRepos = allRepos.take(5),
         )
     }
 
@@ -282,12 +291,14 @@ class ProfileViewModel @Inject constructor(
         profileDetail,
         recentEvents,
         contributionCalendar,
+        remotePinnedRepos,
         isLoadingActivity,
-    ) { detail, events, calendar, loadingActivity ->
+    ) { detail, events, calendar, pinned, loadingActivity ->
         ProfileRemoteBundle(
             profileDetail = detail,
             recentEvents = events,
             contributionCalendar = calendar,
+            remotePinnedRepos = pinned,
             isLoadingActivity = loadingActivity,
         )
     }
@@ -341,7 +352,7 @@ class ProfileViewModel @Inject constructor(
             activeAccountLogin = accountBundle.activeAccountLogin,
             activeAccountKey = accountBundle.activeAccountKey,
             profileDetail = remote.profileDetail,
-            recentRepos = meta.recentRepos,
+            recentRepos = remote.remotePinnedRepos.ifEmpty { meta.recentRepos },
             activePullRequests = meta.activePullRequests,
             recentEvents = remote.recentEvents,
             contributionCalendar = remote.contributionCalendar,

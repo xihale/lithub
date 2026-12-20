@@ -571,7 +571,7 @@ internal fun mapNotificationReason(rawReason: String): NotificationReason = when
     else -> NotificationReason.MENTION
 }
 
-private fun languageColorHex(language: String): Long = when (language.lowercase()) {
+internal fun languageColorHex(language: String): Long = when (language.lowercase()) {
     "kotlin" -> 0xFF7F52FF
     "java" -> 0xFFB07219
     "typescript" -> 0xFF3178C6

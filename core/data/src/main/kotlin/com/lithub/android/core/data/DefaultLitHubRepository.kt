@@ -266,13 +266,74 @@ class DefaultLitHubRepository private constructor(
     private var lastRefreshAllAtMs: Long = 0L
 
     override fun observePinnedRepos(): Flow<List<RepoSummary>> =
-        repoDao.observePinned().map { list -> list.map { it.toModel() } }.distinctUntilChanged()
+        combine(
+            preferences.observePinnedRepoIds(),
+            repoDao.observeAll(),
+        ) { pinnedIds, allRepos ->
+            if (pinnedIds.isEmpty()) {
+                emptyList()
+            } else {
+                val byId = allRepos.associateBy { it.id }
+                pinnedIds.mapNotNull { id ->
+                    byId[id]?.toModel()?.copy(isPinned = true)
+                }
+            }
+        }.distinctUntilChanged()
+
+    override fun observePinnedRepoIds(): Flow<List<String>> =
+        preferences.observePinnedRepoIds()
+
+    override suspend fun setPinnedRepoIds(ids: List<String>) {
+        val normalized = ids.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .toList()
+        preferences.setPinnedRepoIds(normalized)
+        withContext(Dispatchers.IO) {
+            val pinnedSet = normalized.toSet()
+            val all = repoDao.getAllOnce()
+            val changed = all.mapNotNull { entity ->
+                val shouldPin = entity.id in pinnedSet
+                if (entity.isPinned != shouldPin) entity.copy(isPinned = shouldPin) else null
+            }
+            if (changed.isNotEmpty()) {
+                repoDao.upsertAll(changed)
+            }
+        }
+    }
+
+    override suspend fun toggleRepoPinned(owner: String, name: String): Boolean {
+        val target = withContext(Dispatchers.IO) {
+            repoDao.getByFullName(owner, name)
+        } ?: return false
+        val current = preferences.observePinnedRepoIds().first()
+        val isCurrentlyPinned = target.id in current
+        val next = if (isCurrentlyPinned) {
+            current.filterNot { it == target.id }
+        } else {
+            current + target.id
+        }
+        setPinnedRepoIds(next)
+        return !isCurrentlyPinned
+    }
 
     override fun observeAllRepos(): Flow<List<RepoSummary>> =
-        repoDao.observeAll().map { list -> list.map { it.toModel() } }.distinctUntilChanged()
+        combine(
+            repoDao.observeAll(),
+            preferences.observePinnedRepoIds(),
+        ) { list, pinnedIds ->
+            val pinnedSet = pinnedIds.toSet()
+            list.map { it.toModel().copy(isPinned = it.id in pinnedSet) }
+        }.distinctUntilChanged()
 
     override fun observeRepo(owner: String, name: String): Flow<RepoSummary?> =
-        repoDao.observeByFullName(owner, name).map { it?.toModel() }.distinctUntilChanged()
+        combine(
+            repoDao.observeByFullName(owner, name),
+            preferences.observePinnedRepoIds(),
+        ) { entity, pinnedIds ->
+            entity?.toModel()?.copy(isPinned = entity.id in pinnedIds)
+        }.distinctUntilChanged()
 
     override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> =
         homeCacheDao?.observeActivePrs()
@@ -1254,16 +1315,22 @@ class DefaultLitHubRepository private constructor(
 
             val reposSyncDeferred = if (remoteRepos != null) {
                 async(Dispatchers.IO) {
+                    val pinnedIds = preferences.observePinnedRepoIds().first().toSet()
                     val existingRepos = repoDao.getAllOnce()
                     val existingById = existingRepos.associateBy { it.id }
-                    val entities = remoteRepos.mapIndexed { index, dto ->
-                        val prev = existingById[dto.id.toString()]
+                    val remoteEntities = remoteRepos.map { dto ->
+                        val id = dto.id.toString()
+                        val prev = existingById[id]
                         dto.toSummary(
-                            isPinned = index < 6,
+                            isPinned = id in pinnedIds,
                             isStarred = prev?.isStarred ?: false,
                             readmePreview = prev?.readmePreview.orEmpty(),
                         ).toEntity()
                     }
+                    val remoteIds = remoteEntities.mapTo(HashSet(remoteEntities.size)) { it.id }
+                    val preservedPinned = existingRepos.filter { it.id in pinnedIds && it.id !in remoteIds }
+                        .map { if (it.isPinned) it else it.copy(isPinned = true) }
+                    val entities = remoteEntities + preservedPinned
                     if (entities != existingRepos) {
                         repoDao.replaceAll(entities)
                     }
@@ -2591,6 +2658,25 @@ class DefaultLitHubRepository private constructor(
             response.parseContributionCalendar()
         }.onFailure { error ->
             Timber.w(error, "Failed to fetch contribution calendar for %s", username)
+        }
+    }
+
+    override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> {
+        val clean = username.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        return memoryCache.getOrFetchResult(
+            namespace = "user_pinned_repos",
+            cache = memoryCache.userPinnedRepos,
+            key = clean.lowercase(),
+            forceRefresh = httpCacheController.isForceRefreshActive,
+        ) {
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_FETCH_PINNED_REPOS,
+                variables = buildJsonObject { put("login", clean) },
+            )
+            response.parsePinnedRepos()
+        }.onFailure { error ->
+            Timber.w(error, "Failed to fetch pinned repositories for %s", username)
         }
     }
 
@@ -5181,6 +5267,96 @@ mutation(${'$'}threadId: ID!) {
   }
 }
 """
+
+private const val GRAPHQL_FETCH_PINNED_REPOS = """
+query(${'$'}login: String!) {
+  repositoryOwner(login: ${'$'}login) {
+    ... on ProfileOwner {
+      pinnedItems(first: 6, types: [REPOSITORY]) {
+        nodes {
+          ... on Repository {
+            databaseId
+            name
+            owner {
+              login
+              avatarUrl
+            }
+            description
+            primaryLanguage {
+              name
+              color
+            }
+            stargazerCount
+            forkCount
+            issues(states: OPEN) {
+              totalCount
+            }
+            pullRequests(states: OPEN) {
+              totalCount
+            }
+            defaultBranchRef {
+              name
+            }
+            viewerHasStarred
+            isPrivate
+            updatedAt
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private fun JsonObject.parsePinnedRepos(): List<RepoSummary> {
+    val data = this["data"] as? JsonObject ?: return emptyList()
+    val ownerObj = data["repositoryOwner"] as? JsonObject ?: return emptyList()
+    val pinnedItems = ownerObj["pinnedItems"] as? JsonObject ?: return emptyList()
+    val nodes = pinnedItems["nodes"] as? JsonArray ?: return emptyList()
+
+    return nodes.mapNotNull { nodeEl ->
+        val node = nodeEl as? JsonObject ?: return@mapNotNull null
+        val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val repoOwner = node["owner"] as? JsonObject
+        val ownerLogin = repoOwner?.get("login")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val ownerAvatar = repoOwner["avatarUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val databaseId = node["databaseId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: "$ownerLogin/$name"
+        val primaryLang = node["primaryLanguage"] as? JsonObject
+        val langName = primaryLang?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Unknown" }
+        val langHex = primaryLang?.get("color")?.jsonPrimitive?.contentOrNull
+            ?.removePrefix("#")
+            ?.toLongOrNull(16)
+            ?.let { 0xFF000000L or it }
+            ?: languageColorHex(langName)
+        val defaultBranch = (node["defaultBranchRef"] as? JsonObject)
+            ?.get("name")?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+            ?: "main"
+        val openIssues = (node["issues"] as? JsonObject)?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0
+        val openPrs = (node["pullRequests"] as? JsonObject)?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0
+        val updatedAtRaw = node["updatedAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        RepoSummary(
+            id = databaseId,
+            owner = ownerLogin,
+            name = name,
+            description = node["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            primaryLanguage = langName,
+            languageColorHex = langHex,
+            starsCount = node["stargazerCount"]?.jsonPrimitive?.intOrNull ?: 0,
+            forksCount = node["forkCount"]?.jsonPrimitive?.intOrNull ?: 0,
+            openIssuesCount = openIssues,
+            openPrsCount = openPrs,
+            defaultBranch = defaultBranch,
+            isStarred = node["viewerHasStarred"]?.jsonPrimitive?.booleanOrNull ?: false,
+            isPinned = true,
+            isPrivate = node["isPrivate"]?.jsonPrimitive?.booleanOrNull ?: false,
+            updatedAtRelative = if (updatedAtRaw.isNotBlank()) formatRelativeIsoTime(updatedAtRaw) else "",
+            readmePreview = "",
+            ownerAvatarUrl = ownerAvatar,
+        )
+    }
+}
 
 private const val GRAPHQL_FETCH_CONTRIBUTION_CALENDAR = """
 query(${'$'}login: String!) {

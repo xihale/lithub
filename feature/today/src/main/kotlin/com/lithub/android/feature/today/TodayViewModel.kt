@@ -83,6 +83,7 @@ data class TodaySheetState(
     val repoAutoInit: Boolean = true,
     val isCreatingRepo: Boolean = false,
     val isFollowingFilterSheetOpen: Boolean = false,
+    val isPinnedReposSheetOpen: Boolean = false,
     val muteSheetEvent: GitHubEventItem? = null,
 )
 
@@ -439,6 +440,61 @@ class TodayViewModel @Inject constructor(
 
     fun dismissFollowingFilterSheet() {
         _sheetState.update { it.copy(isFollowingFilterSheetOpen = false) }
+    }
+
+    fun openPinnedReposSheet() {
+        _sheetState.update { it.copy(isPinnedReposSheetOpen = true) }
+    }
+
+    fun dismissPinnedReposSheet() {
+        _sheetState.update { it.copy(isPinnedReposSheetOpen = false) }
+    }
+
+    fun pinRepo(repoId: String) {
+        val current = uiState.value.pinnedRepos.map { it.id }
+        if (repoId in current) return
+        viewModelScope.launch {
+            repository.setPinnedRepoIds(current + repoId)
+        }
+    }
+
+    fun unpinRepo(repoId: String) {
+        val current = uiState.value.pinnedRepos.map { it.id }
+        if (repoId !in current) return
+        viewModelScope.launch {
+            repository.setPinnedRepoIds(current.filterNot { it == repoId })
+        }
+    }
+
+    fun movePinnedRepoUp(repoId: String) {
+        val current = uiState.value.pinnedRepos.map { it.id }.toMutableList()
+        val index = current.indexOf(repoId)
+        if (index <= 0) return
+        val tmp = current[index - 1]
+        current[index - 1] = current[index]
+        current[index] = tmp
+        viewModelScope.launch {
+            repository.setPinnedRepoIds(current)
+        }
+    }
+
+    fun movePinnedRepoDown(repoId: String) {
+        val current = uiState.value.pinnedRepos.map { it.id }.toMutableList()
+        val index = current.indexOf(repoId)
+        if (index < 0 || index >= current.lastIndex) return
+        val tmp = current[index + 1]
+        current[index + 1] = current[index]
+        current[index] = tmp
+        viewModelScope.launch {
+            repository.setPinnedRepoIds(current)
+        }
+    }
+
+    fun clearPinnedRepos() {
+        if (uiState.value.pinnedRepos.isEmpty()) return
+        viewModelScope.launch {
+            repository.setPinnedRepoIds(emptyList())
+        }
     }
 
     fun openEventMuteSheet(event: GitHubEventItem) {

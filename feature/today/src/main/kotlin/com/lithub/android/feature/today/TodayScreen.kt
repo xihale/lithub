@@ -437,6 +437,19 @@ fun TodayScreen(
                     item(key = "pinned-repos-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = if (uiState.isUsingPinnedRepos) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
+                            trailing = {
+                                TextButton(
+                                    onClick = viewModel::openPinnedReposSheet,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp),
+                                ) {
+                                    Text(
+                                        text = if (uiState.isUsingPinnedRepos) "Edit" else "Pin",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(
@@ -742,6 +755,7 @@ fun TodayScreen(
     TodaySheetsHost(
         viewModel = viewModel,
         topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
+        pinnedRepos = uiState.pinnedRepos,
         allRepos = uiState.allRepos,
         followingFeedPreferences = uiState.followingFeedPreferences,
         onOpenRepo = onOpenRepo,
@@ -1007,6 +1021,7 @@ private fun FollowingActivitySubpage(
 private fun TodaySheetsHost(
     viewModel: TodayViewModel,
     topRepo: RepoSummary?,
+    pinnedRepos: List<RepoSummary>,
     allRepos: List<RepoSummary>,
     followingFeedPreferences: FollowingFeedPreferences,
     onOpenRepo: (owner: String, name: String) -> Unit,
@@ -1074,6 +1089,25 @@ private fun TodaySheetsHost(
             onCancel = viewModel::dismissNewIssueSheet,
             onSubmit = viewModel::submitNewIssue,
         )
+    }
+
+    if (sheetState.isPinnedReposSheetOpen) {
+        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LitHubModalBottomSheet(
+            onDismissRequest = viewModel::dismissPinnedReposSheet,
+            sheetState = modalState,
+        ) {
+            PinnedReposSheetContent(
+                pinnedRepos = pinnedRepos,
+                allRepos = allRepos,
+                onPinRepo = viewModel::pinRepo,
+                onUnpinRepo = viewModel::unpinRepo,
+                onMoveUp = viewModel::movePinnedRepoUp,
+                onMoveDown = viewModel::movePinnedRepoDown,
+                onClearAll = viewModel::clearPinnedRepos,
+                onDismiss = viewModel::dismissPinnedReposSheet,
+            )
+        }
     }
 
     if (sheetState.isFollowingFilterSheetOpen) {
@@ -2271,5 +2305,237 @@ private fun MuteActionRow(
             style = MaterialTheme.typography.bodySmall,
             color = extended.textTertiary,
         )
+    }
+}
+
+@Composable
+private fun PinnedReposSheetContent(
+    pinnedRepos: List<RepoSummary>,
+    allRepos: List<RepoSummary>,
+    onPinRepo: (String) -> Unit,
+    onUnpinRepo: (String) -> Unit,
+    onMoveUp: (String) -> Unit,
+    onMoveDown: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    var searchQuery by remember { mutableStateOf("") }
+    val pinnedIds = remember(pinnedRepos) { pinnedRepos.mapTo(HashSet(pinnedRepos.size)) { it.id } }
+    val availableRepos = remember(allRepos, pinnedIds, searchQuery) {
+        val q = searchQuery.trim()
+        allRepos.filter { repo ->
+            repo.id !in pinnedIds &&
+                (q.isEmpty() || repo.fullName.contains(q, ignoreCase = true) || repo.description.contains(q, ignoreCase = true))
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(bottom = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Pinned Repositories",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Local to LitHub — does not change your GitHub profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+            }
+            TextButton(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(440.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "PINNED (${pinnedRepos.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                )
+                if (pinnedRepos.isNotEmpty()) {
+                    Text(
+                        text = "Clear all",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = extended.coral,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onClearAll)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            if (pinnedRepos.isEmpty()) {
+                Text(
+                    text = "No pinned repositories yet. Add repositories below or use \"Pin to Today\" from any repository menu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            } else {
+                pinnedRepos.forEachIndexed { index, repo ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = repo.fullName,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (repo.primaryLanguage.isNotBlank()) {
+                                Text(
+                                    text = repo.primaryLanguage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extended.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onMoveUp(repo.id) },
+                            enabled = index > 0,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.KeyboardArrowUp,
+                                contentDescription = "Move up",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMoveDown(repo.id) },
+                            enabled = index < pinnedRepos.lastIndex,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.KeyboardArrowDown,
+                                contentDescription = "Move down",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onUnpinRepo(repo.id) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Unpin",
+                                tint = extended.textTertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (index < pinnedRepos.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "ADD REPOSITORY",
+                style = MaterialTheme.typography.labelSmall,
+                color = extended.textTertiary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            if (allRepos.size > 5) {
+                LitHubOutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Filter cached repositories") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+
+            if (availableRepos.isEmpty()) {
+                Text(
+                    text = if (searchQuery.isBlank()) "All cached repositories are already pinned." else "No matching repositories.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            } else {
+                availableRepos.forEachIndexed { index, repo ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPinRepo(repo.id) }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = repo.fullName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (repo.primaryLanguage.isNotBlank()) {
+                                Text(
+                                    text = repo.primaryLanguage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extended.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = LitHubIcons.Add,
+                            contentDescription = "Pin",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (index < availableRepos.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 20.dp, endIndent = 20.dp)
+                    }
+                }
+            }
+        }
     }
 }

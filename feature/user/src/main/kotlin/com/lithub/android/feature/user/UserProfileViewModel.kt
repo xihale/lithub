@@ -139,6 +139,7 @@ data class UserProfileUiState(
     val orgTeamsScopeMissing: Boolean = false,
 
     val snackbarMessage: String? = null,
+    val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val popularRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val sortedRepos: ImmutableList<RepoSummary> = persistentListOf(),
 )
@@ -222,6 +223,7 @@ class UserProfileViewModel @Inject constructor(
                 when (initialTab) {
                     UserProfileTab.OVERVIEW -> {
                         launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
+                        launch { fetchPinnedRepos(clean) }
                         launch {
                             val profile = profileDeferred.await()
                             val isOrg = profile?.type.equals("Organization", ignoreCase = true)
@@ -272,6 +274,7 @@ class UserProfileViewModel @Inject constructor(
                             when (_uiState.value.selectedTab) {
                                 UserProfileTab.OVERVIEW -> {
                                     launch { fetchRepos(username, sort = _uiState.value.repoSort, force = true) }
+                                    launch { fetchPinnedRepos(username) }
                                     launch {
                                         val profile = profileDeferred.await() ?: _uiState.value.profile
                                         val isOrg = profile?.type.equals("Organization", ignoreCase = true)
@@ -1228,6 +1231,15 @@ class UserProfileViewModel @Inject constructor(
             .onSuccess { calendar ->
                 if (activeUsername.equals(username, ignoreCase = true)) {
                     _uiState.update { it.copy(contributionCalendar = calendar) }
+                }
+            }
+    }
+
+    private suspend fun fetchPinnedRepos(username: String) {
+        repository.getUserPinnedRepos(username)
+            .onSuccess { pinned ->
+                if (activeUsername.equals(username, ignoreCase = true)) {
+                    _uiState.update { it.copy(pinnedRepos = pinned.toImmutableList()) }
                 }
             }
     }

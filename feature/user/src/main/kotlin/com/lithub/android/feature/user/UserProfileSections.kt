@@ -724,21 +724,25 @@ internal fun LazyListScope.overviewTabItems(
     onViewAllRepos: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
 ) {
-    // Popular Repositories section
-    if (isLoadingRepos && popularRepos.isEmpty()) {
+    val isShowingPinned = pinnedRepos.isNotEmpty()
+    val showcaseRepos = if (isShowingPinned) pinnedRepos else popularRepos
+    val showcaseTitle = if (isShowingPinned) "Pinned Repositories" else "Popular Repositories"
+
+    // Pinned (real GitHub GraphQL) or Popular Repositories section
+    if (isLoadingRepos && showcaseRepos.isEmpty()) {
         item(key = "popular_header_loading", contentType = "header") {
             LitHubSectionHeader(
-                title = "Popular Repositories",
+                title = showcaseTitle,
                 modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
             )
         }
         item(key = "popular_skeleton", contentType = "skeleton") {
             UserProfileListSkeleton(itemCount = 3)
         }
-    } else if (popularRepos.isNotEmpty()) {
+    } else if (showcaseRepos.isNotEmpty()) {
         item(key = "popular_header", contentType = "header") {
             LitHubSectionHeader(
-                title = "Popular Repositories",
+                title = showcaseTitle,
                 modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
                 trailing = {
                     Text(
@@ -755,7 +759,7 @@ internal fun LazyListScope.overviewTabItems(
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
         itemsIndexed(
-            items = popularRepos,
+            items = showcaseRepos,
             key = { _, repo -> "popular_${repo.id}" },
             contentType = { _, _ -> "popular_repo" },
         ) { index, repo ->
@@ -772,7 +776,7 @@ internal fun LazyListScope.overviewTabItems(
                     showOwner = !repo.owner.equals(ownerLogin, ignoreCase = true),
                     onClick = { onRepoClick(repo.owner, repo.name) },
                 )
-                if (index < popularRepos.lastIndex) {
+                if (index < showcaseRepos.lastIndex) {
                     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 0.dp)
                 } else {
                     LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)

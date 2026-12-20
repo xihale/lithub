@@ -932,6 +932,58 @@ object LitHubIcons {
 
     val KeyboardArrowDown: ImageVector get() = Icons.Rounded.KeyboardArrowDown
 
+    private var _keyboardArrowUp: ImageVector? = null
+    val KeyboardArrowUp: ImageVector
+        get() {
+            _keyboardArrowUp?.let { return it }
+            return materialIcon(name = "LitHub.KeyboardArrowUp") {
+                iconPath {
+                    moveTo(8.12f, 14.71f)
+                    lineTo(12.0f, 10.83f)
+                    lineToRelative(3.88f, 3.88f)
+                    curveToRelative(0.39f, 0.39f, 1.02f, 0.39f, 1.41f, 0.0f)
+                    curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0.0f, -1.41f)
+                    lineTo(12.7f, 8.71f)
+                    curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
+                    lineTo(6.7f, 13.3f)
+                    curveToRelative(-0.39f, 0.39f, -0.39f, 1.02f, 0.0f, 1.41f)
+                    curveToRelative(0.39f, 0.38f, 1.03f, 0.39f, 1.42f, 0.0f)
+                    close()
+                }
+            }.also { _keyboardArrowUp = it }
+        }
+
+    private var _pushPin: ImageVector? = null
+    val PushPin: ImageVector
+        get() {
+            _pushPin?.let { return it }
+            return materialIcon(name = "LitHub.PushPin") {
+                iconPath {
+                    moveTo(16.0f, 9.0f)
+                    verticalLineTo(4.0f)
+                    lineToRelative(1.0f, 0.0f)
+                    curveToRelative(0.55f, 0.0f, 1.0f, -0.45f, 1.0f, -1.0f)
+                    reflectiveCurveToRelative(-0.45f, -1.0f, -1.0f, -1.0f)
+                    horizontalLineTo(7.0f)
+                    curveTo(6.45f, 2.0f, 6.0f, 2.45f, 6.0f, 3.0f)
+                    reflectiveCurveToRelative(0.45f, 1.0f, 1.0f, 1.0f)
+                    lineToRelative(1.0f, 0.0f)
+                    verticalLineToRelative(5.0f)
+                    curveToRelative(0.0f, 1.66f, -1.34f, 3.0f, -3.0f, 3.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(5.97f)
+                    verticalLineToRelative(7.0f)
+                    lineToRelative(1.0f, 1.0f)
+                    lineToRelative(1.0f, -1.0f)
+                    verticalLineToRelative(-7.0f)
+                    horizontalLineTo(19.0f)
+                    verticalLineToRelative(-2.0f)
+                    curveTo(17.34f, 12.0f, 16.0f, 10.66f, 16.0f, 9.0f)
+                    close()
+                }
+            }.also { _pushPin = it }
+        }
+
     val MoreVert: ImageVector get() = Icons.Rounded.MoreVert
 
     private var _notificationsNone: ImageVector? = null

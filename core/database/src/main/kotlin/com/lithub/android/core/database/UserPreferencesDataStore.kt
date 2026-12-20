@@ -177,6 +177,7 @@ class UserPreferencesDataStore internal constructor(
         val FOLLOWING_MUTED_ACTORS = stringSetPreferencesKey("following_muted_actors")
         val FOLLOWING_HIDE_STAR_FORK_NOISE = booleanPreferencesKey("following_hide_star_fork_noise")
         val FOLLOWING_COLLAPSE_REPEATED = booleanPreferencesKey("following_collapse_repeated")
+        val PINNED_REPO_IDS = stringPreferencesKey("pinned_repo_ids")
         val ZEN_MODE_ENABLED = booleanPreferencesKey("zen_mode_enabled")
         val ZEN_HIDE_SOCIAL_METRICS = booleanPreferencesKey("zen_mode_hide_social_metrics")
         val ZEN_MINIMALIST_UI = booleanPreferencesKey("zen_mode_minimalist_ui")
@@ -222,6 +223,34 @@ class UserPreferencesDataStore internal constructor(
             store[Keys.FOLLOWING_MUTED_ACTORS] = normalized.mutedActors
             store[Keys.FOLLOWING_HIDE_STAR_FORK_NOISE] = normalized.hideStarForkNoise
             store[Keys.FOLLOWING_COLLAPSE_REPEATED] = normalized.collapseRepeatedEvents
+        }
+    }
+
+    override fun observePinnedRepoIds(): Flow<List<String>> = dataStore.data.map { prefs ->
+        val raw = prefs[Keys.PINNED_REPO_IDS].orEmpty()
+        if (raw.isBlank()) {
+            emptyList()
+        } else {
+            raw.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toList()
+        }
+    }.distinctUntilChanged()
+
+    override suspend fun setPinnedRepoIds(ids: List<String>) {
+        val normalized = ids.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .toList()
+        dataStore.edit { store ->
+            if (normalized.isEmpty()) {
+                store.remove(Keys.PINNED_REPO_IDS)
+            } else {
+                store[Keys.PINNED_REPO_IDS] = normalized.joinToString("\n")
+            }
         }
     }
 

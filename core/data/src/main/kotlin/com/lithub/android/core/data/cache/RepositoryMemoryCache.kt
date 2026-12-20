@@ -110,6 +110,7 @@ class RepositoryMemoryCache internal constructor(
     val userGists = TtlLruCache<String, List<GistSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val gistDetails = TtlLruCache<String, GistSummary>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
     val contributionCalendars = TtlLruCache<String, ContributionCalendar>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
+    val userPinnedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
 
     val searchCode = TtlLruCache<String, List<CodeSearchMatch>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
     val searchRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
@@ -152,6 +153,7 @@ class RepositoryMemoryCache internal constructor(
         userGists,
         gistDetails,
         contributionCalendars,
+        userPinnedRepos,
         searchCode,
         searchRepos,
         searchUsers,
