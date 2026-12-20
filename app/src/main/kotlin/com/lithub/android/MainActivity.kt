@@ -981,6 +981,9 @@ private fun LitHubAppShell(
     val onOpenSearch = remember(pushDetail) {
         { pushDetail(LitHubRoute.Search()) }
     }
+    val onOpenInbox = remember(selectTab) {
+        { selectTab(TopLevelTab.INBOX) }
+    }
     val onOpenUser = remember(pushDetail) {
         { username: String ->
             if (username.isNotBlank()) {
@@ -1301,6 +1304,8 @@ private fun LitHubAppShell(
                         TopLevelTab.PROFILE -> ProfileScreen(
                             onOpenUserProfile = onOpenUserProfile,
                             onOpenRepo = onOpenRepo,
+                            onOpenPr = onOpenPr,
+                            onOpenInbox = onOpenInbox,
                             onOpenUrl = onOpenUrl,
                             onAddAccount = onAddAccount,
                         )
