@@ -1,0 +1,61 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Amber git-branch mark shifted slightly up to leave room for the DBG pill badge -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80"
+        android:translateY="-9">
+        <path
+            android:pathData="M43,39 L43,69"
+            android:strokeColor="#FF9F0A"
+            android:strokeWidth="5.4"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M65,39 L65,55 L43,69"
+            android:strokeColor="#FF9F0A"
+            android:strokeWidth="5.4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FF9F0A"
+            android:pathData="M43,33 A6,6 0 1,1 42.99,33 Z" />
+        <path
+            android:fillColor="#FF9F0A"
+            android:pathData="M65,33 A6,6 0 1,1 64.99,33 Z" />
+        <path
+            android:fillColor="#FF9F0A"
+            android:pathData="M43,63 A6,6 0 1,1 42.99,63 Z" />
+    </group>
+
+    <!-- High-contrast DBG pill badge safely inside the 66dp adaptive icon mask -->
+    <path
+        android:fillColor="#FF9F0A"
+        android:pathData="M40.5,66 L67.5,66 A3.5,3.5 0 0,1 71,69.5 L71,75.5 A3.5,3.5 0 0,1 67.5,79 L40.5,79 A3.5,3.5 0 0,1 37,75.5 L37,69.5 A3.5,3.5 0 0,1 40.5,66 Z" />
+
+    <!-- D -->
+    <path
+        android:pathData="M43.5,69.2 L45.7,69.2 C47.6,69.2 48.5,70.5 48.5,72.5 C48.5,74.5 47.6,75.8 45.7,75.8 L43.5,75.8 Z"
+        android:strokeColor="#1E1B18"
+        android:strokeWidth="1.35"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- B -->
+    <path
+        android:pathData="M51.5,75.8 L51.5,69.2 L54.1,69.2 C55.4,69.2 56.1,69.8 56.1,70.8 C56.1,71.7 55.4,72.4 54.1,72.4 L51.5,72.4 M54.1,72.4 C55.6,72.4 56.4,73.1 56.4,74.1 C56.4,75.1 55.6,75.8 54.1,75.8 L51.5,75.8"
+        android:strokeColor="#1E1B18"
+        android:strokeWidth="1.35"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- G -->
+    <path
+        android:pathData="M64.3,70.5 C63.7,69.6 62.9,69.2 61.9,69.2 C60.3,69.2 59.4,70.5 59.4,72.5 C59.4,74.5 60.3,75.8 61.9,75.8 C63.4,75.8 64.4,74.8 64.4,73.0 L62.2,73.0"
+        android:strokeColor="#1E1B18"
+        android:strokeWidth="1.35"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

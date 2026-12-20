@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Dark warm charcoal base to contrast sharply with Release's light #F5F6F8 icon -->
+    <path
+        android:fillColor="#1E1B18"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Subtle diagonal amber stripes -->
+    <path
+        android:fillColor="#2D2418"
+        android:pathData="M-12,24 L24,-12 L42,-12 L-12,42 Z" />
+    <path
+        android:fillColor="#2D2418"
+        android:pathData="M-12,60 L60,-12 L78,-12 L-12,78 Z" />
+    <path
+        android:fillColor="#2D2418"
+        android:pathData="M-12,96 L96,-12 L114,-12 L-12,114 Z" />
+    <path
+        android:fillColor="#2D2418"
+        android:pathData="M18,120 L120,18 L120,36 L36,120 Z" />
+    <path
+        android:fillColor="#2D2418"
+        android:pathData="M54,120 L120,54 L120,72 L72,120 Z" />
+</vector>

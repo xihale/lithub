@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome themed icon for debug builds only (notifications still use ic_launcher_monochrome) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80"
+        android:translateY="-9">
+        <path
+            android:pathData="M43,39 L43,69"
+            android:strokeColor="#000000"
+            android:strokeWidth="5.4"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M65,39 L65,55 L43,69"
+            android:strokeColor="#000000"
+            android:strokeWidth="5.4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M43,33 A6,6 0 1,1 42.99,33 Z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M65,33 A6,6 0 1,1 64.99,33 Z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M43,63 A6,6 0 1,1 42.99,63 Z" />
+    </group>
+    <!-- Outlined pill bar distinguishing themed debug icons from release -->
+    <path
+        android:pathData="M40.5,67 L67.5,67 A3,3 0 0,1 70.5,70 L70.5,75 A3,3 0 0,1 67.5,78 L40.5,78 A3,3 0 0,1 37.5,75 L37.5,70 A3,3 0 0,1 40.5,67 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M45,70.5h3.5v4h-3.5z M52.25,70.5h3.5v4h-3.5z M59.5,70.5h3.5v4h-3.5z" />
+</vector>
