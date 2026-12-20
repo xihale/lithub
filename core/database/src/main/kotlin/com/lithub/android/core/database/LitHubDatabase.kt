@@ -119,6 +119,9 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isUnread = 0 WHERE id = :id")
     suspend fun markRead(id: String)
 
+    @Query("UPDATE notifications SET isUnread = 1 WHERE id = :id")
+    suspend fun markUnread(id: String)
+
     @Query("UPDATE notifications SET isUnread = 0")
     suspend fun markAllRead()
 

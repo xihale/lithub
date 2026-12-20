@@ -116,6 +116,7 @@ interface LitHubRepository {
     suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
     suspend fun toggleNotificationSaved(notificationId: String)
     suspend fun markNotificationReadResult(notificationId: String): Result<Unit>
+    suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = Result.success(Unit)
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
     suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment>

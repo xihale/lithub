@@ -19,6 +19,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,8 +73,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -109,6 +114,8 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -475,6 +482,7 @@ fun InboxScreen(
                                 viewModel.enterSelectionMode(item.id)
                             },
                             onMarkRead = { viewModel.markRead(it.id) },
+                            onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
@@ -540,6 +548,7 @@ fun InboxScreen(
                                     viewModel.enterSelectionMode(item.id)
                                 },
                                 onMarkRead = { viewModel.markRead(it.id) },
+                                onMarkUnread = { viewModel.markUnread(it.id) },
                                 onMarkDone = viewModel::requestMarkDone,
                                 onMute = viewModel::muteThread,
                                 onUnsubscribe = viewModel::requestUnsubscribe,
@@ -571,6 +580,7 @@ fun InboxScreen(
                                 viewModel.enterSelectionMode(item.id)
                             },
                             onMarkRead = { viewModel.markRead(it.id) },
+                            onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
@@ -606,6 +616,7 @@ fun InboxScreen(
                                 viewModel.enterSelectionMode(item.id)
                             },
                             onMarkRead = { viewModel.markRead(it.id) },
+                            onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
@@ -634,7 +645,9 @@ fun InboxScreen(
             InboxBatchActionBar(
                 selectedCount = uiState.selectedCount,
                 isBusy = uiState.isBatchActionInProgress,
+                allSelectedRead = uiState.allSelectedRead,
                 onMarkRead = viewModel::batchMarkRead,
+                onMarkUnread = viewModel::batchMarkUnread,
                 onMarkDone = viewModel::batchMarkDone,
                 onToggleSaved = viewModel::batchToggleSaved,
                 onUnsubscribe = viewModel::batchUnsubscribe,
@@ -757,83 +770,91 @@ private fun InboxUndoBar(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = LitHubCardShape,
+            shape = LitHubCodeShape,
             color = containerColor,
             contentColor = contentColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(0.5.dp, borderColor),
             shadowElevation = if (extended.isDark) 0.dp else 4.dp,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(26.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(15.dp),
+                    val trackColor = contentColor.copy(alpha = 0.12f)
+                    val arcColor = accentColor.copy(alpha = 0.85f)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 1.5.dp.toPx()
+                        val inset = strokeWidth / 2f
+                        val arcTopLeft = Offset(inset, inset)
+                        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = stroke,
+                        )
+                        drawArc(
+                            color = arcColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress.value.coerceIn(0f, 1f),
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = stroke,
                         )
                     }
-
-                    AnimatedContent(
-                        targetState = message,
-                        transitionSpec = {
-                            fadeIn(LitHubMotion.FastFloatEffectsSpec) togetherWith
-                                fadeOut(LitHubMotion.ExitFloatEffectsSpec)
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = "undoBatchMessage",
-                    ) { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Surface(
-                        onClick = onUndo,
-                        shape = RoundedCornerShape(8.dp),
-                        color = undoAccentColor.copy(alpha = 0.15f),
-                        contentColor = undoAccentColor,
-                    ) {
-                        Text(
-                            text = "Undo",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = undoAccentColor,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(extended.hairline),
+                AnimatedContent(
+                    targetState = message,
+                    transitionSpec = {
+                        fadeIn(LitHubMotion.FastFloatEffectsSpec) togetherWith
+                            fadeOut(LitHubMotion.ExitFloatEffectsSpec)
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "undoBatchMessage",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Surface(
+                    onClick = onUndo,
+                    shape = LitHubControlShape,
+                    color = Color.Transparent,
+                    contentColor = undoAccentColor,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress.value.coerceIn(0f, 1f))
-                            .background(accentColor.copy(alpha = 0.75f)),
+                    Text(
+                        text = "Undo",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = undoAccentColor,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -1211,6 +1232,7 @@ private fun LazyListScope.notificationGroupSection(
     onClick: (NotificationItem) -> Unit,
     onLongClick: (NotificationItem) -> Unit,
     onMarkRead: (NotificationItem) -> Unit,
+    onMarkUnread: (NotificationItem) -> Unit,
     onMarkDone: (NotificationItem) -> Unit,
     onMute: (NotificationItem) -> Unit,
     onUnsubscribe: (NotificationItem) -> Unit,
@@ -1251,6 +1273,7 @@ private fun LazyListScope.notificationGroupSection(
         val onItemClick = remember(item, onClick) { { onClick(item) } }
         val onItemLongClick = remember(item, onLongClick) { { onLongClick(item) } }
         val onItemMarkRead = remember(item, onMarkRead) { { onMarkRead(item) } }
+        val onItemMarkUnread = remember(item, onMarkUnread) { { onMarkUnread(item) } }
         val onItemSwipeDone = remember(item, onMarkDone) { { onMarkDone(item) } }
         val onItemSwipeMute = remember(item, onMute) { { onMute(item) } }
         val onItemUnsubscribe = remember(item, onUnsubscribe) { { onUnsubscribe(item) } }
@@ -1271,6 +1294,7 @@ private fun LazyListScope.notificationGroupSection(
                 onClick = onItemClick,
                 onLongClick = onItemLongClick,
                 onMarkRead = onItemMarkRead,
+                onMarkUnread = onItemMarkUnread,
                 onSwipeDone = onItemSwipeDone,
                 onSwipeMute = onItemSwipeMute,
                 onUnsubscribe = onItemUnsubscribe,
@@ -1294,6 +1318,7 @@ private fun SwipeableNotificationRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
     onSwipeDone: () -> Unit,
     onSwipeMute: () -> Unit,
     onUnsubscribe: () -> Unit,
@@ -1443,6 +1468,7 @@ private fun SwipeableNotificationRow(
             onClick = onClick,
             onLongClick = onLongClick,
             onMarkRead = onMarkRead,
+            onMarkUnread = onMarkUnread,
             onMarkDone = onSwipeDone,
             onMute = onSwipeMute,
             onUnsubscribe = onUnsubscribe,
@@ -1462,6 +1488,7 @@ private fun NotificationRowContent(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
     onMarkDone: () -> Unit,
     onMute: () -> Unit,
     onUnsubscribe: () -> Unit,
@@ -1670,6 +1697,15 @@ private fun NotificationRowContent(
                                         onMarkRead()
                                     },
                                 )
+                            } else {
+                                LitHubDropdownMenuItem(
+                                    text = "Mark as unread",
+                                    leadingIcon = LitHubIcons.NotificationsNone,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMarkUnread()
+                                    },
+                                )
                             }
                             if (!item.isDone) {
                                 LitHubDropdownMenuItem(
@@ -1731,7 +1767,9 @@ private fun NotificationRowContent(
 private fun InboxBatchActionBar(
     selectedCount: Int,
     isBusy: Boolean,
+    allSelectedRead: Boolean,
     onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
     onMarkDone: () -> Unit,
     onToggleSaved: () -> Unit,
     onUnsubscribe: () -> Unit,
@@ -1765,10 +1803,10 @@ private fun InboxBatchActionBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BatchActionItem(
-                    icon = LitHubIcons.DoneAll,
-                    label = "Read",
+                    icon = if (allSelectedRead) LitHubIcons.NotificationsNone else LitHubIcons.DoneAll,
+                    label = if (allSelectedRead) "Unread" else "Read",
                     enabled = actionsEnabled,
-                    onClick = onMarkRead,
+                    onClick = if (allSelectedRead) onMarkUnread else onMarkRead,
                 )
                 BatchActionItem(
                     icon = LitHubIcons.Check,

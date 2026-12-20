@@ -83,6 +83,7 @@ data class InboxUiState(
     val totalActiveCount: Int = 0,
     val pendingBatch: PendingInboxBatch? = null,
     val selectedIds: ImmutableSet<String> = persistentSetOf(),
+    val allSelectedRead: Boolean = false,
     val isSelectionMode: Boolean = false,
     val isBatchActionInProgress: Boolean = false,
     val isLoading: Boolean = true,
@@ -210,6 +211,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         val visibleIds = visibleAll.mapTo(HashSet()) { it.id }
         val validSelectedIds = selection.selectedIds.filterTo(LinkedHashSet()) { it in visibleIds }
+        val allSelectedRead = validSelectedIds.isNotEmpty() && newItems.none { it.id in validSelectedIds }
 
         InboxUiState(
             selectedFilter = filters.filter,
@@ -224,6 +226,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             totalActiveCount = activeItems.size,
             pendingBatch = pending.pendingBatch,
             selectedIds = validSelectedIds.toImmutableSet(),
+            allSelectedRead = allSelectedRead,
             isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
             isBatchActionInProgress = selection.isBatchActionInProgress,
             isLoading = false,
@@ -292,6 +295,18 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     statusState.update {
                         it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
                     }
+                }
+        }
+    }
+
+    fun markUnread(notificationId: String) {
+        scope.launch {
+            repository.markNotificationUnreadResult(notificationId)
+                .onSuccess {
+                    emitTransientSnackbar("Marked as unread (this device)")
+                }
+                .onFailure { error ->
+                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
                 }
         }
     }
@@ -552,6 +567,14 @@ class InboxViewModel @VisibleForTesting internal constructor(
             action = { id -> repository.markNotificationReadResult(id) },
             successMessage = { count -> "Marked $count ${plural(count)} read" },
             partialMessage = { ok, failed -> "Marked $ok read; $failed failed" },
+        )
+    }
+
+    fun batchMarkUnread() {
+        runBatchAction(
+            action = { id -> repository.markNotificationUnreadResult(id) },
+            successMessage = { count -> "Marked $count ${plural(count)} unread (this device)" },
+            partialMessage = { ok, failed -> "Marked $ok unread; $failed failed" },
         )
     }
 

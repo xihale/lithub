@@ -131,6 +131,10 @@ class DefaultLitHubRepositoryTest {
             state.value = state.value.map { if (it.id == id) it.copy(isUnread = false) else it }
         }
 
+        override suspend fun markUnread(id: String) {
+            state.value = state.value.map { if (it.id == id) it.copy(isUnread = true) else it }
+        }
+
         override suspend fun markAllRead() {
             state.value = state.value.map { it.copy(isUnread = false) }
         }

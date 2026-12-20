@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -69,7 +71,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val StatusPillShape = RoundedCornerShape(4.dp)
-private val SnackbarShape = LitHubCardShape
+private val SnackbarShape = LitHubCodeShape
 
 enum class LitHubStatusTone {
     OPEN,
@@ -560,36 +562,43 @@ fun LitHubSnackbar(
         contentColor = contentColor,
         tonalElevation = 0.dp,
         shadowElevation = if (isDark) 0.dp else 4.dp,
-        border = BorderStroke(1.dp, extended.cardBorder),
+        border = BorderStroke(0.5.dp, extended.cardBorder),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 44.dp)
                 .padding(
-                    start = 16.dp,
-                    end = if (actionLabel != null || withDismissAction) 8.dp else 16.dp,
-                    top = 10.dp,
-                    bottom = 10.dp,
+                    start = 18.dp,
+                    end = if (actionLabel != null || withDismissAction) 6.dp else 18.dp,
+                    top = 6.dp,
+                    bottom = 6.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = snackbarData.visuals.message,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = contentColor,
                 modifier = Modifier.weight(1f),
             )
             if (actionLabel != null) {
-                TextButton(
+                Surface(
                     onClick = { snackbarData.performAction() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    shape = LitHubControlShape,
+                    color = Color.Transparent,
+                    contentColor = actionColor,
                 ) {
                     Text(
                         text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = actionColor,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
             }

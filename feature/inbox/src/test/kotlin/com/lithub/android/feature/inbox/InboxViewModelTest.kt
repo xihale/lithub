@@ -362,6 +362,34 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun markUnread_and_batchMarkUnread_updateStateForReadItems() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Item 3 is initially unread -> mark read first
+            vm.markRead("3")
+            assertEquals(listOf("3"), harness.repo.markReadCalls)
+
+            // When only read item 3 is selected, allSelectedRead is true
+            vm.enterSelectionMode("3")
+            assertTrue(vm.uiState.value.allSelectedRead)
+
+            vm.batchMarkUnread()
+            assertEquals(listOf("3"), harness.repo.markUnreadCalls)
+            assertFalse(vm.uiState.value.isSelectionMode)
+            assertEquals("Marked 1 notification unread (this device)", vm.uiState.value.snackbarMessage)
+
+            // Single markUnread
+            vm.markUnread("2")
+            assertEquals(listOf("3", "2"), harness.repo.markUnreadCalls)
+            assertEquals("Marked as unread (this device)", vm.uiState.value.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
     fun partitionFocusNotifications_splitsHighSignalDirectFromOtherUpdates_andPreservesOrder() {
         val items = listOf(
             NotificationItem(
@@ -473,6 +501,7 @@ class InboxViewModelTest {
         val unsubscribeCalls = mutableListOf<String>()
         val toggleSavedCalls = mutableListOf<String>()
         val markReadCalls = mutableListOf<String>()
+        val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
 
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
@@ -504,6 +533,14 @@ class InboxViewModelTest {
             markReadCalls += notificationId
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = false) else it }
+            }
+            return Result.success(Unit)
+        }
+
+        override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> {
+            markUnreadCalls += notificationId
+            itemsFlow.update { list ->
+                list.map { if (it.id == notificationId) it.copy(isUnread = true) else it }
             }
             return Result.success(Unit)
         }

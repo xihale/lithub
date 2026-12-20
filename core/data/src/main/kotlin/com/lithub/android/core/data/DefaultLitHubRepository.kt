@@ -914,6 +914,14 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to mark notification %s read", notificationId)
     }
 
+    override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = runCatching {
+        // GitHub's REST API does not expose an endpoint to mark a single thread as unread,
+        // so update local state only.
+        notificationDao.markUnread(notificationId)
+    }.onFailure { error ->
+        Timber.w(error, "Failed to mark notification %s unread", notificationId)
+    }
+
     override suspend fun markAllNotificationsRead(): Result<Unit> = runCatching {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
