@@ -1523,10 +1523,9 @@ private fun LitHubMarkdownCodeBlock(
                 CopyCodeButton()
             }
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
-            Box(
+            LitHubFreePanInlineCodeViewport(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(
                         horizontal = contentHorizontalPad,
                         vertical = if (isFullBleed) 12.dp else 10.dp,
@@ -1546,10 +1545,9 @@ private fun LitHubMarkdownCodeBlock(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = if (isSingleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
-                Box(
+                LitHubFreePanInlineCodeViewport(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState())
                         .padding(
                             start = contentHorizontalPad,
                             top = if (isFullBleed) 12.dp else 10.dp,

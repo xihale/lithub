@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
 import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
@@ -430,34 +431,35 @@ internal fun SuggestedChangeCard(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 )
             } else {
-                Column(
+                LitHubFreePanInlineCodeViewport(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(vertical = 4.dp),
                 ) {
-                    lines.forEach { line ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(extended.diffAddBackground)
-                                .padding(horizontal = 10.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Text(
-                                text = "+",
-                                style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
-                                color = extended.emerald,
-                                modifier = Modifier.width(14.dp),
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = line.replace("\t", "    "),
-                                style = LitHubCodeTextStyle,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
+                    Column {
+                        lines.forEach { line ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(extended.diffAddBackground)
+                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    text = "+",
+                                    style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
+                                    color = extended.emerald,
+                                    modifier = Modifier.width(14.dp),
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = line.replace("\t", "    "),
+                                    style = LitHubCodeTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }

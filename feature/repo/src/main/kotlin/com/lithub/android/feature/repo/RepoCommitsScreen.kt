@@ -66,6 +66,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -856,10 +857,8 @@ private fun CommitDiffHunkBlock(
             val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
             maxOf(minContentWidth, totalDp)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        LitHubFreePanInlineCodeViewport(
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier.width(measuredContentWidth),

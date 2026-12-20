@@ -97,6 +97,7 @@ import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
+import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -2362,7 +2363,6 @@ private fun GistInlineCodeBlock(
                 }
             }
         } else {
-            val hScroll = rememberScrollState()
             Row(modifier = codeContainerModifier) {
                 Column(
                     modifier = Modifier
@@ -2407,25 +2407,24 @@ private fun GistInlineCodeBlock(
                         )
                     }
                 }
-                SelectionContainer(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(hScroll),
+                LitHubFreePanInlineCodeViewport(
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Column {
-                        highlightedLines.forEachIndexed { index, line ->
-                            val isSelected = selectedLineRange != null && index in selectedLineRange
-                            Text(
-                                text = line,
-                                style = LitHubCodeTextStyle,
-                                color = plainTextColor,
-                                softWrap = false,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                    .padding(horizontal = 12.dp),
-                            )
+                    SelectionContainer {
+                        Column {
+                            highlightedLines.forEachIndexed { index, line ->
+                                val isSelected = selectedLineRange != null && index in selectedLineRange
+                                Text(
+                                    text = line,
+                                    style = LitHubCodeTextStyle,
+                                    color = plainTextColor,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                        .padding(horizontal = 12.dp),
+                                )
+                            }
                         }
                     }
                 }
