@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -47,9 +50,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,21 +64,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
@@ -92,6 +108,10 @@ import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
+import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -693,6 +713,7 @@ internal fun UserProfileTabStrip(
 
 internal fun LazyListScope.overviewTabItems(
     ownerLogin: String,
+    pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     popularRepos: ImmutableList<RepoSummary>,
     isLoadingRepos: Boolean,
     contributionCalendar: ContributionCalendar = ContributionCalendar(),
@@ -1648,6 +1669,34 @@ private fun GistListRow(
     }
 }
 
+internal data class GistLineQuote(
+    val fileIndex: Int,
+    val filename: String,
+    val language: String,
+    val startLine: Int,
+    val endLine: Int,
+    val snippet: String,
+) {
+    val lineRangeLabel: String
+        get() = if (startLine == endLine) "L$startLine" else "L$startLine–L$endLine"
+
+    val firstLinePreview: String
+        get() = snippet.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+    fun toMarkdownPrefix(): String {
+        val lang = language.trim().lowercase()
+        val fence = if (snippet.contains("```")) "````" else "```"
+        return buildString {
+            append("**`").append(filename).append("` (").append(lineRangeLabel).append(")**\n")
+            append(fence).append(lang).append('\n')
+            append(snippet.trimEnd()).append('\n')
+            append(fence).append("\n\n")
+        }
+    }
+}
+
+private const val GIST_INITIAL_VISIBLE_LINES = 250
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GistDetailScreen(
@@ -1667,8 +1716,40 @@ internal fun GistDetailScreen(
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
 ) {
-    val primaryTitle = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "Gist"
-    val scrollState = rememberScrollState()
+    val context = LocalContext.current
+    val extended = LitHubTheme.extendedColors
+    val clipboard = LocalClipboardManager.current
+    val primaryFile = gist.files.firstOrNull()
+    val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
+    val isSingleFile = gist.files.size == 1
+    val relativeUpdated = remember(gist.updatedAt) { formatRelativeTime(gist.updatedAt) }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    var singleFileWrap by remember(gist.id) { mutableStateOf(false) }
+    var singleFileCopied by remember(gist.id) { mutableStateOf(false) }
+    var draft by remember(gist.id) { mutableStateOf("") }
+    var pendingQuote by remember(gist.id) { mutableStateOf<GistLineQuote?>(null) }
+    val composerFocusRequester = remember(gist.id) { FocusRequester() }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+    LaunchedEffect(singleFileCopied) {
+        if (singleFileCopied) {
+            delay(1600)
+            singleFileCopied = false
+        }
+    }
+
+    val topSubtitle = remember(gist.isPublic, gist.files.size, primaryFile?.size, relativeUpdated, context) {
+        buildList {
+            if (!gist.isPublic) add("Secret")
+            if (gist.files.size > 1) {
+                add("${gist.files.size} files")
+            } else if ((primaryFile?.size ?: 0L) > 0L) {
+                add(Formatter.formatShortFileSize(context, primaryFile!!.size))
+            }
+            if (relativeUpdated.isNotBlank()) add(relativeUpdated)
+        }.joinToString(" · ")
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1699,11 +1780,11 @@ internal fun GistDetailScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (gist.description.isNotBlank()) {
+                            if (topSubtitle.isNotBlank()) {
                                 Text(
-                                    text = gist.description.trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = topSubtitle,
+                                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                    color = extended.textTertiary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1711,32 +1792,87 @@ internal fun GistDetailScreen(
                         }
                     },
                     actions = {
-                        if (isOwnProfile && !isLoading && errorMessage == null) {
-                            IconButton(onClick = onEditGist) {
+                        if (isSingleFile && primaryFile?.content != null && !isLoading && errorMessage == null) {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(primaryFile.content.orEmpty()))
+                                    singleFileCopied = true
+                                },
+                            ) {
                                 Icon(
-                                    imageVector = LitHubIcons.Edit,
-                                    contentDescription = "Edit gist",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
+                                    imageVector = if (singleFileCopied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                                    contentDescription = "Copy file",
+                                    tint = if (singleFileCopied) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
-                            IconButton(onClick = onDeleteGist) {
+                            IconButton(onClick = { singleFileWrap = !singleFileWrap }) {
                                 Icon(
-                                    imageVector = LitHubIcons.DeleteOutline,
-                                    contentDescription = "Delete gist",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(20.dp),
+                                    imageVector = LitHubIcons.WrapText,
+                                    contentDescription = if (singleFileWrap) "Disable line wrap" else "Wrap lines",
+                                    tint = if (singleFileWrap) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
-                        if (gist.htmlUrl.isNotBlank()) {
-                            IconButton(onClick = { onOpenUrl(gist.htmlUrl) }) {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
                                 Icon(
-                                    imageVector = LitHubIcons.OpenInNew,
-                                    contentDescription = "Open gist in browser",
+                                    imageVector = LitHubIcons.MoreVert,
+                                    contentDescription = "More actions",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
+                            }
+                            LitHubDropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                if (gist.htmlUrl.isNotBlank()) {
+                                    LitHubDropdownMenuItem(
+                                        text = "Open in browser",
+                                        leadingIcon = LitHubIcons.OpenInNew,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onOpenUrl(gist.htmlUrl)
+                                        },
+                                    )
+                                    LitHubDropdownMenuItem(
+                                        text = "Copy link",
+                                        leadingIcon = LitHubIcons.ContentCopy,
+                                        onClick = {
+                                            menuExpanded = false
+                                            clipboard.setText(AnnotatedString(gist.htmlUrl))
+                                        },
+                                    )
+                                }
+                                if (isOwnProfile && !isLoading && errorMessage == null) {
+                                    LitHubDropdownMenuItem(
+                                        text = "Edit gist",
+                                        leadingIcon = LitHubIcons.Edit,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onEditGist()
+                                        },
+                                    )
+                                    LitHubDropdownMenuItem(
+                                        text = "Delete gist",
+                                        leadingIcon = LitHubIcons.DeleteOutline,
+                                        destructive = true,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDeleteGist()
+                                        },
+                                    )
+                                }
                             }
                         }
                     },
@@ -1748,14 +1884,13 @@ internal fun GistDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(scrollState),
+                .padding(innerPadding),
         ) {
             when {
                 isLoading -> {
-                    UserProfileListSkeleton(itemCount = 4)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        UserProfileListSkeleton(itemCount = 4)
+                    }
                 }
                 errorMessage != null -> {
                     LitHubErrorState(
@@ -1772,160 +1907,607 @@ internal fun GistDetailScreen(
                     )
                 }
                 else -> {
-                    gist.files.forEachIndexed { index, file ->
-                        GistFileCodeSection(
-                            file = file,
-                            isSingleFile = gist.files.size == 1,
-                        )
-                        if (index < gist.files.lastIndex) {
-                            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .navigationBarsPadding()
+                            .imePadding(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        if (gist.description.isNotBlank()) {
+                            item(key = "gist_description") {
+                                Text(
+                                    text = gist.description.trim(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+
+                        gist.files.forEachIndexed { fileIndex, file ->
+                            item(key = "gist_file_${fileIndex}_${file.filename}") {
+                                val fileSelectedRange = pendingQuote
+                                    ?.takeIf { it.fileIndex == fileIndex }
+                                    ?.let { (it.startLine - 1)..(it.endLine - 1) }
+
+                                GistInlineCodeBlock(
+                                    file = file,
+                                    showHeader = !isSingleFile,
+                                    wrapLinesOverride = if (isSingleFile) singleFileWrap else null,
+                                    selectedLineRange = fileSelectedRange,
+                                    onSelectLine = { clickedIdx, normalizedLines ->
+                                        val current = pendingQuote?.takeIf { it.fileIndex == fileIndex }
+                                        val nextRange: IntRange? = when {
+                                            current == null -> clickedIdx..clickedIdx
+                                            current.startLine == current.endLine && (current.startLine - 1) == clickedIdx -> null
+                                            clickedIdx < (current.startLine - 1) -> clickedIdx..(current.endLine - 1)
+                                            else -> (current.startLine - 1)..clickedIdx
+                                        }
+                                        pendingQuote = nextRange?.let { range ->
+                                            val startIdx = range.first.coerceIn(0, normalizedLines.lastIndex)
+                                            val endIdx = range.last.coerceIn(startIdx, normalizedLines.lastIndex)
+                                            GistLineQuote(
+                                                fileIndex = fileIndex,
+                                                filename = file.filename,
+                                                language = file.language.ifBlank {
+                                                    file.filename.substringAfterLast('.', "")
+                                                },
+                                                startLine = startIdx + 1,
+                                                endLine = endIdx + 1,
+                                                snippet = normalizedLines.subList(startIdx, endIdx + 1).joinToString("\n"),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        item(key = "gist_comments_header") {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = if (comments.isNotEmpty()) {
+                                            "Comments · ${comments.size}"
+                                        } else {
+                                            "Comments"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+
+                        when {
+                            isLoadingComments && comments.isEmpty() -> {
+                                item(key = "gist_comments_loading") {
+                                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        LitHubCommentLoadingCard()
+                                    }
+                                }
+                            }
+                            commentsError != null && comments.isEmpty() -> {
+                                item(key = "gist_comments_error") {
+                                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        LitHubCommentErrorCard(
+                                            message = commentsError,
+                                            onRetry = onRetryComments,
+                                        )
+                                    }
+                                }
+                            }
+                            comments.isEmpty() -> {
+                                item(key = "gist_comments_empty") {
+                                    Text(
+                                        text = "No comments yet. Tap line numbers to quote code.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extended.textTertiary,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                            else -> {
+                                itemsIndexed(
+                                    items = comments,
+                                    key = { index, item -> "gist_comment_${item.id}_$index" },
+                                ) { index, comment ->
+                                    GistCommentTimelineRow(
+                                        comment = comment,
+                                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                                    )
+                                    if (index < comments.lastIndex) {
+                                        LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "gist_comment_composer") {
+                            val quote = pendingQuote
+                            LitHubCommentComposerBar(
+                                draft = draft,
+                                onDraftChange = { draft = it },
+                                onSubmit = {
+                                    val trimmed = draft.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        val finalBody = if (quote != null) {
+                                            quote.toMarkdownPrefix() + trimmed
+                                        } else {
+                                            trimmed
+                                        }
+                                        onPostComment(finalBody)
+                                        draft = ""
+                                        pendingQuote = null
+                                    }
+                                },
+                                placeholder = if (quote != null) {
+                                    "Comment on ${quote.lineRangeLabel}…"
+                                } else {
+                                    "Add a comment…"
+                                },
+                                isPosting = isPostingComment,
+                                focusRequester = composerFocusRequester,
+                                docked = false,
+                                applyBottomInsets = false,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                contextBanner = if (quote != null) {
+                                    {
+                                        GistQuoteContextBanner(
+                                            quote = quote,
+                                            onDismiss = { pendingQuote = null },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
                         }
                     }
-                    LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
-                    GistCommentsSection(
-                        gistId = gist.id,
-                        comments = comments,
-                        isLoading = isLoadingComments,
-                        errorMessage = commentsError,
-                        isPosting = isPostingComment,
-                        onRetry = onRetryComments,
-                        onPostComment = onPostComment,
-                    )
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun GistFileCodeSection(
+private fun GistCommentTimelineRow(
+    comment: GistCommentItem,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val author = comment.authorLogin.ifBlank { "ghost" }
+    val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        LitHubAvatar(
+            avatarUrl = comment.authorAvatarUrl,
+            fallbackName = author,
+            size = 24.dp,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = author,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (relativeTime.isNotBlank()) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                    Text(
+                        text = relativeTime,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                    )
+                }
+            }
+            LitHubMarkdown(
+                markdown = comment.body.trim(),
+                onLinkClick = onLinkClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GistInlineCodeBlock(
     file: GistFileItem,
-    isSingleFile: Boolean,
+    showHeader: Boolean,
+    wrapLinesOverride: Boolean?,
+    selectedLineRange: IntRange?,
+    onSelectLine: (Int, List<String>) -> Unit,
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
-    var wrapLines by remember(file.filename) { mutableStateOf(false) }
-    val content = file.content
-    val languageHint = file.filename.ifBlank { file.language }
-    val initialLines = remember(content) {
-        if (content == null) {
-            emptyList()
-        } else {
-            val preview = content.lineSequence().take(201).toList()
-            if (preview.size <= 200) preview.map(::AnnotatedString) else emptyList()
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+
+    var localWrap by remember(file.filename) { mutableStateOf(false) }
+    val wrapLines = wrapLinesOverride ?: localWrap
+    var copied by remember(file.filename) { mutableStateOf(false) }
+    var showAllLines by remember(file.filename) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
         }
     }
+
+    val content = file.content
+    val languageHint = file.filename.ifBlank { file.language }
+    val normalizedLines = remember(content) {
+        content
+            ?.replace("\r\n", "\n")
+            ?.replace('\r', '\n')
+            ?.split('\n')
+            .orEmpty()
+    }
+    val visibleLines = remember(normalizedLines, showAllLines) {
+        if (showAllLines || normalizedLines.size <= GIST_INITIAL_VISIBLE_LINES) {
+            normalizedLines
+        } else {
+            normalizedLines.take(GIST_INITIAL_VISIBLE_LINES)
+        }
+    }
+    val hasMoreLines = !showAllLines && normalizedLines.size > GIST_INITIAL_VISIBLE_LINES
+    val joinedVisible = remember(visibleLines) { visibleLines.joinToString("\n") }
+    val plainLines = remember(visibleLines) { visibleLines.map(::AnnotatedString) }
     val highlightedLines by produceState(
-        initialValue = initialLines,
-        content,
+        initialValue = plainLines,
+        joinedVisible,
         languageHint,
         isDark,
         codeTheme,
     ) {
-        if (content == null) {
+        if (joinedVisible.isEmpty()) {
             value = emptyList()
             return@produceState
         }
-        value = if (initialLines.isNotEmpty()) {
-            initialLines
-        } else {
-            withContext(Dispatchers.Default) {
-                content
-                    .replace("\r\n", "\n")
-                    .replace('\r', '\n')
-                    .split('\n')
-                    .map(::AnnotatedString)
-            }
-        }
+        value = plainLines
         value = withContext(Dispatchers.Default) {
             LitHubSyntaxHighlighter.highlightLines(
-                code = content,
+                code = joinedVisible,
                 language = LitHubSyntaxHighlighter.inferLanguage(languageHint),
                 isDark = isDark,
                 codeTheme = codeTheme,
             )
         }
     }
-    val codeSurfaceShape = LitHubCodeShape
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Description,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = file.filename,
-                style = LitHubMonoMetaTextStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (file.size > 0L) {
-                Text(
-                    text = Formatter.formatShortFileSize(context, file.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
-                )
-            }
-            if (content != null) {
-                IconButton(
-                    onClick = { wrapLines = !wrapLines },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.WrapText,
-                        contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
-                        tint = if (wrapLines) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
+    val gutterDigits = remember(visibleLines.size) { kotlin.math.max(2, visibleLines.size.toString().length) }
+    val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
+        val digitsWidthPx = textMeasurer.measure(
+            text = "9".repeat(gutterDigits),
+            style = LitHubCodeTextStyle,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        with(density) { digitsWidthPx.toDp() } + 20.dp
+    }
+    val plainTextColor = MaterialTheme.colorScheme.onSurface
+    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.14f else 0.09f)
+    val selectedAccent = MaterialTheme.colorScheme.primary
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (content != null) {
-            val maxVisibleLines = if (isSingleFile) 36 else 22
-            val surfaceHeight = (highlightedLines.size.coerceIn(4, maxVisibleLines) * 20 + 28).dp
-            Box(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showHeader) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(surfaceHeight)
-                    .clip(codeSurfaceShape)
-                    .background(extended.codeWell)
-                    .border(0.5.dp, extended.hairline, codeSurfaceShape),
+                    .background(extended.cardSurface)
+                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LitHubFreePanCodeSurface(
-                    lines = highlightedLines,
-                    wrapLines = wrapLines,
-                    modifier = Modifier.fillMaxSize(),
+                if (file.language.isNotBlank()) {
+                    LitHubLanguageDot(language = file.language, size = 8.dp)
+                }
+                Text(
+                    text = file.filename,
+                    style = LitHubMonoMetaTextStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (file.size > 0L) {
+                    Text(
+                        text = Formatter.formatShortFileSize(context, file.size),
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = extended.textTertiary,
+                    )
+                }
+                if (content != null) {
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(content))
+                            copied = true
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                            contentDescription = "Copy file",
+                            tint = if (copied) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { localWrap = !localWrap },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.WrapText,
+                            contentDescription = if (localWrap) "Disable line wrap" else "Wrap lines",
+                            tint = if (localWrap) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
             }
-        } else {
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+
+        if (content == null) {
             Text(
                 text = "File preview unavailable.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.textTertiary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
+            return@Column
+        }
+
+        val codeContainerModifier = Modifier
+            .fillMaxWidth()
+            .background(extended.codeWell)
+            .padding(vertical = 8.dp)
+
+        if (wrapLines) {
+            SelectionContainer {
+                Column(modifier = codeContainerModifier) {
+                    highlightedLines.forEachIndexed { index, line ->
+                        val isSelected = selectedLineRange != null && index in selectedLineRange
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                .drawBehind {
+                                    if (isSelected) {
+                                        drawRect(
+                                            color = selectedAccent,
+                                            topLeft = Offset.Zero,
+                                            size = Size(2.5.dp.toPx(), size.height),
+                                        )
+                                    }
+                                }
+                                .padding(end = 12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            DisableSelection {
+                                Text(
+                                    text = (index + 1).toString(),
+                                    style = if (isSelected) {
+                                        LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+                                    } else {
+                                        LitHubCodeTextStyle
+                                    },
+                                    color = if (isSelected) selectedAccent else extended.textTertiary,
+                                    textAlign = TextAlign.End,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .width(gutterWidthDp)
+                                        .clickable { onSelectLine(index, normalizedLines) }
+                                        .padding(start = 8.dp, end = 10.dp),
+                                )
+                            }
+                            Text(
+                                text = line,
+                                style = LitHubCodeTextStyle,
+                                color = plainTextColor,
+                                softWrap = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            val hScroll = rememberScrollState()
+            Row(modifier = codeContainerModifier) {
+                Column(
+                    modifier = Modifier
+                        .width(gutterWidthDp)
+                        .drawBehind {
+                            val stroke = 0.5.dp.toPx()
+                            drawLine(
+                                color = extended.hairline,
+                                start = Offset(size.width - stroke / 2f, 0f),
+                                end = Offset(size.width - stroke / 2f, size.height),
+                                strokeWidth = stroke,
+                            )
+                        },
+                ) {
+                    highlightedLines.forEachIndexed { index, _ ->
+                        val isSelected = selectedLineRange != null && index in selectedLineRange
+                        Text(
+                            text = (index + 1).toString(),
+                            style = if (isSelected) {
+                                LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+                            } else {
+                                LitHubCodeTextStyle
+                            },
+                            color = if (isSelected) selectedAccent else extended.textTertiary,
+                            textAlign = TextAlign.End,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                .drawBehind {
+                                    if (isSelected) {
+                                        drawRect(
+                                            color = selectedAccent,
+                                            topLeft = Offset.Zero,
+                                            size = Size(2.5.dp.toPx(), size.height),
+                                        )
+                                    }
+                                }
+                                .clickable { onSelectLine(index, normalizedLines) }
+                                .padding(start = 8.dp, end = 10.dp),
+                        )
+                    }
+                }
+                SelectionContainer(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(hScroll),
+                ) {
+                    Column {
+                        highlightedLines.forEachIndexed { index, line ->
+                            val isSelected = selectedLineRange != null && index in selectedLineRange
+                            Text(
+                                text = line,
+                                style = LitHubCodeTextStyle,
+                                color = plainTextColor,
+                                softWrap = false,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                    .padding(horizontal = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hasMoreLines) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(extended.codeWell)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                TextButton(onClick = { showAllLines = true }) {
+                    Text(
+                        text = "Show all ${normalizedLines.size} lines",
+                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GistQuoteContextBanner(
+    quote: GistLineQuote,
+    onDismiss: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = extended.surfaceInset,
+        border = BorderStroke(0.5.dp, extended.hairline),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = "${quote.filename} · ${quote.lineRangeLabel}",
+                    style = LitHubMonoMetaTextStyle.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (quote.firstLinePreview.isNotBlank()) {
+                    Text(
+                        text = quote.firstLinePreview,
+                        style = LitHubMonoMetaTextStyle.copy(fontSize = 11.sp),
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = "Remove quoted lines",
+                    tint = extended.textTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

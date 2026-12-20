@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -46,11 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
-import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
-import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -260,76 +259,89 @@ internal fun DeleteGistConfirmDialog(
 
 @Composable
 internal fun GistCommentsSection(
-    gistId: String,
     comments: ImmutableList<GistCommentItem>,
     isLoading: Boolean,
     errorMessage: String?,
-    isPosting: Boolean,
     onRetry: () -> Unit,
-    onPostComment: (String) -> Unit,
+    onSwitchToCode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    var draft by remember(gistId) { mutableStateOf("") }
-    val focusRequester = remember(gistId) { FocusRequester() }
     val uriHandler = LocalUriHandler.current
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LitHubCommentSectionHeader(
-            title = "Comments",
-            count = comments.size,
-        )
-
-        when {
-            isLoading && comments.isEmpty() -> {
+    when {
+        isLoading && comments.isEmpty() -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 LitHubCommentLoadingCard()
             }
-            errorMessage != null && comments.isEmpty() -> {
+        }
+        errorMessage != null && comments.isEmpty() -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 LitHubCommentErrorCard(
                     message = errorMessage,
                     onRetry = onRetry,
                 )
             }
-            comments.isEmpty() -> {
-                LitHubCommentEmptyCard(
-                    title = "No comments yet",
-                    subtitle = "Tap here or below to leave a comment on this gist.",
-                    onClick = { focusRequester.requestFocus() },
-                )
+        }
+        comments.isEmpty() -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.ChatBubbleOutline,
+                        contentDescription = null,
+                        tint = extended.textTertiary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        text = "No comments yet",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Tap any line number in Code to quote a snippet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                }
             }
-            else -> {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    comments.forEach { comment ->
-                        GistCommentRow(
-                            comment = comment,
-                            onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
-                        )
+        }
+        else -> {
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+            ) {
+                itemsIndexed(
+                    items = comments,
+                    key = { index, item -> "${item.id}_$index" },
+                ) { index, comment ->
+                    GistCommentRow(
+                        comment = comment,
+                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                    )
+                    if (index < comments.lastIndex) {
+                        LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
                     }
                 }
             }
         }
-
-        LitHubCommentComposerBar(
-            draft = draft,
-            onDraftChange = { draft = it },
-            onSubmit = {
-                val body = draft.trim()
-                if (body.isNotEmpty()) {
-                    onPostComment(body)
-                    draft = ""
-                }
-            },
-            placeholder = "Add a comment…",
-            isPosting = isPosting,
-            focusRequester = focusRequester,
-            docked = false,
-            applyBottomInsets = false,
-        )
     }
 }
 
@@ -343,27 +355,27 @@ private fun GistCommentRow(
     val author = comment.authorLogin.ifBlank { "ghost" }
     val relativeTime = remember(comment.createdAt) { formatRelativeTime(comment.createdAt) }
 
-    Surface(
-        shape = LitHubCardShape,
-        color = extended.cardSurface,
-        border = BorderStroke(0.5.dp, extended.cardBorder),
-        modifier = modifier.fillMaxWidth(),
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
+        LitHubAvatar(
+            avatarUrl = comment.authorAvatarUrl,
+            fallbackName = author,
+            size = 24.dp,
+            modifier = Modifier.padding(top = 2.dp),
+        )
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                LitHubAvatar(
-                    avatarUrl = comment.authorAvatarUrl,
-                    fallbackName = author,
-                    size = 26.dp,
-                )
                 Text(
                     text = author,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +79,8 @@ fun LitHubFreePanCodeSurface(
     modifier: Modifier = Modifier,
     showLineNumbers: Boolean = true,
     lineBackgrounds: List<Color>? = null,
+    selectedLineRange: IntRange? = null,
+    onLineClick: ((Int) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
 ) {
     if (lines.isEmpty()) {
@@ -88,6 +93,8 @@ fun LitHubFreePanCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
             lineBackgrounds = lineBackgrounds,
+            selectedLineRange = selectedLineRange,
+            onLineClick = onLineClick,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -96,6 +103,8 @@ fun LitHubFreePanCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
             lineBackgrounds = lineBackgrounds,
+            selectedLineRange = selectedLineRange,
+            onLineClick = onLineClick,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -107,11 +116,15 @@ private fun WrappedCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
     lineBackgrounds: List<Color>?,
+    selectedLineRange: IntRange?,
+    onLineClick: ((Int) -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
+    val selectedAccent = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val listState = rememberLazyListState()
@@ -144,11 +157,24 @@ private fun WrappedCodeSurface(
                 key = { index, _ -> index },
                 contentType = { _, _ -> "code_line" },
             ) { index, line ->
-                val bgColor = lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                val isSelected = selectedLineRange != null && index in selectedLineRange
+                val bgColor = when {
+                    isSelected -> selectedLineBg
+                    else -> lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(bgColor)
+                        .drawBehind {
+                            if (isSelected) {
+                                drawRect(
+                                    color = selectedAccent,
+                                    topLeft = Offset.Zero,
+                                    size = Size(2.5.dp.toPx(), size.height),
+                                )
+                            }
+                        }
                         .padding(end = 12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -156,13 +182,24 @@ private fun WrappedCodeSurface(
                         DisableSelection {
                             Text(
                                 text = (index + 1).toString(),
-                                style = LitHubCodeTextStyle,
-                                color = extended.textTertiary,
+                                style = if (isSelected) {
+                                    LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    LitHubCodeTextStyle
+                                },
+                                color = if (isSelected) selectedAccent else extended.textTertiary,
                                 textAlign = TextAlign.End,
                                 softWrap = false,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .width(gutterWidthDp)
+                                    .then(
+                                        if (onLineClick != null) {
+                                            Modifier.clickable { onLineClick(index) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .padding(start = 8.dp, end = 10.dp),
                             )
                         }
@@ -187,11 +224,15 @@ private fun FreePan2DCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
     lineBackgrounds: List<Color>?,
+    selectedLineRange: IntRange?,
+    onLineClick: ((Int) -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
+    val selectedAccent = MaterialTheme.colorScheme.primary
     val gutterBgColor = extended.codeWell
     val gutterBorderColor = extended.hairline
     val density = LocalDensity.current
@@ -346,16 +387,30 @@ private fun FreePan2DCodeSurface(
                 scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
             }
             .drawBehind {
-                val backgrounds = lineBackgrounds ?: return@drawBehind
-                if (backgrounds.isEmpty()) return@drawBehind
                 val info = listState.layoutInfo
+                val hasSelection = selectedLineRange != null
+                val hasBackgrounds = !lineBackgrounds.isNullOrEmpty()
+                if (!hasSelection && !hasBackgrounds) return@drawBehind
+                val accentWidthPx = 2.5.dp.toPx()
                 info.visibleItemsInfo.forEach { item ->
-                    val bg = backgrounds.getOrNull(item.index) ?: return@forEach
+                    val isSelected = selectedLineRange != null && item.index in selectedLineRange
+                    val bg = if (isSelected) {
+                        selectedLineBg
+                    } else {
+                        lineBackgrounds?.getOrNull(item.index) ?: Color.Transparent
+                    }
                     if (bg != Color.Transparent) {
                         drawRect(
                             color = bg,
                             topLeft = Offset(0f, item.offset.toFloat()),
                             size = Size(size.width, item.size.toFloat()),
+                        )
+                    }
+                    if (isSelected) {
+                        drawRect(
+                            color = selectedAccent,
+                            topLeft = Offset(0f, item.offset.toFloat()),
+                            size = Size(accentWidthPx, item.size.toFloat()),
                         )
                     }
                 }
@@ -518,16 +573,38 @@ private fun FreePan2DCodeSurface(
                                 key = { index, _ -> index },
                                 contentType = { _, _ -> "code_gutter" },
                             ) { index, _ ->
+                                val isSelected = selectedLineRange != null && index in selectedLineRange
                                 DisableSelection {
                                     Text(
                                         text = (index + 1).toString(),
-                                        style = LitHubCodeTextStyle,
-                                        color = extended.textTertiary,
+                                        style = if (isSelected) {
+                                            LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
+                                        } else {
+                                            LitHubCodeTextStyle
+                                        },
+                                        color = if (isSelected) selectedAccent else extended.textTertiary,
                                         textAlign = TextAlign.End,
                                         softWrap = false,
                                         maxLines = 1,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .background(if (isSelected) selectedLineBg else Color.Transparent)
+                                            .drawBehind {
+                                                if (isSelected) {
+                                                    drawRect(
+                                                        color = selectedAccent,
+                                                        topLeft = Offset.Zero,
+                                                        size = Size(2.5.dp.toPx(), size.height),
+                                                    )
+                                                }
+                                            }
+                                            .then(
+                                                if (onLineClick != null) {
+                                                    Modifier.clickable { onLineClick(index) }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .padding(start = 8.dp, end = 10.dp),
                                     )
                                 }
