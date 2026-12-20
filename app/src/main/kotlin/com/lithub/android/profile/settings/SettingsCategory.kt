@@ -214,11 +214,11 @@ enum class SettingsGroup(
 }
 
 internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
-    SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
+    SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
+    SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
 )
 
 internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {

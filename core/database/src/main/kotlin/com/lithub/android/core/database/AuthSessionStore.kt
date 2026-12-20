@@ -357,7 +357,8 @@ data class ProfilePrefsSnapshot(
     val sniDisguiseEnabled: Boolean = true,
     val dnsOnlyMode: Boolean = false,
     val dnsAutoRefreshEnabled: Boolean = true,
-    val dnsAutoRefreshIntervalMinutes: Int = 360,
+    val dnsAutoRefreshIntervalMinutes: Int =
+        com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
 )
 
 sealed interface TokenReadResult {
@@ -466,7 +467,9 @@ interface UserPreferencesStore : AuthSessionStore {
     val dnsAutoRefreshEnabled: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(true)
     val dnsAutoRefreshIntervalMinutes: Flow<Int>
-        get() = kotlinx.coroutines.flow.flowOf(360)
+        get() = kotlinx.coroutines.flow.flowOf(
+            com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
+        )
     val onboardingCompleted: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -491,7 +494,8 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun setDnsAutoRefreshIntervalMinutes(minutes: Int) {}
     suspend fun getDnsOnlyMode(): Boolean = false
     suspend fun getDnsAutoRefreshEnabled(): Boolean = true
-    suspend fun getDnsAutoRefreshIntervalMinutes(): Int = 360
+    suspend fun getDnsAutoRefreshIntervalMinutes(): Int =
+        com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES
     suspend fun getDnsOptimizationSnapshotJson(): String? = null
     suspend fun setDnsOptimizationSnapshotJson(json: String) {}
     suspend fun getOnboardingCompleted(): Boolean = false
