@@ -372,6 +372,22 @@ class UserPreferencesDataStore internal constructor(
         perPage: Int,
         accountKey: String?,
     ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
+        observeCachedTrackedItemsEntry(
+            filter = filter,
+            kind = kind,
+            watchedRepos = watchedRepos,
+            perPage = perPage,
+            accountKey = accountKey,
+        ).map { it?.items.orEmpty() }
+            .distinctUntilChanged()
+
+    override fun observeCachedTrackedItemsEntry(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String>,
+        perPage: Int,
+        accountKey: String?,
+    ): Flow<TrackedItemsCacheEntry?> =
         dataStore.data.map { prefs ->
             val targetAccount = effectiveAccountKey(accountKey)
             val key = CacheKeyBuilders.trackedItemsKey(
@@ -382,10 +398,7 @@ class UserPreferencesDataStore internal constructor(
                 perPage = perPage,
             )
             val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(prefs[Keys.CACHED_TRACKED_ITEMS_JSON])
-            entries[key]
-                ?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
-                ?.items
-                .orEmpty()
+            entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
         }.distinctUntilChanged()
 
     override suspend fun getCachedTrackedItems(

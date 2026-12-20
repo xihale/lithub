@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -456,28 +457,24 @@ fun TodayScreen(
                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                             ),
                         trailing = {
-                            when (uiState.trackedFilter) {
-                                TrackedFilter.REVIEW_REQUESTED -> {
-                                    Text(
-                                        text = "PRs",
-                                        style = LitHubMetaTextStyle,
-                                        color = extended.textTertiary,
-                                    )
-                                }
-                                TrackedFilter.MAINTAINED -> Unit
-                                else -> {
-                                    TextButton(
-                                        onClick = viewModel::cycleTrackedKind,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(28.dp),
-                                    ) {
-                                        Text(
-                                            text = uiState.trackedKind.label,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
+                            val isReview = uiState.trackedFilter == TrackedFilter.REVIEW_REQUESTED
+                            val isMaintained = uiState.trackedFilter == TrackedFilter.MAINTAINED
+                            TextButton(
+                                onClick = viewModel::cycleTrackedKind,
+                                enabled = !isReview && !isMaintained,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                    disabledContentColor = extended.textTertiary,
+                                ),
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .alpha(if (isMaintained) 0f else 1f),
+                            ) {
+                                Text(
+                                    text = if (isReview) "PRs" else uiState.trackedKind.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                )
                             }
                         },
                     )
@@ -511,7 +508,7 @@ fun TodayScreen(
                                 Text(
                                     text = filter.label,
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontWeight = FontWeight.Medium,
                                     ),
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -602,7 +599,20 @@ fun TodayScreen(
                         }
                     }
                 }
-                if (uiState.isLoadingTracked) {
+                item(key = "tracked-refresh-indicator", contentType = "refresh-slot") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    ) {
+                        if (uiState.isRefreshingTracked && !uiState.isLoadingTracked) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+                if (uiState.isLoadingTracked && uiState.trackedItems.isEmpty()) {
                     item(key = "tracked-loading", contentType = "loading-row") {
                         Column(
                             modifier = Modifier

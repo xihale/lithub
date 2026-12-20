@@ -560,6 +560,13 @@ interface UserPreferencesStore : AuthSessionStore {
         perPage: Int = 20,
         accountKey: String? = null,
     ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> = observeCachedTrackedItems()
+    fun observeCachedTrackedItemsEntry(
+        filter: com.lithub.android.core.model.TrackedFilter,
+        kind: com.lithub.android.core.model.TrackedItemKind,
+        watchedRepos: List<String> = emptyList(),
+        perPage: Int = 20,
+        accountKey: String? = null,
+    ): Flow<TrackedItemsCacheEntry?> = kotlinx.coroutines.flow.flowOf(null)
     suspend fun getCachedTrackedItems(
         filter: com.lithub.android.core.model.TrackedFilter,
         kind: com.lithub.android.core.model.TrackedItemKind,

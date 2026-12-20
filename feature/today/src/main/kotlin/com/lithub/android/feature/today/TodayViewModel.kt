@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.TrackedItemsCacheSnapshot
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.FollowingEventDisplayItem
@@ -108,6 +109,7 @@ data class TodayUiState(
     val isLoadingMaintainedRepos: Boolean = false,
     val maintainedReposErrorMessage: String? = null,
     val isLoadingTracked: Boolean = false,
+    val isRefreshingTracked: Boolean = false,
     val trackedErrorMessage: String? = null,
     val quickFeedbackMessage: String? = null,
     val isLoading: Boolean = true,
@@ -158,7 +160,7 @@ private data class TrackedQuerySnapshot(
     val filter: TrackedFilter,
     val kind: TrackedItemKind,
     val watchedRepos: List<String>,
-    val cachedItems: List<TrackedItemSummary>,
+    val cachedSnapshot: TrackedItemsCacheSnapshot?,
 )
 
 private data class TrackedUiSlice(
@@ -172,11 +174,62 @@ private data class TrackedUiSlice(
 private data class TrackedLocalState(
     val items: List<TrackedItemSummary>? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val maintainedRepos: List<RepoSummary> = emptyList(),
     val isLoadingMaintainedRepos: Boolean = false,
     val maintainedReposErrorMessage: String? = null,
 )
+
+internal enum class TrackedCacheAction {
+    SHOW_FRESH_SKIP_NETWORK,
+    SHOW_STALE_AND_REVALIDATE,
+    COLD_MISS_LOAD,
+    FORCE_REFRESH_KEEP_VISIBLE,
+}
+
+internal data class TrackedTransitionState(
+    val items: List<TrackedItemSummary>?,
+    val isLoading: Boolean,
+    val isRefreshing: Boolean,
+    val shouldFetch: Boolean,
+    val action: TrackedCacheAction,
+)
+
+internal fun resolveTrackedCacheTransition(
+    snapshot: TrackedItemsCacheSnapshot?,
+    currentVisibleItems: List<TrackedItemSummary>?,
+    forceRefresh: Boolean,
+): TrackedTransitionState = when {
+    forceRefresh -> TrackedTransitionState(
+        items = currentVisibleItems ?: snapshot?.items,
+        isLoading = false,
+        isRefreshing = true,
+        shouldFetch = true,
+        action = TrackedCacheAction.FORCE_REFRESH_KEEP_VISIBLE,
+    )
+    snapshot != null && snapshot.isFresh -> TrackedTransitionState(
+        items = snapshot.items,
+        isLoading = false,
+        isRefreshing = false,
+        shouldFetch = false,
+        action = TrackedCacheAction.SHOW_FRESH_SKIP_NETWORK,
+    )
+    snapshot != null -> TrackedTransitionState(
+        items = snapshot.items,
+        isLoading = false,
+        isRefreshing = true,
+        shouldFetch = true,
+        action = TrackedCacheAction.SHOW_STALE_AND_REVALIDATE,
+    )
+    else -> TrackedTransitionState(
+        items = null,
+        isLoading = true,
+        isRefreshing = false,
+        shouldFetch = true,
+        action = TrackedCacheAction.COLD_MISS_LOAD,
+    )
+}
 
 private data class TodayFeedLocalState(
     val showAllPrs: Boolean = false,
@@ -240,17 +293,17 @@ class TodayViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { (filter, kind, watchedRepos) ->
             val watchedForCache = if (filter == TrackedFilter.MAINTAINED) watchedRepos else emptyList()
-            repository.observeCachedTrackedItems(
+            repository.observeCachedTrackedItemsSnapshot(
                 filter = filter,
                 kind = kind,
-                watchedRepos = watchedForCache,
+                watchedReposOverride = watchedForCache.takeIf { it.isNotEmpty() },
                 perPage = TRACKED_ITEMS_PER_PAGE,
-            ).map { cached ->
+            ).map { snapshot ->
                 TrackedQuerySnapshot(
                     filter = filter,
                     kind = kind,
                     watchedRepos = watchedRepos,
-                    cachedItems = cached,
+                    cachedSnapshot = snapshot,
                 )
             }
         }
@@ -259,7 +312,7 @@ class TodayViewModel @Inject constructor(
         trackedQueryAndCacheFlow,
         trackedLocalState,
     ) { query, local ->
-        val items = local.items ?: query.cachedItems
+        val items = local.items ?: query.cachedSnapshot?.items.orEmpty()
         TrackedUiSlice(
             filter = query.filter,
             kind = query.kind,
@@ -316,6 +369,7 @@ class TodayViewModel @Inject constructor(
             isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
             maintainedReposErrorMessage = trackedLocal.maintainedReposErrorMessage,
             isLoadingTracked = trackedLocal.isLoading,
+            isRefreshingTracked = trackedLocal.isRefreshing,
             trackedErrorMessage = trackedLocal.errorMessage,
             quickFeedbackMessage = local.quickFeedbackMessage,
             isLoading = isLoading,
@@ -363,64 +417,92 @@ class TodayViewModel @Inject constructor(
                         filter = filter,
                         kind = kind,
                         delayMs = if (isInitial) 350L else 0L,
-                        clearPrevious = !isInitial,
                     )
                 }
         }
+    }
+
+    private fun isCurrentTrackedQuery(
+        filter: TrackedFilter,
+        kind: TrackedItemKind,
+        watchedRepos: List<String>,
+    ): Boolean {
+        if (filter != currentTrackedFilter || kind != currentTrackedKind) return false
+        if (filter == TrackedFilter.MAINTAINED) {
+            return watchedRepos == currentTrackedWatchedRepos
+        }
+        return true
     }
 
     private fun loadTrackedItems(
         filter: TrackedFilter = currentTrackedFilter,
         kind: TrackedItemKind = currentTrackedKind,
         delayMs: Long = 0L,
-        clearPrevious: Boolean = false,
         forceRefresh: Boolean = false,
         watchedReposOverride: List<String>? = null,
     ) {
-        trackedFetchJob?.cancel()
-        if (clearPrevious) {
-            trackedLocalState.update { current ->
-                current.copy(
-                    items = null,
-                    isLoading = true,
-                    errorMessage = null,
-                )
-            }
+        val targetWatchedRepos = if (filter == TrackedFilter.MAINTAINED) {
+            watchedReposOverride ?: currentTrackedWatchedRepos
+        } else {
+            emptyList()
         }
+        trackedFetchJob?.cancel()
         trackedFetchJob = viewModelScope.launch(Dispatchers.IO) {
-            if (delayMs > 0L) delay(delayMs)
+            val snapshot = repository.getCachedTrackedItemsSnapshot(
+                filter = filter,
+                kind = kind,
+                watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
+                perPage = TRACKED_ITEMS_PER_PAGE,
+            )
+            if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
+            val currentVisibleItems = if (forceRefresh) {
+                trackedLocalState.value.items ?: snapshot?.items
+            } else {
+                null
+            }
+            val transition = resolveTrackedCacheTransition(
+                snapshot = snapshot,
+                currentVisibleItems = currentVisibleItems,
+                forceRefresh = forceRefresh,
+            )
             trackedLocalState.update { current ->
                 current.copy(
-                    items = if (clearPrevious) null else current.items,
-                    isLoading = true,
+                    items = transition.items,
+                    isLoading = transition.isLoading,
+                    isRefreshing = transition.isRefreshing,
                     errorMessage = null,
                 )
             }
+            if (!transition.shouldFetch) return@launch
+            if (delayMs > 0L) delay(delayMs)
+            if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@launch
             val fetchResult = repository.fetchTrackedItems(
                 filter = filter,
                 kind = kind,
                 perPage = TRACKED_ITEMS_PER_PAGE,
                 persistCache = true,
-                watchedReposOverride = watchedReposOverride,
+                watchedReposOverride = targetWatchedRepos.takeIf { it.isNotEmpty() },
                 forceRefresh = forceRefresh,
             )
             fetchResult
                 .onSuccess { items ->
-                    if (filter != currentTrackedFilter || kind != currentTrackedKind) return@onSuccess
+                    if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onSuccess
                     trackedLocalState.update { current ->
                         current.copy(
                             items = items,
                             isLoading = false,
+                            isRefreshing = false,
                             errorMessage = null,
                         )
                     }
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (filter != currentTrackedFilter || kind != currentTrackedKind) return@onFailure
-                    trackedLocalState.update {
-                        it.copy(
+                    if (!isCurrentTrackedQuery(filter, kind, targetWatchedRepos)) return@onFailure
+                    trackedLocalState.update { current ->
+                        current.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             errorMessage = GitHubErrorFormatter.format(error),
                         )
                     }
@@ -431,13 +513,6 @@ class TodayViewModel @Inject constructor(
     fun selectTrackedFilter(filter: TrackedFilter) {
         if (filter == currentTrackedFilter) return
         currentTrackedFilter = filter
-        trackedLocalState.update { current ->
-            current.copy(
-                items = null,
-                isLoading = true,
-                errorMessage = null,
-            )
-        }
         viewModelScope.launch {
             repository.setTrackedFilter(filter)
         }
@@ -446,13 +521,6 @@ class TodayViewModel @Inject constructor(
     fun selectTrackedKind(kind: TrackedItemKind) {
         if (kind == currentTrackedKind) return
         currentTrackedKind = kind
-        trackedLocalState.update { current ->
-            current.copy(
-                items = null,
-                isLoading = true,
-                errorMessage = null,
-            )
-        }
         viewModelScope.launch {
             repository.setTrackedKind(kind)
         }
@@ -478,11 +546,14 @@ class TodayViewModel @Inject constructor(
     fun loadMaintainedRepos(forceRefresh: Boolean = false) {
         if (trackedLocalState.value.isLoadingMaintainedRepos && !forceRefresh) return
         maintainedReposFetchJob?.cancel()
-        trackedLocalState.update {
-            it.copy(
-                isLoadingMaintainedRepos = true,
-                maintainedReposErrorMessage = null,
-            )
+        val hasCachedRepos = trackedLocalState.value.maintainedRepos.isNotEmpty()
+        if (!hasCachedRepos) {
+            trackedLocalState.update {
+                it.copy(
+                    isLoadingMaintainedRepos = true,
+                    maintainedReposErrorMessage = null,
+                )
+            }
         }
         maintainedReposFetchJob = viewModelScope.launch(Dispatchers.IO) {
             val result = repository.fetchMaintainedRepos(forceRefresh = forceRefresh)

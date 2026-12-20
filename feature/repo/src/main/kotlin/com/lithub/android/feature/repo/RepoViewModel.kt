@@ -391,6 +391,19 @@ class RepoViewModel @Inject constructor(
         val forksSheet: RepoForksSheetState = RepoForksSheetState(),
     )
 
+    private data class ForksCacheKey(
+        val owner: String,
+        val repo: String,
+        val sort: RepoForksSort,
+    )
+
+    private data class ForksCacheEntry(
+        val items: ImmutableList<RepoSummary>,
+        val page: Int,
+        val hasMore: Boolean,
+        val timestampMs: Long,
+    )
+
     private val repoKey = MutableStateFlow<RepoKey?>(null)
     private val isFetching = MutableStateFlow(true)
     private val localOverrides = MutableStateFlow(LocalOverrides())
@@ -403,6 +416,7 @@ class RepoViewModel @Inject constructor(
     private val slotJobs = mutableMapOf<String, Job>()
     private val codeFileCache = mutableMapOf<String, CodeFile>()
     private val directoryCache = mutableMapOf<String, ImmutableList<RepoContentItem>>()
+    private val forksCache = mutableMapOf<ForksCacheKey, ForksCacheEntry>()
     private var codeBrowserRequestId = 0L
 
     private fun fileCacheKey(key: RepoKey, branch: String?, path: String): String =
@@ -551,6 +565,7 @@ class RepoViewModel @Inject constructor(
             repoLabelsLoadJob?.cancel()
             cancelAllSlotJobs()
             labelsLoadedForKey = null
+            forksCache.clear()
             isFetching.value = true
             appliedInitialDestination = null
             localOverrides.value = LocalOverrides()
@@ -645,6 +660,7 @@ class RepoViewModel @Inject constructor(
     fun refresh() {
         val key = repoKey.value ?: return
         if (localOverrides.value.isRefreshing) return
+        forksCache.clear()
         viewModelScope.launch {
             localOverrides.update { it.copy(isRefreshing = true, errorMessage = null) }
             val loaded = repository.withForceRefresh {
@@ -3704,8 +3720,37 @@ class RepoViewModel @Inject constructor(
     }
 
     fun selectForksSort(sort: RepoForksSort) {
+        val key = repoKey.value ?: return
         val current = sheetStates.value.forksSheet
         if (sort == current.selectedSort && (current.hasLoaded || current.isLoading)) return
+        slotJobs.remove("forks")?.cancel()
+        val cacheKey = ForksCacheKey(
+            owner = key.owner.lowercase(),
+            repo = key.name.lowercase(),
+            sort = sort,
+        )
+        val cached = forksCache[cacheKey]
+        if (cached != null) {
+            val isFresh = (System.currentTimeMillis() - cached.timestampMs) < FORKS_CACHE_TTL_MS
+            sheetStates.update {
+                it.copy(
+                    forksSheet = RepoForksSheetState(
+                        selectedSort = sort,
+                        forks = cached.items,
+                        isLoading = false,
+                        isLoadingMore = false,
+                        hasLoaded = true,
+                        page = cached.page,
+                        hasMore = cached.hasMore,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            if (!isFresh) {
+                fetchForks(sort = sort, keepExistingItems = true)
+            }
+            return
+        }
         sheetStates.update {
             it.copy(
                 forksSheet = RepoForksSheetState(
@@ -3714,17 +3759,31 @@ class RepoViewModel @Inject constructor(
                 ),
             )
         }
-        loadForks(sort)
+        fetchForks(sort = sort, keepExistingItems = false)
     }
 
     fun loadForks(sort: RepoForksSort = sheetStates.value.forksSheet.selectedSort) {
+        val current = sheetStates.value.forksSheet
+        val keepExisting = current.selectedSort == sort && current.forks.isNotEmpty()
+        fetchForks(sort = sort, keepExistingItems = keepExisting)
+    }
+
+    private fun fetchForks(
+        sort: RepoForksSort,
+        keepExistingItems: Boolean,
+    ) {
         val key = repoKey.value ?: return
+        val cacheKey = ForksCacheKey(
+            owner = key.owner.lowercase(),
+            repo = key.name.lowercase(),
+            sort = sort,
+        )
         launchLatest("forks") {
             sheetStates.update {
                 it.copy(
                     forksSheet = it.forksSheet.copy(
                         selectedSort = sort,
-                        isLoading = true,
+                        isLoading = !keepExistingItems,
                         isLoadingMore = false,
                         errorMessage = null,
                     ),
@@ -3736,13 +3795,20 @@ class RepoViewModel @Inject constructor(
                 sort = sort.apiValue,
                 page = 1,
             ).onSuccess { paged ->
+                val items = paged.items.toImmutableList()
+                forksCache[cacheKey] = ForksCacheEntry(
+                    items = items,
+                    page = paged.page,
+                    hasMore = paged.hasNextPage,
+                    timestampMs = System.currentTimeMillis(),
+                )
                 if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
                     return@onSuccess
                 }
                 sheetStates.update {
                     it.copy(
                         forksSheet = it.forksSheet.copy(
-                            forks = paged.items.toImmutableList(),
+                            forks = items,
                             isLoading = false,
                             isLoadingMore = false,
                             hasLoaded = true,
@@ -3761,7 +3827,11 @@ class RepoViewModel @Inject constructor(
                         forksSheet = it.forksSheet.copy(
                             isLoading = false,
                             isLoadingMore = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = if (keepExistingItems) {
+                                it.forksSheet.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
                         ),
                     )
                 }
@@ -3775,6 +3845,11 @@ class RepoViewModel @Inject constructor(
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val sort = current.selectedSort
         val nextPage = current.page + 1
+        val cacheKey = ForksCacheKey(
+            owner = key.owner.lowercase(),
+            repo = key.name.lowercase(),
+            sort = sort,
+        )
         launchLatest("forks") {
             sheetStates.update {
                 it.copy(forksSheet = it.forksSheet.copy(isLoadingMore = true))
@@ -3788,20 +3863,29 @@ class RepoViewModel @Inject constructor(
                 if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
                     return@onSuccess
                 }
+                var updatedItems: ImmutableList<RepoSummary> = persistentListOf()
                 sheetStates.update { sheet ->
                     val existingKeys = sheet.forksSheet.forks.mapTo(HashSet()) {
                         it.fullName.lowercase()
                     }
                     val appended = paged.items.filterNot { it.fullName.lowercase() in existingKeys }
+                    updatedItems = (sheet.forksSheet.forks + appended).toImmutableList()
                     sheet.copy(
                         forksSheet = sheet.forksSheet.copy(
-                            forks = (sheet.forksSheet.forks + appended).toImmutableList(),
+                            forks = updatedItems,
                             isLoadingMore = false,
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                         ),
                     )
                 }
+                val existingTimestamp = forksCache[cacheKey]?.timestampMs ?: System.currentTimeMillis()
+                forksCache[cacheKey] = ForksCacheEntry(
+                    items = updatedItems,
+                    page = paged.page,
+                    hasMore = paged.hasNextPage,
+                    timestampMs = existingTimestamp,
+                )
             }.onFailure {
                 if (repoKey.value != key || sheetStates.value.forksSheet.selectedSort != sort) {
                     return@onFailure
@@ -3811,5 +3895,9 @@ class RepoViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
     }
 }

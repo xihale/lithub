@@ -68,6 +68,12 @@ import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
+data class TrackedItemsCacheSnapshot(
+    val items: List<TrackedItemSummary>,
+    val updatedAtEpochMs: Long,
+    val isFresh: Boolean,
+)
+
 interface LitHubRepository {
     fun observePinnedRepos(): Flow<List<RepoSummary>>
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
@@ -86,6 +92,18 @@ interface LitHubRepository {
         watchedRepos: List<String> = emptyList(),
         perPage: Int = 20,
     ): Flow<List<TrackedItemSummary>> = observeCachedTrackedItems()
+    suspend fun getCachedTrackedItemsSnapshot(
+        filter: TrackedFilter,
+        kind: TrackedItemKind = TrackedItemKind.ALL,
+        watchedReposOverride: List<String>? = null,
+        perPage: Int = 20,
+    ): TrackedItemsCacheSnapshot? = null
+    fun observeCachedTrackedItemsSnapshot(
+        filter: TrackedFilter,
+        kind: TrackedItemKind = TrackedItemKind.ALL,
+        watchedReposOverride: List<String>? = null,
+        perPage: Int = 20,
+    ): Flow<TrackedItemsCacheSnapshot?> = flowOf(null)
     fun observeTrackedWatchedRepos(): Flow<List<String>> = flowOf(emptyList())
     suspend fun saveTrackedWatchedRepos(repos: List<String>) {}
     suspend fun fetchMaintainedRepos(forceRefresh: Boolean = false): Result<List<RepoSummary>> = Result.success(emptyList())

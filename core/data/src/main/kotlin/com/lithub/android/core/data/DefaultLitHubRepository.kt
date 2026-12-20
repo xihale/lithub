@@ -339,6 +339,106 @@ class DefaultLitHubRepository private constructor(
             perPage = perPage,
         )
 
+    override suspend fun getCachedTrackedItemsSnapshot(
+        filter: TrackedFilter,
+        kind: TrackedItemKind,
+        watchedReposOverride: List<String>?,
+        perPage: Int,
+    ): TrackedItemsCacheSnapshot? {
+        val accountKey = currentStarListsAccountKey()
+        val effectiveWatchedRepos = if (filter == TrackedFilter.MAINTAINED) {
+            watchedReposOverride?.takeIf { it.isNotEmpty() }
+                ?: preferences.getTrackedWatchedRepos()
+        } else {
+            emptyList()
+        }
+        val coercedPerPage = perPage.coerceIn(1, 50)
+        val cacheKey = CacheKeyBuilders.trackedItemsKey(
+            accountKey = accountKey,
+            filter = filter,
+            kind = kind,
+            watchedRepos = effectiveWatchedRepos,
+            perPage = coercedPerPage,
+        )
+        val memorySnapshot = memoryCache.trackedItems.getSnapshot(cacheKey)
+        if (memorySnapshot != null && memorySnapshot.isFresh) {
+            return TrackedItemsCacheSnapshot(
+                items = memorySnapshot.value,
+                updatedAtEpochMs = memorySnapshot.storedAtMs,
+                isFresh = true,
+            )
+        }
+        val persisted = preferences.getCachedTrackedItems(
+            filter = filter,
+            kind = kind,
+            watchedRepos = effectiveWatchedRepos,
+            perPage = coercedPerPage,
+            accountKey = accountKey,
+        )
+        if (persisted != null) {
+            val isFresh = persisted.isFresh(TrackedItemsCacheEntry.DEFAULT_TTL_MS)
+            if (isFresh && memorySnapshot == null) {
+                memoryCache.trackedItems.put(cacheKey, persisted.items)
+            }
+            return TrackedItemsCacheSnapshot(
+                items = persisted.items,
+                updatedAtEpochMs = persisted.updatedAtEpochMs,
+                isFresh = isFresh,
+            )
+        }
+        return memorySnapshot?.let {
+            TrackedItemsCacheSnapshot(
+                items = it.value,
+                updatedAtEpochMs = it.storedAtMs,
+                isFresh = it.isFresh,
+            )
+        }
+    }
+
+    override fun observeCachedTrackedItemsSnapshot(
+        filter: TrackedFilter,
+        kind: TrackedItemKind,
+        watchedReposOverride: List<String>?,
+        perPage: Int,
+    ): Flow<TrackedItemsCacheSnapshot?> {
+        val coercedPerPage = perPage.coerceIn(1, 50)
+        val effectiveWatchedRepos = if (filter == TrackedFilter.MAINTAINED) {
+            watchedReposOverride.orEmpty()
+        } else {
+            emptyList()
+        }
+        return preferences.observeCachedTrackedItemsEntry(
+            filter = filter,
+            kind = kind,
+            watchedRepos = effectiveWatchedRepos,
+            perPage = coercedPerPage,
+        ).map { entry ->
+            if (entry != null) {
+                TrackedItemsCacheSnapshot(
+                    items = entry.items,
+                    updatedAtEpochMs = entry.updatedAtEpochMs,
+                    isFresh = entry.isFresh(TrackedItemsCacheEntry.DEFAULT_TTL_MS),
+                )
+            } else {
+                val accountKey = currentStarListsAccountKey()
+                val cacheKey = CacheKeyBuilders.trackedItemsKey(
+                    accountKey = accountKey,
+                    filter = filter,
+                    kind = kind,
+                    watchedRepos = effectiveWatchedRepos,
+                    perPage = coercedPerPage,
+                )
+                memoryCache.trackedItems.getSnapshot(cacheKey)?.let { mem ->
+                    TrackedItemsCacheSnapshot(
+                        items = mem.value,
+                        updatedAtEpochMs = mem.storedAtMs,
+                        isFresh = mem.isFresh,
+                    )
+                }
+            }
+        }.distinctUntilChanged()
+    }
+
     override fun observeTrackedWatchedRepos(): Flow<List<String>> =
         preferences.trackedWatchedReposFlow
 

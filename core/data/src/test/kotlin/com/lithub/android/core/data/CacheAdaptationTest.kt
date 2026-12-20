@@ -26,10 +26,14 @@ import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -87,6 +91,7 @@ class CacheAdaptationTest {
 
         var maintainedCache: MaintainedReposCacheEntry? = null
         val trackedCaches = mutableMapOf<String, TrackedItemsCacheEntry>()
+        private val trackedCachesFlow = MutableStateFlow<Map<String, TrackedItemsCacheEntry>>(emptyMap())
         val manualItems = MutableStateFlow<List<TrackedItemKey>>(emptyList())
         val watchedRepos = MutableStateFlow<List<String>>(emptyList())
         var transientClearCount: Int = 0
@@ -110,6 +115,18 @@ class CacheAdaptationTest {
             updatedAtEpochMs: Long,
         ) {
             maintainedCache = MaintainedReposCacheEntry(accountKey, updatedAtEpochMs, repos)
+        }
+
+        override fun observeCachedTrackedItemsEntry(
+            filter: TrackedFilter,
+            kind: TrackedItemKind,
+            watchedRepos: List<String>,
+            perPage: Int,
+            accountKey: String?,
+        ): Flow<TrackedItemsCacheEntry?> = trackedCachesFlow.map { entries ->
+            val acct = accountKey ?: accountKeyFlow.value ?: "default"
+            val key = CacheKeyBuilders.trackedItemsKey(acct, filter, kind, watchedRepos, perPage)
+            entries[key]?.takeIf { it.accountKey.equals(acct, ignoreCase = true) }
         }
 
         override suspend fun getCachedTrackedItems(
@@ -144,12 +161,14 @@ class CacheAdaptationTest {
                 updatedAtEpochMs = updatedAtEpochMs,
                 items = items,
             )
+            trackedCachesFlow.value = trackedCaches.toMap()
         }
 
         override suspend fun clearTransientDataStoreCaches() {
             transientClearCount++
             maintainedCache = null
             trackedCaches.clear()
+            trackedCachesFlow.value = emptyMap()
         }
     }
 
@@ -274,5 +293,78 @@ class CacheAdaptationTest {
         repo.clearLocalData()
         assertEquals(1, prefs.transientClearCount)
         assertTrue(prefs.trackedCaches.isEmpty())
+    }
+
+    @Test
+    fun `getCachedTrackedItemsSnapshot distinguishes cold miss, fresh hit, stale hit, and empty cached list`() = runBlocking {
+        val prefs = InMemoryPrefs("github.com/alice")
+        val calls = AtomicInteger(0)
+        var returnEmpty = false
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "searchIssuesPaged" -> {
+                    val count = calls.incrementAndGet()
+                    Response.success(
+                        GitHubSearchIssuesResponseDto(
+                            items = if (returnEmpty) emptyList() else listOf(issueDto(count, "item-$count")),
+                        ),
+                    )
+                }
+                else -> throw UnsupportedOperationException(methodName)
+            }
+        }
+        val repo = DefaultLitHubRepository(NoOpRepoDao(), NoOpNotificationDao(), prefs, api)
+
+        // True cold cache miss -> null
+        assertNull(repo.getCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15))
+        assertNull(repo.observeCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15).first())
+
+        // Fetch & persist -> fresh snapshot with 0 extra network calls on subsequent fetch
+        val fetched = repo.fetchTrackedItems(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15, persistCache = true).getOrThrow()
+        assertEquals(1, calls.get())
+        val freshSnap = repo.getCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15)
+        assertNotNull(freshSnap)
+        assertTrue(freshSnap!!.isFresh)
+        assertEquals(fetched.single().title, freshSnap.items.single().title)
+        assertEquals(1, calls.get())
+
+        val repeatFresh = repo.fetchTrackedItems(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15, persistCache = true).getOrThrow()
+        assertEquals(fetched.single().title, repeatFresh.single().title)
+        assertEquals(1, calls.get())
+
+        // Simulate process death with stale persisted entry -> stale snapshot
+        val key = CacheKeyBuilders.trackedItemsKey("github.com/alice", TrackedFilter.ASSIGNED, TrackedItemKind.ALL, emptyList(), 15)
+        prefs.trackedCaches[key] = prefs.trackedCaches[key]!!.copy(updatedAtEpochMs = 1L)
+        val coldProcessRepo = DefaultLitHubRepository(NoOpRepoDao(), NoOpNotificationDao(), prefs, api)
+        val staleSnap = coldProcessRepo.getCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15)
+        assertNotNull(staleSnap)
+        assertFalse(staleSnap!!.isFresh)
+        assertEquals(fetched.single().title, staleSnap.items.single().title)
+
+        // Stale fetch revalidates from network
+        val revalidated = coldProcessRepo.fetchTrackedItems(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15, persistCache = true).getOrThrow()
+        assertEquals("item-2", revalidated.single().title)
+        assertEquals(2, calls.get())
+
+        // Explicit forceRefresh bypasses fresh cache
+        returnEmpty = true
+        val forcedEmpty = coldProcessRepo.fetchTrackedItems(
+            TrackedFilter.ASSIGNED,
+            TrackedItemKind.ALL,
+            perPage = 15,
+            persistCache = true,
+            forceRefresh = true,
+        ).getOrThrow()
+        assertTrue(forcedEmpty.isEmpty())
+        assertEquals(3, calls.get())
+
+        // Cached empty list is NOT a cold miss
+        val emptySnap = coldProcessRepo.getCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15)
+        assertNotNull(emptySnap)
+        assertTrue(emptySnap!!.isFresh)
+        assertTrue(emptySnap.items.isEmpty())
+        val observedEmpty = coldProcessRepo.observeCachedTrackedItemsSnapshot(TrackedFilter.ASSIGNED, TrackedItemKind.ALL, perPage = 15).first()
+        assertNotNull(observedEmpty)
+        assertTrue(observedEmpty!!.items.isEmpty())
     }
 }

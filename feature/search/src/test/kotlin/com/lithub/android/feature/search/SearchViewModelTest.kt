@@ -249,17 +249,65 @@ class SearchViewModelTest {
             assertEquals(rustTopic, vm.uiState.value.selectedExploreTopic)
             assertEquals("language:rust stars:>300", repo.lastTrendingQuery)
 
-            // Tapping the same topic toggles back to All
+            // Tapping the same topic toggles back to All and hits fresh cache with 0 extra calls
+            val callsBeforeToggleBack = repo.repoPagedCallCount
             vm.selectExploreTopic(rustTopic)
             awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.selectedExploreTopic == null }
             assertNull(vm.uiState.value.selectedExploreTopic)
-            assertEquals(SearchViewModel.TRENDING_QUERY, repo.lastTrendingQuery)
+            assertEquals(callsBeforeToggleBack, repo.repoPagedCallCount)
 
             // Switching trending sort passes stars sort
             vm.selectTrendingSort(TrendingSortOption.TOP_STARRED)
             awaitIdle { !vm.uiState.value.isTrendingLoading && repo.lastTrendingSort == "stars" }
             assertEquals(TrendingSortOption.TOP_STARRED, vm.uiState.value.trendingSort)
             assertEquals("stars", repo.lastTrendingSort)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun trendingCache_reusesFreshStaleAndRefreshesExplicitly() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var clockMs = 1_000L
+        try {
+            val vm = SearchViewModel.createForTest(
+                repository = repo,
+                scope = testScope,
+                searchDebounceMs = 0L,
+                nowMs = { clockMs },
+            )
+            awaitIdle { !vm.uiState.value.isTrendingLoading }
+            assertEquals(1, repo.repoPagedCallCount)
+
+            // Cold miss for Rust topic triggers a fetch
+            val rustTopic = ExploreTopicsCatalog.all.first { it.id == "rust" }
+            vm.selectExploreTopic(rustTopic)
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.selectedExploreTopic?.id == "rust" }
+            assertEquals(2, repo.repoPagedCallCount)
+
+            // Fresh hit for All (within 3 min TTL) -> 0 extra network calls
+            clockMs += 60_000L
+            vm.selectExploreTopic(null)
+            assertNull(vm.uiState.value.selectedExploreTopic)
+            assertFalse(vm.uiState.value.isTrendingLoading)
+            assertEquals(2, repo.repoPagedCallCount)
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+
+            // Stale hit for Rust (past 3 min TTL) -> keeps cached items visible & refreshes silently
+            clockMs += SearchViewModel.TRENDING_CACHE_TTL_MS
+            vm.selectExploreTopic(rustTopic)
+            awaitIdle { repo.repoPagedCallCount == 3 }
+            assertEquals(rustTopic, vm.uiState.value.selectedExploreTopic)
+            assertFalse(vm.uiState.value.isTrendingLoading)
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+
+            // Explicit retry bypasses TTL while keeping items visible
+            vm.retryTrending()
+            awaitIdle { repo.repoPagedCallCount == 4 }
+            assertFalse(vm.uiState.value.isTrendingLoading)
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
         } finally {
             testScope.cancel()
         }
@@ -558,6 +606,7 @@ private class FakeSearchRepository : LitHubRepository {
     var lastIssueQuery: String? = null
     var lastIssueSort: String? = null
     var failNextRepoPage: Boolean = false
+    var repoPagedCallCount: Int = 0
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
     override suspend fun getRepoForksPaged(
@@ -619,6 +668,7 @@ private class FakeSearchRepository : LitHubRepository {
         page: Int,
         perPage: Int,
     ): Result<PagedResult<RepoSummary>> {
+        repoPagedCallCount += 1
         lastRepoPagedQuery = query
         lastTrendingQuery = query
         lastTrendingSort = sort

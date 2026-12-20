@@ -322,6 +322,7 @@ class SearchViewModel private constructor(
     private val externalScope: CoroutineScope?,
     private val searchDebounceMs: Long,
     autoLoadDiscovery: Boolean,
+    private val nowMs: () -> Long,
 ) : ViewModel() {
 
     @Inject
@@ -330,6 +331,18 @@ class SearchViewModel private constructor(
         externalScope = null,
         searchDebounceMs = SEARCH_DEBOUNCE_MS,
         autoLoadDiscovery = false,
+        nowMs = System::currentTimeMillis,
+    )
+
+    private data class TrendingCacheKey(
+        val topicId: String?,
+        val sort: TrendingSortOption,
+    )
+
+    private data class TrendingCacheEntry(
+        val items: ImmutableList<RepoSummary>,
+        val pagination: ScopePaginationState,
+        val timestampMs: Long,
     )
 
     private val vmScope: CoroutineScope
@@ -348,6 +361,15 @@ class SearchViewModel private constructor(
     private var discoveryStarted: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
+    private val trendingCache = object : LinkedHashMap<TrendingCacheKey, TrendingCacheEntry>(
+        TRENDING_CACHE_MAX_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<TrendingCacheKey, TrendingCacheEntry>?,
+        ): Boolean = size > TRENDING_CACHE_MAX_ENTRIES
+    }
 
     init {
         observeSearchHistory()
@@ -716,7 +738,11 @@ class SearchViewModel private constructor(
     }
 
     fun retryTrending() {
-        loadTrendingRepos(_uiState.value.selectedExploreTopic, _uiState.value.trendingSort)
+        loadTrendingRepos(
+            topic = _uiState.value.selectedExploreTopic,
+            sort = _uiState.value.trendingSort,
+            forceRefresh = true,
+        )
     }
 
     fun loadNextPage() {
@@ -784,14 +810,23 @@ class SearchViewModel private constructor(
                     perPage = SEARCH_PAGE_SIZE,
                 ).getOrThrow()
                 _uiState.update { state ->
+                    val merged = mergeDistinctBy(state.trendingRepos, paged.items) { it.id }
+                    val updatedPagination = ScopePaginationState(
+                        currentPage = paged.page,
+                        hasNextPage = paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                    )
+                    val cacheKey = TrendingCacheKey(topic?.id, sort)
+                    val timestamp = trendingCache[cacheKey]?.timestampMs ?: nowMs()
+                    trendingCache[cacheKey] = TrendingCacheEntry(
+                        items = merged,
+                        pagination = updatedPagination,
+                        timestampMs = timestamp,
+                    )
                     state.copy(
-                        trendingRepos = mergeDistinctBy(state.trendingRepos, paged.items) { it.id },
-                        trendingPagination = ScopePaginationState(
-                            currentPage = paged.page,
-                            hasNextPage = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        ),
+                        trendingRepos = merged,
+                        trendingPagination = updatedPagination,
                     )
                 }
             } catch (e: CancellationException) {
@@ -812,16 +847,42 @@ class SearchViewModel private constructor(
     private fun loadTrendingRepos(
         topic: ExploreTopic? = _uiState.value.selectedExploreTopic,
         sort: TrendingSortOption = _uiState.value.trendingSort,
+        forceRefresh: Boolean = false,
     ) {
         trendingJob?.cancel()
         loadMoreTrendingJob?.cancel()
-        trendingJob = vmScope.launch {
+        val cacheKey = TrendingCacheKey(topicId = topic?.id, sort = sort)
+        val cached = trendingCache[cacheKey]
+        val keepExistingItems: Boolean
+        if (!forceRefresh && cached != null) {
+            val isFresh = (nowMs() - cached.timestampMs) < TRENDING_CACHE_TTL_MS
             _uiState.update {
                 it.copy(
-                    isTrendingLoading = true,
+                    trendingRepos = cached.items,
+                    isTrendingLoading = false,
                     trendingError = null,
-                    trendingPagination = ScopePaginationState(),
+                    trendingPagination = cached.pagination,
                 )
+            }
+            if (isFresh) return
+            keepExistingItems = true
+        } else {
+            keepExistingItems = forceRefresh && _uiState.value.trendingRepos.isNotEmpty()
+        }
+
+        trendingJob = vmScope.launch {
+            if (!keepExistingItems) {
+                _uiState.update {
+                    it.copy(
+                        isTrendingLoading = true,
+                        trendingError = null,
+                        trendingPagination = ScopePaginationState(),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(trendingError = null)
+                }
             }
             try {
                 val paged = repository.searchReposPaged(
@@ -830,26 +891,43 @@ class SearchViewModel private constructor(
                     page = 1,
                     perPage = SEARCH_PAGE_SIZE,
                 ).getOrThrow()
+                val items = paged.items.toImmutableList()
+                val pagination = ScopePaginationState(
+                    currentPage = paged.page,
+                    hasNextPage = paged.hasNextPage,
+                    isLoadingMore = false,
+                    loadMoreError = null,
+                )
+                trendingCache[cacheKey] = TrendingCacheEntry(
+                    items = items,
+                    pagination = pagination,
+                    timestampMs = nowMs(),
+                )
                 _uiState.update {
+                    if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
+                        return@update it
+                    }
                     it.copy(
-                        trendingRepos = paged.items.toImmutableList(),
+                        trendingRepos = items,
                         isTrendingLoading = false,
                         trendingError = null,
-                        trendingPagination = ScopePaginationState(
-                            currentPage = paged.page,
-                            hasNextPage = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        ),
+                        trendingPagination = pagination,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
+                    if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
+                        return@update it
+                    }
                     it.copy(
                         isTrendingLoading = false,
-                        trendingError = GitHubErrorFormatter.format(e),
+                        trendingError = if (keepExistingItems) {
+                            it.trendingError
+                        } else {
+                            GitHubErrorFormatter.format(e)
+                        },
                     )
                 }
             }
@@ -1149,17 +1227,21 @@ class SearchViewModel private constructor(
         const val MIN_HISTORY_QUERY_LENGTH = 2
         const val TRENDING_QUERY = "stars:>10000"
         const val FEATURED_TOPICS_QUERY = "is:featured"
+        const val TRENDING_CACHE_TTL_MS = 3 * 60 * 1000L
+        const val TRENDING_CACHE_MAX_ENTRIES = 24
 
         internal fun createForTest(
             repository: LitHubRepository,
             scope: CoroutineScope,
             searchDebounceMs: Long = 0L,
             autoLoadDiscovery: Boolean = true,
+            nowMs: () -> Long = System::currentTimeMillis,
         ): SearchViewModel = SearchViewModel(
             repository = repository,
             externalScope = scope,
             searchDebounceMs = searchDebounceMs,
             autoLoadDiscovery = autoLoadDiscovery,
+            nowMs = nowMs,
         )
     }
 }

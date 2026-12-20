@@ -41,6 +41,23 @@ class TtlLruCache<K : Any, V : Any>(
         }
     }
 
+    /** Snapshot of a cached entry including storage timestamp and TTL freshness. */
+    data class CachedValue<V>(
+        val value: V,
+        val storedAtMs: Long,
+        val isFresh: Boolean,
+    )
+
+    /** Returns the cached value with timestamp and freshness if present, otherwise null. */
+    fun getSnapshot(key: K): CachedValue<V>? = synchronized(lock) {
+        val entry = map[key] ?: return null
+        CachedValue(
+            value = entry.value,
+            storedAtMs = entry.storedAtMs,
+            isFresh = clock() - entry.storedAtMs <= ttlMs,
+        )
+    }
+
     /** Returns the cached value regardless of TTL (used for stale-while-revalidate / offline fallback). */
     fun getStale(key: K): V? = synchronized(lock) {
         map[key]?.value

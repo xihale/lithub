@@ -130,11 +130,17 @@ class RepoDiscussionsViewModel @Inject constructor(
     private val repository: LitHubRepository,
 ) : ViewModel() {
 
+    private data class DiscussionsCacheEntry(
+        val items: ImmutableList<DiscussionSummary>,
+        val timestampMs: Long,
+    )
+
     private val _uiState = MutableStateFlow(RepoDiscussionsUiState())
     val uiState: StateFlow<RepoDiscussionsUiState> = _uiState.asStateFlow()
 
     private var listJob: Job? = null
     private var detailJob: Job? = null
+    private val discussionsByCategoryCache = mutableMapOf<String?, DiscussionsCacheEntry>()
 
     fun bind(owner: String, repo: String) {
         val current = _uiState.value
@@ -143,6 +149,7 @@ class RepoDiscussionsViewModel @Inject constructor(
         }
         listJob?.cancel()
         detailJob?.cancel()
+        discussionsByCategoryCache.clear()
         _uiState.value = RepoDiscussionsUiState(
             owner = owner,
             repo = repo,
@@ -154,6 +161,7 @@ class RepoDiscussionsViewModel @Inject constructor(
     fun refreshList() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
+        discussionsByCategoryCache.remove(state.selectedCategoryId)
         loadCategoriesAndDiscussions(
             owner = state.owner,
             repo = state.repo,
@@ -164,26 +172,71 @@ class RepoDiscussionsViewModel @Inject constructor(
     fun selectCategory(categoryId: String?) {
         val state = _uiState.value
         if (state.selectedCategoryId == categoryId && state.listError == null) return
+        listJob?.cancel()
+        val cached = discussionsByCategoryCache[categoryId]
+        if (cached != null) {
+            val isFresh = (System.currentTimeMillis() - cached.timestampMs) < DISCUSSIONS_CACHE_TTL_MS
+            _uiState.update {
+                it.copy(
+                    selectedCategoryId = categoryId,
+                    discussions = cached.items,
+                    isLoadingList = false,
+                    hasLoaded = true,
+                    listError = null,
+                    actionBannerError = null,
+                )
+            }
+            if (!isFresh) {
+                fetchCategoryDiscussions(
+                    owner = state.owner,
+                    repo = state.repo,
+                    categoryId = categoryId,
+                    keepExistingItems = true,
+                )
+            }
+            return
+        }
         _uiState.update {
             it.copy(
                 selectedCategoryId = categoryId,
+                discussions = persistentListOf(),
                 isLoadingList = true,
                 listError = null,
                 actionBannerError = null,
             )
         }
-        listJob?.cancel()
+        fetchCategoryDiscussions(
+            owner = state.owner,
+            repo = state.repo,
+            categoryId = categoryId,
+            keepExistingItems = false,
+        )
+    }
+
+    private fun fetchCategoryDiscussions(
+        owner: String,
+        repo: String,
+        categoryId: String?,
+        keepExistingItems: Boolean,
+    ) {
         listJob = viewModelScope.launch {
             repository.getRepoDiscussions(
-                owner = state.owner,
-                repo = state.repo,
+                owner = owner,
+                repo = repo,
                 categoryId = categoryId,
             ).fold(
                 onSuccess = { items ->
+                    val immutableItems = items.toImmutableList()
+                    discussionsByCategoryCache[categoryId] = DiscussionsCacheEntry(
+                        items = immutableItems,
+                        timestampMs = System.currentTimeMillis(),
+                    )
                     _uiState.update {
-                        if (it.owner != state.owner || it.repo != state.repo) return@update it
+                        if (it.owner != owner || it.repo != repo || it.selectedCategoryId != categoryId) {
+                            return@update it
+                        }
                         it.copy(
-                            discussions = items.toImmutableList(),
+                            discussions = immutableItems,
                             isLoadingList = false,
                             hasLoaded = true,
                             listError = null,
@@ -192,9 +245,16 @@ class RepoDiscussionsViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     _uiState.update {
+                        if (it.owner != owner || it.repo != repo || it.selectedCategoryId != categoryId) {
+                            return@update it
+                        }
                         it.copy(
                             isLoadingList = false,
-                            listError = formatDiscussionError(error, "load discussions").first,
+                            listError = if (keepExistingItems) {
+                                it.listError
+                            } else {
+                                formatDiscussionError(error, "load discussions").first
+                            },
                         )
                     }
                 },
@@ -288,6 +348,8 @@ class RepoDiscussionsViewModel @Inject constructor(
                 body = cleanBody,
             ).fold(
                 onSuccess = { created ->
+                    discussionsByCategoryCache.remove(null)
+                    discussionsByCategoryCache.remove(categoryId)
                     _uiState.update { current ->
                         current.copy(
                             isCreatingDiscussion = false,
@@ -426,11 +488,18 @@ class RepoDiscussionsViewModel @Inject constructor(
                 val resolvedCategories = categoriesResult.getOrElse { _uiState.value.categories }.toImmutableList()
                 discussionsResult.fold(
                     onSuccess = { items ->
+                        val immutableItems = items.toImmutableList()
+                        discussionsByCategoryCache[categoryId] = DiscussionsCacheEntry(
+                            items = immutableItems,
+                            timestampMs = System.currentTimeMillis(),
+                        )
                         _uiState.update {
-                            if (it.owner != owner || it.repo != repo) return@update it
+                            if (it.owner != owner || it.repo != repo || it.selectedCategoryId != categoryId) {
+                                return@update it
+                            }
                             it.copy(
                                 categories = resolvedCategories,
-                                discussions = items.toImmutableList(),
+                                discussions = immutableItems,
                                 isLoadingList = false,
                                 hasLoaded = true,
                                 listError = null,
@@ -464,9 +533,16 @@ class RepoDiscussionsViewModel @Inject constructor(
                 repo = repo,
                 categoryId = categoryId,
             ).onSuccess { items ->
+                val immutableItems = items.toImmutableList()
+                discussionsByCategoryCache[categoryId] = DiscussionsCacheEntry(
+                    items = immutableItems,
+                    timestampMs = System.currentTimeMillis(),
+                )
                 _uiState.update {
-                    if (it.owner != owner || it.repo != repo) return@update it
-                    it.copy(discussions = items.toImmutableList())
+                    if (it.owner != owner || it.repo != repo || it.selectedCategoryId != categoryId) {
+                        return@update it
+                    }
+                    it.copy(discussions = immutableItems)
                 }
             }
         }
@@ -499,6 +575,10 @@ class RepoDiscussionsViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    private companion object {
+        const val DISCUSSIONS_CACHE_TTL_MS = 2 * 60 * 1000L
     }
 }
 

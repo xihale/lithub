@@ -263,41 +263,42 @@ private fun TrackedWidgetConfigScreen(
             }
         }
 
-        if (selectedFilter != TrackedFilter.REVIEW_REQUESTED) {
-            WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TrackedItemKind.entries.forEach { kind ->
-                    val selected = kind == selectedKind
-                    Surface(
-                        onClick = { if (!isSaving) onKindSelected(kind) },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            LitHubTheme.extendedColors.cardSurface
+        val isReviewOnly = selectedFilter == TrackedFilter.REVIEW_REQUESTED
+        WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TrackedItemKind.entries.forEach { kind ->
+                val selected = kind == effectiveKind
+                val kindDisabled = isReviewOnly && kind != TrackedItemKind.PR
+                Surface(
+                    onClick = { onKindSelected(kind) },
+                    enabled = !isSaving && !kindDisabled,
+                    shape = RoundedCornerShape(999.dp),
+                    color = when {
+                        selected -> MaterialTheme.colorScheme.primaryContainer
+                        kindDisabled -> LitHubTheme.extendedColors.cardSurface.copy(alpha = 0.5f)
+                        else -> LitHubTheme.extendedColors.cardSurface
+                    },
+                    border = null,
+                ) {
+                    Text(
+                        text = when (kind) {
+                            TrackedItemKind.ALL -> stringResource(R.string.widget_tracked_kind_all)
+                            TrackedItemKind.PR -> stringResource(R.string.widget_tracked_kind_pr)
+                            TrackedItemKind.ISSUE -> stringResource(R.string.widget_tracked_kind_issue)
                         },
-                        border = null,
-                    ) {
-                        Text(
-                            text = when (kind) {
-                                TrackedItemKind.ALL -> stringResource(R.string.widget_tracked_kind_all)
-                                TrackedItemKind.PR -> stringResource(R.string.widget_tracked_kind_pr)
-                                TrackedItemKind.ISSUE -> stringResource(R.string.widget_tracked_kind_issue)
-                            },
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = when {
+                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            kindDisabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
