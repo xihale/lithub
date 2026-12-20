@@ -117,7 +117,11 @@ class GitHubIpOptimizer @Inject constructor(
                 MANAGED_HOSTS.map { spec ->
                     async {
                         spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
-                            .filter { GitHubAccelerationPolicy.isIpLiteral(it) && !it.contains(':') }
+                            .filter {
+                                GitHubAccelerationPolicy.isIpLiteral(it) &&
+                                    !it.contains(':') &&
+                                    !GitHubAccelerationPolicy.isBogonIpv4(it)
+                            }
                     }
                 }.awaitAll().toMap()
             }
@@ -260,7 +264,7 @@ class GitHubIpOptimizer @Inject constructor(
         hosts520[host]?.let { merged.add(it) }
         val metaKey = when (host) {
             "api.github.com" -> "api"
-            "github.com" -> "web"
+            "github.com", "gist.github.com" -> "web"
             else -> null
         }
         if (metaKey != null) {
@@ -270,13 +274,17 @@ class GitHubIpOptimizer @Inject constructor(
             val prioritized = when (host) {
                 "api.github.com" -> listOf("20.205.243.168", "20.27.177.116", "20.200.245.245", "20.29.134.17")
                 "github.com" -> listOf("20.6.7.17", "20.200.245.247", "20.205.243.166", "20.27.177.113")
+                "gist.github.com" -> listOf("20.6.7.17", "20.27.177.113", "20.205.243.166")
                 else -> emptyList()
             }
             merged.addAll(prioritized)
             merged.addAll(metaList)
         }
-        return merged.filter { GitHubAccelerationPolicy.isIpLiteral(it) && !it.contains(':') }
-            .take(MAX_CORE_CANDIDATES)
+        return merged.filter {
+            GitHubAccelerationPolicy.isIpLiteral(it) &&
+                !it.contains(':') &&
+                !GitHubAccelerationPolicy.isBogonIpv4(it)
+        }.take(MAX_CORE_CANDIDATES)
     }
 
     private suspend fun probeCandidateSet(
@@ -406,7 +414,7 @@ class GitHubIpOptimizer @Inject constructor(
         val startNanos = System.nanoTime()
         return runCatching {
             client.newCall(request).execute().use { response ->
-                if (response.code in 100..499) {
+                if (response.code in 100..499 && response.code != 400) {
                     ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(1L)
                 } else {
                     null

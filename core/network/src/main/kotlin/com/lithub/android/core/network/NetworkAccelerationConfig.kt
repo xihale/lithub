@@ -43,10 +43,13 @@ object GitHubAccelerationPolicy {
     private val EMPTY_SNI_EXACT_HOSTS = setOf(
         "github.com",
         "api.github.com",
-        "uploads.github.com",
         "codeload.github.com",
-        "gist.github.com",
     )
+
+    // gist.github.com is SNI-reset on China networks, while EmptySNI returns a cert covering only
+    // github.com/www.github.com; sending api.github.com as SNI yields the *.github.com wildcard
+    // cert that strictly validates against gist.github.com.
+    private const val GIST_DISGUISED_SNI_HOST = "api.github.com"
 
     private const val GITHUB_USER_CONTENT_SUFFIX = ".githubusercontent.com"
 
@@ -62,6 +65,25 @@ object GitHubAccelerationPolicy {
             part.isNotEmpty() && part.length <= 3 && part.all { it.isDigit() } &&
                 (part.toIntOrNull() in 0..255)
         }
+    }
+
+    /**
+     * Returns true for non-routable/reserved IPv4 literals (e.g. GFW-poisoned Class E addresses
+     * like `243.185.187.39` returned by domestic DoH for `gist.github.com`).
+     */
+    fun isBogonIpv4(ip: String): Boolean {
+        val h = normalizeHost(ip)
+        if (h.isEmpty() || h.contains(':')) return false
+        val parts = h.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        val (a, b) = parts
+        return a == 0 ||
+            a == 10 ||
+            a == 127 ||
+            (a == 169 && b == 254) ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 168) ||
+            a >= 224
     }
 
     /**
@@ -81,6 +103,7 @@ object GitHubAccelerationPolicy {
         val normalized = normalizeHost(host)
         if (normalized.isEmpty() || isIpLiteral(normalized)) return SniStrategy.Normal
         return when {
+            normalized == "gist.github.com" -> SniStrategy.DisguisedSni(GIST_DISGUISED_SNI_HOST)
             normalized in EMPTY_SNI_EXACT_HOSTS -> SniStrategy.EmptySni
             normalized.endsWith(GITHUB_USER_CONTENT_SUFFIX) -> SniStrategy.EmptySni
             else -> SniStrategy.Normal

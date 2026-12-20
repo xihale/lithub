@@ -55,9 +55,21 @@ class NetworkAccelerationTest {
         assertEquals(SniStrategy.EmptySni, GitHubAccelerationPolicy.sniStrategyFor("raw.githubusercontent.com"))
         assertEquals(SniStrategy.EmptySni, GitHubAccelerationPolicy.sniStrategyFor("avatars.githubusercontent.com"))
 
+        // uploads serves *.githubusercontent.com under EmptySni, so it must use Normal SNI.
+        assertEquals(SniStrategy.Normal, GitHubAccelerationPolicy.sniStrategyFor("uploads.github.com"))
+        // gist gets SNI-reset on China networks and serves github.com-only cert under EmptySni;
+        // disguising SNI as api.github.com yields *.github.com with strict hostname validation.
+        assertEquals(
+            SniStrategy.DisguisedSni("api.github.com"),
+            GitHubAccelerationPolicy.sniStrategyFor("gist.github.com"),
+        )
         // githubassets uses a distinct cert; GHES hosts must keep normal SNI
         assertEquals(SniStrategy.Normal, GitHubAccelerationPolicy.sniStrategyFor("github.githubassets.com"))
         assertEquals(SniStrategy.Normal, GitHubAccelerationPolicy.sniStrategyFor("github.corp.internal"))
+
+        assertTrue(GitHubAccelerationPolicy.isBogonIpv4("243.185.187.39"))
+        assertTrue(GitHubAccelerationPolicy.isBogonIpv4("127.0.0.1"))
+        assertFalse(GitHubAccelerationPolicy.isBogonIpv4("20.205.243.166"))
     }
 
     @Test
