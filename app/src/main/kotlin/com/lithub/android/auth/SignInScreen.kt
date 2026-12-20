@@ -216,7 +216,7 @@ fun SignInScreen(
                     contentKey = { state ->
                         when (state) {
                             is AuthState.AwaitingDeviceApproval -> "device"
-                            AuthState.RequestingCode, AuthState.SigningIn -> "loading"
+                            AuthState.RequestingCode, AuthState.SigningIn, is AuthState.SignedIn -> "loading"
                             else -> "idle"
                         }
                     },
@@ -238,7 +238,7 @@ fun SignInScreen(
                             )
                         }
 
-                        AuthState.RequestingCode, AuthState.SigningIn -> {
+                        AuthState.RequestingCode, AuthState.SigningIn, is AuthState.SignedIn -> {
                             val label = if (authState == AuthState.RequestingCode) {
                                 "Connecting…"
                             } else {
@@ -267,7 +267,6 @@ fun SignInScreen(
 
                         AuthState.SignedOut,
                         AuthState.Restoring,
-                        is AuthState.SignedIn,
                         is AuthState.Error,
                         -> {
                             Column(
