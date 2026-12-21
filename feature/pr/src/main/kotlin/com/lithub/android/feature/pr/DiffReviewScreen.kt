@@ -44,6 +44,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -81,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,6 +109,7 @@ import com.lithub.android.core.designsystem.component.rememberZenScrollChromeSta
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -527,20 +532,11 @@ private fun DiffStickyHeader(
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
     val colorSpec = LitHubMotion.ColorSpec
-    val viewedContainerColor by animateColorAsState(
-        targetValue = if (isViewed) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            extended.subtlePill
-        },
-        animationSpec = colorSpec,
-        label = "viewedPillBg",
-    )
     val viewedIconTint by animateColorAsState(
         targetValue = if (isViewed) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            extended.textTertiary
         },
         animationSpec = colorSpec,
         label = "viewedPillIcon",
@@ -549,25 +545,16 @@ private fun DiffStickyHeader(
         targetValue = if (isViewed) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.onSurface
+            MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = colorSpec,
         label = "viewedPillText",
-    )
-    val wrapContainerColor by animateColorAsState(
-        targetValue = if (wrapLines) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            extended.subtlePill
-        },
-        animationSpec = colorSpec,
-        label = "wrapPillBg",
     )
     val wrapContentColor by animateColorAsState(
         targetValue = if (wrapLines) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            extended.textTertiary
         },
         animationSpec = colorSpec,
         label = "wrapPillContent",
@@ -660,188 +647,144 @@ private fun DiffStickyHeader(
                     }
                 }
 
-                // Interactive Viewed checkbox pill with 48dp minimum touch target
-                Box(
+                // Quiet borderless Viewed toggle matching Issue top bar chrome
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 40.dp)
+                        .clip(LitHubControlShape)
                         .clickable(
                             role = Role.Checkbox,
                             onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
                             onClick = onToggleViewed,
-                        ),
-                    contentAlignment = Alignment.Center,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Surface(
-                        shape = LitHubControlShape,
-                        color = viewedContainerColor,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (isViewed) {
-                                    LitHubIcons.CheckCircle
-                                } else {
-                                    LitHubIcons.RadioButtonUnchecked
-                                },
-                                contentDescription = null,
-                                tint = viewedIconTint,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Viewed",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = viewedTextColor,
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = if (isViewed) {
+                            LitHubIcons.CheckCircle
+                        } else {
+                            LitHubIcons.RadioButtonUnchecked
+                        },
+                        contentDescription = null,
+                        tint = viewedIconTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Viewed",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = viewedTextColor,
+                    )
                 }
             }
 
-            // Connected segmented toggle (Unified | Split) + Wrap toggle
+            // Quiet hairline-separated tab strip matching Write / Preview editor chrome
             AnimatedVisibility(
                 visible = !compactMode,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Surface(
-                    shape = LitHubControlShape,
-                    color = extended.subtlePill,
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        DiffViewMode.entries.forEach { mode ->
-                            val selected = diffMode == mode
-                            val segmentBg by animateColorAsState(
-                                targetValue = if (selected) extended.cardSurface else Color.Transparent,
-                                animationSpec = colorSpec,
-                                label = "diffModeBg_${mode.name}",
-                            )
-                            val segmentTextColor by animateColorAsState(
-                                targetValue = if (selected) {
-                                    MaterialTheme.colorScheme.onSurface
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DiffViewMode.entries.forEach { mode ->
+                                val selected = diffMode == mode
+                                val segmentTextColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        extended.textTertiary
+                                    },
+                                    animationSpec = colorSpec,
+                                    label = "diffModeText_${mode.name}",
+                                )
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = segmentTextColor,
+                                    modifier = Modifier
+                                        .clip(LitHubControlShape)
+                                        .clickable(role = Role.Tab) { onSelectDiffMode(mode) }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val rangeContentColor by animateColorAsState(
+                                targetValue = if (isSelectingRange) {
+                                    MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    extended.textTertiary
                                 },
                                 animationSpec = colorSpec,
-                                label = "diffModeText_${mode.name}",
+                                label = "rangePillContent",
                             )
-                            Surface(
-                                onClick = { onSelectDiffMode(mode) },
-                                shape = LitHubControlShape,
-                                color = segmentBg,
-                                shadowElevation = 0.dp,
-                                modifier = Modifier.heightIn(min = 34.dp),
+                            Row(
+                                modifier = Modifier
+                                    .clip(LitHubControlShape)
+                                    .clickable(onClick = onToggleRangeSelect)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = segmentTextColor,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = LitHubIcons.AddComment,
+                                    contentDescription = "Select line range",
+                                    tint = rangeContentColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Range",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = rangeContentColor,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(LitHubControlShape)
+                                    .clickable(onClick = onToggleWrap)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.WrapText,
+                                    contentDescription = "Toggle line wrap",
+                                    tint = wrapContentColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Wrap",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = wrapContentColor,
+                                )
                             }
                         }
                     }
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val rangeContainerColor by animateColorAsState(
-                        targetValue = if (isSelectingRange) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            extended.subtlePill
-                        },
-                        animationSpec = colorSpec,
-                        label = "rangePillBg",
-                    )
-                    val rangeContentColor by animateColorAsState(
-                        targetValue = if (isSelectingRange) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = colorSpec,
-                        label = "rangePillContent",
-                    )
-                    Surface(
-                        onClick = onToggleRangeSelect,
-                        shape = LitHubControlShape,
-                        color = rangeContainerColor,
-                        modifier = Modifier.heightIn(min = 34.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.AddComment,
-                                contentDescription = "Select line range",
-                                tint = rangeContentColor,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = "Range",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = rangeContentColor,
-                            )
-                        }
-                    }
-
-                    // Wrap toggle button
-                    Surface(
-                        onClick = onToggleWrap,
-                        shape = LitHubControlShape,
-                        color = wrapContainerColor,
-                        modifier = Modifier.heightIn(min = 34.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.WrapText,
-                                contentDescription = "Toggle line wrap",
-                                tint = wrapContentColor,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = "Wrap",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = wrapContentColor,
-                            )
-                        }
-                    }
-                }
-            }
             }
 
             if (isSelectingRange) {
@@ -1143,17 +1086,17 @@ private fun DiffHunkCard(
             .fillMaxWidth()
             .background(extended.codeWell),
     ) {
-        // Hunk header in subtle primaryContainer strip
+        // Quiet hunk header using subtle tonal lift instead of divider lines
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                .background(extended.surfaceInset.copy(alpha = 0.55f))
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
             Text(
                 text = hunk.header,
                 style = LitHubMonoMetaTextStyle,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = extended.textTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1612,7 +1555,7 @@ private fun ReviewThreadCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extended.cardSurface),
+            .background(extended.codeWell),
     ) {
         // Thread status bar (line range / Outdated / Resolved)
         Row(
@@ -1702,7 +1645,7 @@ private fun ReviewThreadCard(
                     Button(
                         onClick = onSubmitReply,
                         enabled = replyDraft.isNotBlank() && !isSubmittingReply,
-                        shape = CircleShape,
+                        shape = LitHubControlShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1816,7 +1759,7 @@ private fun ReviewThreadCommentRow(
             )
             Text(
                 text = authorLogin,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1827,7 +1770,7 @@ private fun ReviewThreadCommentRow(
             if (relativeTime.isNotBlank()) {
                 Text(
                     text = "· $relativeTime",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                     maxLines = 1,
                 )
@@ -1871,7 +1814,7 @@ private fun InlineCommentComposerCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extended.cardSurface),
+            .background(extended.codeWell),
     ) {
         Column(
             modifier = Modifier
@@ -1911,7 +1854,7 @@ private fun InlineCommentComposerCard(
                     onClick = onInsertSuggestion,
                     enabled = !isSubmitting,
                     shape = LitHubControlShape,
-                    color = extended.emeraldContainer.copy(alpha = 0.65f),
+                    color = extended.emeraldContainer.copy(alpha = 0.45f),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1990,7 +1933,7 @@ private fun InlineCommentComposerCard(
                 Button(
                     onClick = onSubmit,
                     enabled = draft.isNotBlank() && !isSubmitting,
-                    shape = CircleShape,
+                    shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -2026,7 +1969,7 @@ private fun DiffReviewFloatingDock(
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = extended.cardSurface,
+        color = extended.codeWell,
     ) {
         Column(
             modifier = Modifier
@@ -2036,53 +1979,91 @@ private fun DiffReviewFloatingDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .height(52.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    DockCompactIconLabelButton(
-                        icon = LitHubIcons.ArrowBack,
-                        label = "Prev",
-                        enabled = canGoPrev,
+                    IconButton(
                         onClick = onPrevClick,
-                    )
-                    DockCompactIconLabelButton(
-                        icon = LitHubIcons.Folder,
-                        label = "Files",
-                        enabled = true,
-                        onClick = onFilesClick,
-                    )
-                    DockCompactIconLabelButton(
-                        icon = LitHubIcons.ArrowForward,
-                        label = "Next",
-                        enabled = canGoNext,
+                        enabled = canGoPrev,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Previous file",
+                            tint = if (canGoPrev) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary.copy(alpha = 0.4f)
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(LitHubControlShape)
+                            .clickable(role = Role.Button, onClick = onFilesClick)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Files",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                    IconButton(
                         onClick = onNextClick,
-                    )
+                        enabled = canGoNext,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowForward,
+                            contentDescription = "Next file",
+                            tint = if (canGoNext) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary.copy(alpha = 0.4f)
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
-                Button(
-                    onClick = onReviewClick,
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier.height(38.dp),
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(LitHubControlShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .clickable(role = Role.Button, onClick = onReviewClick)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.CheckCircle,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Review",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
                 }
@@ -2314,7 +2295,7 @@ private fun FileTreeBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubmitReviewBottomSheet(
     viewedCount: Int,
@@ -2328,6 +2309,7 @@ private fun SubmitReviewBottomSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val submitContainerColor by animateColorAsState(
         targetValue = when (selectedOption) {
             DiffReviewSubmitOption.APPROVE -> extended.emerald
@@ -2337,11 +2319,22 @@ private fun SubmitReviewBottomSheet(
         animationSpec = colorSpec,
         label = "submitReviewContainerColor",
     )
-    val submitContentColor = MaterialTheme.colorScheme.onPrimary
 
-    LitHubAlertDialog(
+    LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header: title + quiet viewed count
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2349,103 +2342,159 @@ private fun SubmitReviewBottomSheet(
             ) {
                 Text(
                     text = "Submit review",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                FlatStatusTag(
-                    label = "$viewedCount/$totalFiles viewed",
-                    tone = LitHubStatusTone.NEUTRAL,
+                Text(
+                    text = "$viewedCount/$totalFiles viewed",
+                    style = LitHubMetaTextStyle.tabularNumbers(),
+                    color = extended.textTertiary,
                 )
             }
-        },
-        text = {
-            Column(
+
+            // Roomy borderless tonal summary input
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .defaultMinSize(minHeight = 104.dp)
+                    .clip(LitHubControlShape)
+                    .background(extended.surfaceInset)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Surface(
-                    shape = LitHubControlShape,
-                    color = extended.subtlePill,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                if (summaryDraft.isEmpty()) {
+                    Text(
+                        text = "Write a summary comment for the author…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.textTertiary,
+                    )
+                }
+                BasicTextField(
+                    value = summaryDraft,
+                    onValueChange = onSummaryChange,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 80.dp),
+                )
+            }
+
+            // Clean vertical decision options (no cramped 3-column pill box)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DiffReviewSubmitOption.entries.forEach { option ->
+                    val selected = option == selectedOption
+                    val (icon, tint, subtitle) = when (option) {
+                        DiffReviewSubmitOption.COMMENT -> Triple(
+                            LitHubIcons.ChatBubbleOutline,
+                            MaterialTheme.colorScheme.primary,
+                            "General feedback without explicit approval",
+                        )
+                        DiffReviewSubmitOption.APPROVE -> Triple(
+                            LitHubIcons.CheckCircle,
+                            extended.emerald,
+                            "Approve merging these changes",
+                        )
+                        DiffReviewSubmitOption.REQUEST_CHANGES -> Triple(
+                            LitHubIcons.ErrorOutline,
+                            extended.amber,
+                            "Feedback that must be addressed before merging",
+                        )
+                    }
+                    val rowBg by animateColorAsState(
+                        targetValue = if (selected) tint.copy(alpha = 0.12f) else Color.Transparent,
+                        animationSpec = colorSpec,
+                        label = "reviewOptionRowBg_${option.name}",
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            .clip(LitHubControlShape)
+                            .background(rowBg)
+                            .clickable(role = Role.RadioButton) { onSelectOption(option) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        DiffReviewSubmitOption.entries.forEach { option ->
-                            val selected = option == selectedOption
-                            val segmentBg by animateColorAsState(
-                                targetValue = if (selected) extended.cardSurface else Color.Transparent,
-                                animationSpec = colorSpec,
-                                label = "reviewOptionBg_${option.name}",
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) tint else extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            val segmentTextColor by animateColorAsState(
-                                targetValue = if (selected) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                animationSpec = colorSpec,
-                                label = "reviewOptionText_${option.name}",
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Surface(
-                                onClick = { onSelectOption(option) },
-                                shape = LitHubControlShape,
-                                color = segmentBg,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 40.dp)
-                                        .padding(horizontal = 6.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = segmentTextColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
                         }
+                        Icon(
+                            imageVector = if (selected) {
+                                LitHubIcons.CheckCircle
+                            } else {
+                                LitHubIcons.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = if (selected) tint else extended.textTertiary.copy(alpha = 0.5f),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
+            }
 
-                LitHubCommentTextArea(
-                    value = summaryDraft,
-                    onValueChange = onSummaryChange,
-                    placeholder = "Optional summary note for the author…",
-                    minLines = 3,
-                    maxLines = 5,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSubmit,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = submitContainerColor,
-                    contentColor = submitContentColor,
-                ),
+            // Action row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Submit review")
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Cancel",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onSubmit,
+                    shape = LitHubControlShape,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = submitContainerColor,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = when (selectedOption) {
+                            DiffReviewSubmitOption.APPROVE -> "Approve"
+                            DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
+                            DiffReviewSubmitOption.COMMENT -> "Submit comment"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -2459,16 +2508,16 @@ private fun DiffStatusBadge(status: String) {
     }
     Box(
         modifier = Modifier
-            .size(18.dp)
+            .size(16.dp)
             .clip(LitHubControlShape)
-            .background(bgColor),
+            .background(bgColor.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = letter,
             style = LitHubMonoMetaTextStyle.copy(
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
             ),
             color = fgColor,
             maxLines = 1,

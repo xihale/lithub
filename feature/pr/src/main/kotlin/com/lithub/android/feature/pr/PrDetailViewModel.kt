@@ -103,6 +103,9 @@ data class PrDetailUiState(
     val currentUserLogin: String? = null,
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
+    val isPostingComment: Boolean = false,
+    val commentFocusRequestId: Int = 0,
+    val commentCursorToStartId: Int = 0,
     val replyToAuthor: String? = null,
     val isMergeSheetOpen: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
@@ -189,6 +192,9 @@ private data class PrLocalOverrides(
     val deletedCommentIds: Set<Long> = emptySet(),
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
+    val isPostingComment: Boolean = false,
+    val commentFocusRequestId: Int = 0,
+    val commentCursorToStartId: Int = 0,
     val replyToAuthor: String? = null,
     val isMergeSheetOpen: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
@@ -325,6 +331,9 @@ class PrDetailViewModel @Inject constructor(
             currentUserLogin = currentLogin,
             isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
+            isPostingComment = local.isPostingComment,
+            commentFocusRequestId = local.commentFocusRequestId,
+            commentCursorToStartId = local.commentCursorToStartId,
             replyToAuthor = local.replyToAuthor,
             isMergeSheetOpen = local.isMergeSheetOpen,
             selectedMergeMethod = local.selectedMergeMethod,
@@ -776,13 +785,14 @@ class PrDetailViewModel @Inject constructor(
         if (quote.isEmpty()) return
         localState.update { state ->
             val nextDraft = if (state.commentDraft.isBlank()) {
-                quote
+                "\n\n$quote"
             } else {
                 "${state.commentDraft.trimEnd()}\n\n$quote"
             }
             state.copy(
-                isCommentSheetOpen = true,
                 commentDraft = nextDraft,
+                commentCursorToStartId = state.commentCursorToStartId + 1,
+                commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
     }
@@ -1230,9 +1240,9 @@ class PrDetailViewModel @Inject constructor(
                 state.commentDraft
             }
             state.copy(
-                isCommentSheetOpen = true,
                 replyToAuthor = replyTo,
                 commentDraft = initialDraft,
+                commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
     }
@@ -1251,14 +1261,16 @@ class PrDetailViewModel @Inject constructor(
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
         val body = localState.value.commentDraft.trim()
-        if (body.isEmpty()) return
+        if (body.isEmpty() || localState.value.isPostingComment) return
 
+        localState.update { it.copy(isPostingComment = true) }
         viewModelScope.launch {
             repository.postPullRequestComment(repoName, number, body)
                 .onSuccess {
                     localState.update {
                         it.copy(
                             isCommentSheetOpen = false,
+                            isPostingComment = false,
                             commentDraft = "",
                             replyToAuthor = null,
                             snackbarMessage = "Comment posted to #$number",
@@ -1269,6 +1281,7 @@ class PrDetailViewModel @Inject constructor(
                 .onFailure { error ->
                     localState.update {
                         it.copy(
+                            isPostingComment = false,
                             snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }

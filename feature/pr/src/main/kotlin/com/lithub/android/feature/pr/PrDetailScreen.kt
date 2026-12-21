@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -102,12 +103,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -164,8 +167,10 @@ fun PrDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
+    val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    var isCommentFullscreen by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
     var timelineEventsExpanded by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
     val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
@@ -173,7 +178,18 @@ fun PrDetailScreen(
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
     val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
-    val hideBottomChrome = hideTopChrome
+    val isAtBottom by remember(listState) {
+        androidx.compose.runtime.derivedStateOf { !listState.canScrollForward }
+    }
+    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
+        uiState.commentDraft.isBlank() &&
+        (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
+
+    LaunchedEffect(uiState.commentFocusRequestId) {
+        if (uiState.commentFocusRequestId > 0) {
+            runCatching { commentFocusRequester.requestFocus() }
+        }
+    }
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
@@ -270,6 +286,10 @@ fun PrDetailScreen(
                 if (dockPr != null) {
                     val isOpen = uiState.effectivePrState == PrState.OPEN
                     PrActionFloatingDock(
+                        draft = uiState.commentDraft,
+                        isPosting = uiState.isPostingComment,
+                        focusRequester = commentFocusRequester,
+                        cursorToStartRequestId = uiState.commentCursorToStartId,
                         additions = dockPr.additions,
                         deletions = dockPr.deletions,
                         changedFilesCount = dockPr.changedFilesCount,
@@ -277,7 +297,9 @@ fun PrDetailScreen(
                         viewerCanReview = dockPr.viewerCanReview && isOpen,
                         isViewerAuthor = dockPr.isViewerAuthor,
                         reviewDecision = uiState.reviewDecision,
-                        onCommentClick = { viewModel.openCommentSheet() },
+                        onDraftChange = viewModel::updateCommentDraft,
+                        onExpand = { isCommentFullscreen = true },
+                        onSend = viewModel::submitComment,
                         onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
                         onReviewAction = viewModel::performReviewAction,
                         onOpenMergeSheet = viewModel::openMergeSheet,
@@ -563,6 +585,7 @@ fun PrDetailScreen(
                                         }
                                         TimelineCommentCard(
                                             comment = effectiveComment,
+                                            prAuthor = loadedPr.authorLogin,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
@@ -633,6 +656,7 @@ fun PrDetailScreen(
                                         }
                                         TimelineCommentCard(
                                             comment = comment,
+                                            prAuthor = loadedPr.authorLogin,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
@@ -664,6 +688,7 @@ fun PrDetailScreen(
                                     }
                                     TimelineCommentCard(
                                         comment = comment,
+                                        prAuthor = loadedPr.authorLogin,
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
@@ -715,6 +740,27 @@ fun PrDetailScreen(
             onDismiss = viewModel::dismissCheckRunDetail,
         )
     }
+    }
+
+    if (isCommentFullscreen) {
+        LitHubPredictiveBackContainer(
+            enabled = true,
+            onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            CommentFullscreenComposer(
+                subtitle = "$effectiveRepo#$effectiveNumber",
+                draft = uiState.commentDraft,
+                isPosting = uiState.isPostingComment,
+                cursorToStartRequestId = uiState.commentCursorToStartId,
+                onDraftChange = viewModel::updateCommentDraft,
+                onCollapse = { isCommentFullscreen = false },
+                onSend = {
+                    viewModel.submitComment()
+                    isCommentFullscreen = false
+                },
+            )
+        }
     }
 
     if (uiState.isCommentSheetOpen) {
@@ -828,6 +874,8 @@ internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when 
     "marked_as_duplicate",
     "unmarked_as_duplicate",
     "transferred",
+    "review_dismissed",
+    "comment_deleted",
     "convert_to_draft",
     "ready_for_review",
     -> true
@@ -1161,50 +1209,84 @@ private fun PrHeaderBlock(
                         modifier = Modifier.height(24.dp),
                     )
                 }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
-                    pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+                Row(
+                    modifier = Modifier
+                        .clip(LitHubControlShape)
+                        .clickable { onUserClick(pr.authorLogin) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val prAvatarUrl = remember(pr.authorLogin, pr.authorAvatarUrl) {
+                        pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+                    }
+                    LitHubAvatar(
+                        avatarUrl = prAvatarUrl,
+                        fallbackName = pr.authorLogin,
+                        size = 20.dp,
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                append(pr.authorLogin)
+                            }
+                            if (pr.authorRole.isNotBlank()) {
+                                withStyle(SpanStyle(color = extended.textTertiary)) {
+                                    append(" (${pr.authorRole})")
+                                }
+                            }
+                            withStyle(SpanStyle(color = extended.textTertiary)) {
+                                append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
+                            }
+                        },
+                        style = LitHubMetaTextStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                LitHubAvatar(
-                    avatarUrl = prAvatarUrl,
-                    fallbackName = pr.authorLogin,
-                    size = 22.dp,
-                    onClick = { onUserClick(pr.authorLogin) },
-                )
+            }
+
+            if (effectiveState == PrState.MERGED && (!pr.mergedBy.isNullOrBlank() || !pr.mergedAt.isNullOrBlank())) {
+                val mergedSummary = buildString {
+                    append("Merged")
+                    if (!pr.mergedBy.isNullOrBlank()) append(" by ${pr.mergedBy}")
+                    if (!pr.mergedAt.isNullOrBlank()) append(" ${pr.mergedAt}")
+                }
                 Text(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        ) {
-                            append(pr.authorLogin)
-                        }
-                        withStyle(SpanStyle(color = extended.textTertiary)) {
-                            append(if (relativeCreatedAt.isNotBlank()) " opened $relativeCreatedAt" else " opened")
-                        }
-                    },
+                    text = mergedSummary,
                     style = LitHubMetaTextStyle,
-                    modifier = Modifier.clickable { onUserClick(pr.authorLogin) },
+                    color = extended.purple,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (effectiveState == PrState.OPEN && pr.autoMergeEnabled) {
+                Text(
+                    text = "Auto-merge enabled",
+                    style = LitHubMetaTextStyle,
+                    color = extended.emerald,
+                    maxLines = 1,
                 )
             }
 
-            TriageMetadataSection(
-                labels = pr.labels,
-                assignees = pr.assignees,
-                milestone = pr.milestone,
-                reviewers = pr.requestedReviewers,
-                showReviewers = true,
-                canTriage = canTriage,
-                onUserClick = onUserClick,
-                onEditTriage = onEditTriage,
-            )
+            if (pr.labels.isNotEmpty() || pr.assignees.isNotEmpty() || !pr.milestone.isNullOrBlank() || pr.requestedReviewers.isNotEmpty() || canTriage) {
+                TriageMetadataSection(
+                    labels = pr.labels,
+                    assignees = pr.assignees,
+                    milestone = pr.milestone,
+                    labelColors = pr.labelColors,
+                    reviewers = pr.requestedReviewers,
+                    showReviewers = true,
+                    canTriage = canTriage,
+                    onUserClick = onUserClick,
+                    onEditTriage = onEditTriage,
+                )
+            }
         }
     }
 }
@@ -1387,6 +1469,7 @@ private fun CheckRunRow(
 @Composable
 private fun TimelineCommentCard(
     comment: TimelineComment,
+    prAuthor: String,
     canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
@@ -1407,6 +1490,17 @@ private fun TimelineCommentCard(
     val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }
+    val isPrAuthor = remember(comment.authorLogin, prAuthor) {
+        prAuthor.isNotBlank() && comment.authorLogin.equals(prAuthor, ignoreCase = true)
+    }
+    val roleLabel = remember(comment.authorRole, isPrAuthor) {
+        comment.authorRole.ifBlank { if (isPrAuthor) "Author" else "" }
+    }
+    val isHighlightedRole = remember(roleLabel) {
+        roleLabel.equals("Author", ignoreCase = true) ||
+            roleLabel.equals("Owner", ignoreCase = true) ||
+            roleLabel.equals("Maintainer", ignoreCase = true)
+    }
     val resolvedSurface = if (surfaceColor != Color.Unspecified) {
         surfaceColor
     } else {
@@ -1421,29 +1515,29 @@ private fun TimelineCommentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(top = 14.dp, bottom = 12.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                LitHubAvatar(
+                    avatarUrl = commentAvatarUrl,
+                    fallbackName = comment.authorLogin,
+                    size = 24.dp,
+                    onClick = { onUserClick(comment.authorLogin) },
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    LitHubAvatar(
-                        avatarUrl = commentAvatarUrl,
-                        fallbackName = comment.authorLogin,
-                        size = 28.dp,
-                        onClick = { onUserClick(comment.authorLogin) },
-                    )
                     Text(
                         text = comment.authorLogin,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1457,18 +1551,27 @@ private fun TimelineCommentCard(
                             tone = LitHubStatusTone.NEUTRAL,
                         )
                     }
-                }
-                val metaText = listOfNotNull(
-                    comment.authorRole.takeIf { it.isNotBlank() },
-                    relativeTime.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (metaText.isNotBlank()) {
-                    Text(
-                        text = metaText,
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
+                    if (roleLabel.isNotBlank()) {
+                        Text(
+                            text = roleLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isHighlightedRole) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                extended.textTertiary
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                    if (relativeTime.isNotBlank()) {
+                        Text(
+                            text = "· $relativeTime",
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
                 CommentOverflowMenu(
                     canEditOrDelete = canEditOrDelete,
@@ -1478,7 +1581,7 @@ private fun TimelineCommentCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             CollapsibleLitHubMarkdown(
                 markdown = comment.body,
@@ -1491,11 +1594,11 @@ private fun TimelineCommentCard(
             )
 
             if (!comment.codeSnippet.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 HighlightedCodeSnippetBlock(code = comment.codeSnippet!!)
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Box(
                 modifier = Modifier
@@ -1564,6 +1667,10 @@ private fun HighlightedCodeSnippetBlock(code: String) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PrActionFloatingDock(
+    draft: String,
+    isPosting: Boolean,
+    focusRequester: FocusRequester,
+    cursorToStartRequestId: Int,
     additions: Int,
     deletions: Int,
     changedFilesCount: Int,
@@ -1571,7 +1678,9 @@ private fun PrActionFloatingDock(
     viewerCanReview: Boolean,
     isViewerAuthor: Boolean,
     reviewDecision: PrReviewAction?,
-    onCommentClick: () -> Unit,
+    onDraftChange: (String) -> Unit,
+    onExpand: () -> Unit,
+    onSend: () -> Unit,
     onFilesClick: () -> Unit,
     onReviewAction: (PrReviewAction) -> Unit,
     onOpenMergeSheet: () -> Unit,
@@ -1580,78 +1689,54 @@ private fun PrActionFloatingDock(
     val extended = LitHubTheme.extendedColors
     var actionMenuExpanded by remember { mutableStateOf(false) }
     val fastEffectsColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val buttonShape = LitHubControlShape
     val showActionMenu = viewerCanMerge || viewerCanReview
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = extended.cardSurface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
-        ) {
+    LitHubCommentComposerBar(
+        draft = draft,
+        onDraftChange = onDraftChange,
+        onSubmit = onSend,
+        placeholder = "Comment…",
+        isPosting = isPosting,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = true,
+        maxLines = 15,
+        submitContentDescription = "Send comment",
+        surfaceColor = extended.codeWell,
+        cursorToStartRequestId = cursorToStartRequestId,
+        previewContent = {
+            LitHubMarkdown(markdown = draft)
+        },
+        onExpand = onExpand,
+        contextBanner = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Left: Quiet borderless input-style tap bar
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(buttonShape)
-                        .background(extended.surfaceInset)
-                        .clickable(role = Role.Button, onClick = onCommentClick)
-                        .padding(horizontal = 12.dp),
+                        .clip(LitHubControlShape)
+                        .clickable(role = Role.Button, onClick = onFilesClick)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = LitHubIcons.Chat,
-                        contentDescription = "Add a comment",
+                        imageVector = LitHubIcons.Code,
+                        contentDescription = null,
                         tint = extended.textTertiary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "Add a comment…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
+                        text = if (changedFilesCount > 0) "Files ($changedFilesCount)" else "Files",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-
-                // Middle: Subtle borderless Files diff stats button
-                Row(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(buttonShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                        .clickable(role = Role.Button, onClick = onFilesClick)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    if (additions == 0 && deletions == 0) {
-                        Text(
-                            text = if (changedFilesCount > 0) "Files ($changedFilesCount)" else "Files",
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Text(
-                            text = "Files",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
+                    if (additions > 0 || deletions > 0) {
                         Text(
                             text = "+$additions",
                             style = LitHubMonoMetaTextStyle.tabularNumbers(),
@@ -1665,7 +1750,6 @@ private fun PrActionFloatingDock(
                     }
                 }
 
-                // Right: Permission-gated tonal Review / Merge action button
                 if (showActionMenu) {
                     val isMergePrimary = viewerCanMerge && (isViewerAuthor || !viewerCanReview)
                     val actionLabel = when {
@@ -1687,7 +1771,7 @@ private fun PrActionFloatingDock(
                     val density = LocalDensity.current
                     val popupPositionProvider = remember(density) {
                         BottomAnchoredMenuPositionProvider(
-                            gapAboveAnchorPx = with(density) { 14.dp.roundToPx() },
+                            gapAboveAnchorPx = with(density) { 10.dp.roundToPx() },
                             horizontalMarginPx = with(density) { 8.dp.roundToPx() },
                             topMarginPx = with(density) { 16.dp.roundToPx() },
                         )
@@ -1696,17 +1780,15 @@ private fun PrActionFloatingDock(
                     Box {
                         Row(
                             modifier = Modifier
-                                .height(38.dp)
-                                .clip(buttonShape)
-                                .background(actionTint.copy(alpha = 0.14f))
+                                .clip(LitHubControlShape)
                                 .clickable(role = Role.Button, onClick = { actionMenuExpanded = true })
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
                                 text = actionLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = actionTint,
                                 maxLines = 1,
                             )
@@ -1778,8 +1860,9 @@ private fun PrActionFloatingDock(
                     }
                 }
             }
-        }
-    }
+        },
+        modifier = modifier,
+    )
 }
 
 private class BottomAnchoredMenuPositionProvider(

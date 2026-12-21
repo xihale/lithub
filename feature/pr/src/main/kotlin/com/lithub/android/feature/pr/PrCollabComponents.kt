@@ -37,6 +37,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,13 +61,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -76,6 +85,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -330,6 +340,9 @@ internal fun TriageMetadataSection(
     labels: List<String>,
     assignees: List<String>,
     milestone: String?,
+    labelColors: Map<String, String> = emptyMap(),
+    issueType: String? = null,
+    issueTypeColor: String? = null,
     reviewers: List<String> = emptyList(),
     showReviewers: Boolean = false,
     canTriage: Boolean,
@@ -338,7 +351,8 @@ internal fun TriageMetadataSection(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val hasAnyMetadata = labels.isNotEmpty() ||
+    val hasAnyMetadata = !issueType.isNullOrBlank() ||
+        labels.isNotEmpty() ||
         assignees.isNotEmpty() ||
         !milestone.isNullOrBlank() ||
         (showReviewers && reviewers.isNotEmpty())
@@ -351,10 +365,50 @@ internal fun TriageMetadataSection(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        labels.forEach { label ->
+        if (!issueType.isNullOrBlank()) {
+            val typeTint = parseGitHubHexColor(
+                hex = gitHubNamedColorHex(issueTypeColor.orEmpty()),
+                fallback = extended.coral,
+            )
             Surface(
                 shape = LitHubControlShape,
-                color = extended.subtlePill,
+                color = typeTint.copy(alpha = 0.16f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(26.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.BugReport,
+                        contentDescription = null,
+                        tint = typeTint,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = issueType,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        labels.forEach { label ->
+            val rawHex = labelColors[label].orEmpty()
+            val hasCustomColor = rawHex.isNotBlank()
+            val labelTint = if (hasCustomColor) {
+                parseGitHubHexColor(hex = rawHex, fallback = MaterialTheme.colorScheme.primary)
+            } else {
+                Color.Unspecified
+            }
+            Surface(
+                shape = LitHubControlShape,
+                color = if (hasCustomColor) labelTint.copy(alpha = 0.16f) else extended.subtlePill,
                 modifier = if (canTriage) {
                     Modifier
                         .clip(LitHubControlShape)
@@ -373,7 +427,7 @@ internal fun TriageMetadataSection(
                     Icon(
                         imageVector = LitHubIcons.LocalOffer,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (hasCustomColor) labelTint else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp),
                     )
                     Text(
@@ -1225,9 +1279,9 @@ internal fun PrReviewersSummaryStrip(
                         else -> Triple(LitHubIcons.ChatBubbleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "Commented")
                     }
                     val chipContainer = when (normalizedState) {
-                        "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.65f)
-                        "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.65f)
-                        else -> extended.subtlePill
+                        "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.45f)
+                        "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
+                        else -> extended.surfaceInset
                     }
                     Surface(
                         onClick = { onUserClick(review.reviewerLogin) },
@@ -1283,6 +1337,7 @@ internal fun PrTimelineEventRow(
     modifier: Modifier = Modifier,
     isPullRequest: Boolean = true,
     currentRepoFullName: String? = null,
+    fallbackCloseReason: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val type = event.eventType.lowercase()
@@ -1358,18 +1413,21 @@ internal fun PrTimelineEventRow(
         }
         "merged" -> Triple(LitHubIcons.GitMerge, extended.purple, "merged this pull request")
         "closed" -> {
-            val reasonText = when (event.stateReason?.lowercase()) {
+            val effectiveReason = event.stateReason?.takeIf { it.isNotBlank() } ?: fallbackCloseReason
+            val reasonText = when (effectiveReason?.lowercase()) {
                 "completed" -> " as completed"
                 "not_planned" -> " as not planned"
                 "duplicate" -> " as duplicate"
                 else -> ""
             }
+            val isMutedClose = effectiveReason.equals("not_planned", ignoreCase = true) ||
+                effectiveReason.equals("duplicate", ignoreCase = true)
             val closeTint = when {
-                event.stateReason.equals("not_planned", ignoreCase = true) -> extended.textTertiary
+                isMutedClose -> extended.textTertiary
                 !isPullRequest -> extended.purple
                 else -> extended.coral
             }
-            val closeIcon = if (!isPullRequest && !event.stateReason.equals("not_planned", ignoreCase = true)) {
+            val closeIcon = if (!isPullRequest && !isMutedClose) {
                 LitHubIcons.CheckCircleOutline
             } else {
                 LitHubIcons.Close
@@ -1391,6 +1449,8 @@ internal fun PrTimelineEventRow(
         "marked_as_duplicate" -> Triple(LitHubIcons.Close, extended.textTertiary, "marked this as a duplicate")
         "unmarked_as_duplicate" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "unmarked this as a duplicate")
         "transferred" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "transferred this $itemNoun")
+        "review_dismissed" -> Triple(LitHubIcons.Close, extended.textTertiary, "dismissed a review")
+        "comment_deleted" -> Triple(LitHubIcons.Close, extended.textTertiary, "deleted a comment")
         "convert_to_draft" -> Triple(LitHubIcons.EditNote, extended.textTertiary, "marked this pull request as draft")
         "ready_for_review" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "marked this pull request as ready for review")
         else -> Triple(LitHubIcons.History, extended.textTertiary, type.replace('_', ' '))
@@ -1497,19 +1557,8 @@ internal fun PrTimelineEventRow(
                     }
 
                     if ((type == "issue_type_added" || type == "issue_type_removed" || type == "issue_type_changed") && !event.issueTypeName.isNullOrBlank()) {
-                        val typeHex = when (event.issueTypeColor?.lowercase()) {
-                            "red" -> "d1242f"
-                            "orange" -> "bc4c00"
-                            "yellow" -> "9a6700"
-                            "green" -> "1a7f37"
-                            "blue" -> "0969da"
-                            "purple" -> "8250df"
-                            "pink" -> "bf3989"
-                            "gray", "grey" -> "656d76"
-                            else -> event.issueTypeColor.orEmpty()
-                        }
                         val typeTint = parseGitHubHexColor(
-                            hex = typeHex,
+                            hex = gitHubNamedColorHex(event.issueTypeColor.orEmpty()),
                             fallback = extended.coral,
                         )
                         Surface(
@@ -1608,6 +1657,16 @@ internal fun PrTimelineEventRow(
                 }
             }
 
+            val dismissalMessage = event.dismissalMessage
+            if (type == "review_dismissed" && !dismissalMessage.isNullOrBlank()) {
+                Text(
+                    text = dismissalMessage,
+                    style = LitHubMetaTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 30.dp),
+                )
+            }
+
             if (type == "reviewed" && event.body.isNotBlank()) {
                 Surface(
                     shape = LitHubCodeShape,
@@ -1631,6 +1690,18 @@ internal fun PrTimelineEventRow(
             }
         }
     }
+}
+
+private fun gitHubNamedColorHex(color: String): String = when (color.lowercase()) {
+    "red" -> "d1242f"
+    "orange" -> "bc4c00"
+    "yellow" -> "9a6700"
+    "green" -> "1a7f37"
+    "blue" -> "0969da"
+    "purple" -> "8250df"
+    "pink" -> "bf3989"
+    "gray", "grey" -> "656d76"
+    else -> color
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2082,6 +2153,265 @@ internal fun ZenImmersiveRevealPill(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CommentFullscreenComposer(
+    subtitle: String,
+    draft: String,
+    isPosting: Boolean,
+    cursorToStartRequestId: Int = 0,
+    onDraftChange: (String) -> Unit,
+    onCollapse: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val focusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    var isPreview by remember { mutableStateOf(false) }
+    var textFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = draft,
+                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
+            ),
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (!isPreview) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+    LaunchedEffect(draft, cursorToStartRequestId) {
+        if (textFieldValue.text != draft) {
+            textFieldValue = TextFieldValue(
+                text = draft,
+                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
+            )
+        }
+    }
+    val canSubmit = draft.isNotBlank() && !isPosting
+    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
+        val text = textFieldValue.text
+        val start = textFieldValue.selection.start.coerceIn(0, text.length)
+        val end = textFieldValue.selection.end.coerceIn(start, text.length)
+        val updated = text.substring(0, start) + snippet + text.substring(end)
+        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
+        textFieldValue = TextFieldValue(text = updated, selection = TextRange(nextCursor))
+        onDraftChange(updated)
+        isPreview = false
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (!isPosting) onCollapse() },
+                            enabled = !isPosting,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Collapse editor",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Comment",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                isPreview = false
+                                onSend()
+                            },
+                            enabled = canSubmit,
+                            modifier = Modifier.padding(end = 6.dp),
+                        ) {
+                            if (isPosting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Text(
+                                    text = "Send",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (canSubmit) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.textTertiary
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+                LitHubHairlineDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = "Write",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
+                    )
+                    Text(
+                        text = "Preview",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                    )
+                }
+                LitHubHairlineDivider()
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .clickable(enabled = !isPosting && !isPreview) {
+                        runCatching { focusRequester.requestFocus() }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                if (isPreview) {
+                    if (draft.isBlank()) {
+                        Text(
+                            text = "Nothing to preview.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extended.textTertiary,
+                        )
+                    } else {
+                        LitHubMarkdown(markdown = draft)
+                    }
+                } else {
+                    if (draft.isEmpty()) {
+                        Text(
+                            text = "Write a comment in Markdown…",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    BasicTextField(
+                        value = textFieldValue,
+                        onValueChange = { next ->
+                            textFieldValue = next
+                            if (next.text != draft) {
+                                onDraftChange(next.text)
+                            }
+                        },
+                        enabled = !isPosting,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 240.dp)
+                            .focusRequester(focusRequester),
+                    )
+                }
+            }
+
+            LitHubHairlineDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(extended.codeWell)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val shortcuts = listOf(
+                        "H" to ("## " to 3),
+                        "B" to ("****" to 2),
+                        "`" to ("``" to 1),
+                        ">" to ("> " to 2),
+                        "Task" to ("- [ ] " to 6),
+                        "Code" to ("```\n\n```" to 4),
+                    )
+                    shortcuts.forEach { (label, insertion) ->
+                        val (snippet, offset) = insertion
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable(enabled = !isPosting) {
+                                    insertMarkdown(snippet, offset)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "Markdown",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
             }
         }
     }
