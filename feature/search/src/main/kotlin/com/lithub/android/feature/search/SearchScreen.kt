@@ -128,6 +128,7 @@ import com.lithub.android.core.designsystem.component.rememberZenScrollChromeSta
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -3160,13 +3161,13 @@ private fun CommitResultCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(0.dp))
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = commit.shortSha,
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = LitHubInlineCodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                         maxLines = 1,
                     )
                 }

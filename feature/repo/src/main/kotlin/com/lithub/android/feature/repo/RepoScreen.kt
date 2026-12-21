@@ -316,6 +316,7 @@ fun RepoOverviewScreen(
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
     val activeSubpage = when (uiState.activeSubpage) {
         RepoActiveSubpage.CODE,
         RepoActiveSubpage.ISSUES,
@@ -330,7 +331,9 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.ISSUES -> viewModel.dismissIssuesSheet()
             RepoActiveSubpage.PULL_REQUESTS -> viewModel.dismissPullRequestsSheet()
             RepoActiveSubpage.COMMITS -> {
-                if (uiState.commitsSheet.selectedCommitSha != null) {
+                if (isDirectCommitDetail) {
+                    onBack()
+                } else if (uiState.commitsSheet.selectedCommitSha != null) {
                     viewModel.closeCommitDetail()
                 } else {
                     viewModel.dismissCommitsSheet()
@@ -636,6 +639,9 @@ fun RepoOverviewScreen(
     }
 
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
+        val handleSubpageBackInternally =
+            activeSubpage != RepoActiveSubpage.NONE &&
+                !(isDirectCommitDetail && activeSubpage == RepoActiveSubpage.COMMITS)
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -646,11 +652,11 @@ fun RepoOverviewScreen(
             else -> true
         }
         LitHubBackHandler(
-            enabled = activeSubpage != RepoActiveSubpage.NONE && !willDismissSubpage,
+            enabled = handleSubpageBackInternally && !willDismissSubpage,
             onBack = navigateBackFromSubpage,
         )
         LitHubPredictiveBackContainer(
-            enabled = willDismissSubpage,
+            enabled = handleSubpageBackInternally && willDismissSubpage,
             dismissHandlesExit = true,
             onBack = navigateBackFromSubpage,
         ) {
@@ -809,7 +815,14 @@ fun RepoOverviewScreen(
                                     onRetryCommits = { viewModel.loadCommits() },
                                     onLoadMore = viewModel::loadMoreCommits,
                                     onSelectCommit = viewModel::openCommitDetail,
-                                    onCloseCommitDetail = viewModel::closeCommitDetail,
+                                    onCloseCommitDetail = {
+                                        if (isDirectCommitDetail) {
+                                            onBack()
+                                        } else {
+                                            viewModel.closeCommitDetail()
+                                        }
+                                    },
+                                    isDirectCommitDetail = isDirectCommitDetail,
                                     onRetryCommitDetail = {
                                         uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
                                     },

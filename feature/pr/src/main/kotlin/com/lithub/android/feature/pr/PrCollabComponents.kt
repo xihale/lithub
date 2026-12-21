@@ -86,6 +86,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
@@ -1459,7 +1460,7 @@ internal fun PrTimelineEventRow(
                             ?: currentRepoFullName?.takeIf { it.contains("/") }?.let { "https://github.com/$it/commit/${fullSha.orEmpty()}" }
                         Surface(
                             shape = LitHubControlShape,
-                            color = extended.surfaceInset,
+                            color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
                             modifier = Modifier
                                 .clip(LitHubControlShape)
                                 .clickable(enabled = !commitWebUrl.isNullOrBlank()) {
@@ -1468,9 +1469,9 @@ internal fun PrTimelineEventRow(
                         ) {
                             Text(
                                 text = shortSha,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = LitHubInlineCodeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             )
                         }
                     }

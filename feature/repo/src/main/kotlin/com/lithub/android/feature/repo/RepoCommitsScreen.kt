@@ -86,6 +86,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
@@ -120,6 +121,7 @@ internal fun RepoCommitsScreen(
     onCopySha: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
+    isDirectCommitDetail: Boolean = false,
     owner: String = "",
     repoName: String = "",
     repoViewModel: RepoViewModel = hiltViewModel(),
@@ -187,7 +189,7 @@ internal fun RepoCommitsScreen(
                             IconButton(onClick = handleBack) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = if (selectedSha != null) "Back to commits" else "Back",
+                                    contentDescription = if (selectedSha != null && !isDirectCommitDetail) "Back to commits" else "Back",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -505,13 +507,13 @@ private fun CommitHistoryRow(
                 Box(
                     modifier = Modifier
                         .clip(LitHubControlShape)
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = LitHubInlineCodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                         maxLines = 1,
                     )
                 }

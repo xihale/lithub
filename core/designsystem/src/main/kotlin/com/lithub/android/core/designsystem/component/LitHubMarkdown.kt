@@ -103,6 +103,7 @@ import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -1089,11 +1090,7 @@ private fun LitHubMarkdownCore(
         h6 = MaterialTheme.typography.labelLarge,
         text = MaterialTheme.typography.bodyLarge,
         code = LitHubCodeTextStyle,
-        inlineCode = MaterialTheme.typography.bodyMedium.copy(
-            fontFamily = LitHubMonoFamily,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
-            letterSpacing = (-0.15).sp,
+        inlineCode = LitHubInlineCodeTextStyle.copy(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
         ),
         quote = MaterialTheme.typography.bodyLarge.copy(

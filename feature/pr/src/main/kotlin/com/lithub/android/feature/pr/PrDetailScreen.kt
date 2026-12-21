@@ -129,6 +129,7 @@ import com.lithub.android.core.designsystem.component.rememberZenScrollChromeSta
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -2127,13 +2128,13 @@ private fun PrCommitsBottomSheet(
                                         }
                                         Surface(
                                             shape = LitHubControlShape,
-                                            color = extended.subtlePill,
+                                            color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
                                         ) {
                                             Text(
                                                 text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                style = LitHubInlineCodeTextStyle,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                                             )
                                         }
                                     }

@@ -28,6 +28,16 @@ val LitHubCodeTextStyle = TextStyle(
     lineHeightStyle = CleanLineHeightStyle,
 )
 
+val LitHubInlineCodeTextStyle = TextStyle(
+    fontFamily = LitHubMonoFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 12.5.sp,
+    lineHeight = 16.sp,
+    letterSpacing = (-0.15).sp,
+    platformStyle = CleanPlatformStyle,
+    lineHeightStyle = CleanLineHeightStyle,
+)
+
 val LitHubMonoMetaTextStyle = TextStyle(
     fontFamily = LitHubMonoFamily,
     fontWeight = FontWeight.Medium,
