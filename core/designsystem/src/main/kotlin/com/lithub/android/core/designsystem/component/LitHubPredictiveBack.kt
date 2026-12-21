@@ -4,7 +4,6 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,8 +106,9 @@ fun Modifier.litHubPredictiveBackCard(
  * Predictive-back container for full-screen overlays and in-screen subpages that are not
  * directly hosted as separate Navigation 3 entries.
  *
- * Uses the unified linear 1:1 rounded-corner card style defined in [LitHubMotion]:
- * - scale `1.0 -> 0.90`, centered pivot, shift `±3%` width (stays inside viewport), corners `0 -> 24dp`, shadow `0 -> 12dp`, scrim `0.14`
+ * Uses the unified Android-native linear 1:1 predictive-back style defined in [LitHubMotion]:
+ * - scale `1.0 -> 0.92`, edge-biased pivot (`0.85` left / `0.15` right), shift `±4%` width
+ *   (stays inside viewport), corners `0 -> 16dp`, subtle shadow `0 -> 4dp`, scrim `0.12`
  * - reads gesture progress strictly inside [graphicsLayer] and [drawBehind] to avoid
  *   per-frame recomposition at 120Hz during edge-swipe gestures
  * - respects [LitHubTheme.reducedMotion]
@@ -198,10 +198,13 @@ fun LitHubPredictiveBackContainer(
             }
             latestOnBack()
         } else if (currentProgress > 0.001f) {
-            val remainingMs = (CommitExitDurationMs * (1f - currentProgress).coerceIn(0.35f, 1f))
+            val remainingMs = (CommitExitDurationMs * (1f - currentProgress).coerceIn(0.45f, 1f))
                 .roundToInt()
-                .coerceAtLeast(32)
-            val exitSpec = tween<Float>(durationMillis = remainingMs, easing = LinearEasing)
+                .coerceAtLeast(64)
+            val exitSpec = tween<Float>(
+                durationMillis = remainingMs,
+                easing = LitHubMotion.EmphasizedDecelerateEasing,
+            )
             coroutineScope.launch {
                 launch {
                     progress.animateTo(targetValue = 1f, animationSpec = exitSpec) {
@@ -265,5 +268,5 @@ fun LitHubPredictiveBackContainer(
     }
 }
 
-private const val CommitExitDurationMs = 96
-private const val ExitHoldResetDelayMs = 260L
+private const val CommitExitDurationMs = 130
+private const val ExitHoldResetDelayMs = 180L

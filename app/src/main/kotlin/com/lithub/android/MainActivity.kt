@@ -154,6 +154,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.litHubPredictiveBackCard
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
@@ -1649,6 +1650,9 @@ private fun KeepAliveTopLevelTabs(
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
     val reducedMotion = LitHubTheme.reducedMotion
+    val density = LocalDensity.current
+    val maxCornerPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
+    val maxShadowPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
     val hasTodayMounted = TopLevelTab.TODAY in mountedTabs
 
     var lastDisplayedTab by remember { mutableStateOf(selectedTab) }
@@ -1755,35 +1759,40 @@ private fun KeepAliveTopLevelTabs(
                                 0f
                             }
                             if (backP > 0.001f) {
-                                val width = size.width
-                                val dir = if (predictiveBackIsLeftEdge()) 1f else -1f
-                                scaleX = 1f
-                                scaleY = 1f
-                                clip = false
-                                shadowElevation = 0f
                                 when {
                                     isSelected -> {
-                                        if (reducedMotion) {
-                                            alpha = (1f - backP).coerceIn(0f, 1f)
-                                            translationX = 0f
-                                        } else {
-                                            alpha = 1f
-                                            translationX = dir * width * backP
-                                        }
+                                        // Defer predictive-back transform & reducedMotion alpha to litHubPredictiveBackCard below
+                                        alpha = 1f
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                        translationX = 0f
+                                        clip = false
+                                        shadowElevation = 0f
                                         return@graphicsLayer
                                     }
                                     isTodayRevealCandidate -> {
                                         if (reducedMotion) {
                                             alpha = backP
+                                            scaleX = 1f
+                                            scaleY = 1f
                                             translationX = 0f
                                         } else {
-                                            alpha = 1f
-                                            translationX = -dir * width * (1f - backP)
+                                            alpha = 0.88f + 0.12f * backP
+                                            val revealScale = 0.96f + 0.04f * backP
+                                            scaleX = revealScale
+                                            scaleY = revealScale
+                                            translationX = 0f
                                         }
+                                        clip = false
+                                        shadowElevation = 0f
                                         return@graphicsLayer
                                     }
                                 }
                             }
+                            scaleX = 1f
+                            scaleY = 1f
+                            clip = false
+                            shadowElevation = 0f
                             val slide = if (hasPendingSwitch) {
                                 if (reducedMotion) 1f else 0f
                             } else {
@@ -1814,6 +1823,19 @@ private fun KeepAliveTopLevelTabs(
                                 }
                             }
                         }
+                        .then(
+                            if (isSelected && selectedTab != TopLevelTab.TODAY) {
+                                Modifier.litHubPredictiveBackCard(
+                                    progress = predictiveBackProgress,
+                                    isLeftEdge = predictiveBackIsLeftEdge,
+                                    reducedMotion = reducedMotion,
+                                    cornerRadiusPx = maxCornerPx,
+                                    shadowElevationPx = maxShadowPx,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .background(backgroundColor)
                         .focusProperties { canFocus = isSelected }
                         .then(
@@ -1953,7 +1975,7 @@ private enum class NavTransitionKind {
 }
 
 private class NavTransitionKindHolder {
-    var kind: NavTransitionKind = NavTransitionKind.PUSH
+    var kind by mutableStateOf(NavTransitionKind.PUSH)
 }
 
 private val LocalNavTransitionKindHolder = staticCompositionLocalOf<NavTransitionKindHolder?> { null }
@@ -2020,10 +2042,9 @@ private fun DetailScreenContainer(
             .fillMaxSize()
             .graphicsLayer {
                 val kind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
-                val isExitingPop = !reducedMotion &&
-                    (kind == NavTransitionKind.POP || kind == NavTransitionKind.PREDICTIVE_POP)
+                val isPredictivePop = !reducedMotion && kind == NavTransitionKind.PREDICTIVE_POP
                 val p = transitionProgress
-                if (isExitingPop && p > 1.001f) {
+                if (isPredictivePop && p > 1.001f) {
                     val exitFraction = (p - 1f).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(exitFraction * maxCornerPx)
                     clip = true

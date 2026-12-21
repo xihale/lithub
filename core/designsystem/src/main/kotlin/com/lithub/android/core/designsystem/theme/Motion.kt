@@ -240,23 +240,24 @@ object LitHubMotion {
         return enter togetherWith exit
     }
 
-    // --- Unified 1:1 Predictive Back Tokens ---
-    const val PredictiveBackScaleDelta = 0.10f
-    const val PredictiveBackShiftFraction = 0.03f
-    val PredictiveBackCornerRadius: Dp = 24.dp
-    val PredictiveBackShadowElevation: Dp = 12.dp
-    const val PredictiveBackScrimAlpha = 0.14f
-    const val PredictiveBackPivotLeftEdge = 0.5f
-    const val PredictiveBackPivotRightEdge = 0.5f
+    // --- Unified 1:1 Predictive Back Tokens (Android native style) ---
+    const val PredictiveBackScaleDelta = 0.08f
+    const val PredictiveBackShiftFraction = 0.04f
+    val PredictiveBackCornerRadius: Dp = 16.dp
+    val PredictiveBackShadowElevation: Dp = 4.dp
+    const val PredictiveBackScrimAlpha = 0.12f
+    const val PredictiveBackPivotLeftEdge = 0.85f
+    const val PredictiveBackPivotRightEdge = 0.15f
     const val PredictiveBackDurationMs = 140
 
     /**
      * Unified 1:1 finger-tracked predictive back transition for Navigation 3.
      *
      * Matches [com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer]:
-     * linear 1:1 tracking, scale 1.0 -> 0.90, centered pivot with horizontal shift ±3% width
-     * (keeping all four rounded corners inside the viewport), opaque rounded card
-     * (corners & shadow applied by the Nav entry container), with subtle reveal underneath.
+     * linear 1:1 tracking, scale 1.0 -> 0.92, edge-biased pivot (`0.85` left / `0.15` right),
+     * horizontal shift ±4% width (keeping all four rounded corners inside the viewport),
+     * restrained 16dp corners & 4dp elevation applied only during predictive-back gestures,
+     * with subtle reveal underneath.
      */
     fun predictivePopTransform(
         isLeftEdge: Boolean,
@@ -306,7 +307,7 @@ object LitHubMotion {
                 animationSpec = linearFloatSpec,
             ) + fadeIn(
                 animationSpec = linearFloatSpec,
-                initialAlpha = 0.86f,
+                initialAlpha = 0.88f,
             )
             enterTransition togetherWith exitTransition
         }
