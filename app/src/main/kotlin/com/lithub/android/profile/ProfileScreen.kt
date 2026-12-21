@@ -324,8 +324,8 @@ fun ProfileScreen(
 
         AnimatedVisibility(
             visible = showSettings,
-            enter = slideInHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 5 } + fadeIn(LitHubMotion.FastFloatEffectsSpec),
-            exit = slideOutHorizontally(LitHubMotion.DefaultOffsetSpatialSpec) { it / 5 } + fadeOut(LitHubMotion.ExitFloatEffectsSpec),
+            enter = LitHubMotion.containerEnter(),
+            exit = LitHubMotion.containerExit(),
             modifier = Modifier.fillMaxSize(),
         ) {
             LitHubPredictiveBackContainer(

@@ -154,10 +154,15 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubTransitionOrigin
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
+import com.lithub.android.core.designsystem.component.LocalLitHubTransitionOriginTracker
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.litHubContainerTransformLayer
+import com.lithub.android.core.designsystem.component.rememberLitHubTransitionOriginTracker
+import com.lithub.android.core.designsystem.component.trackLitHubTransitionOrigin
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
 import com.lithub.android.core.designsystem.component.isLikelyImageUrl
 import com.lithub.android.core.designsystem.component.lithubPressScale
@@ -905,9 +910,12 @@ private fun LitHubAppShell(
         }
     }
 
-    val pushDetail: (LitHubRoute) -> Unit = remember(detailBackStack) {
+    val transitionOriginTracker = rememberLitHubTransitionOriginTracker()
+
+    val pushDetail: (LitHubRoute) -> Unit = remember(detailBackStack, transitionOriginTracker) {
         { route ->
             if (detailBackStack.lastOrNull() != route) {
+                transitionOriginTracker.captureFor(route)
                 detailBackStack.add(route)
             }
         }
@@ -1102,6 +1110,7 @@ private fun LitHubAppShell(
         LocalUriHandler provides appUriHandler,
         LocalExternalUrlOpener provides openExternalUrl,
         LocalImagePreviewer provides openImagePreview,
+        LocalLitHubTransitionOriginTracker provides transitionOriginTracker,
     ) {
         activeImagePreview?.let { request ->
             LitHubImageViewerDialog(
@@ -1112,6 +1121,7 @@ private fun LitHubAppShell(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .trackLitHubTransitionOrigin(transitionOriginTracker)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val hasMod = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
@@ -1325,7 +1335,7 @@ private fun LitHubAppShell(
                         TabsHostPopScrim(reducedMotion = reducedMotion)
                     }
                     entry<LitHubRoute.Repo> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.name,
@@ -1340,7 +1350,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.CommitDetail> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1356,7 +1366,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.CodeViewer> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1375,7 +1385,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.CodeBrowser> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1394,7 +1404,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.WorkflowRunDetail> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1410,7 +1420,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.RepoActions> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1426,7 +1436,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.RepoReleases> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
@@ -1442,7 +1452,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.PrDetail> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             PrDetailScreen(
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
@@ -1454,7 +1464,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.DiffReview> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             DiffReviewScreen(
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
@@ -1465,7 +1475,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<IssueDetailRoute> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             IssueDetailScreen(
                                 owner = route.owner,
                                 repo = route.repo,
@@ -1478,7 +1488,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<UserProfileRoute> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             UserProfileScreen(
                                 username = route.username,
                                 initialTab = UserProfileTab.entries.getOrElse(route.initialTab) {
@@ -1499,7 +1509,7 @@ private fun LitHubAppShell(
                         }
                     }
                     entry<LitHubRoute.Search> { route ->
-                        DetailScreenContainer {
+                        DetailScreenContainer(routeKey = route) {
                             SearchScreen(
                                 initialQuery = route.query,
                                 autoFocusSearch = route.query.isNullOrBlank(),
@@ -1891,16 +1901,30 @@ private val LocalNavTransitionKindHolder = staticCompositionLocalOf<NavTransitio
 @Composable
 private fun TabsHostPopScrim(reducedMotion: Boolean) {
     val animScope = LocalNavAnimatedContentScope.current
-    val enterProgress by animScope.transition.animateFloat(
+    val transitionKindHolder = LocalNavTransitionKindHolder.current
+    val transitionProgress by animScope.transition.animateFloat(
         transitionSpec = {
-            tween(durationMillis = LitHubMotion.PredictiveBackDurationMs, easing = LinearEasing)
+            when (transitionKindHolder?.kind) {
+                NavTransitionKind.PUSH -> tween(
+                    durationMillis = LitHubMotion.ContainerTransformEnterDurationMs,
+                    easing = LitHubMotion.EmphasizedDecelerateEasing,
+                )
+                NavTransitionKind.POP -> tween(
+                    durationMillis = LitHubMotion.ContainerTransformExitDurationMs,
+                    easing = LitHubMotion.EmphasizedAccelerateEasing,
+                )
+                else -> tween(
+                    durationMillis = LitHubMotion.PredictiveBackDurationMs,
+                    easing = LinearEasing,
+                )
+            }
         },
-        label = "tabs-host-pop-scrim",
+        label = "tabs-host-scrim",
     ) { state ->
         when (state) {
             EnterExitState.PreEnter -> 0f
             EnterExitState.Visible -> 1f
-            EnterExitState.PostExit -> 1f
+            EnterExitState.PostExit -> 2f
         }
     }
     if (!reducedMotion) {
@@ -1908,13 +1932,14 @@ private fun TabsHostPopScrim(reducedMotion: Boolean) {
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    val p = enterProgress.coerceIn(0f, 1f)
-                    if (p < 0.999f) {
-                        drawRect(
-                            Color.Black.copy(
-                                alpha = (1f - p) * LitHubMotion.PredictiveBackScrimAlpha,
-                            ),
-                        )
+                    val p = transitionProgress
+                    val scrimAlpha = when {
+                        p < 0.999f -> (1f - p.coerceIn(0f, 1f)) * LitHubMotion.ContainerTransformScrimAlpha
+                        p > 1.001f -> (p - 1f).coerceIn(0f, 1f) * LitHubMotion.ContainerTransformScrimAlpha
+                        else -> 0f
+                    }
+                    if (scrimAlpha > 0.001f) {
+                        drawRect(Color.Black.copy(alpha = scrimAlpha))
                     }
                 },
         )
@@ -1923,18 +1948,36 @@ private fun TabsHostPopScrim(reducedMotion: Boolean) {
 
 @Composable
 private fun DetailScreenContainer(
+    routeKey: Any? = null,
     content: @Composable () -> Unit,
 ) {
     val animScope = LocalNavAnimatedContentScope.current
     val transitionKindHolder = LocalNavTransitionKindHolder.current
+    val originTracker = LocalLitHubTransitionOriginTracker.current
+    val origin = remember(routeKey, originTracker) {
+        originTracker?.getOrigin(routeKey) ?: LitHubTransitionOrigin()
+    }
     val reducedMotion = LitHubTheme.reducedMotion
     val density = LocalDensity.current
-    val maxCornerPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
-    val maxShadowPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
+    val containerCornerPx = with(density) { LitHubMotion.ContainerTransformCornerRadius.toPx() }
+    val containerShadowPx = with(density) { LitHubMotion.ContainerTransformShadowElevation.toPx() }
 
     val transitionProgress by animScope.transition.animateFloat(
         transitionSpec = {
-            tween(durationMillis = LitHubMotion.PredictiveBackDurationMs, easing = LinearEasing)
+            when (transitionKindHolder?.kind) {
+                NavTransitionKind.PUSH -> tween(
+                    durationMillis = LitHubMotion.ContainerTransformEnterDurationMs,
+                    easing = LitHubMotion.EmphasizedDecelerateEasing,
+                )
+                NavTransitionKind.POP -> tween(
+                    durationMillis = LitHubMotion.ContainerTransformExitDurationMs,
+                    easing = LitHubMotion.EmphasizedAccelerateEasing,
+                )
+                else -> tween(
+                    durationMillis = LitHubMotion.PredictiveBackDurationMs,
+                    easing = LinearEasing,
+                )
+            }
         },
         label = "nav-detail-card-progress",
     ) { state ->
@@ -1948,32 +1991,38 @@ private fun DetailScreenContainer(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val kind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
-                val isPredictivePop = !reducedMotion && kind == NavTransitionKind.PREDICTIVE_POP
-                val p = transitionProgress
-                if (isPredictivePop && p > 1.001f) {
-                    val exitFraction = (p - 1f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(exitFraction * maxCornerPx)
-                    clip = true
-                    shadowElevation = exitFraction * maxShadowPx
-                } else {
-                    clip = false
-                    shadowElevation = 0f
-                }
-            }
+            .litHubContainerTransformLayer(
+                progress = {
+                    val activeKind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
+                    val p = transitionProgress
+                    when {
+                        activeKind == NavTransitionKind.PUSH && p < 1f -> p.coerceIn(0f, 1f)
+                        (activeKind == NavTransitionKind.POP || activeKind == NavTransitionKind.PREDICTIVE_POP) && p > 1f ->
+                            (2f - p).coerceIn(0f, 1f)
+                        else -> 1f
+                    }
+                },
+                origin = { origin },
+                density = density,
+                cornerRadiusPx = containerCornerPx,
+                shadowElevationPx = containerShadowPx,
+                reducedMotion = reducedMotion,
+            )
             .drawWithContent {
                 drawContent()
-                val kind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
-                val isEnteringPop = !reducedMotion &&
-                    (kind == NavTransitionKind.POP || kind == NavTransitionKind.PREDICTIVE_POP)
+                val activeKind = transitionKindHolder?.kind ?: NavTransitionKind.PUSH
                 val p = transitionProgress
-                if (isEnteringPop && p < 0.999f) {
-                    drawRect(
-                        Color.Black.copy(
-                            alpha = (1f - p.coerceIn(0f, 1f)) * LitHubMotion.PredictiveBackScrimAlpha,
-                        ),
-                    )
+                if (!reducedMotion) {
+                    val scrimAlpha = when {
+                        activeKind == NavTransitionKind.PUSH && p > 1.001f ->
+                            (p - 1f).coerceIn(0f, 1f) * LitHubMotion.ContainerTransformScrimAlpha
+                        (activeKind == NavTransitionKind.POP || activeKind == NavTransitionKind.PREDICTIVE_POP) && p < 0.999f ->
+                            (1f - p.coerceIn(0f, 1f)) * LitHubMotion.PredictiveBackScrimAlpha
+                        else -> 0f
+                    }
+                    if (scrimAlpha > 0.001f) {
+                        drawRect(Color.Black.copy(alpha = scrimAlpha))
+                    }
                 }
             },
         color = MaterialTheme.colorScheme.background,

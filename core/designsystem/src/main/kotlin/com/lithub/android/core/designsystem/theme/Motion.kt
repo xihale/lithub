@@ -50,6 +50,24 @@ object LitHubMotion {
     const val StandardDurationMs = 150
     const val EmphasizedDurationMs = 200
 
+    // --- Container Transform (origin-anchored zoom & expand) Tokens ---
+    const val ContainerTransformEnterDurationMs = 300
+    const val ContainerTransformExitDurationMs = 250
+    const val ContainerTransformMinScale = 0.68f
+    val ContainerTransformCornerRadius: Dp = 22.dp
+    val ContainerTransformShadowElevation: Dp = 14.dp
+    const val ContainerTransformScrimAlpha = 0.14f
+
+    val ContainerTransformEnterFloatSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = ContainerTransformEnterDurationMs,
+        easing = EmphasizedDecelerateEasing,
+    )
+
+    val ContainerTransformExitFloatSpec: FiniteAnimationSpec<Float> = tween(
+        durationMillis = ContainerTransformExitDurationMs,
+        easing = EmphasizedAccelerateEasing,
+    )
+
     // Pre-allocated specs for hot paths (zero per-recomposition allocation)
     val PressScaleSpec: SpringSpec<Float> = spring(
         dampingRatio = 0.88f,
@@ -208,37 +226,88 @@ object LitHubMotion {
         slideOutVertically(DefaultOffsetSpatialSpec) { it } + fadeOut(ExitFloatEffectsSpec)
 
     /**
-     * Navigation push transition: subtle horizontal slide + fade, with subtle depth recede
-     * on the outgoing detail screen and zero blank flash over the mounted tabs host.
+     * Navigation push transition: no horizontal slide. Keeps the entering detail screen above
+     * the outgoing screen while [com.lithub.android.core.designsystem.component.litHubContainerTransformLayer]
+     * expands it from the tapped element's position. Also provides a clean zoom-fade fallback
+     * for embedded subpages that do not wrap with a container transform layer.
      */
     fun screenPushTransform(fromTabsHost: Boolean): ContentTransform {
-        val enter = slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> fullWidth / 5 } +
-            fadeIn(FastFloatEffectsSpec)
+        val enter = fadeIn(
+            animationSpec = tween(
+                durationMillis = ContainerTransformEnterDurationMs,
+                easing = EmphasizedDecelerateEasing,
+            ),
+        )
         val exit = if (fromTabsHost) {
             ExitTransition.None
         } else {
-            slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -fullWidth / 10 } +
-                scaleOut(targetScale = 0.97f, animationSpec = DefaultFloatSpatialSpec) +
-                fadeOut(ExitFloatEffectsSpec)
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = ContainerTransformEnterDurationMs,
+                    easing = EmphasizedEasing,
+                ),
+                targetAlpha = 0.92f,
+            )
         }
-        return enter togetherWith exit
+        return ContentTransform(
+            targetContentEnter = enter,
+            initialContentExit = exit,
+            targetContentZIndex = 1f,
+            sizeTransform = null,
+        )
     }
 
     /**
      * Symmetric navigation pop transition matching [screenPushTransform].
+     * Places the exiting detail screen above the revealed screen (`targetContentZIndex = -1f`)
+     * so it cleanly collapses back down toward its source element.
      */
     fun screenPopTransform(toTabsHost: Boolean): ContentTransform {
         val enter = if (toTabsHost) {
             EnterTransition.None
         } else {
-            slideInHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> -fullWidth / 10 } +
-                scaleIn(initialScale = 0.97f, animationSpec = DefaultFloatSpatialSpec) +
-                fadeIn(FastFloatEffectsSpec)
+            fadeIn(
+                animationSpec = tween(
+                    durationMillis = ContainerTransformExitDurationMs,
+                    easing = EmphasizedEasing,
+                ),
+                initialAlpha = 0.92f,
+            )
         }
-        val exit = slideOutHorizontally(DefaultOffsetSpatialSpec) { fullWidth -> fullWidth / 5 } +
-            fadeOut(ExitFloatEffectsSpec)
-        return enter togetherWith exit
+        val exit = fadeOut(
+            animationSpec = tween(
+                durationMillis = ContainerTransformExitDurationMs,
+                easing = EmphasizedAccelerateEasing,
+            ),
+            targetAlpha = 0.0f,
+        )
+        return ContentTransform(
+            targetContentEnter = enter,
+            initialContentExit = exit,
+            targetContentZIndex = -1f,
+            sizeTransform = null,
+        )
     }
+
+    /**
+     * Origin-anchored container enter/exit presets for embedded subpages and overlays that
+     * do not use Navigation 3's [NavDisplay].
+     */
+    fun containerEnter(transformOrigin: TransformOrigin = TransformOrigin.Center): EnterTransition =
+        fadeIn(tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing)) +
+            scaleIn(
+                initialScale = 0.88f,
+                transformOrigin = transformOrigin,
+                animationSpec = tween(ContainerTransformEnterDurationMs, easing = EmphasizedDecelerateEasing),
+            )
+
+    fun containerExit(transformOrigin: TransformOrigin = TransformOrigin.Center): ExitTransition =
+        fadeOut(tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing)) +
+            scaleOut(
+                targetScale = 0.88f,
+                transformOrigin = transformOrigin,
+                animationSpec = tween(ContainerTransformExitDurationMs, easing = EmphasizedAccelerateEasing),
+            )
 
     // --- Unified 1:1 Predictive Back Tokens (Android native style) ---
     const val PredictiveBackScaleDelta = 0.08f
@@ -253,11 +322,10 @@ object LitHubMotion {
     /**
      * Unified 1:1 finger-tracked predictive back transition for Navigation 3.
      *
-     * Matches [com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer]:
-     * linear 1:1 tracking, scale 1.0 -> 0.92, edge-biased pivot (`0.85` left / `0.15` right),
-     * horizontal shift ±4% width (keeping all four rounded corners inside the viewport),
-     * restrained 16dp corners & 4dp elevation applied only during predictive-back gestures,
-     * with subtle reveal underneath.
+     * No longer slides horizontally off the side: keeps the exiting detail screen above the
+     * revealed screen (`targetContentZIndex = -1f`) while [DetailScreenContainer] collapses it
+     * 1:1 back toward its source element position via
+     * [com.lithub.android.core.designsystem.component.litHubContainerTransformLayer].
      */
     fun predictivePopTransform(
         isLeftEdge: Boolean,
@@ -274,42 +342,38 @@ object LitHubMotion {
                 targetAlpha = 0f,
             )
             return if (toTabsHost) {
-                EnterTransition.None togetherWith exitFade
+                ContentTransform(
+                    targetContentEnter = EnterTransition.None,
+                    initialContentExit = exitFade,
+                    targetContentZIndex = -1f,
+                    sizeTransform = null,
+                )
             } else {
-                fadeIn(animationSpec = linearFloatSpec, initialAlpha = 0.7f) togetherWith exitFade
+                ContentTransform(
+                    targetContentEnter = fadeIn(animationSpec = linearFloatSpec, initialAlpha = 0.7f),
+                    initialContentExit = exitFade,
+                    targetContentZIndex = -1f,
+                    sizeTransform = null,
+                )
             }
         }
-        val exitTransformOrigin = TransformOrigin(
-            pivotFractionX = if (isLeftEdge) PredictiveBackPivotLeftEdge else PredictiveBackPivotRightEdge,
-            pivotFractionY = 0.5f,
-        )
-        val exitSlideOffset: (Int) -> Int = { fullWidth ->
-            val shift = (fullWidth * PredictiveBackShiftFraction).toInt()
-            if (isLeftEdge) shift else -shift
-        }
-        val linearOffsetSpec = tween<IntOffset>(
-            durationMillis = PredictiveBackDurationMs,
-            easing = LinearEasing,
-        )
-        val exitTransition = scaleOut(
-            targetScale = 1f - PredictiveBackScaleDelta,
-            transformOrigin = exitTransformOrigin,
+        val exitTransition = fadeOut(
             animationSpec = linearFloatSpec,
-        ) + slideOutHorizontally(
-            animationSpec = linearOffsetSpec,
-            targetOffsetX = exitSlideOffset,
+            targetAlpha = 0.0f,
         )
-        return if (toTabsHost) {
-            EnterTransition.None togetherWith exitTransition
+        val enterTransition = if (toTabsHost) {
+            EnterTransition.None
         } else {
-            val enterTransition = scaleIn(
-                initialScale = 0.96f,
+            fadeIn(
                 animationSpec = linearFloatSpec,
-            ) + fadeIn(
-                animationSpec = linearFloatSpec,
-                initialAlpha = 0.88f,
+                initialAlpha = 0.90f,
             )
-            enterTransition togetherWith exitTransition
         }
+        return ContentTransform(
+            targetContentEnter = enterTransition,
+            initialContentExit = exitTransition,
+            targetContentZIndex = -1f,
+            sizeTransform = null,
+        )
     }
 }
