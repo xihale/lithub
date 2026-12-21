@@ -38,7 +38,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,14 +72,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
@@ -156,15 +165,19 @@ fun IssueDetailScreen(
     val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
+    var isCommentFullscreen by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
     val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
     )
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
     val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
+    val isAtBottom by remember(listState) {
+        derivedStateOf { !listState.canScrollForward }
+    }
     val hideBottomChrome = zenMode.isImmersiveReadingActive &&
         uiState.commentDraft.isBlank() &&
-        (isExplicitImmersive || !scrollChromeState.isChromeVisible)
+        (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
@@ -252,7 +265,9 @@ fun IssueDetailScreen(
                     draft = uiState.commentDraft,
                     isPosting = uiState.isPostingComment,
                     focusRequester = commentFocusRequester,
+                    cursorToStartRequestId = uiState.commentCursorToStartId,
                     onDraftChange = viewModel::updateCommentDraft,
+                    onExpand = { isCommentFullscreen = true },
                     onSend = viewModel::postComment,
                 )
             }
@@ -430,6 +445,27 @@ fun IssueDetailScreen(
         onReveal = { isExplicitImmersive = false },
         modifier = Modifier.align(Alignment.BottomEnd),
     )
+    }
+
+    if (isCommentFullscreen) {
+        LitHubPredictiveBackContainer(
+            enabled = true,
+            onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            IssueCommentFullscreenComposer(
+                subtitle = "$owner/$repo#$issueNumber",
+                draft = uiState.commentDraft,
+                isPosting = uiState.isPostingComment,
+                cursorToStartRequestId = uiState.commentCursorToStartId,
+                onDraftChange = viewModel::updateCommentDraft,
+                onCollapse = { isCommentFullscreen = false },
+                onSend = {
+                    viewModel.postComment()
+                    isCommentFullscreen = false
+                },
+            )
+        }
     }
 
     if (uiState.isEditSheetOpen) {
@@ -950,7 +986,9 @@ private fun IssueFloatingCommentBar(
     draft: String,
     isPosting: Boolean,
     focusRequester: FocusRequester,
+    cursorToStartRequestId: Int = 0,
     onDraftChange: (String) -> Unit,
+    onExpand: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -963,13 +1001,275 @@ private fun IssueFloatingCommentBar(
         focusRequester = focusRequester,
         docked = true,
         applyBottomInsets = true,
+        maxLines = 15,
         submitContentDescription = "Send comment",
         surfaceColor = LitHubTheme.extendedColors.codeWell,
+        cursorToStartRequestId = cursorToStartRequestId,
         previewContent = {
             LitHubMarkdown(markdown = draft)
         },
+        onExpand = onExpand,
         modifier = modifier,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IssueCommentFullscreenComposer(
+    subtitle: String,
+    draft: String,
+    isPosting: Boolean,
+    cursorToStartRequestId: Int = 0,
+    onDraftChange: (String) -> Unit,
+    onCollapse: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val focusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    var isPreview by remember { mutableStateOf(false) }
+    var textFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = draft,
+                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
+            ),
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (!isPreview) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+    LaunchedEffect(draft, cursorToStartRequestId) {
+        if (textFieldValue.text != draft) {
+            textFieldValue = TextFieldValue(
+                text = draft,
+                selection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
+            )
+        }
+    }
+    val canSubmit = draft.isNotBlank() && !isPosting
+    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
+        val text = textFieldValue.text
+        val start = textFieldValue.selection.start.coerceIn(0, text.length)
+        val end = textFieldValue.selection.end.coerceIn(start, text.length)
+        val updated = text.substring(0, start) + snippet + text.substring(end)
+        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
+        textFieldValue = TextFieldValue(text = updated, selection = TextRange(nextCursor))
+        onDraftChange(updated)
+        isPreview = false
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LitHubTopAppBar(
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (!isPosting) onCollapse() },
+                            enabled = !isPosting,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Collapse editor",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Comment",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                isPreview = false
+                                onSend()
+                            },
+                            enabled = canSubmit,
+                            modifier = Modifier.padding(end = 6.dp),
+                        ) {
+                            if (isPosting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Text(
+                                    text = "Send",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (canSubmit) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.textTertiary
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+                LitHubHairlineDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = "Write",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
+                    )
+                    Text(
+                        text = "Preview",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                    )
+                }
+                LitHubHairlineDivider()
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .clickable(enabled = !isPosting && !isPreview) {
+                        runCatching { focusRequester.requestFocus() }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                if (isPreview) {
+                    if (draft.isBlank()) {
+                        Text(
+                            text = "Nothing to preview.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extended.textTertiary,
+                        )
+                    } else {
+                        LitHubMarkdown(markdown = draft)
+                    }
+                } else {
+                    if (draft.isEmpty()) {
+                        Text(
+                            text = "Write a comment in Markdown…",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    BasicTextField(
+                        value = textFieldValue,
+                        onValueChange = { next ->
+                            textFieldValue = next
+                            if (next.text != draft) {
+                                onDraftChange(next.text)
+                            }
+                        },
+                        enabled = !isPosting,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 240.dp)
+                            .focusRequester(focusRequester),
+                    )
+                }
+            }
+
+            LitHubHairlineDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(extended.codeWell)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val shortcuts = listOf(
+                        "H" to ("## " to 3),
+                        "B" to ("****" to 2),
+                        "`" to ("``" to 1),
+                        ">" to ("> " to 2),
+                        "Task" to ("- [ ] " to 6),
+                        "Code" to ("```\n\n```" to 4),
+                    )
+                    shortcuts.forEach { (label, insertion) ->
+                        val (snippet, offset) = insertion
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable(enabled = !isPosting) {
+                                    insertMarkdown(snippet, offset)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "Markdown",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

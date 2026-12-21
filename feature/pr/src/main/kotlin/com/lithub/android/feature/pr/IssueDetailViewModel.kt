@@ -51,6 +51,7 @@ data class IssueDetailUiState(
     val userReactedContents: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val commentFocusRequestId: Int = 0,
+    val commentCursorToStartId: Int = 0,
     // Triage picker state
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
@@ -272,7 +273,8 @@ class IssueDetailViewModel @Inject constructor(
         val quote = formatQuoteReply(body)
         if (quote.isEmpty()) return
         _uiState.update { state ->
-            val nextDraft = if (state.commentDraft.isBlank()) {
+            val wasBlank = state.commentDraft.isBlank()
+            val nextDraft = if (wasBlank) {
                 quote
             } else {
                 "${state.commentDraft.trimEnd()}\n\n$quote"
@@ -280,6 +282,11 @@ class IssueDetailViewModel @Inject constructor(
             state.copy(
                 commentDraft = nextDraft,
                 commentFocusRequestId = state.commentFocusRequestId + 1,
+                commentCursorToStartId = if (wasBlank) {
+                    state.commentCursorToStartId + 1
+                } else {
+                    state.commentCursorToStartId
+                },
             )
         }
     }

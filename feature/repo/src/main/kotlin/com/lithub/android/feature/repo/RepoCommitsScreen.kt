@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -72,13 +77,17 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
@@ -136,147 +145,187 @@ internal fun RepoCommitsScreen(
         }
     }
 
+    val zenMode = LitHubTheme.zenMode
+    val detailListState = rememberLazyListState()
+    val commitsListState = rememberLazyListState()
+    val activeListState = if (selectedSha != null) detailListState else commitsListState
+    val scrollChromeState = rememberZenScrollChromeState(
+        enabled = zenMode.isImmersiveReadingActive,
+    )
+    SyncZenChromeAtTop(listState = activeListState, chromeState = scrollChromeState)
+    val isAtBottom by remember(detailListState) {
+        derivedStateOf { !detailListState.canScrollForward }
+    }
+    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
+    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
+        powerState.commitCommentDraft.isBlank() &&
+        !scrollChromeState.isChromeVisible &&
+        !isAtBottom
+    val canComment = selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
+    val composerFocusRequester = remember(selectedSha) { FocusRequester() }
+
+    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedSha) {
+        if (!zenMode.isImmersiveReadingActive) {
+            scrollChromeState.show()
+        } else {
+            scrollChromeState.show()
+        }
+    }
+
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollChromeState.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LitHubTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = handleBack) {
-                        Icon(
-                            imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = if (selectedSha != null) "Back to commits" else "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                title = {
-                    if (selectedSha != null) {
-                        Column {
-                            Text(
-                                text = "Commit ${selectedSha.take(7)}",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val detail = state.commitDetail
-                            if (detail != null) {
-                                Text(
-                                    text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
-                                    style = LitHubMetaTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+            ZenAutoHideHeader(state = scrollChromeState) {
+                Box(modifier = Modifier.statusBarsPadding()) {
+                    LitHubTopAppBar(
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            IconButton(onClick = handleBack) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = if (selectedSha != null) "Back to commits" else "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
-                        }
-                    } else {
-                        Text(
-                            text = "Commits",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                actions = {
-                    if (selectedSha != null) {
-                        IconButton(onClick = { onCopySha(selectedSha) }) {
-                            Icon(
-                                imageVector = LitHubIcons.ContentCopy,
-                                contentDescription = "Copy SHA",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        },
+                        title = {
+                            if (selectedSha != null) {
+                                Column {
+                                    Text(
+                                        text = "Commit ${selectedSha.take(7)}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val detail = state.commitDetail
+                                    if (detail != null) {
+                                        Text(
+                                            text = "${detail.files.size} ${if (detail.files.size == 1) "file" else "files"} changed",
+                                            style = LitHubMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Commits",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        actions = {
+                            if (selectedSha != null) {
+                                IconButton(onClick = { onCopySha(selectedSha) }) {
+                                    Icon(
+                                        imageVector = LitHubIcons.ContentCopy,
+                                        contentDescription = "Copy SHA",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(end = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = activeBranch,
+                                        style = LitHubMonoMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 140.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = canComment && !hideBottomChrome,
+                enter = LitHubMotion.bottomBarEnter(),
+                exit = LitHubMotion.bottomBarExit(),
+            ) {
+                LitHubCommentComposerBar(
+                    draft = powerState.commitCommentDraft,
+                    isPosting = powerState.isPostingCommitComment,
+                    errorMessage = powerState.commitCommentError,
+                    focusRequester = composerFocusRequester,
+                    docked = true,
+                    applyBottomInsets = true,
+                    maxLines = 15,
+                    surfaceColor = LitHubTheme.extendedColors.codeWell,
+                    onDraftChange = powerViewModel::updateCommitCommentDraft,
+                    onSubmit = {
+                        selectedSha?.let { sha ->
+                            powerViewModel.submitCommitComment(
+                                owner = resolvedOwner,
+                                repo = resolvedRepo,
+                                sha = sha,
                             )
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier.padding(end = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.AccountTree,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = activeBranch,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 140.dp),
-                            )
-                        }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier),
         ) {
             if (selectedSha != null) {
-                val canComment = resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
-                val composerFocusRequester = remember(selectedSha) { FocusRequester() }
                 val baseWebUrl = remember(resolvedOwner, resolvedRepo) {
                     if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
                 }
-                Column(
+                CommitDetailDiffView(
+                    sha = selectedSha,
+                    detail = state.commitDetail,
+                    isLoading = state.isLoadingDetail,
+                    errorMessage = state.detailErrorMessage,
+                    onRetry = onRetryCommitDetail,
+                    onUserClick = onUserClick,
+                    comments = powerState.commitComments,
+                    isLoadingComments = powerState.isLoadingCommitComments,
+                    commentsError = powerState.commitCommentsError,
+                    onRetryComments = {
+                        powerViewModel.loadCommitComments(
+                            owner = resolvedOwner,
+                            repo = resolvedRepo,
+                            sha = selectedSha,
+                            force = true,
+                        )
+                    },
+                    onFocusComposer = if (canComment) {
+                        { composerFocusRequester.requestFocus() }
+                    } else {
+                        null
+                    },
+                    baseWebUrl = baseWebUrl,
+                    bottomPadding = 24.dp,
+                    listState = detailListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                ) {
-                    CommitDetailDiffView(
-                        sha = selectedSha,
-                        detail = state.commitDetail,
-                        isLoading = state.isLoadingDetail,
-                        errorMessage = state.detailErrorMessage,
-                        onRetry = onRetryCommitDetail,
-                        onUserClick = onUserClick,
-                        comments = powerState.commitComments,
-                        isLoadingComments = powerState.isLoadingCommitComments,
-                        commentsError = powerState.commitCommentsError,
-                        onRetryComments = {
-                            powerViewModel.loadCommitComments(
-                                owner = resolvedOwner,
-                                repo = resolvedRepo,
-                                sha = selectedSha,
-                                force = true,
-                            )
-                        },
-                        onFocusComposer = if (canComment) {
-                            { composerFocusRequester.requestFocus() }
-                        } else {
-                            null
-                        },
-                        baseWebUrl = baseWebUrl,
-                        bottomPadding = 24.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
-                    if (canComment) {
-                        LitHubCommentComposerBar(
-                            draft = powerState.commitCommentDraft,
-                            isPosting = powerState.isPostingCommitComment,
-                            errorMessage = powerState.commitCommentError,
-                            focusRequester = composerFocusRequester,
-                            onDraftChange = powerViewModel::updateCommitCommentDraft,
-                            onSubmit = {
-                                powerViewModel.submitCommitComment(
-                                    owner = resolvedOwner,
-                                    repo = resolvedRepo,
-                                    sha = selectedSha,
-                                )
-                            },
-                        )
-                    }
-                }
+                )
             } else {
                 when {
                     state.isLoading -> LitHubListSkeleton(itemCount = 7)
@@ -302,7 +351,6 @@ internal fun RepoCommitsScreen(
                         )
                     }
                     else -> {
-                        val commitsListState = rememberLazyListState()
                         LaunchedEffect(
                             commitsListState,
                             state.commits.size,
@@ -487,6 +535,7 @@ private fun CommitDetailDiffView(
     onFocusComposer: (() -> Unit)?,
     baseWebUrl: String?,
     bottomPadding: androidx.compose.ui.unit.Dp,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -514,6 +563,7 @@ private fun CommitDetailDiffView(
         }
         else -> {
             LazyColumn(
+                state = listState,
                 modifier = modifier,
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {

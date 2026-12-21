@@ -721,7 +721,6 @@ fun RepoOverviewScreen(
                                     onRetry = { viewModel.loadIssues() },
                                     onLoadMore = viewModel::loadMoreIssues,
                                     onOpenIssue = { issueNumber ->
-                                        viewModel.dismissIssuesSheet()
                                         onIssueClick(repo.owner, repo.name, issueNumber)
                                     },
                                     onOpenComposer = viewModel::openIssueComposer,

@@ -146,7 +146,7 @@ internal fun formatQuoteReply(body: String): String {
     val quoted = body.trim()
         .lines()
         .joinToString("\n") { line -> if (line.isBlank()) ">" else "> $line" }
-    return if (quoted.isBlank()) "" else "$quoted\n\n"
+    return if (quoted.isBlank()) "" else "\n\n$quoted"
 }
 
 @Composable

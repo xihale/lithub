@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +46,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -230,9 +233,10 @@ fun LitHubCommentComposerBar(
     focusRequester: FocusRequester? = null,
     docked: Boolean = true,
     applyBottomInsets: Boolean = docked,
-    maxLines: Int = 5,
+    maxLines: Int = 15,
     submitContentDescription: String = "Send comment",
     surfaceColor: Color = Color.Unspecified,
+    cursorToStartRequestId: Int = 0,
     previewContent: (@Composable () -> Unit)? = null,
     onExpand: (() -> Unit)? = null,
     contextBanner: (@Composable () -> Unit)? = null,
@@ -240,6 +244,21 @@ fun LitHubCommentComposerBar(
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     var isPreview by remember { mutableStateOf(false) }
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
+    }
+    LaunchedEffect(draft, cursorToStartRequestId) {
+        if (textFieldValue.text != draft) {
+            val targetSelection = if (cursorToStartRequestId > 0) {
+                TextRange(0)
+            } else {
+                TextRange(draft.length)
+            }
+            textFieldValue = TextFieldValue(text = draft, selection = targetSelection)
+        } else if (cursorToStartRequestId > 0 && textFieldValue.selection.start != 0) {
+            textFieldValue = textFieldValue.copy(selection = TextRange(0))
+        }
+    }
     val hasDraft = draft.isNotBlank()
     val effectivePreview = isPreview && hasDraft && previewContent != null
     val canSubmit = hasDraft && !isPosting
@@ -314,41 +333,28 @@ fun LitHubCommentComposerBar(
                 }
             }
 
-            if (hasDraft && (previewContent != null || onExpand != null)) {
+            if (hasDraft && previewContent != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (previewContent != null) {
-                        Text(
-                            text = "Write",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                            color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                            modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
-                        )
-                        Text(
-                            text = "Preview",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                            color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                            modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (onExpand != null) {
-                        Text(
-                            text = "⤢",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extended.textTertiary,
-                            modifier = Modifier
-                                .clickable(role = Role.Button, onClick = onExpand)
-                                .padding(horizontal = 4.dp),
-                        )
-                    }
+                    Text(
+                        text = "Write",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
+                    )
+                    Text(
+                        text = "Preview",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                    )
                 }
             }
 
@@ -383,8 +389,13 @@ fun LitHubCommentComposerBar(
                                 },
                             )
                         BasicTextField(
-                            value = draft,
-                            onValueChange = onDraftChange,
+                            value = textFieldValue,
+                            onValueChange = { next ->
+                                textFieldValue = next
+                                if (next.text != draft) {
+                                    onDraftChange(next.text)
+                                }
+                            },
                             enabled = !isPosting,
                             maxLines = maxLines,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -407,6 +418,26 @@ fun LitHubCommentComposerBar(
                                 }
                                 innerTextField()
                             },
+                        )
+                    }
+                }
+
+                if (onExpand != null) {
+                    Box(
+                        modifier = Modifier
+                            .clickable(
+                                enabled = !isPosting,
+                                role = Role.Button,
+                                onClickLabel = "Expand comment editor",
+                                onClick = onExpand,
+                            )
+                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "⤢",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = extended.textTertiary,
                         )
                     }
                 }
