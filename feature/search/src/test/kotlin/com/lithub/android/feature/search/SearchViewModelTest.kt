@@ -923,7 +923,7 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
     override suspend fun getRepoPullRequests(owner: String, repo: String, state: String): Result<List<PullRequestDetail>> = TODO()
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
-    override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
+    override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
     override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
     override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
     override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()

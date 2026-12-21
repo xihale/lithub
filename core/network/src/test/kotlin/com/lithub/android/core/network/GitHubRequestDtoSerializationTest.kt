@@ -144,6 +144,17 @@ class GitHubRequestDtoSerializationTest {
         assertFalse(obj.containsKey("title"))
         assertFalse(obj.containsKey("body"))
         assertFalse(obj.containsKey("state"))
+        assertFalse(obj.containsKey("state_reason"))
+
+        val closeRaw = json.encodeToString(
+            GitHubUpdateIssueRequestDto(
+                state = "closed",
+                stateReason = "not_planned",
+            ),
+        )
+        val closeObj = json.decodeFromString<JsonObject>(closeRaw)
+        assertEquals("closed", closeObj.getValue("state").jsonPrimitive.content)
+        assertEquals("not_planned", closeObj.getValue("state_reason").jsonPrimitive.content)
     }
 
     @Test

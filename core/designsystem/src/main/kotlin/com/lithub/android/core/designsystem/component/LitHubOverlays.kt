@@ -367,6 +367,7 @@ fun LitHubDropdownMenuItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    leadingIconTint: Color? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     destructive: Boolean = false,
     enabled: Boolean = true,
@@ -375,6 +376,7 @@ fun LitHubDropdownMenuItem(
     val extended = LitHubTheme.extendedColors
     val textColor = if (destructive) extended.coral else MaterialTheme.colorScheme.onSurface
     val iconColor = if (destructive) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant
+    val resolvedLeadingIconColor = leadingIconTint ?: iconColor
 
     DropdownMenuItem(
         text = {
@@ -400,10 +402,10 @@ fun LitHubDropdownMenuItem(
         enabled = enabled,
         colors = MenuDefaults.itemColors(
             textColor = textColor,
-            leadingIconColor = iconColor,
+            leadingIconColor = resolvedLeadingIconColor,
             trailingIconColor = iconColor,
             disabledTextColor = textColor.copy(alpha = 0.38f),
-            disabledLeadingIconColor = iconColor.copy(alpha = 0.38f),
+            disabledLeadingIconColor = resolvedLeadingIconColor.copy(alpha = 0.38f),
             disabledTrailingIconColor = iconColor.copy(alpha = 0.38f),
         ),
         contentPadding = contentPadding,

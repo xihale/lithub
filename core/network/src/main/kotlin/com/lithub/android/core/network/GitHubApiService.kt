@@ -639,6 +639,7 @@ data class GitHubUpdateIssueRequestDto(
     val title: String? = null,
     val body: String? = null,
     val state: String? = null,
+    @SerialName("state_reason") val stateReason: String? = null,
     val assignees: List<String>? = null,
     val milestone: Int? = null,
 )

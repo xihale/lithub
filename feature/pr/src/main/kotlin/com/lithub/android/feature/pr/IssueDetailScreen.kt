@@ -715,7 +715,7 @@ private fun IssueDetailTopBar(
     onOpenInBrowser: () -> Unit = {},
     onToggleTracked: () -> Unit = {},
     onEditClick: () -> Unit,
-    onToggleStateClick: () -> Unit,
+    onToggleStateClick: (String?) -> Unit,
     onLockClick: () -> Unit,
     onUnlockClick: () -> Unit,
 ) {
@@ -850,16 +850,49 @@ private fun IssueDetailTopBar(
                                     onEditClick()
                                 },
                             )
-                            LitHubDropdownMenuItem(
-                                text = if (isOpen) "Close Issue" else "Reopen Issue",
-                                leadingIcon = if (isOpen) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                                destructive = isOpen,
-                                enabled = !isUpdatingState,
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleStateClick()
-                                },
-                            )
+                            if (isOpen) {
+                                LitHubDropdownMenuItem(
+                                    text = "Close as completed",
+                                    leadingIcon = LitHubIcons.CheckCircleOutline,
+                                    leadingIconTint = extended.purple,
+                                    enabled = !isUpdatingState,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggleStateClick("completed")
+                                    },
+                                )
+                                LitHubDropdownMenuItem(
+                                    text = "Close as not planned",
+                                    leadingIcon = LitHubIcons.Close,
+                                    leadingIconTint = extended.textTertiary,
+                                    enabled = !isUpdatingState,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggleStateClick("not_planned")
+                                    },
+                                )
+                                LitHubDropdownMenuItem(
+                                    text = "Close as duplicate",
+                                    leadingIcon = LitHubIcons.Close,
+                                    leadingIconTint = extended.textTertiary,
+                                    enabled = !isUpdatingState,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggleStateClick("duplicate")
+                                    },
+                                )
+                            } else {
+                                LitHubDropdownMenuItem(
+                                    text = "Reopen Issue",
+                                    leadingIcon = LitHubIcons.CheckCircleOutline,
+                                    leadingIconTint = extended.emerald,
+                                    enabled = !isUpdatingState,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggleStateClick(null)
+                                    },
+                                )
+                            }
                             LitHubDropdownMenuItem(
                                 text = if (isLocked) "Unlock conversation" else "Lock conversation…",
                                 leadingIcon = LitHubIcons.Key,

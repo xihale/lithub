@@ -930,12 +930,13 @@ class IssueDetailViewModel @Inject constructor(
         }
     }
 
-    fun toggleIssueState() {
+    fun toggleIssueState(stateReason: String? = null) {
         val state = _uiState.value
         val issue = state.issue ?: return
         if (!issue.viewerCanEdit || state.isUpdatingState) return
 
         val nextState = if (state.isOpen) "closed" else "open"
+        val effectiveReason = if (nextState == "closed") stateReason else null
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingState = true) }
             repository.updateIssue(
@@ -943,6 +944,7 @@ class IssueDetailViewModel @Inject constructor(
                 repo = state.repo,
                 number = state.issueNumber,
                 state = nextState,
+                stateReason = effectiveReason,
             ).onSuccess { updated ->
                 _uiState.update { current ->
                     val merged = updated.copy(
@@ -953,10 +955,17 @@ class IssueDetailViewModel @Inject constructor(
                     current.copy(
                         issue = merged,
                         isUpdatingState = false,
-                        snackbarMessage = if (nextState == "closed") {
-                            "Closed issue #${current.issueNumber}"
-                        } else {
-                            "Reopened issue #${current.issueNumber}"
+                        snackbarMessage = when {
+                            nextState == "closed" && effectiveReason == "not_planned" ->
+                                "Closed issue #${current.issueNumber} as not planned"
+                            nextState == "closed" && effectiveReason == "completed" ->
+                                "Closed issue #${current.issueNumber} as completed"
+                            nextState == "closed" && effectiveReason == "duplicate" ->
+                                "Closed issue #${current.issueNumber} as duplicate"
+                            nextState == "closed" ->
+                                "Closed issue #${current.issueNumber}"
+                            else ->
+                                "Reopened issue #${current.issueNumber}"
                         },
                     )
                 }

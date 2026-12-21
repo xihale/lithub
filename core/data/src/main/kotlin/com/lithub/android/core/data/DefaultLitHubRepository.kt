@@ -2676,6 +2676,7 @@ class DefaultLitHubRepository private constructor(
         title: String?,
         body: String?,
         state: String?,
+        stateReason: String?,
         assignees: List<String>?,
         milestone: Int?,
     ): Result<IssueDetail> = runCatching {
@@ -2689,6 +2690,7 @@ class DefaultLitHubRepository private constructor(
                 title = title?.trim(),
                 body = body,
                 state = state?.lowercase(),
+                stateReason = stateReason?.lowercase(),
                 assignees = assignees,
                 milestone = milestone,
             ),

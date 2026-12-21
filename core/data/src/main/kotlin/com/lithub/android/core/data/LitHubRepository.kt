@@ -273,6 +273,7 @@ interface LitHubRepository {
         title: String? = null,
         body: String? = null,
         state: String? = null,
+        stateReason: String? = null,
         assignees: List<String>? = null,
         milestone: Int? = null,
     ): Result<IssueDetail>
