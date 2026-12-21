@@ -425,19 +425,20 @@ fun LitHubCommentComposerBar(
                 if (onExpand != null) {
                     Box(
                         modifier = Modifier
+                            .size(28.dp)
                             .clickable(
                                 enabled = !isPosting,
                                 role = Role.Button,
                                 onClickLabel = "Expand comment editor",
                                 onClick = onExpand,
-                            )
-                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "⤢",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = extended.textTertiary,
+                        Icon(
+                            imageVector = LitHubIcons.OpenInFull,
+                            contentDescription = "Expand comment editor",
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

@@ -215,6 +215,17 @@ data class PrTimelineEvent(
     val renameFrom: String? = null,
     val renameTo: String? = null,
     val lockReason: String? = null,
+    val referenceTitle: String? = null,
+    val referenceNumber: Int? = null,
+    val referenceUrl: String? = null,
+    val referenceRepoFullName: String? = null,
+    val referenceIsPullRequest: Boolean = false,
+    val referenceState: String? = null,
+    val commitUrl: String? = null,
+    val issueTypeName: String? = null,
+    val issueTypeColor: String? = null,
+    val milestoneTitle: String? = null,
+    val stateReason: String? = null,
 )
 
 @Serializable

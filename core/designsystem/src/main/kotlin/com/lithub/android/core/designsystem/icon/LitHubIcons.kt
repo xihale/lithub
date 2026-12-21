@@ -2081,6 +2081,28 @@ object LitHubIcons {
             }.also { _issueOpened = it }
         }
 
+    private var _openInFull: ImageVector? = null
+    val OpenInFull: ImageVector
+        get() {
+            _openInFull?.let { return it }
+            return materialIcon(name = "LitHub.OpenInFull") {
+                strokePath {
+                    // Top-right corner arrowhead
+                    moveTo(14.5f, 4.5f)
+                    horizontalLineTo(19.5f)
+                    verticalLineTo(9.5f)
+                    moveTo(19.5f, 4.5f)
+                    lineTo(13.5f, 10.5f)
+                    // Bottom-left corner arrowhead
+                    moveTo(9.5f, 19.5f)
+                    horizontalLineTo(4.5f)
+                    verticalLineTo(14.5f)
+                    moveTo(4.5f, 19.5f)
+                    lineTo(10.5f, 13.5f)
+                }
+            }.also { _openInFull = it }
+        }
+
     private var _gitMerge: ImageVector? = null
     val GitMerge: ImageVector
         get() {

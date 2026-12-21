@@ -603,4 +603,97 @@ class GitHubMappersTest {
         assertEquals(listOf("android", "compose"), settings.topics)
         assertTrue(settings.viewerIsAdmin)
     }
+
+    @Test
+    fun `maps timeline events with references, issue types, commits, and state reasons`() {
+        val crossRef = Json.parseToJsonElement(
+            """
+            {
+              "event": "cross-referenced",
+              "actor": { "login": "xihale" },
+              "created_at": "2026-12-14T08:03:19Z",
+              "source": {
+                "issue": {
+                  "number": 511,
+                  "title": "fix: Shizuku workaround",
+                  "state": "closed",
+                  "html_url": "https://github.com/D4vidDf/HyperBridge/pull/511",
+                  "pull_request": {}
+                }
+              }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedCrossRef = crossRef.toPrTimelineEvent(0)!!
+        assertEquals("cross-referenced", mappedCrossRef.eventType)
+        assertEquals("xihale", mappedCrossRef.actorLogin)
+        assertEquals(511, mappedCrossRef.referenceNumber)
+        assertEquals("fix: Shizuku workaround", mappedCrossRef.referenceTitle)
+        assertEquals("https://github.com/D4vidDf/HyperBridge/pull/511", mappedCrossRef.referenceUrl)
+        assertTrue(mappedCrossRef.referenceIsPullRequest)
+        assertEquals("closed", mappedCrossRef.referenceState)
+
+        val referenced = Json.parseToJsonElement(
+            """
+            {
+              "event": "referenced",
+              "actor": { "login": "D4vidDf" },
+              "commit_id": "dac2c24fc1f51df9e6facb11170a6d9f269b34d8",
+              "commit_url": "https://api.github.com/repos/D4vidDf/HyperBridge/commits/dac2c24fc1f51df9e6facb11170a6d9f269b34d8"
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedRef = referenced.toPrTimelineEvent(1)!!
+        assertEquals("dac2c24fc1f51df9e6facb11170a6d9f269b34d8", mappedRef.commitSha)
+        assertEquals(
+            "https://github.com/D4vidDf/HyperBridge/commit/dac2c24fc1f51df9e6facb11170a6d9f269b34d8",
+            mappedRef.commitUrl,
+        )
+
+        val issueType = Json.parseToJsonElement(
+            """
+            {
+              "event": "issue_type_added",
+              "actor": { "login": "D4vidDf" },
+              "issue_type": { "name": "Bug", "color": "red" }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedType = issueType.toPrTimelineEvent(2)!!
+        assertEquals("Bug", mappedType.issueTypeName)
+        assertEquals("red", mappedType.issueTypeColor)
+
+        val connected = Json.parseToJsonElement(
+            """
+            {
+              "event": "connected",
+              "actor": { "login": "D4vidDf" },
+              "subject": {
+                "type": "pull_request",
+                "number": 511,
+                "title": "fix: Shizuku workaround",
+                "state": "merged",
+                "repository": { "full_name": "D4vidDf/HyperBridge" },
+                "url": "https://github.com/D4vidDf/HyperBridge/pulls/511"
+              }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        val mappedConnected = connected.toPrTimelineEvent(3)!!
+        assertEquals("https://github.com/D4vidDf/HyperBridge/pull/511", mappedConnected.referenceUrl)
+        assertEquals("D4vidDf/HyperBridge", mappedConnected.referenceRepoFullName)
+        assertTrue(mappedConnected.referenceIsPullRequest)
+        assertEquals("merged", mappedConnected.referenceState)
+
+        val closed = Json.parseToJsonElement(
+            """
+            {
+              "event": "closed",
+              "actor": { "login": "D4vidDf" },
+              "state_reason": "completed"
+            }
+            """.trimIndent(),
+        ) as JsonObject
+        assertEquals("completed", closed.toPrTimelineEvent(4)!!.stateReason)
+    }
 }

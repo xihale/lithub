@@ -1224,6 +1224,34 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
     val renameFrom = renameObj?.get("from")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     val renameTo = renameObj?.get("to")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     val lockReason = this["lock_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val stateReason = this["state_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val milestoneTitle = runCatching { this["milestone"]?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull }
+        .getOrNull()?.takeIf { it.isNotBlank() }
+    val issueTypeObj = runCatching { this["issue_type"]?.jsonObject }.getOrNull()
+    val issueTypeName = issueTypeObj?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val issueTypeColor = issueTypeObj?.get("color")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    val sourceIssueObj = runCatching { this["source"]?.jsonObject?.get("issue")?.jsonObject }.getOrNull()
+    val subjectObj = runCatching { this["subject"]?.jsonObject }.getOrNull()
+    val refObj = sourceIssueObj ?: subjectObj
+    val referenceTitle = refObj?.get("title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val referenceNumber = refObj?.get("number")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+    val rawReferenceUrl = (
+        refObj?.get("html_url")?.jsonPrimitive?.contentOrNull
+            ?: refObj?.get("url")?.jsonPrimitive?.contentOrNull
+        )?.takeIf { it.isNotBlank() }
+    val referenceUrl = rawReferenceUrl?.let(::normalizeGitHubWebUrl)
+    val referenceRepoFullName = runCatching {
+        refObj?.get("repository")?.jsonObject?.get("full_name")?.jsonPrimitive?.contentOrNull
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    val referenceIsPullRequest = sourceIssueObj?.containsKey("pull_request") == true ||
+        subjectObj?.get("type")?.jsonPrimitive?.contentOrNull.equals("pull_request", ignoreCase = true)
+    val referenceState = refObj?.get("state")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val rawCommitUrl = (
+        this["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.contains("/commit/") }
+            ?: this["commit_url"]?.jsonPrimitive?.contentOrNull
+        )?.takeIf { it.isNotBlank() }
+    val commitUrl = rawCommitUrl?.let(::normalizeGitHubCommitUrl)
 
     return PrTimelineEvent(
         id = id,
@@ -1241,7 +1269,28 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         renameFrom = renameFrom,
         renameTo = renameTo,
         lockReason = lockReason,
+        referenceTitle = referenceTitle,
+        referenceNumber = referenceNumber,
+        referenceUrl = referenceUrl,
+        referenceRepoFullName = referenceRepoFullName,
+        referenceIsPullRequest = referenceIsPullRequest,
+        referenceState = referenceState,
+        commitUrl = commitUrl,
+        issueTypeName = issueTypeName,
+        issueTypeColor = issueTypeColor,
+        milestoneTitle = milestoneTitle,
+        stateReason = stateReason,
     )
+}
+
+private fun normalizeGitHubWebUrl(url: String): String {
+    val web = url.replaceFirst("https://api.github.com/repos/", "https://github.com/")
+    return web.replace(Regex("""/pulls/(\d+)(?=$|[/?#])"""), "/pull/$1")
+}
+
+private fun normalizeGitHubCommitUrl(url: String): String {
+    val web = url.replaceFirst("https://api.github.com/repos/", "https://github.com/")
+    return web.replace(Regex("""/commits/([0-9a-fA-F]{7,40})(?=$|[/?#])"""), "/commit/$1")
 }
 
 internal fun buildRepoIssuesSearchQuery(

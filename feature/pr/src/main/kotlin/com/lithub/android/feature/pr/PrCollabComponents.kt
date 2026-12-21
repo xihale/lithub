@@ -1271,6 +1271,7 @@ internal fun PrReviewersSummaryStrip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PrTimelineEventRow(
     event: PrTimelineEvent,
@@ -1279,11 +1280,15 @@ internal fun PrTimelineEventRow(
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isPullRequest: Boolean = true,
+    currentRepoFullName: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val type = event.eventType.lowercase()
     val actor = event.actorLogin.ifBlank { "Someone" }
-    val shortSha = event.commitSha?.trim()?.take(7)?.takeIf { it.isNotEmpty() }
+    val fullSha = event.commitSha?.trim()?.takeIf { it.isNotEmpty() }
+    val shortSha = fullSha?.take(7)
+    val itemNoun = if (isPullRequest) "pull request" else "issue"
 
     val (icon, iconTint, summaryText) = when (type) {
         "committed" -> {
@@ -1304,6 +1309,17 @@ internal fun PrTimelineEventRow(
         }
         "labeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "added label")
         "unlabeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "removed label")
+        "issue_type_added" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "added issue type")
+        "issue_type_removed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "removed issue type")
+        "issue_type_changed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "changed issue type")
+        "milestoned" -> {
+            val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
+            Triple(LitHubIcons.History, extended.textTertiary, if (title != null) "added milestone \"$title\"" else "added a milestone")
+        }
+        "demilestoned" -> {
+            val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
+            Triple(LitHubIcons.History, extended.textTertiary, if (title != null) "removed milestone \"$title\"" else "removed a milestone")
+        }
         "assigned" -> {
             val target = event.targetLogin?.takeIf { it.isNotBlank() }
             Triple(LitHubIcons.Person, extended.textTertiary, if (target != null) "assigned $target" else "assigned this")
@@ -1324,14 +1340,42 @@ internal fun PrTimelineEventRow(
             val desc = if (!event.renameFrom.isNullOrBlank() && !event.renameTo.isNullOrBlank()) {
                 "changed title from \"${event.renameFrom}\" to \"${event.renameTo}\""
             } else {
-                "renamed this pull request"
+                "renamed this $itemNoun"
             }
             Triple(LitHubIcons.Edit, extended.textTertiary, desc)
         }
         "head_ref_force_pushed" -> Triple(LitHubIcons.Sync, extended.amber, "force-pushed the branch")
+        "referenced" -> Triple(LitHubIcons.Commit, extended.textTertiary, "referenced this in a commit")
+        "cross-referenced" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "mentioned this")
+        "connected" -> {
+            val targetLabel = if (event.referenceIsPullRequest) "a pull request that will close this $itemNoun" else "a related issue"
+            Triple(LitHubIcons.GitPullRequest, extended.purple, "linked $targetLabel")
+        }
+        "disconnected" -> {
+            val targetLabel = if (event.referenceIsPullRequest) "a pull request" else "a related issue"
+            Triple(LitHubIcons.Close, extended.textTertiary, "unlinked $targetLabel")
+        }
         "merged" -> Triple(LitHubIcons.GitMerge, extended.purple, "merged this pull request")
-        "closed" -> Triple(LitHubIcons.Close, extended.coral, "closed this pull request")
-        "reopened" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "reopened this pull request")
+        "closed" -> {
+            val reasonText = when (event.stateReason?.lowercase()) {
+                "completed" -> " as completed"
+                "not_planned" -> " as not planned"
+                "duplicate" -> " as duplicate"
+                else -> ""
+            }
+            val closeTint = when {
+                event.stateReason.equals("not_planned", ignoreCase = true) -> extended.textTertiary
+                !isPullRequest -> extended.purple
+                else -> extended.coral
+            }
+            val closeIcon = if (!isPullRequest && !event.stateReason.equals("not_planned", ignoreCase = true)) {
+                LitHubIcons.CheckCircleOutline
+            } else {
+                LitHubIcons.Close
+            }
+            Triple(closeIcon, closeTint, "closed this $itemNoun$reasonText")
+        }
+        "reopened" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "reopened this $itemNoun")
         "locked" -> {
             val reason = event.lockReason?.trim()?.takeIf { it.isNotEmpty() }
             Triple(
@@ -1341,6 +1385,11 @@ internal fun PrTimelineEventRow(
             )
         }
         "unlocked" -> Triple(LitHubIcons.Key, extended.emerald, "unlocked this conversation")
+        "pinned" -> Triple(LitHubIcons.History, extended.textTertiary, "pinned this $itemNoun")
+        "unpinned" -> Triple(LitHubIcons.History, extended.textTertiary, "unpinned this $itemNoun")
+        "marked_as_duplicate" -> Triple(LitHubIcons.Close, extended.textTertiary, "marked this as a duplicate")
+        "unmarked_as_duplicate" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "unmarked this as a duplicate")
+        "transferred" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "transferred this $itemNoun")
         "convert_to_draft" -> Triple(LitHubIcons.EditNote, extended.textTertiary, "marked this pull request as draft")
         "ready_for_review" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "marked this pull request as ready for review")
         else -> Triple(LitHubIcons.History, extended.textTertiary, type.replace('_', ' '))
@@ -1377,7 +1426,12 @@ internal fun PrTimelineEventRow(
                     )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = buildAnnotatedString {
                             withStyle(
@@ -1399,39 +1453,77 @@ internal fun PrTimelineEventRow(
                             onUserClick(event.actorLogin)
                         },
                     )
-                }
 
-                if (shortSha != null && (type == "committed" || type == "merged" || type == "head_ref_force_pushed")) {
-                    Surface(
-                        shape = LitHubControlShape,
-                        color = extended.surfaceInset,
-                    ) {
-                        Text(
-                            text = shortSha,
-                            style = LitHubMonoMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                    if (shortSha != null && fullSha != null && (type == "committed" || type == "merged" || type == "head_ref_force_pushed" || type == "referenced")) {
+                        val commitWebUrl = event.commitUrl
+                            ?: currentRepoFullName?.takeIf { it.contains("/") }?.let { "https://github.com/$it/commit/$fullSha" }
+                        Surface(
+                            shape = LitHubControlShape,
+                            color = extended.surfaceInset,
+                            modifier = Modifier
+                                .clip(LitHubControlShape)
+                                .clickable(enabled = !commitWebUrl.isNullOrBlank()) {
+                                    commitWebUrl?.let(onOpenUrl)
+                                },
+                        ) {
+                            Text(
+                                text = shortSha,
+                                style = LitHubMonoMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
-                }
 
-                if ((type == "labeled" || type == "unlabeled") && !event.labelName.isNullOrBlank()) {
-                    val labelTint = parseGitHubHexColor(
-                        hex = event.labelColor.orEmpty(),
-                        fallback = MaterialTheme.colorScheme.primary,
-                    )
-                    Surface(
-                        shape = LitHubControlShape,
-                        color = labelTint.copy(alpha = 0.16f),
-                    ) {
-                        Text(
-                            text = event.labelName.orEmpty(),
-                            style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    if ((type == "labeled" || type == "unlabeled") && !event.labelName.isNullOrBlank()) {
+                        val labelTint = parseGitHubHexColor(
+                            hex = event.labelColor.orEmpty(),
+                            fallback = MaterialTheme.colorScheme.primary,
                         )
+                        Surface(
+                            shape = LitHubControlShape,
+                            color = labelTint.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = event.labelName.orEmpty(),
+                                style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+
+                    if ((type == "issue_type_added" || type == "issue_type_removed" || type == "issue_type_changed") && !event.issueTypeName.isNullOrBlank()) {
+                        val typeHex = when (event.issueTypeColor?.lowercase()) {
+                            "red" -> "d1242f"
+                            "orange" -> "bc4c00"
+                            "yellow" -> "9a6700"
+                            "green" -> "1a7f37"
+                            "blue" -> "0969da"
+                            "purple" -> "8250df"
+                            "pink" -> "bf3989"
+                            "gray", "grey" -> "656d76"
+                            else -> event.issueTypeColor.orEmpty()
+                        }
+                        val typeTint = parseGitHubHexColor(
+                            hex = typeHex,
+                            fallback = extended.coral,
+                        )
+                        Surface(
+                            shape = LitHubControlShape,
+                            color = typeTint.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = event.issueTypeName.orEmpty(),
+                                style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
 
@@ -1442,6 +1534,81 @@ internal fun PrTimelineEventRow(
                         color = extended.textTertiary,
                         maxLines = 1,
                     )
+                }
+            }
+
+            if ((type == "cross-referenced" || type == "connected" || type == "disconnected") &&
+                (!event.referenceTitle.isNullOrBlank() || event.referenceNumber != null)
+            ) {
+                val refIcon = when {
+                    event.referenceIsPullRequest && event.referenceState.equals("merged", ignoreCase = true) -> LitHubIcons.GitMerge
+                    event.referenceIsPullRequest -> LitHubIcons.GitPullRequest
+                    event.referenceState.equals("closed", ignoreCase = true) -> LitHubIcons.CheckCircleOutline
+                    else -> LitHubIcons.RadioButtonUnchecked
+                }
+                val refTint = when {
+                    event.referenceIsPullRequest && (event.referenceState.equals("merged", ignoreCase = true) || event.referenceState.equals("closed", ignoreCase = true)) -> extended.purple
+                    event.referenceIsPullRequest -> extended.emerald
+                    event.referenceState.equals("closed", ignoreCase = true) -> extended.purple
+                    else -> extended.emerald
+                }
+                val refNumberLabel = event.referenceNumber?.let { num ->
+                    val refRepo = event.referenceRepoFullName?.takeIf { it.isNotBlank() }
+                    val isCrossRepo = refRepo != null && !refRepo.equals(currentRepoFullName, ignoreCase = true)
+                    if (isCrossRepo) "$refRepo#$num" else "#$num"
+                }
+                Surface(
+                    shape = LitHubControlShape,
+                    color = extended.codeWell,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 30.dp)
+                        .clip(LitHubControlShape)
+                        .clickable(enabled = !event.referenceUrl.isNullOrBlank()) {
+                            event.referenceUrl?.let(onOpenUrl)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = refIcon,
+                            contentDescription = null,
+                            tint = refTint,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = buildAnnotatedString {
+                                if (!event.referenceTitle.isNullOrBlank()) {
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                    ) {
+                                        append(event.referenceTitle)
+                                    }
+                                }
+                                if (refNumberLabel != null) {
+                                    if (!event.referenceTitle.isNullOrBlank()) append(" ")
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Normal,
+                                            color = extended.textTertiary,
+                                        ),
+                                    ) {
+                                        append(refNumberLabel)
+                                    }
+                                }
+                            },
+                            style = LitHubMetaTextStyle.tabularNumbers(),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 

@@ -109,6 +109,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
@@ -121,6 +122,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.TimelineComment
@@ -146,6 +148,7 @@ fun IssueDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
     val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -166,6 +169,7 @@ fun IssueDetailScreen(
     val listState = rememberLazyListState()
     var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
     var isCommentFullscreen by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
+    var timelineEventsExpanded by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
     val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
     )
@@ -236,7 +240,8 @@ fun IssueDetailScreen(
                         copyToClipboard("Issue reference", ref, "Copied $ref")
                     },
                     onOpenInBrowser = {
-                        onOpenUrl("https://github.com/$owner/$repo/issues/$issueNumber")
+                        val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                        externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
                     },
                     onToggleTracked = viewModel::toggleTracked,
                     onEditClick = viewModel::openEditSheet,
@@ -324,6 +329,43 @@ fun IssueDetailScreen(
                         baseWebUrl = baseWebUrl,
                     )
                     val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
+                    val collapseLowSignal = false
+                    val commentsById = remember(issue.comments) {
+                        issue.comments.associateBy { it.id }
+                    }
+                    val commentsByDbId = remember(issue.comments) {
+                        issue.comments
+                            .filter { it.databaseId > 0L }
+                            .associateBy { it.databaseId.toString() }
+                    }
+                    val displayEvents = remember(uiState.timelineEvents) {
+                        uiState.timelineEvents.filter(::isSupportedPrTimelineEvent)
+                    }
+                    val primaryEvents = remember(displayEvents, collapseLowSignal) {
+                        if (collapseLowSignal) {
+                            displayEvents.filterNot(::isLowSignalPrTimelineEvent)
+                        } else {
+                            displayEvents
+                        }
+                    }
+                    val lowSignalEvents = remember(displayEvents, collapseLowSignal) {
+                        if (collapseLowSignal) {
+                            displayEvents.filter(::isLowSignalPrTimelineEvent)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    val commentedEventIds = remember(displayEvents) {
+                        displayEvents
+                            .filter { it.eventType.equals("commented", ignoreCase = true) }
+                            .mapTo(HashSet()) { it.id }
+                    }
+                    val unmatchedComments = remember(issue.comments, commentedEventIds) {
+                        issue.comments.filter { comment ->
+                            val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
+                            comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
+                        }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -387,14 +429,137 @@ fun IssueDetailScreen(
                         }
 
                         item(key = "issue-comments-header") {
+                            val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
                             LitHubCommentSectionHeader(
-                                title = "Discussion",
-                                count = issue.comments.size,
+                                title = if (showActivityOnly) "Activity" else "Discussion",
+                                count = if (showActivityOnly) displayEvents.size else issue.comments.size,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
                             )
                         }
 
-                        if (issue.comments.isEmpty()) {
+                        if (displayEvents.isNotEmpty()) {
+                            itemsIndexed(
+                                items = primaryEvents,
+                                key = { index, event -> "issue-timeline-${event.id.ifBlank { "event" }}-$index" },
+                                contentType = { _, event ->
+                                    if (event.eventType.equals("commented", ignoreCase = true)) {
+                                        "issue_comment"
+                                    } else {
+                                        "issue_timeline_event"
+                                    }
+                                },
+                            ) { eventIndex, event ->
+                                if (event.eventType.equals("commented", ignoreCase = true)) {
+                                    val matchedComment = commentsById[event.id]
+                                        ?: commentsByDbId[event.id]
+                                    val effectiveComment = matchedComment ?: TimelineComment(
+                                        id = event.id,
+                                        authorLogin = event.actorLogin,
+                                        body = event.body,
+                                        createdAtRelative = event.createdAt,
+                                        authorAvatarUrl = event.actorAvatarUrl,
+                                        databaseId = event.id.toLongOrNull() ?: 0L,
+                                    )
+                                    val canEditOrDelete = effectiveComment.databaseId > 0L &&
+                                        effectiveComment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                    val slabColor = if (eventIndex % 2 == 0) {
+                                        LitHubTheme.extendedColors.codeWell
+                                    } else {
+                                        MaterialTheme.colorScheme.background
+                                    }
+                                    IssueCommentCard(
+                                        comment = effectiveComment,
+                                        issueAuthor = issue.author,
+                                        canEditOrDelete = canEditOrDelete,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        surfaceColor = slabColor,
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        onReplyClick = { viewModel.startReply(effectiveComment.authorLogin) },
+                                        onQuoteReplyClick = { viewModel.quoteReply(effectiveComment.body) },
+                                        onEditClick = { viewModel.openEditComment(effectiveComment) },
+                                        onDeleteClick = { viewModel.requestDeleteComment(effectiveComment) },
+                                        onToggleReaction = { apiContent ->
+                                            viewModel.toggleCommentReaction(effectiveComment, apiContent)
+                                        },
+                                    )
+                                } else {
+                                    PrTimelineEventRow(
+                                        event = event,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        currentRepoFullName = "$owner/$repo",
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        isPullRequest = false,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+
+                            if (lowSignalEvents.isNotEmpty()) {
+                                item(key = "issue-low-signal-events-toggle") {
+                                    val count = lowSignalEvents.size
+                                    LitHubZenDisclosureRow(
+                                        label = "$count timeline ${if (count == 1) "event" else "events"}",
+                                        expanded = timelineEventsExpanded,
+                                        onToggle = { timelineEventsExpanded = !timelineEventsExpanded },
+                                    )
+                                }
+                                if (timelineEventsExpanded) {
+                                    itemsIndexed(
+                                        items = lowSignalEvents,
+                                        key = { index, event -> "issue-timeline-low-${event.id.ifBlank { "event" }}-$index" },
+                                        contentType = { _, _ -> "issue_timeline_event" },
+                                    ) { _, event ->
+                                        PrTimelineEventRow(
+                                            event = event,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            currentRepoFullName = "$owner/$repo",
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            isPullRequest = false,
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (unmatchedComments.isNotEmpty()) {
+                                itemsIndexed(
+                                    items = unmatchedComments,
+                                    key = { _, item -> "issue-extra-comment-${item.id}" },
+                                    contentType = { _, _ -> "issue_comment" },
+                                ) { index, comment ->
+                                    val canEditOrDelete = comment.databaseId > 0L &&
+                                        comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                    val slabColor = if (index % 2 == 0) {
+                                        LitHubTheme.extendedColors.codeWell
+                                    } else {
+                                        MaterialTheme.colorScheme.background
+                                    }
+                                    IssueCommentCard(
+                                        comment = comment,
+                                        issueAuthor = issue.author,
+                                        canEditOrDelete = canEditOrDelete,
+                                        baseRawImageUrl = baseRawImageUrl,
+                                        baseWebUrl = baseWebUrl,
+                                        surfaceColor = slabColor,
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        onReplyClick = { viewModel.startReply(comment.authorLogin) },
+                                        onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
+                                        onEditClick = { viewModel.openEditComment(comment) },
+                                        onDeleteClick = { viewModel.requestDeleteComment(comment) },
+                                        onToggleReaction = { apiContent ->
+                                            viewModel.toggleCommentReaction(comment, apiContent)
+                                        },
+                                    )
+                                }
+                            }
+                        } else if (issue.comments.isEmpty()) {
                             item(key = "issue-no-comments") {
                                 LitHubCommentEmptyCard(
                                     title = "No comments",

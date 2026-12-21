@@ -119,7 +119,7 @@ object GitHubDeepLinkParser {
                 }
             }
 
-            "pull" -> {
+            "pull", "pulls" -> {
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
                 when {

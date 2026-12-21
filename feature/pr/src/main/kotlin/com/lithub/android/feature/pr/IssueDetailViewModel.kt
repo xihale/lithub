@@ -8,6 +8,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
@@ -72,6 +73,8 @@ data class IssueDetailUiState(
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
+    val isLoadingTimeline: Boolean = false,
     val isTracked: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
@@ -93,6 +96,7 @@ class IssueDetailViewModel @Inject constructor(
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var timelineJob: Job? = null
     private var triageLoadJob: Job? = null
 
     init {
@@ -112,6 +116,7 @@ class IssueDetailViewModel @Inject constructor(
         }
         if (!sameIssue) {
             loadJob?.cancel()
+            timelineJob?.cancel()
             triageLoadJob?.cancel()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
@@ -149,6 +154,8 @@ class IssueDetailViewModel @Inject constructor(
                     isDeletingComment = false,
                     isLockDialogOpen = false,
                     isUpdatingLock = false,
+                    timelineEvents = persistentListOf(),
+                    isLoadingTimeline = false,
                 )
             }
         } else {
@@ -160,6 +167,7 @@ class IssueDetailViewModel @Inject constructor(
             }
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
+        loadTimeline(owner, repo, issueNumber, isRefresh = false)
         viewModelScope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
             repository.observeManualTrackedItems().collect { tracked ->
@@ -192,6 +200,39 @@ class IssueDetailViewModel @Inject constructor(
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0 || state.isRefreshing) return
         loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
+        loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+    }
+
+    private fun loadTimeline(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
+        timelineJob?.cancel()
+        timelineJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingTimeline = true) }
+            val result = if (isRefresh) {
+                repository.withForceRefresh { repository.getIssueTimeline(owner, repo, issueNumber) }
+            } else {
+                repository.getIssueTimeline(owner, repo, issueNumber)
+            }
+            result
+                .onSuccess { events ->
+                    _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
+                        state.copy(
+                            timelineEvents = events.toImmutableList(),
+                            isLoadingTimeline = false,
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
+                        }
+                        state.copy(isLoadingTimeline = false)
+                    }
+                }
+        }
     }
 
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
@@ -400,8 +441,13 @@ class IssueDetailViewModel @Inject constructor(
                                 comments = existing.comments.filterNot { it.databaseId == commentId },
                             )
                         }
+                        val deletedIdStr = commentId.toString()
+                        val updatedTimeline = current.timelineEvents.filterNot { event ->
+                            event.eventType.equals("commented", ignoreCase = true) && event.id == deletedIdStr
+                        }.toImmutableList()
                         current.copy(
                             issue = updatedIssue,
+                            timelineEvents = updatedTimeline,
                             deletingCommentId = null,
                             isDeletingComment = false,
                             snackbarMessage = "Comment deleted",
@@ -651,6 +697,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = "Updated labels",
                                 )
                             }
+                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -684,6 +731,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = "Updated assignees",
                                 )
                             }
+                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -724,6 +772,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = if (nextNumber == null) "Cleared milestone" else "Updated milestone",
                                 )
                             }
+                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -765,6 +814,7 @@ class IssueDetailViewModel @Inject constructor(
                             snackbarMessage = "Comment posted to #${current.issueNumber}",
                         )
                     }
+                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -910,6 +960,7 @@ class IssueDetailViewModel @Inject constructor(
                         },
                     )
                 }
+                loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(
@@ -955,6 +1006,7 @@ class IssueDetailViewModel @Inject constructor(
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -988,6 +1040,7 @@ class IssueDetailViewModel @Inject constructor(
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
                 }
                 .onFailure { error ->
                     _uiState.update {

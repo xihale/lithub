@@ -363,7 +363,20 @@ fun PrDetailScreen(
                             .associateBy { it.databaseId.toString() }
                     }
                     val displayEvents = remember(uiState.timelineEvents) {
-                        uiState.timelineEvents.filter(::isSupportedPrTimelineEvent)
+                        var seenMerged = false
+                        uiState.timelineEvents
+                            .filter(::isSupportedPrTimelineEvent)
+                            .filter { event ->
+                                val type = event.eventType.lowercase()
+                                if (type == "merged") {
+                                    seenMerged = true
+                                    true
+                                } else if (type == "closed" && seenMerged) {
+                                    false
+                                } else {
+                                    true
+                                }
+                            }
                     }
                     val primaryEvents = remember(displayEvents, collapseLowSignal) {
                         if (collapseLowSignal) {
@@ -568,6 +581,7 @@ fun PrDetailScreen(
                                             event = event,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            currentRepoFullName = loadedPr.repoFullName,
                                             onUserClick = onUserClick,
                                             onOpenUrl = onOpenUrl,
                                             modifier = Modifier.animateItem(),
@@ -594,6 +608,7 @@ fun PrDetailScreen(
                                                 event = event,
                                                 baseRawImageUrl = baseRawImageUrl,
                                                 baseWebUrl = baseWebUrl,
+                                                currentRepoFullName = loadedPr.repoFullName,
                                                 onUserClick = onUserClick,
                                                 onOpenUrl = onOpenUrl,
                                                 modifier = Modifier.animateItem(),
@@ -781,23 +796,37 @@ fun PrDetailScreen(
     }
 }
 
-private fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when (event.eventType.lowercase()) {
+internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when (event.eventType.lowercase()) {
     "commented",
     "committed",
     "reviewed",
     "labeled",
     "unlabeled",
+    "issue_type_added",
+    "issue_type_removed",
+    "issue_type_changed",
+    "milestoned",
+    "demilestoned",
     "assigned",
     "unassigned",
     "review_requested",
     "review_request_removed",
     "renamed",
     "head_ref_force_pushed",
+    "referenced",
+    "cross-referenced",
+    "connected",
+    "disconnected",
     "merged",
     "closed",
     "reopened",
     "locked",
     "unlocked",
+    "pinned",
+    "unpinned",
+    "marked_as_duplicate",
+    "unmarked_as_duplicate",
+    "transferred",
     "convert_to_draft",
     "ready_for_review",
     -> true

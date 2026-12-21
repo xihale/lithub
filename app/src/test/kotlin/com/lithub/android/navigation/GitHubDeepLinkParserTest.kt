@@ -40,6 +40,10 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/#discussion_r55"),
         )
         assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "D4vidDf/HyperBridge", number = 511),
+            GitHubDeepLinkParser.parse("https://github.com/D4vidDf/HyperBridge/pulls/511"),
+        )
+        assertEquals(
             LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files"),
         )
