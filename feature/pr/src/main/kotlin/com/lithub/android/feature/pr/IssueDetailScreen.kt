@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +92,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -380,10 +382,9 @@ fun IssueDetailScreen(
                         if (issue.comments.isEmpty()) {
                             item(key = "issue-no-comments") {
                                 LitHubCommentEmptyCard(
-                                    title = "No comments yet",
-                                    subtitle = "Tap here or below to start the conversation.",
+                                    title = "No comments",
+                                    subtitle = null,
                                     onClick = { commentFocusRequester.requestFocus() },
-                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
                         } else {
@@ -394,12 +395,18 @@ fun IssueDetailScreen(
                             ) { index, comment ->
                                 val canEditOrDelete = comment.databaseId > 0L &&
                                     comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                val slabColor = if (index % 2 == 0) {
+                                    LitHubTheme.extendedColors.codeWell
+                                } else {
+                                    MaterialTheme.colorScheme.background
+                                }
                                 IssueCommentCard(
                                     comment = comment,
                                     issueAuthor = issue.author,
                                     canEditOrDelete = canEditOrDelete,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    surfaceColor = slabColor,
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                     onReplyClick = { viewModel.startReply(comment.authorLogin) },
@@ -410,9 +417,6 @@ fun IssueDetailScreen(
                                         viewModel.toggleCommentReaction(comment, apiContent)
                                     },
                                 )
-                                if (index < issue.comments.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                }
                             }
                         }
                     }
@@ -814,6 +818,7 @@ private fun IssueCommentCard(
     canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    surfaceColor: Color = Color.Unspecified,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onReplyClick: () -> Unit,
@@ -839,7 +844,17 @@ private fun IssueCommentCard(
             roleLabel.equals("Maintainer", ignoreCase = true)
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
+        surfaceColor
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(resolvedSurface),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -874,26 +889,16 @@ private fun IssueCommentCard(
                             .clickable { onUserClick(comment.authorLogin) },
                     )
                     if (roleLabel.isNotBlank()) {
-                        Surface(
-                            shape = LitHubControlShape,
+                        Text(
+                            text = roleLabel,
+                            style = MaterialTheme.typography.labelSmall,
                             color = if (isHighlightedRole) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                extended.subtlePill
+                                extended.textTertiary
                             },
-                        ) {
-                            Text(
-                                text = roleLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isHighlightedRole) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
-                            )
-                        }
+                            maxLines = 1,
+                        )
                     }
                     if (relativeTime.isNotBlank()) {
                         Text(
@@ -953,12 +958,16 @@ private fun IssueFloatingCommentBar(
         draft = draft,
         onDraftChange = onDraftChange,
         onSubmit = onSend,
-        placeholder = "Write a comment…",
+        placeholder = "Comment…",
         isPosting = isPosting,
         focusRequester = focusRequester,
         docked = true,
         applyBottomInsets = true,
         submitContentDescription = "Send comment",
+        surfaceColor = LitHubTheme.extendedColors.codeWell,
+        previewContent = {
+            LitHubMarkdown(markdown = draft)
+        },
         modifier = modifier,
     )
 }

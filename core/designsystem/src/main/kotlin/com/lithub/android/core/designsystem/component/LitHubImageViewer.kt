@@ -401,7 +401,7 @@ fun LitHubImageViewerDialog(
                                 ViewerBackdrop.DARK
                             }
                         },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(0.dp),
                         color = Color.White.copy(alpha = 0.14f),
                     ) {
                         Text(
@@ -478,7 +478,7 @@ fun LitHubImageViewerDialog(
             ) {
                 Surface(
                     onClick = { resetSignal++ },
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(0.dp),
                     color = Color.Black.copy(alpha = 0.7f),
                 ) {
                     Row(

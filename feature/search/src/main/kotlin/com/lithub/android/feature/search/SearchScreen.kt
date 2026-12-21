@@ -130,7 +130,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
-import com.lithub.android.core.designsystem.theme.LitHubPillShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSearchResult
@@ -772,7 +772,7 @@ private fun SearchInputBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
-        shape = LitHubPillShape,
+        shape = LitHubControlShape,
         color = extended.surfaceInset,
         border = if (isFocused) BorderStroke(1.dp, borderColor) else null,
         shadowElevation = 0.dp,

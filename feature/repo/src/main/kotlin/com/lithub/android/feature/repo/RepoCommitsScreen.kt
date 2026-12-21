@@ -635,9 +635,7 @@ private fun CommitDetailDiffView(
                 when {
                     isLoadingComments && comments.isEmpty() -> {
                         item(key = "commit_comments_loading") {
-                            LitHubCommentLoadingCard(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
+                            LitHubCommentLoadingCard()
                         }
                     }
                     commentsError != null && comments.isEmpty() -> {
@@ -645,21 +643,15 @@ private fun CommitDetailDiffView(
                             LitHubCommentErrorCard(
                                 message = commentsError,
                                 onRetry = onRetryComments,
-                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
                     comments.isEmpty() -> {
                         item(key = "commit_comments_empty") {
                             LitHubCommentEmptyCard(
-                                title = "No comments yet",
-                                subtitle = if (onFocusComposer != null) {
-                                    "Tap here or below to leave a note on this commit."
-                                } else {
-                                    "Be the first to share a note on this commit."
-                                },
+                                title = "No comments",
+                                subtitle = null,
                                 onClick = onFocusComposer,
-                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -1009,29 +1001,23 @@ private fun CommitCommentRow(
                         append(":L$commentLine")
                     }
                 }
-                Surface(
-                    shape = LitHubControlShape,
-                    color = extended.surfaceInset,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Code,
-                            contentDescription = null,
-                            tint = extended.textTertiary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = locationLabel,
-                            style = LitHubMonoMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Icon(
+                        imageVector = LitHubIcons.Code,
+                        contentDescription = null,
+                        tint = extended.textTertiary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = locationLabel,
+                        style = LitHubMonoMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

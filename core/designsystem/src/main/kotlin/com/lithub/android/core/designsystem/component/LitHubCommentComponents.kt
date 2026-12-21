@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,19 +87,11 @@ fun LitHubCommentSectionHeader(
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (count > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(LitHubPillShape)
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 7.dp, vertical = 1.5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                color = extended.textTertiary,
+            )
         }
         Spacer(modifier = Modifier.weight(1f))
         if (isLoading) {
@@ -114,104 +109,65 @@ fun LitHubCommentSectionHeader(
  */
 @Composable
 fun LitHubCommentEmptyCard(
-    title: String = "No comments yet",
+    title: String = "No comments",
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val contrast = LitHubTheme.themeContrast
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubCardShape,
-        color = extended.codeWell,
-        border = if (contrast != ThemeContrast.STANDARD) {
-            BorderStroke(0.5.dp, extended.cardBorder)
-        } else {
-            null
-        },
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(LitHubPillShape)
-                    .background(extended.surfaceInset),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.ChatBubbleOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
             )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.textTertiary,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall,
+            color = extended.textTertiary,
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.textTertiary,
+            )
         }
     }
 }
 
 /**
- * Compact grouped loading card matching [LitHubCommentEmptyCard].
+ * Compact full-width flat loading row matching [LitHubCommentEmptyCard].
  */
 @Composable
 fun LitHubCommentLoadingCard(
-    label: String = "Loading comments…",
+    label: String = "Loading…",
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val contrast = LitHubTheme.themeContrast
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubCardShape,
-        color = extended.codeWell,
-        border = if (contrast != ThemeContrast.STANDARD) {
-            BorderStroke(0.5.dp, extended.cardBorder)
-        } else {
-            null
-        },
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 1.8.dp,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -225,43 +181,32 @@ fun LitHubCommentErrorCard(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val contrast = LitHubTheme.themeContrast
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubCardShape,
-        color = extended.coralContainer.copy(alpha = 0.45f),
-        border = if (contrast != ThemeContrast.STANDARD) {
-            BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.35f))
-        } else {
-            null
-        },
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(extended.coralContainer.copy(alpha = 0.45f))
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.ErrorOutline,
-                contentDescription = null,
-                tint = extended.coral,
-                modifier = Modifier.size(16.dp),
-            )
+        Icon(
+            imageVector = LitHubIcons.ErrorOutline,
+            contentDescription = null,
+            tint = extended.coral,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRetry) {
             Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                text = "Retry",
+                style = MaterialTheme.typography.labelLarge,
+                color = extended.coral,
             )
-            TextButton(onClick = onRetry) {
-                Text(
-                    text = "Retry",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = extended.coral,
-                )
-            }
         }
     }
 }
@@ -279,44 +224,38 @@ fun LitHubCommentComposerBar(
     onDraftChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Add a comment…",
+    placeholder: String = "Comment…",
     isPosting: Boolean = false,
     errorMessage: String? = null,
     focusRequester: FocusRequester? = null,
     docked: Boolean = true,
     applyBottomInsets: Boolean = docked,
     maxLines: Int = 5,
-    submitContentDescription: String = "Post comment",
+    submitContentDescription: String = "Send comment",
+    surfaceColor: Color = Color.Unspecified,
+    previewContent: (@Composable () -> Unit)? = null,
+    onExpand: (() -> Unit)? = null,
     contextBanner: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val contrast = LitHubTheme.themeContrast
     val haptics = rememberLitHubHaptics()
-    var isFocused by remember { mutableStateOf(false) }
-    val canSubmit = draft.isNotBlank() && !isPosting
+    var isPreview by remember { mutableStateOf(false) }
+    val hasDraft = draft.isNotBlank()
+    val effectivePreview = isPreview && hasDraft && previewContent != null
+    val canSubmit = hasDraft && !isPosting
+    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
+        surfaceColor
+    } else {
+        MaterialTheme.colorScheme.background
+    }
 
-    val borderColor by animateColorAsState(
+    if (!hasDraft && isPreview) {
+        isPreview = false
+    }
+
+    val sendColor by animateColorAsState(
         targetValue = when {
-            errorMessage != null -> extended.coral.copy(alpha = 0.65f)
-            isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
-            contrast != ThemeContrast.STANDARD -> extended.cardBorder
-            else -> Color.Transparent
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "comment_composer_border",
-    )
-    val sendContainerColor by animateColorAsState(
-        targetValue = when {
-            canSubmit -> MaterialTheme.colorScheme.primary
-            isPosting -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-        },
-        animationSpec = LitHubMotion.ColorSpec,
-        label = "comment_send_bg",
-    )
-    val sendContentColor by animateColorAsState(
-        targetValue = when {
-            canSubmit || isPosting -> MaterialTheme.colorScheme.onPrimary
+            canSubmit || isPosting -> MaterialTheme.colorScheme.primary
             else -> extended.textTertiary
         },
         animationSpec = LitHubMotion.ColorSpec,
@@ -325,7 +264,7 @@ fun LitHubCommentComposerBar(
 
     val outerModifier = modifier
         .fillMaxWidth()
-        .then(if (docked) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+        .background(resolvedSurface)
         .then(
             if (applyBottomInsets) {
                 Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -346,75 +285,94 @@ fun LitHubCommentComposerBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (docked) {
-                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    } else {
-                        Modifier
-                    },
-                ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (contextBanner != null) {
                 contextBanner()
             }
 
             if (errorMessage != null) {
-                Surface(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(0.dp),
-                    color = extended.coralContainer.copy(alpha = 0.55f),
-                    border = if (contrast != ThemeContrast.STANDARD) {
-                        BorderStroke(0.5.dp, extended.coral.copy(alpha = 0.30f))
-                    } else {
-                        null
-                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.ErrorOutline,
-                            contentDescription = null,
-                            tint = extended.coral,
-                            modifier = Modifier.size(14.dp),
+                    Icon(
+                        imageVector = LitHubIcons.ErrorOutline,
+                        contentDescription = null,
+                        tint = extended.coral,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.coral,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (hasDraft && (previewContent != null || onExpand != null)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (previewContent != null) {
+                        Text(
+                            text = "Write",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
                         )
                         Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.coral,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "Preview",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (onExpand != null) {
+                        Text(
+                            text = "⤢",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extended.textTertiary,
+                            modifier = Modifier
+                                .clickable(role = Role.Button, onClick = onExpand)
+                                .padding(horizontal = 4.dp),
                         )
                     }
                 }
             }
 
-            Surface(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(0.dp),
-                color = extended.codeWell,
-                border = if (isFocused || errorMessage != null || contrast != ThemeContrast.STANDARD) {
-                    BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor)
-                } else {
-                    null
-                },
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .weight(1f)
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
+                    if (effectivePreview) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 128.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            previewContent()
+                        }
+                    } else {
                         val fieldModifier = Modifier
                             .fillMaxWidth()
                             .then(
@@ -424,7 +382,6 @@ fun LitHubCommentComposerBar(
                                     Modifier
                                 },
                             )
-                            .onFocusChanged { isFocused = it.isFocused }
                         BasicTextField(
                             value = draft,
                             onValueChange = onDraftChange,
@@ -452,36 +409,34 @@ fun LitHubCommentComposerBar(
                             },
                         )
                     }
+                }
 
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(LitHubPillShape)
-                            .background(sendContainerColor)
-                            .clickable(
-                                enabled = canSubmit,
-                                role = Role.Button,
-                                onClickLabel = submitContentDescription,
-                            ) {
-                                haptics.confirm()
-                                onSubmit()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isPosting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = sendContentColor,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowUpward,
-                                contentDescription = submitContentDescription,
-                                tint = sendContentColor,
-                                modifier = Modifier.size(18.dp),
-                            )
+                Box(
+                    modifier = Modifier
+                        .clickable(
+                            enabled = canSubmit,
+                            role = Role.Button,
+                            onClickLabel = submitContentDescription,
+                        ) {
+                            haptics.confirm()
+                            isPreview = false
+                            onSubmit()
                         }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isPosting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                            color = sendColor,
+                        )
+                    } else {
+                        Text(
+                            text = "Send",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = sendColor,
+                        )
                     }
                 }
             }
@@ -518,15 +473,10 @@ fun LitHubCommentTextArea(
         label = "comment_textarea_border",
     )
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubCardShape,
-        color = extended.codeWell,
-        border = if (isFocused || contrast != ThemeContrast.STANDARD) {
-            BorderStroke(if (isFocused) 1.dp else 0.5.dp, borderColor)
-        } else {
-            null
-        },
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(extended.codeWell),
     ) {
         val fieldModifier = Modifier
             .fillMaxWidth()

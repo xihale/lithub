@@ -1146,10 +1146,9 @@ private fun DiscussionDetailBody(
                     if (detail.comments.isEmpty()) {
                         item(key = "discussion-no-comments") {
                             LitHubCommentEmptyCard(
-                                title = "No comments yet",
-                                subtitle = "Be the first to reply to this discussion.",
+                                title = "No comments",
+                                subtitle = null,
                                 onClick = { commentFocusRequester.requestFocus() },
-                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     } else {
@@ -1453,14 +1452,8 @@ private fun DiscussionCommentItem(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp)
-                    .border(
-                        width = 0.5.dp,
-                        color = extended.hairline,
-                        shape = LitHubControlShape,
-                    )
-                    .background(extended.surfaceInset.copy(alpha = 0.45f), LitHubControlShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .background(extended.surfaceInset.copy(alpha = 0.35f))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 comment.replies.forEach { reply ->
@@ -1539,20 +1532,17 @@ private fun DiscussionCommentComposer(
         draft = draft,
         onDraftChange = onDraftChange,
         onSubmit = onSubmit,
-        placeholder = if (replyingTo != null) "Write a reply…" else "Add a comment…",
+        placeholder = if (replyingTo != null) "Reply…" else "Comment…",
         isPosting = isSubmitting,
         focusRequester = focusRequester,
         docked = true,
         applyBottomInsets = false,
         submitContentDescription = if (replyingTo != null) "Post reply" else "Post comment",
+        surfaceColor = extended.codeWell,
         contextBanner = if (replyingTo != null) {
             {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubControlShape)
-                        .background(extended.surfaceInset)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1720,11 +1710,10 @@ private fun DiscussionErrorBanner(
     val accent = if (isScopeError) extended.amber else extended.coral
     val container = if (isScopeError) extended.amberContainer else extended.coralContainer
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubControlShape,
-        color = container.copy(alpha = 0.55f),
-        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f)),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(container.copy(alpha = 0.55f)),
     ) {
         Row(
             modifier = Modifier

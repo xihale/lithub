@@ -232,79 +232,54 @@ internal fun CommentReactionBar(
 
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         normalizedEntries.forEach { (apiContent, count) ->
             val emoji = reactionApiContentToEmoji(apiContent)
             val selected = apiContent in viewerReactions || emoji in viewerReactions
-            Box(
+            Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+                    .defaultMinSize(minHeight = 36.dp)
                     .clickable(
                         role = Role.Button,
                         onClickLabel = "Toggle $emoji reaction",
-                    ) { onToggleReaction(apiContent) },
-                contentAlignment = Alignment.Center,
+                    ) { onToggleReaction(apiContent) }
+                    .padding(end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Surface(
-                    shape = LitHubControlShape,
+                Text(text = emoji, fontSize = 13.sp)
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
                     color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        extended.subtlePill
+                        extended.textTertiary
                     },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(text = emoji, fontSize = 13.sp)
-                        Text(
-                            text = count.toString(),
-                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
+                )
             }
         }
 
         Box(
             modifier = Modifier
-                .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+                .defaultMinSize(minWidth = 32.dp, minHeight = 36.dp)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "Add reaction",
                 ) { pickerExpanded = true },
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Surface(
-                shape = LitHubControlShape,
-                color = extended.subtlePill,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .height(28.dp)
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.AddReaction,
-                        contentDescription = "Add reaction",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
+            Icon(
+                imageVector = LitHubIcons.AddReaction,
+                contentDescription = "Add reaction",
+                tint = extended.textTertiary,
+                modifier = Modifier.size(15.dp),
+            )
             LitHubDropdownMenu(
                 expanded = pickerExpanded,
                 onDismissRequest = { pickerExpanded = false },
@@ -334,34 +309,15 @@ internal fun CommentReactionBar(
         if (onReply != null) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+                    .defaultMinSize(minHeight = 36.dp)
                     .clickable(role = Role.Button, onClick = onReply),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    shape = LitHubControlShape,
-                    color = extended.subtlePill,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.ChatBubbleOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "Reply",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
+                )
             }
         }
     }

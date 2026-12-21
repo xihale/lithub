@@ -72,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -523,7 +525,7 @@ fun PrDetailScreen(
                                             "timeline-event"
                                         }
                                     },
-                                ) { _, event ->
+                                ) { eventIndex, event ->
                                     if (event.eventType.equals("commented", ignoreCase = true)) {
                                         val matchedComment = commentsById[event.id]
                                             ?: commentsByDbId[event.id]
@@ -540,11 +542,17 @@ fun PrDetailScreen(
                                                 uiState.currentUserLogin,
                                                 ignoreCase = true,
                                             )
+                                        val slabColor = if (eventIndex % 2 == 0) {
+                                            LitHubTheme.extendedColors.codeWell
+                                        } else {
+                                            MaterialTheme.colorScheme.background
+                                        }
                                         TimelineCommentCard(
                                             comment = effectiveComment,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            surfaceColor = slabColor,
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(effectiveComment, apiContent)
                                             },
@@ -595,18 +603,24 @@ fun PrDetailScreen(
                                 }
 
                                 if (unmatchedComments.isNotEmpty()) {
-                                    items(
+                                    itemsIndexed(
                                         items = unmatchedComments,
-                                        key = { "extra-comment-${it.id}" },
-                                        contentType = { "timeline-comment" },
-                                    ) { comment ->
+                                        key = { _, item -> "extra-comment-${item.id}" },
+                                        contentType = { _, _ -> "timeline-comment" },
+                                    ) { index, comment ->
                                         val canEditOrDelete = comment.databaseId > 0L &&
                                             comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                        val slabColor = if (index % 2 == 0) {
+                                            LitHubTheme.extendedColors.codeWell
+                                        } else {
+                                            MaterialTheme.colorScheme.background
+                                        }
                                         TimelineCommentCard(
                                             comment = comment,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            surfaceColor = slabColor,
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(comment, apiContent)
                                             },
@@ -620,18 +634,24 @@ fun PrDetailScreen(
                                     }
                                 }
                             } else {
-                                items(
+                                itemsIndexed(
                                     items = loadedPr.comments,
-                                    key = { it.id },
-                                    contentType = { "timeline-comment" },
-                                ) { comment ->
+                                    key = { _, item -> item.id },
+                                    contentType = { _, _ -> "timeline-comment" },
+                                ) { index, comment ->
                                     val canEditOrDelete = comment.databaseId > 0L &&
                                         comment.authorLogin.equals(uiState.currentUserLogin, ignoreCase = true)
+                                    val slabColor = if (index % 2 == 0) {
+                                        LitHubTheme.extendedColors.codeWell
+                                    } else {
+                                        MaterialTheme.colorScheme.background
+                                    }
                                     TimelineCommentCard(
                                         comment = comment,
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        surfaceColor = slabColor,
                                         onToggleReaction = { apiContent ->
                                             viewModel.toggleCommentReaction(comment, apiContent)
                                         },
@@ -1363,6 +1383,7 @@ private fun TimelineCommentCard(
     canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    surfaceColor: Color = Color.Unspecified,
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
     onQuoteReply: () -> Unit,
@@ -1379,8 +1400,17 @@ private fun TimelineCommentCard(
     val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
         comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
     }
+    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
+        surfaceColor
+    } else {
+        MaterialTheme.colorScheme.background
+    }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(resolvedSurface),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1469,7 +1499,6 @@ private fun TimelineCommentCard(
                 )
             }
         }
-        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
     }
 }
 
@@ -1491,10 +1520,17 @@ private fun HighlightedCodeSnippetBlock(code: String) {
         }
     }
 
-    Column(
+    val accentColor = MaterialTheme.colorScheme.primary
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extended.codeWell),
+            .background(extended.surfaceInset.copy(alpha = 0.55f))
+            .drawBehind {
+                drawRect(
+                    color = accentColor,
+                    size = Size(width = 2.dp.toPx(), height = size.height),
+                )
+            },
     ) {
         LitHubFreePanInlineCodeViewport(
             modifier = Modifier
@@ -1796,7 +1832,7 @@ private fun QuickCommentBottomSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         onClick = { onDraftChange(if (draft.isBlank()) "LGTM! " else "$draft LGTM!") },
-                        shape = LitHubPillShape,
+                        shape = LitHubControlShape,
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
@@ -1813,7 +1849,7 @@ private fun QuickCommentBottomSheet(
                     }
                     Surface(
                         onClick = { onDraftChange("$draft`code`") },
-                        shape = LitHubPillShape,
+                        shape = LitHubControlShape,
                         color = extended.subtlePill,
                         modifier = Modifier.heightIn(min = 36.dp),
                     ) {
@@ -1840,7 +1876,7 @@ private fun QuickCommentBottomSheet(
             Button(
                 onClick = onSubmit,
                 enabled = draft.isNotBlank(),
-                shape = LitHubPillShape,
+                shape = LitHubControlShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
