@@ -317,17 +317,25 @@ fun RepoOverviewScreen(
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
-    val activeSubpage = when (uiState.activeSubpage) {
-        RepoActiveSubpage.CODE,
-        RepoActiveSubpage.ISSUES,
-        RepoActiveSubpage.PULL_REQUESTS,
-        -> if (repo != null) uiState.activeSubpage else RepoActiveSubpage.NONE
+    val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
+    val activeSubpage = when {
+        isDirectCodeViewer -> RepoActiveSubpage.CODE
+        uiState.activeSubpage == RepoActiveSubpage.CODE ||
+            uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
+            uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
+            if (repo != null) uiState.activeSubpage else RepoActiveSubpage.NONE
         else -> uiState.activeSubpage
     }
     val navigateBackFromSubpage: () -> Unit = {
         when (activeSubpage) {
             RepoActiveSubpage.NONE -> Unit
-            RepoActiveSubpage.CODE -> viewModel.navigateUpInCodeBrowser()
+            RepoActiveSubpage.CODE -> {
+                if (isDirectCodeViewer) {
+                    onBack()
+                } else {
+                    viewModel.navigateUpInCodeBrowser()
+                }
+            }
             RepoActiveSubpage.ISSUES -> viewModel.dismissIssuesSheet()
             RepoActiveSubpage.PULL_REQUESTS -> viewModel.dismissPullRequestsSheet()
             RepoActiveSubpage.COMMITS -> {
@@ -641,7 +649,8 @@ fun RepoOverviewScreen(
         // --- Full-Screen Subpages (preserved above Repo Overview) ---
         val handleSubpageBackInternally =
             activeSubpage != RepoActiveSubpage.NONE &&
-                !(isDirectCommitDetail && activeSubpage == RepoActiveSubpage.COMMITS)
+                !(isDirectCommitDetail && activeSubpage == RepoActiveSubpage.COMMITS) &&
+                !(isDirectCodeViewer && activeSubpage == RepoActiveSubpage.CODE)
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -676,20 +685,31 @@ fun RepoOverviewScreen(
             when (subpage) {
                 RepoActiveSubpage.NONE -> Unit
 
-                RepoActiveSubpage.CODE -> if (repo != null) {
+                RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer) {
+                    val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         CodeBrowserScreen(
-                            owner = repo.owner,
-                            repoName = repo.name,
-                            branch = uiState.activeBranch,
+                            owner = resolvedOwner,
+                            repoName = resolvedName,
+                            branch = uiState.activeBranch.ifBlank { directCodeViewer?.ref.orEmpty() },
                             browserState = uiState.codeBrowser,
-                            onNavigateUp = viewModel::navigateUpInCodeBrowser,
+                            initialFilePath = directCodeViewer?.path,
+                            onNavigateUp = if (isDirectCodeViewer) onBack else viewModel::navigateUpInCodeBrowser,
                             onNavigateToPath = viewModel::loadDirectory,
                             onOpenItem = viewModel::openContentItem,
-                            onRetry = viewModel::retryCodeBrowser,
+                            onRetry = {
+                                if (directCodeViewer != null && uiState.codeBrowser.selectedFile == null) {
+                                    viewModel.openCodeFile(
+                                        path = directCodeViewer.path,
+                                        refOverride = directCodeViewer.ref,
+                                    )
+                                } else {
+                                    viewModel.retryCodeBrowser()
+                                }
+                            },
                             onCopyFile = { content ->
                                 val result = copySensitiveTextToClipboard(context, "file", content)
                                 coroutineScope.launch {

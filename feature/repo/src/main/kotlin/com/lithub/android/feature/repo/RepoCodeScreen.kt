@@ -141,6 +141,7 @@ internal fun CodeBrowserScreen(
     onRetry: () -> Unit,
     onCopyFile: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
+    initialFilePath: String? = null,
     powerViewModel: RepoCodePowerViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -238,6 +239,24 @@ internal fun CodeBrowserScreen(
                             )
                             Text(
                                 text = metaDetail,
+                                style = LitHubMetaTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else if (!initialFilePath.isNullOrBlank()) {
+                        val fileName = initialFilePath.substringAfterLast('/')
+                        Column {
+                            Text(
+                                text = fileName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = initialFilePath,
                                 style = LitHubMetaTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -450,7 +469,7 @@ internal fun CodeBrowserScreen(
                 .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
                 .padding(innerPadding),
         ) {
-            if (selectedFile == null && browserState.currentPath.isNotEmpty()) {
+            if (selectedFile == null && initialFilePath.isNullOrBlank() && browserState.currentPath.isNotEmpty()) {
                 CodeBreadcrumbBar(
                     repoName = repoName,
                     currentPath = browserState.currentPath,
@@ -460,7 +479,8 @@ internal fun CodeBrowserScreen(
             }
 
             when {
-                browserState.isLoading -> {
+                browserState.isLoading ||
+                    (selectedFile == null && !initialFilePath.isNullOrBlank() && browserState.errorMessage == null) -> {
                     LitHubListSkeleton(itemCount = 8)
                 }
 
