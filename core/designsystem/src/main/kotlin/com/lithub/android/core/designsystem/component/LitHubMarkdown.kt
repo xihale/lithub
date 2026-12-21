@@ -93,6 +93,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
@@ -960,7 +962,7 @@ private fun MarkdownDetailsHeader(
             }
         }
         val linkColor = MaterialTheme.colorScheme.primary
-        val codeBg = extended.codeWell
+        val codeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
         val summaryAnnotated = remember(section.summaryMarkdown, linkColor, codeBg) {
             buildSummaryAnnotatedString(
                 summaryMarkdown = section.summaryMarkdown,
@@ -1063,10 +1065,11 @@ private fun LitHubMarkdownCore(
         )
     }
 
+    val inlineCodeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
     val colors = markdownColor(
         text = MaterialTheme.colorScheme.onSurface,
         codeBackground = extended.codeWell,
-        inlineCodeBackground = extended.codeWell,
+        inlineCodeBackground = inlineCodeBg,
         dividerColor = extended.hairline,
         tableBackground = extended.cardSurface,
     )
@@ -1086,7 +1089,13 @@ private fun LitHubMarkdownCore(
         h6 = MaterialTheme.typography.labelLarge,
         text = MaterialTheme.typography.bodyLarge,
         code = LitHubCodeTextStyle,
-        inlineCode = MaterialTheme.typography.bodyMedium.copy(fontFamily = LitHubMonoFamily),
+        inlineCode = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = LitHubMonoFamily,
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            letterSpacing = (-0.15).sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+        ),
         quote = MaterialTheme.typography.bodyLarge.copy(
             fontStyle = FontStyle.Italic,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2055,15 +2064,16 @@ private fun LitHubMarkdownTable(
         if (visibleRowCount == table.rows.size) table.rows else table.rows.take(visibleRowCount)
     }
 
-    val headerAnnotated = remember(table.headers, linkColor, extended.codeWell) {
+    val tableInlineCodeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
+    val headerAnnotated = remember(table.headers, linkColor, tableInlineCodeBg) {
         table.headers.map { cell ->
-            buildCellSegmentAnnotatedMap(cell, linkColor, extended.codeWell)
+            buildCellSegmentAnnotatedMap(cell, linkColor, tableInlineCodeBg)
         }
     }
-    val visibleRowAnnotated = remember(visibleRows, linkColor, extended.codeWell) {
+    val visibleRowAnnotated = remember(visibleRows, linkColor, tableInlineCodeBg) {
         visibleRows.map { row ->
             row.map { cell ->
-                buildCellSegmentAnnotatedMap(cell, linkColor, extended.codeWell)
+                buildCellSegmentAnnotatedMap(cell, linkColor, tableInlineCodeBg)
             }
         }
     }
@@ -3220,10 +3230,13 @@ private fun AnnotatedString.Builder.appendSummaryInline(
                 withStyle(
                     SpanStyle(
                         fontFamily = LitHubMonoFamily,
+                        fontSize = 0.82.em,
+                        letterSpacing = (-0.15).sp,
+                        color = Color.Unspecified,
                         background = codeBackground,
                     ),
                 ) {
-                    append("\u00A0${match.groupValues[5]}\u00A0")
+                    append("\u200A${match.groupValues[5]}\u200A")
                 }
             }
 

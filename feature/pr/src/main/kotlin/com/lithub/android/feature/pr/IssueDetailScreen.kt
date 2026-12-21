@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -278,13 +280,13 @@ fun IssueDetailScreen(
             }
         },
     ) { innerPadding ->
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         LitHubPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
         ) {
             when {
                 uiState.isLoading && uiState.issue == null -> {
@@ -366,12 +368,19 @@ fun IssueDetailScreen(
                             comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
                         }
                     }
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val stableBottomPadding = navBarBottom + 96.dp
+                    val listBottomPadding = if (uiState.commentDraft.isBlank()) {
+                        stableBottomPadding
+                    } else {
+                        maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 0.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                            bottom = listBottomPadding,
                         ),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
@@ -417,14 +426,6 @@ fun IssueDetailScreen(
                                 baseWebUrl = baseWebUrl,
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 detailsState = issueBodyDetailsState,
-                            )
-                        }
-
-                        item(key = "issue-body-reactions", contentType = "issue_reactions") {
-                            IssueBodyReactionsFooter(
-                                reactionCounts = uiState.reactionCounts,
-                                userReactedContents = uiState.userReactedContents,
-                                onReact = viewModel::addReaction,
                             )
                         }
 
@@ -993,26 +994,6 @@ private fun IssueHeaderCard(
 }
 
 @Composable
-private fun IssueBodyReactionsFooter(
-    reactionCounts: Map<String, Int>,
-    userReactedContents: Set<String>,
-    onReact: (String) -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-    ) {
-        CommentReactionBar(
-            reactions = reactionCounts,
-            viewerReactions = userReactedContents,
-            onToggleReaction = onReact,
-            onReply = null,
-        )
-    }
-}
-
-@Composable
 private fun IssueCommentCard(
     comment: TimelineComment,
     issueAuthor: String,
@@ -1134,12 +1115,17 @@ private fun IssueCommentCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                CommentReactionBar(
-                    reactions = comment.reactions,
-                    viewerReactions = comment.viewerReactions,
-                    onToggleReaction = onToggleReaction,
-                    onReply = onReplyClick,
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clickable(onClick = onReplyClick),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
                 )
             }
         }

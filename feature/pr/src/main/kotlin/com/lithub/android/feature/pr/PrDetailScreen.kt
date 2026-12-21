@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -283,6 +285,9 @@ fun PrDetailScreen(
             }
         },
     ) { innerPadding ->
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val stableBottomPadding = navBarBottom + 96.dp
         val contentState = when {
             pr != null -> "content"
             uiState.isLoading -> "loading"
@@ -293,8 +298,7 @@ fun PrDetailScreen(
             targetState = contentState,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (hideTopChrome) Modifier.statusBarsPadding() else Modifier)
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
             transitionSpec = {
                 LitHubMotion.skeletonToContentTransform()
             },
@@ -414,7 +418,7 @@ fun PrDetailScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 0.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                                bottom = stableBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
@@ -519,12 +523,8 @@ fun PrDetailScreen(
                                 }
                             }
 
-                            item(key = "pr-description-footer", contentType = "pr-description-footer") {
-                                PrDescriptionReactionsFooter(
-                                    reactions = uiState.descriptionReactions,
-                                    viewerReactions = uiState.descriptionViewerReactions,
-                                    onToggleReaction = viewModel::toggleDescriptionReaction,
-                                )
+                            item(key = "pr-description-bottom-spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(14.dp))
                             }
 
                             if (uiState.timelineEvents.isNotEmpty()) {
@@ -1383,29 +1383,6 @@ private fun CheckRunRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PrDescriptionReactionsFooter(
-    reactions: Map<String, Int>,
-    viewerReactions: Set<String>,
-    onToggleReaction: (String) -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-    ) {
-        CommentReactionBar(
-            reactions = reactions,
-            viewerReactions = viewerReactions,
-            onToggleReaction = onToggleReaction,
-            onReply = null,
-        )
-    }
-}
-
 @Composable
 private fun TimelineCommentCard(
     comment: TimelineComment,
@@ -1519,12 +1496,17 @@ private fun TimelineCommentCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                CommentReactionBar(
-                    reactions = comment.reactions,
-                    viewerReactions = comment.viewerReactions,
-                    onToggleReaction = onToggleReaction,
-                    onReply = onReply,
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clickable(onClick = onReply),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
                 )
             }
         }

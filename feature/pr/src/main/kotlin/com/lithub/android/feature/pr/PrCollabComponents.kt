@@ -1454,9 +1454,9 @@ internal fun PrTimelineEventRow(
                         },
                     )
 
-                    if (shortSha != null && fullSha != null && (type == "committed" || type == "merged" || type == "head_ref_force_pushed" || type == "referenced")) {
+                    if (shortSha != null && (type == "committed" || type == "merged" || type == "head_ref_force_pushed" || type == "referenced")) {
                         val commitWebUrl = event.commitUrl
-                            ?: currentRepoFullName?.takeIf { it.contains("/") }?.let { "https://github.com/$it/commit/$fullSha" }
+                            ?: currentRepoFullName?.takeIf { it.contains("/") }?.let { "https://github.com/$it/commit/${fullSha.orEmpty()}" }
                         Surface(
                             shape = LitHubControlShape,
                             color = extended.surfaceInset,
@@ -1557,58 +1557,53 @@ internal fun PrTimelineEventRow(
                     val isCrossRepo = refRepo != null && !refRepo.equals(currentRepoFullName, ignoreCase = true)
                     if (isCrossRepo) "$refRepo#$num" else "#$num"
                 }
-                Surface(
-                    shape = LitHubControlShape,
-                    color = extended.codeWell,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 30.dp)
                         .clip(LitHubControlShape)
                         .clickable(enabled = !event.referenceUrl.isNullOrBlank()) {
                             event.referenceUrl?.let(onOpenUrl)
-                        },
+                        }
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = refIcon,
-                            contentDescription = null,
-                            tint = refTint,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = buildAnnotatedString {
-                                if (!event.referenceTitle.isNullOrBlank()) {
-                                    withStyle(
-                                        SpanStyle(
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        ),
-                                    ) {
-                                        append(event.referenceTitle)
-                                    }
+                    Icon(
+                        imageVector = refIcon,
+                        contentDescription = null,
+                        tint = refTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            if (!event.referenceTitle.isNullOrBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(event.referenceTitle)
                                 }
-                                if (refNumberLabel != null) {
-                                    if (!event.referenceTitle.isNullOrBlank()) append(" ")
-                                    withStyle(
-                                        SpanStyle(
-                                            fontWeight = FontWeight.Normal,
-                                            color = extended.textTertiary,
-                                        ),
-                                    ) {
-                                        append(refNumberLabel)
-                                    }
+                            }
+                            if (refNumberLabel != null) {
+                                if (!event.referenceTitle.isNullOrBlank()) append(" ")
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.Normal,
+                                        color = extended.textTertiary,
+                                    ),
+                                ) {
+                                    append(refNumberLabel)
                                 }
-                            },
-                            style = LitHubMetaTextStyle.tabularNumbers(),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                            }
+                        },
+                        style = LitHubMetaTextStyle.tabularNumbers(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
