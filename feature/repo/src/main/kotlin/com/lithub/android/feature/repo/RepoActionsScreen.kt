@@ -120,6 +120,7 @@ internal fun RepoActionsScreen(
     onDispatchWorkflow: (workflowId: Long, ref: String) -> Unit,
     onViewWorkflowYaml: (String) -> Unit = {},
     onDownloadArtifact: (WorkflowArtifact) -> Unit = {},
+    directRunId: Long? = null,
     onNavigateUp: () -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -213,6 +214,29 @@ internal fun RepoActionsScreen(
                                     )
                                 }
                             }
+                        },
+                    )
+                }
+
+                selectedRun == null && directRunId != null -> {
+                    LitHubTopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateUp) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "Workflow Run #$directRunId",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         },
                     )
                 }
@@ -394,6 +418,10 @@ internal fun RepoActionsScreen(
                             )
                         }
                     }
+                }
+
+                selectedRun == null && directRunId != null -> {
+                    LitHubListSkeleton(itemCount = 6)
                 }
 
                 selectedRun != null -> {

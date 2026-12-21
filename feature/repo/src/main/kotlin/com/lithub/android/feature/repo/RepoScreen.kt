@@ -318,8 +318,34 @@ fun RepoOverviewScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
     val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
+    val isDirectCodeBrowser = initialDestination is RepoInitialDestination.CodeBrowser
+    val directCodeBrowserPath = (initialDestination as? RepoInitialDestination.CodeBrowser)
+        ?.path.orEmpty().trim().trim('/')
+    val isAtCodeExit = when {
+        isDirectCodeViewer -> true
+        isDirectCodeBrowser ->
+            uiState.codeBrowser.selectedFile == null &&
+                uiState.codeBrowser.currentPath.trim().trim('/') == directCodeBrowserPath
+        else -> false
+    }
+    val isDirectActions = initialDestination is RepoInitialDestination.Actions
+    val directWorkflowRunId = (initialDestination as? RepoInitialDestination.Actions)?.runId
+    val isDirectWorkflowRun = directWorkflowRunId != null
+    val isAtActionsExit = when {
+        uiState.actionsSheet.selectedJob != null -> false
+        isDirectWorkflowRun -> true
+        isDirectActions -> uiState.actionsSheet.selectedRun == null
+        else -> false
+    }
+    val isDirectReleases = initialDestination is RepoInitialDestination.Releases
+    val isAtReleasesExit = isDirectReleases &&
+        uiState.releasesSheet.selectedRelease == null &&
+        !uiState.releasesSheet.isComposerOpen
     val activeSubpage = when {
-        isDirectCodeViewer -> RepoActiveSubpage.CODE
+        isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
+        isDirectCommitDetail -> RepoActiveSubpage.COMMITS
+        isDirectActions -> RepoActiveSubpage.ACTIONS
+        isDirectReleases -> RepoActiveSubpage.RELEASES
         uiState.activeSubpage == RepoActiveSubpage.CODE ||
             uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
             uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
@@ -330,7 +356,7 @@ fun RepoOverviewScreen(
         when (activeSubpage) {
             RepoActiveSubpage.NONE -> Unit
             RepoActiveSubpage.CODE -> {
-                if (isDirectCodeViewer) {
+                if (isAtCodeExit) {
                     onBack()
                 } else {
                     viewModel.navigateUpInCodeBrowser()
@@ -347,8 +373,24 @@ fun RepoOverviewScreen(
                     viewModel.dismissCommitsSheet()
                 }
             }
-            RepoActiveSubpage.ACTIONS -> viewModel.navigateUpInActions()
-            RepoActiveSubpage.RELEASES -> viewModel.dismissReleasesSheet()
+            RepoActiveSubpage.ACTIONS -> {
+                if (isAtActionsExit) {
+                    onBack()
+                } else {
+                    viewModel.navigateUpInActions()
+                }
+            }
+            RepoActiveSubpage.RELEASES -> {
+                if (isAtReleasesExit) {
+                    onBack()
+                } else if (uiState.releasesSheet.isComposerOpen) {
+                    viewModel.dismissReleaseComposer()
+                } else if (uiState.releasesSheet.selectedRelease != null) {
+                    viewModel.dismissReleaseDetail()
+                } else {
+                    viewModel.dismissReleasesSheet()
+                }
+            }
             RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
             RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
             RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
@@ -650,7 +692,9 @@ fun RepoOverviewScreen(
         val handleSubpageBackInternally =
             activeSubpage != RepoActiveSubpage.NONE &&
                 !(isDirectCommitDetail && activeSubpage == RepoActiveSubpage.COMMITS) &&
-                !(isDirectCodeViewer && activeSubpage == RepoActiveSubpage.CODE)
+                !(isAtCodeExit && activeSubpage == RepoActiveSubpage.CODE) &&
+                !(isAtActionsExit && activeSubpage == RepoActiveSubpage.ACTIONS) &&
+                !(isAtReleasesExit && activeSubpage == RepoActiveSubpage.RELEASES)
         val willDismissSubpage = when (activeSubpage) {
             RepoActiveSubpage.NONE -> false
             RepoActiveSubpage.CODE ->
@@ -685,8 +729,9 @@ fun RepoOverviewScreen(
             when (subpage) {
                 RepoActiveSubpage.NONE -> Unit
 
-                RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer) {
+                RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer || isDirectCodeBrowser) {
                     val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
+                    val directCodeBrowser = initialDestination as? RepoInitialDestination.CodeBrowser
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
@@ -694,10 +739,18 @@ fun RepoOverviewScreen(
                         CodeBrowserScreen(
                             owner = resolvedOwner,
                             repoName = resolvedName,
-                            branch = uiState.activeBranch.ifBlank { directCodeViewer?.ref.orEmpty() },
+                            branch = uiState.activeBranch.ifBlank {
+                                directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
+                            },
                             browserState = uiState.codeBrowser,
                             initialFilePath = directCodeViewer?.path,
-                            onNavigateUp = if (isDirectCodeViewer) onBack else viewModel::navigateUpInCodeBrowser,
+                            onNavigateUp = {
+                                if (isAtCodeExit) {
+                                    onBack()
+                                } else {
+                                    viewModel.navigateUpInCodeBrowser()
+                                }
+                            },
                             onNavigateToPath = viewModel::loadDirectory,
                             onOpenItem = viewModel::openContentItem,
                             onRetry = {
@@ -853,10 +906,18 @@ fun RepoOverviewScreen(
                                         }
                                     },
                                     onUserClick = { login ->
-                                        viewModel.dismissCommitsSheet()
+                                        if (!isDirectCommitDetail) {
+                                            viewModel.dismissCommitsSheet()
+                                        }
                                         onUserClick(login)
                                     },
-                                    onDismiss = viewModel::dismissCommitsSheet,
+                                    onDismiss = {
+                                        if (isDirectCommitDetail) {
+                                            onBack()
+                                        } else {
+                                            viewModel.dismissCommitsSheet()
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -941,7 +1002,18 @@ fun RepoOverviewScreen(
                                             }
                                         }
                                     },
-                                    onViewWorkflowYaml = viewModel::openWorkflowYaml,
+                                    onViewWorkflowYaml = { path ->
+                                        val cleanPath = path.trim().trimStart('/')
+                                        if (cleanPath.isNotEmpty()) {
+                                            val branch = repo?.defaultBranch?.ifBlank { uiState.activeBranch }
+                                                ?: uiState.activeBranch
+                                            if (onOpenUrl !== DefaultOpenUrl && branch.isNotBlank()) {
+                                                openUrl("https://github.com/$resolvedOwner/$resolvedName/blob/$branch/$cleanPath")
+                                            } else {
+                                                viewModel.openWorkflowYaml(cleanPath)
+                                            }
+                                        }
+                                    },
                                     onDownloadArtifact = { artifact ->
                                         viewModel.resolveArtifactDownloadUrl(artifact) { result ->
                                             coroutineScope.launch {
@@ -964,7 +1036,14 @@ fun RepoOverviewScreen(
                                             }
                                         }
                                     },
-                                    onNavigateUp = viewModel::navigateUpInActions,
+                                    directRunId = directWorkflowRunId,
+                                    onNavigateUp = {
+                                        if (isAtActionsExit) {
+                                            onBack()
+                                        } else {
+                                            viewModel.navigateUpInActions()
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -1002,7 +1081,9 @@ fun RepoOverviewScreen(
                                     onCancelDownload = viewModel::cancelDownload,
                                     onOpenUrl = openUrl,
                                     onUserClick = { login ->
-                                        viewModel.dismissReleasesSheet()
+                                        if (!isDirectReleases) {
+                                            viewModel.dismissReleasesSheet()
+                                        }
                                         onUserClick(login)
                                     },
                                     onSelectRelease = viewModel::openReleaseDetail,
@@ -1055,7 +1136,13 @@ fun RepoOverviewScreen(
                                             }
                                         }
                                     },
-                                    onDismiss = viewModel::dismissReleasesSheet,
+                                    onDismiss = {
+                                        if (isDirectReleases) {
+                                            onBack()
+                                        } else {
+                                            viewModel.dismissReleasesSheet()
+                                        }
+                                    },
                                 )
                             }
                             uiState.releasesSheet.highlightedTag?.let { tag ->
