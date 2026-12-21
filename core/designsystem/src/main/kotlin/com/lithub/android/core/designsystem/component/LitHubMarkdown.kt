@@ -48,6 +48,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -118,7 +119,9 @@ import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.ImageWidth
 import com.mikepenz.markdown.model.MarkdownAnimations
 import com.mikepenz.markdown.model.PlaceholderConfig
+import com.mikepenz.markdown.model.State as MarkdownParseState
 import com.mikepenz.markdown.model.markdownDimens
+import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -133,6 +136,7 @@ import java.util.concurrent.ConcurrentHashMap
 private const val USER_MENTION_SCHEME = "lithub-user://"
 private const val ASYNC_MARKDOWN_PARSE_THRESHOLD = 2_048
 private const val MAX_MARKDOWN_CACHE_ENTRIES = 48
+private const val MAX_MARKDOWN_AST_CACHE_ENTRIES = 96
 private const val H4_SECTION_SPLIT_THRESHOLD = 1_500
 private const val BLANK_LINE_SECTION_SPLIT_THRESHOLD = 1_000
 private const val BULLET_SECTION_SPLIT_THRESHOLD = 4_500
@@ -167,6 +171,24 @@ private fun getCachedMarkdownSections(key: MarkdownCacheKey): List<MarkdownSecti
 
 private fun putCachedMarkdownSections(key: MarkdownCacheKey, sections: List<MarkdownSection>) {
     synchronized(markdownCacheLock) { markdownSectionsCache[key] = sections }
+}
+
+private val markdownAstCacheLock = Any()
+private val markdownAstStateCache = object : LinkedHashMap<String, MarkdownParseState.Success>(
+    MAX_MARKDOWN_AST_CACHE_ENTRIES,
+    0.75f,
+    true,
+) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<String, MarkdownParseState.Success>?,
+    ): Boolean = size > MAX_MARKDOWN_AST_CACHE_ENTRIES
+}
+
+private fun getCachedMarkdownAstState(content: String): MarkdownParseState.Success? =
+    synchronized(markdownAstCacheLock) { markdownAstStateCache[content] }
+
+private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState.Success) {
+    synchronized(markdownAstCacheLock) { markdownAstStateCache[content] = state }
 }
 
 enum class GitHubAlertType(val label: String) {
@@ -1149,12 +1171,37 @@ private fun LitHubMarkdownCore(
         )
     }
 
+    // Cache parsed AST state per markdown chunk and parse immediately when uncached so
+    // LazyColumn items re-entering from above never emit a 0px Loading frame (which clamps
+    // firstVisibleItemScrollOffset to 0 and jumps the viewport back to the top).
+    val cachedAstState = remember(content) { getCachedMarkdownAstState(content) }
+    val markdownState = if (cachedAstState == null) {
+        rememberMarkdownState(
+            content = content,
+            retainState = true,
+            immediate = true,
+        )
+    } else {
+        null
+    }
+    val resolvedMarkdownState: MarkdownParseState = if (cachedAstState != null) {
+        cachedAstState
+    } else {
+        val current by markdownState!!.state.collectAsState()
+        if (current is MarkdownParseState.Success) {
+            remember(content, current) {
+                putCachedMarkdownAstState(content, current as MarkdownParseState.Success)
+            }
+        }
+        current
+    }
+
     CompositionLocalProvider(
         LocalUriHandler provides uriHandler,
         LocalImagePreviewer provides imagePreviewer,
     ) {
         Markdown(
-            content = content,
+            state = resolvedMarkdownState,
             colors = colors,
             typography = typography,
             dimens = dimens,
