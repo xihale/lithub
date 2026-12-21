@@ -153,8 +153,6 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
-import com.lithub.android.core.designsystem.component.litHubPredictiveBackCard
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
@@ -1243,40 +1241,15 @@ private fun LitHubAppShell(
         },
     ) { innerPadding ->
         val bottomBarPadding = innerPadding.calculateBottomPadding()
-        var tabBackProgress by remember { mutableFloatStateOf(0f) }
-        var tabBackIsLeftEdge by remember { mutableStateOf(true) }
-        var skipNextTabSwitchAnim by remember { mutableStateOf(false) }
         val navTransitionKindHolder = remember { NavTransitionKindHolder() }
         val reducedMotion = LitHubTheme.reducedMotion
 
         val tabsPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
-            LitHubPredictiveBackContainer(
-                enabled = !isShowingDetail && selectedTab != TopLevelTab.TODAY,
-                onBack = {
-                    if (tabBackProgress > 0.001f) {
-                        skipNextTabSwitchAnim = true
-                    }
-                    selectTab(TopLevelTab.TODAY)
-                },
-                showScrim = false,
-                applyTransformToContent = false,
-                onProgressChanged = { p, isLeft ->
-                    tabBackProgress = p
-                    tabBackIsLeftEdge = isLeft
-                },
+            KeepAliveTopLevelTabs(
+                selectedTab = selectedTab,
+                saveableStateHolder = saveableStateHolder,
                 modifier = paneModifier,
-            ) {
-                KeepAliveTopLevelTabs(
-                    selectedTab = selectedTab,
-                    saveableStateHolder = saveableStateHolder,
-                    predictiveBackProgress = { tabBackProgress },
-                    predictiveBackIsLeftEdge = { tabBackIsLeftEdge },
-                    consumeSkipNextSwitchAnim = {
-                        val shouldSkip = skipNextTabSwitchAnim
-                        skipNextTabSwitchAnim = false
-                        shouldSkip
-                    },
-                ) { tab ->
+            ) { tab ->
                     when (tab) {
                         TopLevelTab.TODAY -> TodayScreen(
                             onOpenRepo = onOpenRepo,
@@ -1308,7 +1281,6 @@ private fun LitHubAppShell(
                     }
                 }
             }
-        }
 
         val topSafeInsets = if (zenMode.enabled) {
             WindowInsets(0, 0, 0, 0)
@@ -1636,9 +1608,7 @@ private fun LitHubAppShell(
 private fun KeepAliveTopLevelTabs(
     selectedTab: TopLevelTab,
     saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
-    predictiveBackProgress: () -> Float = { 0f },
-    predictiveBackIsLeftEdge: () -> Boolean = { true },
-    consumeSkipNextSwitchAnim: () -> Boolean = { false },
+    modifier: Modifier = Modifier,
     content: @Composable (TopLevelTab) -> Unit,
 ) {
     val mountedTabs = remember { mutableStateListOf<TopLevelTab>().apply { add(selectedTab) } }
@@ -1650,10 +1620,6 @@ private fun KeepAliveTopLevelTabs(
     val parentLifecycleOwner = LocalLifecycleOwner.current
     val backgroundColor = MaterialTheme.colorScheme.background
     val reducedMotion = LitHubTheme.reducedMotion
-    val density = LocalDensity.current
-    val maxCornerPx = with(density) { LitHubMotion.PredictiveBackCornerRadius.toPx() }
-    val maxShadowPx = with(density) { LitHubMotion.PredictiveBackShadowElevation.toPx() }
-    val hasTodayMounted = TopLevelTab.TODAY in mountedTabs
 
     var lastDisplayedTab by remember { mutableStateOf(selectedTab) }
     var outgoingTab by remember { mutableStateOf<TopLevelTab?>(null) }
@@ -1672,13 +1638,6 @@ private fun KeepAliveTopLevelTabs(
     LaunchedEffect(selectedTab, reducedMotion) {
         val fromTab = lastDisplayedTab
         if (fromTab == selectedTab) return@LaunchedEffect
-        if (consumeSkipNextSwitchAnim()) {
-            outgoingTab = null
-            lastDisplayedTab = selectedTab
-            slideProgress.snapTo(1f)
-            alphaProgress.snapTo(1f)
-            return@LaunchedEffect
-        }
         val dir = if (selectedTab.ordinal >= fromTab.ordinal) 1 else -1
         outgoingTab = fromTab
         transitionDirection = dir
@@ -1712,7 +1671,7 @@ private fun KeepAliveTopLevelTabs(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .clipToBounds(),
     ) {
@@ -1720,7 +1679,6 @@ private fun KeepAliveTopLevelTabs(
             key(tab) {
                 val isSelected = tab == selectedTab
                 val isOutgoing = !isSelected && tab == effectiveOutgoingTab
-                val isTodayRevealCandidate = !isSelected && tab == TopLevelTab.TODAY && hasTodayMounted
                 val tabLifecycleOwner = remember { TabLifecycleOwner() }
 
                 DisposableEffect(parentLifecycleOwner, isSelected) {
@@ -1746,49 +1704,12 @@ private fun KeepAliveTopLevelTabs(
                         .fillMaxSize()
                         .zIndex(
                             when {
-                                isSelected -> 2f
-                                isTodayRevealCandidate -> 1f
+                                isSelected -> 1f
                                 isOutgoing -> 0f
                                 else -> -1f
                             },
                         )
                         .graphicsLayer {
-                            val backP = if (selectedTab != TopLevelTab.TODAY) {
-                                predictiveBackProgress().coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            if (backP > 0.001f) {
-                                when {
-                                    isSelected -> {
-                                        // Defer predictive-back transform & reducedMotion alpha to litHubPredictiveBackCard below
-                                        alpha = 1f
-                                        scaleX = 1f
-                                        scaleY = 1f
-                                        translationX = 0f
-                                        clip = false
-                                        shadowElevation = 0f
-                                        return@graphicsLayer
-                                    }
-                                    isTodayRevealCandidate -> {
-                                        if (reducedMotion) {
-                                            alpha = backP
-                                            scaleX = 1f
-                                            scaleY = 1f
-                                            translationX = 0f
-                                        } else {
-                                            alpha = 0.88f + 0.12f * backP
-                                            val revealScale = 0.96f + 0.04f * backP
-                                            scaleX = revealScale
-                                            scaleY = revealScale
-                                            translationX = 0f
-                                        }
-                                        clip = false
-                                        shadowElevation = 0f
-                                        return@graphicsLayer
-                                    }
-                                }
-                            }
                             scaleX = 1f
                             scaleY = 1f
                             clip = false
@@ -1823,19 +1744,6 @@ private fun KeepAliveTopLevelTabs(
                                 }
                             }
                         }
-                        .then(
-                            if (isSelected && selectedTab != TopLevelTab.TODAY) {
-                                Modifier.litHubPredictiveBackCard(
-                                    progress = predictiveBackProgress,
-                                    isLeftEdge = predictiveBackIsLeftEdge,
-                                    reducedMotion = reducedMotion,
-                                    cornerRadiusPx = maxCornerPx,
-                                    shadowElevationPx = maxShadowPx,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
                         .background(backgroundColor)
                         .focusProperties { canFocus = isSelected }
                         .then(
