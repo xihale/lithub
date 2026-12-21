@@ -47,6 +47,8 @@
     <string name="widget_config_preview">Live Preview</string>
     <string name="widget_config_preview_light">Light</string>
     <string name="widget_config_preview_dark">Dark</string>
+    <string name="widget_tracked_config_preview_hint">4×2 · Tap the widget on home screen to refresh</string>
+    <string name="widget_spotlight_config_preview_hint">2×2 · Tap the widget on home screen to cycle repos</string>
     <string name="widget_spotlight_config_title">Configure Spotlight Widget</string>
     <string name="widget_spotlight_config_auto">Auto / Default</string>
     <string name="widget_spotlight_config_auto_desc">Cycle through pinned and top repositories automatically</string>

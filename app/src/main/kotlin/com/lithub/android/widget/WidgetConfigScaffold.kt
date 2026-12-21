@@ -1,5 +1,6 @@
 package com.lithub.android.widget
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,9 +22,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,16 +52,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.profile.settings.SettingsSegmentedRow
 
 /**
- * Shared Material 3 scaffold for Glance widget configuration activities.
- * Provides a localized top bar, scrollable content, a live preview card with
- * Light/Dark preview toggle, and a bottom Save action bar.
+ * Shared flat, edge-to-edge editorial scaffold for Glance widget configuration activities,
+ * aligned with LitHub's Crisp Paper × Linear Obsidian design system.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,14 +74,39 @@ internal fun WidgetConfigScaffold(
     isSaving: Boolean,
     saveEnabled: Boolean = true,
     initialPreviewDark: Boolean = isSystemInDarkTheme(),
+    previewHint: String? = null,
     onClose: () -> Unit,
     onSave: () -> Unit,
     previewContent: @Composable (previewDark: Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
     var previewDark by remember(initialPreviewDark) { mutableStateOf(initialPreviewDark) }
     val scrollState = rememberScrollState()
-    val previewBackdropColor = if (previewDark) Color(0xFF0E1117) else Color(0xFFEAF0F6)
+    val previewBackdropColor by animateColorAsState(
+        targetValue = if (previewDark) Color(0xFF0E1117) else Color(0xFFEDF2F7),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "widgetConfigPreviewBackdrop",
+    )
+    val glowColor by animateColorAsState(
+        targetValue = if (previewDark) {
+            Color(0xFF58A6FF).copy(alpha = 0.10f)
+        } else {
+            Color(0xFF2574E8).copy(alpha = 0.09f)
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "widgetConfigPreviewGlow",
+    )
+    val dotColor by animateColorAsState(
+        targetValue = if (previewDark) {
+            Color.White.copy(alpha = 0.07f)
+        } else {
+            Color(0xFF0F172A).copy(alpha = 0.08f)
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "widgetConfigPreviewDots",
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -77,7 +115,7 @@ internal fun WidgetConfigScaffold(
                 title = {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -95,7 +133,7 @@ internal fun WidgetConfigScaffold(
                         CircularProgressIndicator(
                             modifier = Modifier
                                 .padding(end = 16.dp)
-                                .size(20.dp),
+                                .size(18.dp),
                             strokeWidth = 2.dp,
                         )
                     }
@@ -104,18 +142,39 @@ internal fun WidgetConfigScaffold(
         },
         bottomBar = {
             Surface(
-                tonalElevation = 2.dp,
-                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Button(
-                    onClick = onSave,
-                    enabled = saveEnabled && !isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(text = saveLabel)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = extended.hairline,
+                    )
+                    Button(
+                        onClick = {
+                            haptics.confirm()
+                            onSave()
+                        },
+                        enabled = saveEnabled && !isSaving,
+                        shape = LitHubControlShape,
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 0.dp,
+                            pressedElevation = 0.dp,
+                            disabledElevation = 0.dp,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .height(48.dp),
+                    ) {
+                        Text(
+                            text = saveLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                    }
                 }
             }
         },
@@ -124,168 +183,301 @@ internal fun WidgetConfigScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(scrollState),
         ) {
-            // Live preview header + Light/Dark toggle
-            Surface(
-                shape = LitHubCardShape,
-                color = LitHubTheme.extendedColors.cardSurface,
-                modifier = Modifier.fillMaxWidth(),
+            // Editorial preview header with unified segmented Light/Dark switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.widget_config_preview),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
+                Text(
+                    text = stringResource(R.string.widget_config_preview),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp,
+                    ),
+                    color = extended.textTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsSegmentedRow(
+                    options = listOf(
+                        false to stringResource(R.string.widget_config_preview_light),
+                        true to stringResource(R.string.widget_config_preview_dark),
+                    ),
+                    selected = previewDark,
+                    onSelect = { dark ->
+                        if (previewDark != dark) {
+                            haptics.segmentTick()
+                            previewDark = dark
+                        }
+                    },
+                    modifier = Modifier.width(136.dp),
+                )
+            }
+
+            // Full-width dot-grid atmospheric preview stage bounded by whisper-quiet hairlines
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(previewBackdropColor)
+                    .drawBehind {
+                        val center = Offset(size.width * 0.5f, size.height * 0.36f)
+                        val radius = maxOf(size.width, size.height) * 0.65f
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowColor, Color.Transparent),
+                                center = center,
+                                radius = radius,
+                            ),
                         )
-                        PreviewThemeToggleChip(
-                            label = stringResource(R.string.widget_config_preview_light),
-                            selected = !previewDark,
-                            onClick = { previewDark = false },
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        PreviewThemeToggleChip(
-                            label = stringResource(R.string.widget_config_preview_dark),
-                            selected = previewDark,
-                            onClick = { previewDark = true },
-                        )
+                        val step = 16.dp.toPx()
+                        val dotRadius = 0.9.dp.toPx()
+                        var y = step / 2f
+                        while (y < size.height) {
+                            var x = step / 2f
+                            while (x < size.width) {
+                                drawCircle(
+                                    color = dotColor,
+                                    radius = dotRadius,
+                                    center = Offset(x, y),
+                                )
+                                x += step
+                            }
+                            y += step
+                        }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(previewBackdropColor)
-                            .padding(14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        previewContent(previewDark)
-                    }
+                    .padding(horizontal = 20.dp, vertical = 26.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier.shadow(
+                        elevation = if (previewDark) 8.dp else 12.dp,
+                        shape = RoundedCornerShape(24.dp),
+                        ambientColor = Color.Black.copy(alpha = if (previewDark) 0.45f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (previewDark) 0.5f else 0.16f),
+                    ),
+                ) {
+                    previewContent(previewDark)
                 }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
+
+            if (!previewHint.isNullOrBlank()) {
+                Text(
+                    text = previewHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             content()
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
-    }
-}
-
-@Composable
-private fun PreviewThemeToggleChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = null,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
     }
 }
 
 @Composable
 internal fun WidgetConfigSectionLabel(
     text: String,
+    trailing: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 4.dp, start = 4.dp),
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+            ),
+            color = extended.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!trailing.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.labelSmall
+                    .copy(fontWeight = FontWeight.SemiBold)
+                    .tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WidgetConfigHairline(
+    modifier: Modifier = Modifier,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = 16.dp),
+        thickness = 0.5.dp,
+        color = LitHubTheme.extendedColors.hairline,
     )
 }
 
 @Composable
-internal fun WidgetConfigChoiceCard(
+internal fun WidgetConfigEdgeHairline(
+    modifier: Modifier = Modifier,
+) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 0.5.dp,
+        color = LitHubTheme.extendedColors.hairline,
+    )
+}
+
+@Composable
+internal fun WidgetConfigOptionRow(
     title: String,
     subtitle: String? = null,
     isSelected: Boolean,
     enabled: Boolean = true,
+    showTrailingCheck: Boolean = true,
+    titleFontFamily: FontFamily? = null,
     onClick: () -> Unit,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    Surface(
-        shape = LitHubCardShape,
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
-            extended.cardSurface
+            Color.Transparent
         },
-        tonalElevation = 0.dp,
-        border = if (isSelected) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "widgetConfigRowBg",
+    )
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(LitHubCardShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(containerColor)
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (leading != null) {
-                leading()
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
+        if (leading != null) {
+            leading()
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontFamily = titleFontFamily ?: MaterialTheme.typography.titleSmall.fontFamily,
+                ),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!subtitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+            }
+        }
+        if (showTrailingCheck && isSelected) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Icon(
+                imageVector = LitHubIcons.Check,
+                contentDescription = stringResource(R.string.widget_config_selected),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Flat `0dp` segmented control aligned with [SettingsSegmentedRow], with optional disabled items.
+ */
+@Composable
+internal fun <T> WidgetConfigSegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    disabledValues: Set<T> = emptySet(),
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(LitHubControlShape)
+            .background(extended.segmentedTrack)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = selected == value
+            val isOptionEnabled = enabled && value !in disabledValues
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "widgetSegmentBg_$label",
+            )
+            val textColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> MaterialTheme.colorScheme.onSurface
+                    !isOptionEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "widgetSegmentText_$label",
+            )
+            Surface(
+                onClick = { onSelect(value) },
+                enabled = isOptionEnabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp),
+                shape = LitHubControlShape,
+                color = bgColor,
+                border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
+                shadowElevation = 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = textColor,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (isSelected) {
-                Spacer(modifier = Modifier.width(10.dp))
-                Icon(
-                    imageVector = LitHubIcons.Check,
-                    contentDescription = stringResource(R.string.widget_config_selected),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
             }
         }
     }

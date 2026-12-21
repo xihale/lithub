@@ -47,6 +47,8 @@
     <string name="widget_config_preview">实时预览</string>
     <string name="widget_config_preview_light">浅色</string>
     <string name="widget_config_preview_dark">深色</string>
+    <string name="widget_tracked_config_preview_hint">4×2 · 点击桌面微件可直接刷新</string>
+    <string name="widget_spotlight_config_preview_hint">2×2 · 点击桌面微件可切换仓库</string>
     <string name="widget_spotlight_config_title">配置仓库星标小组件</string>
     <string name="widget_spotlight_config_auto">自动 / 默认</string>
     <string name="widget_spotlight_config_auto_desc">自动轮播置顶与热门仓库</string>

@@ -7,24 +7,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +35,8 @@ import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.model.RepoSummary
@@ -213,17 +204,17 @@ private fun TrackedWidgetConfigScreen(
     onClose: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val effectiveKind = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
-        TrackedItemKind.PR
-    } else {
-        selectedKind
-    }
+    val haptics = rememberLitHubHaptics()
+    val extended = LitHubTheme.extendedColors
+    val isReviewOnly = selectedFilter == TrackedFilter.REVIEW_REQUESTED
+    val effectiveKind = if (isReviewOnly) TrackedItemKind.PR else selectedKind
 
     WidgetConfigScaffold(
         title = stringResource(R.string.widget_tracked_config_title),
         saveLabel = stringResource(R.string.widget_tracked_config_save),
         isSaving = isSaving,
         initialPreviewDark = initialPreviewDark,
+        previewHint = stringResource(R.string.widget_tracked_config_preview_hint),
         onClose = onClose,
         onSave = onSave,
         previewContent = { previewDark ->
@@ -237,10 +228,11 @@ private fun TrackedWidgetConfigScreen(
     ) {
         WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_filter))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrackedFilter.entries.forEach { filter ->
+        WidgetConfigEdgeHairline()
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TrackedFilter.entries.forEachIndexed { index, filter ->
                 val selected = filter == selectedFilter
-                WidgetConfigChoiceCard(
+                WidgetConfigOptionRow(
                     title = when (filter) {
                         TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
                         TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
@@ -251,105 +243,97 @@ private fun TrackedWidgetConfigScreen(
                     },
                     isSelected = selected,
                     enabled = !isSaving,
-                    onClick = { onFilterSelected(filter) },
-                    leading = {
-                        RadioButton(
-                            selected = selected,
-                            onClick = { onFilterSelected(filter) },
-                            modifier = Modifier.size(20.dp),
-                        )
+                    onClick = {
+                        if (!selected) {
+                            haptics.segmentTick()
+                            onFilterSelected(filter)
+                        }
                     },
                 )
-            }
-        }
-
-        val isReviewOnly = selectedFilter == TrackedFilter.REVIEW_REQUESTED
-        WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TrackedItemKind.entries.forEach { kind ->
-                val selected = kind == effectiveKind
-                val kindDisabled = isReviewOnly && kind != TrackedItemKind.PR
-                Surface(
-                    onClick = { onKindSelected(kind) },
-                    enabled = !isSaving && !kindDisabled,
-                    shape = RoundedCornerShape(999.dp),
-                    color = when {
-                        selected -> MaterialTheme.colorScheme.primaryContainer
-                        kindDisabled -> LitHubTheme.extendedColors.cardSurface.copy(alpha = 0.5f)
-                        else -> LitHubTheme.extendedColors.cardSurface
-                    },
-                    border = null,
-                ) {
-                    Text(
-                        text = when (kind) {
-                            TrackedItemKind.ALL -> stringResource(R.string.widget_tracked_kind_all)
-                            TrackedItemKind.PR -> stringResource(R.string.widget_tracked_kind_pr)
-                            TrackedItemKind.ISSUE -> stringResource(R.string.widget_tracked_kind_issue)
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = when {
-                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                            kindDisabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                if (index < TrackedFilter.entries.lastIndex) {
+                    WidgetConfigHairline()
                 }
             }
+        }
+        WidgetConfigEdgeHairline()
+
+        WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
+
+        WidgetConfigSegmentedControl(
+            options = listOf(
+                TrackedItemKind.ALL to stringResource(R.string.widget_tracked_kind_all),
+                TrackedItemKind.PR to stringResource(R.string.widget_tracked_kind_pr),
+                TrackedItemKind.ISSUE to stringResource(R.string.widget_tracked_kind_issue),
+            ),
+            selected = effectiveKind,
+            disabledValues = if (isReviewOnly) {
+                setOf(TrackedItemKind.ALL, TrackedItemKind.ISSUE)
+            } else {
+                emptySet()
+            },
+            enabled = !isSaving,
+            onSelect = { kind ->
+                if (kind != effectiveKind) {
+                    haptics.segmentTick()
+                    onKindSelected(kind)
+                }
+            },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
+        if (isReviewOnly) {
+            Text(
+                text = stringResource(R.string.settings_widgets_preview_review_note),
+                style = LitHubMetaTextStyle,
+                color = extended.textTertiary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
 
         if (selectedFilter == TrackedFilter.MAINTAINED) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, start = 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.widget_tracked_config_repos),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selectedRepos.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.widget_tracked_config_repos_selected, selectedRepos.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+            WidgetConfigSectionLabel(
+                text = stringResource(R.string.widget_tracked_config_repos),
+                trailing = if (selectedRepos.isNotEmpty()) {
+                    stringResource(R.string.widget_tracked_config_repos_selected, selectedRepos.size)
+                } else {
+                    null
+                },
+            )
 
-            WidgetConfigChoiceCard(
+            WidgetConfigEdgeHairline()
+
+            WidgetConfigOptionRow(
                 title = stringResource(R.string.widget_tracked_config_repos_auto),
                 subtitle = stringResource(R.string.widget_tracked_config_repos_auto_desc),
                 isSelected = selectedRepos.isEmpty(),
                 enabled = !isSaving,
-                onClick = onClearSelectedRepos,
+                onClick = {
+                    if (selectedRepos.isNotEmpty()) {
+                        haptics.segmentTick()
+                        onClearSelectedRepos()
+                    }
+                },
             )
+
+            WidgetConfigHairline()
 
             when {
                 isLoadingMaintained -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
                         )
                         Text(
                             text = stringResource(R.string.widget_tracked_config_repos_loading),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = extended.textTertiary,
                         )
                     }
                 }
@@ -358,72 +342,43 @@ private fun TrackedWidgetConfigScreen(
                     Text(
                         text = stringResource(R.string.widget_tracked_config_repos_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                        color = extended.textTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     )
                 }
 
                 else -> {
-                    val extended = LitHubTheme.extendedColors
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        maintainedRepos.forEach { repo ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        maintainedRepos.forEachIndexed { index, repo ->
                             val checked = selectedRepos.any { it.equals(repo.fullName, ignoreCase = true) }
-                            Surface(
-                                shape = LitHubCardShape,
-                                color = if (checked) {
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                                } else {
-                                    extended.cardSurface
+                            WidgetConfigOptionRow(
+                                title = repo.fullName,
+                                subtitle = repo.description.takeIf { it.isNotBlank() },
+                                isSelected = checked,
+                                enabled = !isSaving,
+                                showTrailingCheck = false,
+                                titleFontFamily = FontFamily.Monospace,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    onToggleRepo(repo.fullName)
                                 },
-                                tonalElevation = 0.dp,
-                                border = if (checked) {
-                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(LitHubCardShape)
-                                    .clickable(enabled = !isSaving) { onToggleRepo(repo.fullName) },
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                leading = {
                                     Checkbox(
                                         checked = checked,
-                                        onCheckedChange = { if (!isSaving) onToggleRepo(repo.fullName) },
-                                        modifier = Modifier.size(22.dp),
+                                        onCheckedChange = null,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = repo.fullName,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (repo.description.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(1.dp))
-                                            Text(
-                                                text = repo.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
+                                },
+                            )
+                            if (index < maintainedRepos.lastIndex) {
+                                WidgetConfigHairline()
                             }
                         }
                     }
                 }
             }
+
+            WidgetConfigEdgeHairline()
         }
     }
 }
