@@ -313,8 +313,9 @@ fun PrDetailScreen(
         val stableBottomPadding = navBarBottom + 96.dp
         val contentState = when {
             pr != null -> "content"
+            uiState.errorMessage != null -> "error"
             uiState.isLoading -> "loading"
-            else -> "error"
+            else -> "pending"
         }
 
         AnimatedContent(
@@ -328,6 +329,10 @@ fun PrDetailScreen(
             label = "prDetailContent",
         ) { target ->
             when (target) {
+                "pending" -> {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+
                 "loading" -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),

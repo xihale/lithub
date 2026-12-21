@@ -289,7 +289,7 @@ fun IssueDetailScreen(
                 .padding(top = maxOf(innerPadding.calculateTopPadding(), statusBarTop)),
         ) {
             when {
-                uiState.isLoading && uiState.issue == null -> {
+                uiState.issue == null && (uiState.isLoading || uiState.errorMessage == null) -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
