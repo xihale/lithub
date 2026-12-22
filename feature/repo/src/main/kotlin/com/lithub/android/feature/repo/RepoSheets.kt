@@ -391,8 +391,10 @@ internal fun StarListsSheet(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onRetry) {
-                        Text("Retry")
+                    if (state.errorCanRetry) {
+                        TextButton(onClick = if (state.errorFromSave) onSave else onRetry) {
+                            Text("Retry")
+                        }
                     }
                 }
             }

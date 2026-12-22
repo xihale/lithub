@@ -9,6 +9,7 @@ import javax.net.ssl.SSLException
 object GitHubErrorFormatter {
 
     private val rawHttpRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
+    private val oauthOrgNameRegex = Regex("""the\s+`([^`]+)`\s+organization""", RegexOption.IGNORE_CASE)
 
     private data class HttpErrorInfo(
         val code: Int,
@@ -36,6 +37,9 @@ object GitHubErrorFormatter {
 
         val message = error.message?.trim().orEmpty()
         if (message.isNotEmpty()) {
+            if (isOAuthAppRestrictionMessage(message)) {
+                return formatOAuthAppRestriction(message)
+            }
             val match = rawHttpRegex.find(message)
             if (match != null) {
                 val parsedCode = match.groupValues[1].toIntOrNull()
@@ -49,6 +53,29 @@ object GitHubErrorFormatter {
         }
 
         return DEFAULT_MESSAGE
+    }
+
+    fun isOAuthAppRestrictionError(error: Throwable?): Boolean {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 4) {
+            if (isOAuthAppRestrictionMessage(current.message)) return true
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun isOAuthAppRestrictionMessage(message: String?): Boolean =
+        message.orEmpty().contains("OAuth App access restrictions", ignoreCase = true)
+
+    private fun formatOAuthAppRestriction(message: String): String {
+        val orgName = oauthOrgNameRegex.find(message)?.groupValues?.get(1)?.trim().orEmpty()
+        return if (orgName.isNotEmpty()) {
+            "$orgName restricts OAuth App access. Request org approval or sign in with a classic PAT."
+        } else {
+            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT."
+        }
     }
 
     private fun formatHttpCode(info: HttpErrorInfo, message: String?): String = when (info.code) {

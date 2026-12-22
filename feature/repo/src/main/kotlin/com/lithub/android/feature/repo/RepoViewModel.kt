@@ -271,6 +271,8 @@ data class RepoStarListsSheetState(
     val selectedListIds: ImmutableSet<String> = persistentSetOf(),
     val initialListIds: ImmutableSet<String> = persistentSetOf(),
     val errorMessage: String? = null,
+    val errorCanRetry: Boolean = true,
+    val errorFromSave: Boolean = false,
 ) {
     val hasListChanges: Boolean get() = selectedListIds != initialListIds
 }
@@ -771,6 +773,8 @@ class RepoViewModel @Inject constructor(
                     isOpen = true,
                     isLoading = true,
                     errorMessage = null,
+                    errorCanRetry = true,
+                    errorFromSave = false,
                 ),
             )
         }
@@ -815,7 +819,14 @@ class RepoViewModel @Inject constructor(
     fun loadStarLists() {
         val key = repoKey.value ?: return
         sheetStates.update {
-            it.copy(starSheet = it.starSheet.copy(isLoading = true, errorMessage = null))
+            it.copy(
+                starSheet = it.starSheet.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    errorCanRetry = true,
+                    errorFromSave = false,
+                ),
+            )
         }
         viewModelScope.launch {
             fetchStarListsForCurrentRepo(key, forceRefresh = true)
@@ -836,6 +847,8 @@ class RepoViewModel @Inject constructor(
                         selectedListIds = currentIds.toImmutableSet(),
                         initialListIds = currentIds.toImmutableSet(),
                         errorMessage = null,
+                        errorCanRetry = true,
+                        errorFromSave = false,
                     ),
                 )
             }
@@ -845,6 +858,8 @@ class RepoViewModel @Inject constructor(
                     starSheet = it.starSheet.copy(
                         isLoading = false,
                         errorMessage = GitHubErrorFormatter.format(error),
+                        errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
+                        errorFromSave = false,
                     ),
                 )
             }
@@ -918,6 +933,8 @@ class RepoViewModel @Inject constructor(
                         starSheet = it.starSheet.copy(
                             isSaving = false,
                             errorMessage = GitHubErrorFormatter.format(error),
+                            errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
+                            errorFromSave = true,
                         ),
                     )
                 }
@@ -965,6 +982,8 @@ class RepoViewModel @Inject constructor(
                         starSheet = it.starSheet.copy(
                             isCreatingList = false,
                             errorMessage = GitHubErrorFormatter.format(error),
+                            errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
+                            errorFromSave = false,
                         ),
                     )
                 }
@@ -1002,6 +1021,8 @@ class RepoViewModel @Inject constructor(
                         starSheet = it.starSheet.copy(
                             deletingListId = null,
                             errorMessage = GitHubErrorFormatter.format(error),
+                            errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
+                            errorFromSave = false,
                         ),
                     )
                 }

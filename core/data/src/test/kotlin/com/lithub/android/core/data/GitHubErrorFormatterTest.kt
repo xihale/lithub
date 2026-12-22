@@ -83,4 +83,27 @@ class GitHubErrorFormatterTest {
         assertEquals("You don't have permission to access this resource.", formatted403)
         assertFalse(formatted403.contains("HTTP 403"))
     }
+
+    @Test
+    fun `formats OAuth App org access restriction errors cleanly`() {
+        val rawMessage =
+            "Although you appear to have the correct authorization credentials, the `MeloX-Third` " +
+                "organization has enabled OAuth App access restrictions, meaning that data access to " +
+                "third-parties is limited. For more information on these restrictions, including how to " +
+                "enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/"
+        val error = IllegalStateException(rawMessage)
+        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(error))
+        assertEquals(
+            "MeloX-Third restricts OAuth App access. Request org approval or sign in with a classic PAT.",
+            GitHubErrorFormatter.format(error),
+        )
+
+        val genericError = IllegalStateException("This org enabled OAuth App access restrictions.")
+        assertEquals(true, GitHubErrorFormatter.isOAuthAppRestrictionError(genericError))
+        assertEquals(
+            "This organization restricts OAuth App access. Request org approval or sign in with a classic PAT.",
+            GitHubErrorFormatter.format(genericError),
+        )
+        assertFalse(GitHubErrorFormatter.isOAuthAppRestrictionError(RuntimeException("Network timeout")))
+    }
 }
