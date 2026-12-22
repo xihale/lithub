@@ -1326,6 +1326,12 @@ class DefaultLitHubRepository private constructor(
         )
         val confirmedIds = response.parseUpdatedUserStarListIds()
         updateCachedStarListMembership(repoNodeId, confirmedIds.toSet())
+        if (confirmedIds.isNotEmpty()) {
+            val target = repoDao.getByFullName(owner, name)
+            if (target != null && !target.isStarred) {
+                repoDao.toggleStar(target.id)
+            }
+        }
         invalidateRepoCaches(owner, name)
         confirmedIds
     }.onFailure { error ->

@@ -71,13 +71,13 @@ interface RepoDao {
     @Query("SELECT * FROM repos WHERE isPinned = 1 ORDER BY starsCount DESC")
     fun observePinned(): Flow<List<RepoEntity>>
 
-    @Query("SELECT * FROM repos WHERE owner = :owner AND name = :name LIMIT 1")
+    @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
 
     @Query("SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC")
     suspend fun getAllOnce(): List<RepoEntity>
 
-    @Query("SELECT * FROM repos WHERE owner = :owner AND name = :name LIMIT 1")
+    @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     suspend fun getByFullName(owner: String, name: String): RepoEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -368,6 +368,8 @@ class RepoViewModel @Inject constructor(
         val fetchedMetadata: FetchedRepoMetadata? = null,
         val watchStateOverride: RepoWatchState? = null,
         val watchersCountOverride: Int? = null,
+        val isStarredOverride: Boolean? = null,
+        val starsCountOverride: Int? = null,
         val isTogglingStar: Boolean = false,
         val isTogglingWatch: Boolean = false,
         val isWatchSheetOpen: Boolean = false,
@@ -477,6 +479,8 @@ class RepoViewModel @Inject constructor(
         val resolvedBranch = overrides.activeBranch ?: defaultBranch
         val resolvedWatchState = overrides.watchStateOverride ?: repo?.watchState ?: RepoWatchState.NOT_WATCHING
         val resolvedWatchersCount = overrides.watchersCountOverride ?: repo?.watchersCount ?: 0
+        val resolvedIsStarred = overrides.isStarredOverride ?: repo?.isStarred ?: false
+        val resolvedStarsCount = overrides.starsCountOverride ?: repo?.starsCount ?: 0
         val enrichedRepo = repo?.let { r ->
             val meta = overrides.fetchedMetadata
             if (meta != null) {
@@ -488,11 +492,15 @@ class RepoViewModel @Inject constructor(
                     viewerCanPush = meta.viewerCanPush ?: r.viewerCanPush,
                     viewerIsAdmin = meta.viewerIsAdmin ?: r.viewerIsAdmin,
                     isArchived = meta.isArchived,
+                    isStarred = resolvedIsStarred,
+                    starsCount = resolvedStarsCount,
                     watchState = resolvedWatchState,
                     watchersCount = resolvedWatchersCount,
                 )
             } else {
                 r.copy(
+                    isStarred = resolvedIsStarred,
+                    starsCount = resolvedStarsCount,
                     watchState = resolvedWatchState,
                     watchersCount = resolvedWatchersCount,
                 )
@@ -590,19 +598,16 @@ class RepoViewModel @Inject constructor(
                         isArchived = loaded.isArchived,
                     )
                     localOverrides.update { current ->
-                        if (current.isTogglingWatch) {
-                            current.copy(
-                                loadedRepo = loaded,
-                                fetchedMetadata = metadata,
-                            )
-                        } else {
-                            current.copy(
-                                loadedRepo = loaded,
-                                fetchedMetadata = metadata,
-                                watchStateOverride = loaded.watchState,
-                                watchersCountOverride = loaded.watchersCount,
-                            )
-                        }
+                        val keepWatch = current.isTogglingWatch
+                        val keepStar = current.isTogglingStar || current.isStarredOverride != null
+                        current.copy(
+                            loadedRepo = loaded,
+                            fetchedMetadata = metadata,
+                            watchStateOverride = if (keepWatch) current.watchStateOverride else loaded.watchState,
+                            watchersCountOverride = if (keepWatch) current.watchersCountOverride else loaded.watchersCount,
+                            isStarredOverride = if (keepStar) current.isStarredOverride else loaded.isStarred,
+                            starsCountOverride = if (keepStar) current.starsCountOverride else loaded.starsCount,
+                        )
                     }
                 }
                 isFetching.value = false
@@ -705,6 +710,16 @@ class RepoViewModel @Inject constructor(
                     } else {
                         loaded?.watchersCount ?: current.watchersCountOverride
                     },
+                    isStarredOverride = if (current.isTogglingStar) {
+                        current.isStarredOverride
+                    } else {
+                        loaded?.isStarred ?: current.isStarredOverride
+                    },
+                    starsCountOverride = if (current.isTogglingStar) {
+                        current.starsCountOverride
+                    } else {
+                        loaded?.starsCount ?: current.starsCountOverride
+                    },
                     extraForks = if (loaded != null) 0 else current.extraForks,
                     errorMessage = if (loaded == null) "Unable to refresh repository" else null,
                 )
@@ -781,7 +796,16 @@ class RepoViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (!wasStarred) {
-                localOverrides.update { it.copy(isTogglingStar = true) }
+                val previousIsStarredOverride = localOverrides.value.isStarredOverride
+                val previousStarsCountOverride = localOverrides.value.starsCountOverride
+                val optimisticStarsCount = repo.starsCount + 1
+                localOverrides.update {
+                    it.copy(
+                        isTogglingStar = true,
+                        isStarredOverride = true,
+                        starsCountOverride = optimisticStarsCount,
+                    )
+                }
                 val starResult = coroutineScope {
                     val listsDeferred = async { fetchStarListsForCurrentRepo(key, forceRefresh = false) }
                     val starDeferred = async { repository.setRepoStarred(key.owner, key.name, starred = true) }
@@ -799,6 +823,12 @@ class RepoViewModel @Inject constructor(
                     onStarred(result)
                     if (result.isFailure) {
                         listsDeferred.cancel()
+                        localOverrides.update {
+                            it.copy(
+                                isStarredOverride = previousIsStarredOverride,
+                                starsCountOverride = previousStarsCountOverride,
+                            )
+                        }
                         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false, isLoading = false)) }
                         return@coroutineScope null
                     }
@@ -902,6 +932,20 @@ class RepoViewModel @Inject constructor(
             if (repoKey.value != key) return@launch
             result.onSuccess { confirmedIds ->
                 val confirmedSet = confirmedIds.toImmutableSet()
+                if (confirmedSet.isNotEmpty()) {
+                    val currentRepo = uiState.value.repo
+                    localOverrides.update { current ->
+                        val alreadyStarred = current.isStarredOverride ?: currentRepo?.isStarred ?: false
+                        if (alreadyStarred) {
+                            current.copy(isStarredOverride = true)
+                        } else {
+                            current.copy(
+                                isStarredOverride = true,
+                                starsCountOverride = (current.starsCountOverride ?: currentRepo?.starsCount ?: 0) + 1,
+                            )
+                        }
+                    }
+                }
                 sheetStates.update { state ->
                     val updatedLists = state.starSheet.lists.map { list ->
                         val wasIn = list.id in state.starSheet.initialListIds
@@ -1062,8 +1106,23 @@ class RepoViewModel @Inject constructor(
     fun unstarRepo(onResult: (Result<Boolean>) -> Unit = {}) {
         val key = repoKey.value ?: return
         if (localOverrides.value.isTogglingStar) return
+        val currentRepo = uiState.value.repo
+        val previousIsStarredOverride = localOverrides.value.isStarredOverride
+        val previousStarsCountOverride = localOverrides.value.starsCountOverride
+        val wasStarred = currentRepo?.isStarred ?: false
+        val optimisticStarsCount = if (wasStarred) {
+            ((currentRepo?.starsCount ?: 0) - 1).coerceAtLeast(0)
+        } else {
+            currentRepo?.starsCount ?: 0
+        }
         sheetStates.update { it.copy(starSheet = it.starSheet.copy(isOpen = false)) }
-        localOverrides.update { it.copy(isTogglingStar = true) }
+        localOverrides.update {
+            it.copy(
+                isTogglingStar = true,
+                isStarredOverride = false,
+                starsCountOverride = optimisticStarsCount,
+            )
+        }
         viewModelScope.launch {
             val result = try {
                 repository.setRepoStarred(key.owner, key.name, starred = false)
@@ -1073,6 +1132,14 @@ class RepoViewModel @Inject constructor(
                 }
             }
             if (repoKey.value != key) return@launch
+            if (result.isFailure) {
+                localOverrides.update {
+                    it.copy(
+                        isStarredOverride = previousIsStarredOverride,
+                        starsCountOverride = previousStarsCountOverride,
+                    )
+                }
+            }
             onResult(result)
         }
     }
