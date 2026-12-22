@@ -446,6 +446,9 @@ fun TodayScreen(
                 }
 
                 // Tracked PRs & Issues (Assigned / Review / Created / Mentioned / Pinned)
+                // Hide while initial full-screen skeleton is shown so removing the tall skeleton
+                // doesn't trigger LazyColumn animateItem placement jumps from below.
+                if (!uiState.isLoading) {
                 item(key = "tracked-header", contentType = "section-header") {
                     LitHubSectionHeader(
                         title = "TRACKED",
@@ -712,6 +715,7 @@ fun TodayScreen(
                             }
                         }
                     }
+                }
                 }
 
                 if (displayRepos.isNotEmpty()) {
