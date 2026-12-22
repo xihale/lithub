@@ -179,6 +179,7 @@ class UserPreferencesDataStore internal constructor(
         val DNS_AUTO_REFRESH_INTERVAL_MINUTES = intPreferencesKey("network_dns_auto_refresh_interval_minutes")
         val DNS_OPTIMIZATION_SNAPSHOT_JSON = stringPreferencesKey("network_dns_optimization_snapshot_json")
         val PURE_BLACK_DARK_MODE = booleanPreferencesKey("pure_black_dark_mode")
+        val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val SVG_DARK_MODE_ADAPTATION = stringPreferencesKey("svg_dark_mode_adaptation")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val OPEN_LINKS_IN_CUSTOM_TABS = booleanPreferencesKey("open_links_in_custom_tabs")
@@ -875,6 +876,10 @@ class UserPreferencesDataStore internal constructor(
         prefs[Keys.PURE_BLACK_DARK_MODE] ?: false
     }.distinctUntilChanged()
 
+    val hideStatusBar: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.HIDE_STATUS_BAR] ?: false
+    }.distinctUntilChanged()
+
     val svgDarkModeAdaptation: Flow<String> = dataStore.data.map { prefs ->
         normalizeSvgAdaptationMode(prefs[Keys.SVG_DARK_MODE_ADAPTATION])
     }.distinctUntilChanged()
@@ -999,6 +1004,12 @@ class UserPreferencesDataStore internal constructor(
     suspend fun setPureBlackDarkMode(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.PURE_BLACK_DARK_MODE] = enabled
+        }
+    }
+
+    suspend fun setHideStatusBar(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HIDE_STATUS_BAR] = enabled
         }
     }
 
@@ -1426,6 +1437,7 @@ class UserPreferencesDataStore internal constructor(
             codeTheme = runCatching { CodeTheme.valueOf(rawCodeTheme) }.getOrDefault(CodeTheme.VITESSE),
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             pureBlackDarkMode = prefs[Keys.PURE_BLACK_DARK_MODE] ?: false,
+            hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
             themeContrast = normalizeThemeContrast(prefs[Keys.THEME_CONTRAST]),
             reducedMotionEnabled = prefs[Keys.REDUCED_MOTION_ENABLED] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,

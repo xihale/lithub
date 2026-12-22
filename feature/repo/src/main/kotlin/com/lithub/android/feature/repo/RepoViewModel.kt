@@ -223,6 +223,7 @@ data class RepoReleasesSheetState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val highlightedTag: String? = null,
+    val pendingReleaseId: Long? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -652,7 +653,10 @@ class RepoViewModel @Inject constructor(
                 }
             }
             is RepoInitialDestination.Releases -> {
-                openReleasesSheet(highlightTag = destination.tag?.trim()?.ifBlank { null })
+                openReleasesSheet(
+                    highlightTag = destination.tag?.trim()?.ifBlank { null },
+                    releaseId = destination.releaseId,
+                )
             }
         }
     }
@@ -3212,21 +3216,76 @@ class RepoViewModel @Inject constructor(
 
     // --- Releases Sheet ---
 
-    fun openReleasesSheet(highlightTag: String? = null) {
+    fun openReleasesSheet(
+        highlightTag: String? = null,
+        releaseId: Long? = null,
+    ) {
         val current = sheetStates.value.releasesSheet
         val effectiveTag = highlightTag ?: current.highlightedTag
+        val matchedExisting = releaseId?.let { targetId ->
+            current.releases.firstOrNull { it.id == targetId.toString() }
+        }
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.RELEASES,
                 releasesSheet = current.copy(
                     highlightedTag = effectiveTag,
+                    pendingReleaseId = if (matchedExisting != null) null else releaseId,
+                    selectedRelease = matchedExisting ?: current.selectedRelease,
                     releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
+                    isLoading = if (releaseId != null && matchedExisting == null) true else current.isLoading,
                     errorMessage = null,
                 ),
             )
         }
-        if (current.releases.isEmpty() && !current.isLoading) {
+        if (releaseId != null && matchedExisting == null) {
+            loadReleaseById(releaseId)
+        } else if (current.releases.isEmpty() && !current.isLoading) {
             loadReleases()
+        }
+    }
+
+    private fun loadReleaseById(releaseId: Long) {
+        val key = repoKey.value ?: return
+        launchLatest("release_by_id") {
+            repository.getRepoReleaseById(key.owner, key.name, releaseId)
+                .onSuccess { release ->
+                    if (repoKey.value != key) return@onSuccess
+                    sheetStates.update { sheet ->
+                        val existing = sheet.releasesSheet.releases
+                        val updatedList = if (existing.any { it.id == release.id }) {
+                            existing
+                        } else {
+                            (listOf(release) + existing).toImmutableList()
+                        }
+                        sheet.copy(
+                            releasesSheet = sheet.releasesSheet.copy(
+                                releases = updatedList,
+                                selectedRelease = release,
+                                highlightedTag = release.tagName,
+                                pendingReleaseId = null,
+                                isLoading = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                    // Warm the list behind it without blocking detail rendering
+                    if (sheetStates.value.releasesSheet.releases.size <= 1) {
+                        loadReleases()
+                    }
+                }
+                .onFailure {
+                    if (repoKey.value != key) return@onFailure
+                    sheetStates.update { sheet ->
+                        sheet.copy(
+                            releasesSheet = sheet.releasesSheet.copy(
+                                pendingReleaseId = null,
+                                isLoading = false,
+                            ),
+                        )
+                    }
+                    loadReleases()
+                }
         }
     }
 
@@ -3240,6 +3299,7 @@ class RepoViewModel @Inject constructor(
                 },
                 releasesSheet = it.releasesSheet.copy(
                     highlightedTag = null,
+                    pendingReleaseId = null,
                     selectedRelease = null,
                     isComposerOpen = false,
                     editingRelease = null,

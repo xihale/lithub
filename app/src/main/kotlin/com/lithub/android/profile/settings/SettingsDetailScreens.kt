@@ -271,6 +271,17 @@ fun AppearanceSettingsScreen(
                         },
                     )
                 }
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.VisibilityOff,
+                    title = "Hide status bar",
+                    subtitle = "Use the full screen area including the display cutout",
+                    checked = state.hideStatusBar,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleHideStatusBar(checked)
+                    },
+                )
             }
         }
 

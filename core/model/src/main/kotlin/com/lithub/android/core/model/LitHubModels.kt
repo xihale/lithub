@@ -226,6 +226,7 @@ data class PrTimelineEvent(
     val issueTypeColor: String? = null,
     val milestoneTitle: String? = null,
     val stateReason: String? = null,
+    val dismissalMessage: String? = null,
 )
 
 @Serializable
@@ -262,9 +263,11 @@ data class PullRequestDetail(
     val changedFilesCount: Int,
     val checks: PrCheckSummary,
     val labels: List<String> = emptyList(),
+    val labelColors: Map<String, String> = emptyMap(),
     val comments: List<TimelineComment> = emptyList(),
     val isReviewRequested: Boolean = false,
     val authorAvatarUrl: String = "",
+    val authorRole: String = "",
     val viewerCanMerge: Boolean = false,
     val viewerCanClose: Boolean = false,
     val viewerCanReview: Boolean = false,
@@ -277,6 +280,10 @@ data class PullRequestDetail(
     val isDraft: Boolean = false,
     val locked: Boolean = false,
     val activeLockReason: String? = null,
+    val mergedBy: String? = null,
+    val mergedAt: String? = null,
+    val closedAt: String? = null,
+    val autoMergeEnabled: Boolean = false,
 ) {
     val pullRequestNodeId: String? get() = nodeId.takeIf { it.isNotBlank() }
 }
@@ -296,6 +303,8 @@ data class NotificationItem(
     val isDone: Boolean = false,
     val groupSection: String = "TODAY",
     val updatedAtEpochMs: Long? = null,
+    val subjectUrl: String? = null,
+    val latestCommentUrl: String? = null,
 )
 
 @Serializable
@@ -566,6 +575,7 @@ data class IssueSummary(
     val number: Int,
     val title: String,
     val state: String, // "OPEN" / "CLOSED"
+    val stateReason: String? = null,
     val author: String,
     val authorAvatarUrl: String = "",
     val labels: List<String> = emptyList(),
@@ -582,13 +592,20 @@ data class IssueDetail(
     val title: String,
     val body: String = "",
     val state: String, // "OPEN" / "CLOSED"
+    val stateReason: String? = null,
     val author: String,
     val authorAvatarUrl: String = "",
+    val authorRole: String = "",
+    val issueType: String? = null,
+    val issueTypeColor: String? = null,
     val labels: List<String> = emptyList(),
+    val labelColors: Map<String, String> = emptyMap(),
     val assignees: List<String> = emptyList(),
     val milestone: String? = null,
     val createdAt: String = "",
     val updatedAt: String = "",
+    val closedAt: String? = null,
+    val closedBy: String? = null,
     val comments: List<TimelineComment> = emptyList(),
     val reactions: Map<String, Int> = emptyMap(),
     val viewerCanEdit: Boolean = false,

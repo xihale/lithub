@@ -781,21 +781,25 @@ private fun applyZenStatusBarToView(view: View, hideStatusBar: Boolean) {
 
 private fun applyZenStatusBarToWindow(window: Window, hideStatusBar: Boolean) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        if (window.attributes.layoutInDisplayCutoutMode !=
+        val targetMode = if (hideStatusBar) {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        ) {
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
             window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                layoutInDisplayCutoutMode = targetMode
             }
         }
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        if (window.attributes.layoutInDisplayCutoutMode !=
+        val targetMode = if (hideStatusBar) {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        ) {
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
             window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                layoutInDisplayCutoutMode = targetMode
             }
         }
     }

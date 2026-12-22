@@ -59,6 +59,8 @@ data class NotificationEntity(
     val isSaved: Boolean,
     val isDone: Boolean,
     val groupSection: String,
+    val subjectUrl: String? = null,
+    val latestCommentUrl: String? = null,
 )
 
 @Dao
@@ -389,7 +391,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
@@ -625,6 +627,13 @@ abstract class LitHubDatabase : RoomDatabase(), DatabaseCleaner {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `expectedSha256` TEXT")
                 db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `overwriteExisting` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notifications` ADD COLUMN `subjectUrl` TEXT")
+                db.execSQL("ALTER TABLE `notifications` ADD COLUMN `latestCommentUrl` TEXT")
             }
         }
     }

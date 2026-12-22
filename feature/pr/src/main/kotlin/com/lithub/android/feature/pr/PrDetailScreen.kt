@@ -3,6 +3,7 @@ package com.lithub.android.feature.pr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -137,7 +138,10 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
@@ -157,6 +161,7 @@ fun PrDetailScreen(
     onOpenDiff: (repoFullName: String, prNumber: Int) -> Unit = { _, _ -> },
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
+    targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: PrDetailViewModel = hiltViewModel(),
 ) {
@@ -172,6 +177,12 @@ fun PrDetailScreen(
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
     var isCommentFullscreen by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
     var timelineEventsExpanded by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    var hasScrolledToTargetComment by rememberSaveable(repoFullName, prNumber, targetCommentId) {
+        mutableStateOf(false)
+    }
+    var highlightedCommentId by remember(repoFullName, prNumber, targetCommentId) {
+        mutableStateOf<Long?>(null)
+    }
     val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
     )
@@ -441,6 +452,62 @@ fun PrDetailScreen(
                         onRefresh = viewModel::refresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val lowSignalTrailingCount = if (lowSignalEvents.isNotEmpty()) {
+                            1 + if (timelineEventsExpanded) lowSignalEvents.size else 0
+                        } else {
+                            0
+                        }
+                        val targetOffsetFromEnd = remember(
+                            targetCommentId,
+                            uiState.timelineEvents,
+                            primaryEvents,
+                            unmatchedComments,
+                            loadedPr.comments,
+                            lowSignalTrailingCount,
+                        ) {
+                            if (targetCommentId == null || targetCommentId <= 0L) {
+                                null
+                            } else if (uiState.timelineEvents.isNotEmpty()) {
+                                val primaryIdx = primaryEvents.indexOfFirst { event ->
+                                    if (!event.eventType.equals("commented", ignoreCase = true)) {
+                                        false
+                                    } else {
+                                        val matched = commentsById[event.id] ?: commentsByDbId[event.id]
+                                        val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
+                                        dbId == targetCommentId ||
+                                            event.id == targetCommentId.toString() ||
+                                            matched?.id == targetCommentId.toString()
+                                    }
+                                }
+                                if (primaryIdx >= 0) {
+                                    (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size
+                                } else {
+                                    val unmatchedIdx = unmatchedComments.indexOfFirst {
+                                        it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+                                    }
+                                    if (unmatchedIdx >= 0) unmatchedComments.size - unmatchedIdx else null
+                                }
+                            } else {
+                                val commentIdx = loadedPr.comments.indexOfFirst {
+                                    it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+                                }
+                                if (commentIdx >= 0) loadedPr.comments.size - commentIdx else null
+                            }
+                        }
+                        LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
+                            val target = targetCommentId ?: return@LaunchedEffect
+                            val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
+                            if (hasScrolledToTargetComment) return@LaunchedEffect
+                            val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                            val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
+                            hasScrolledToTargetComment = true
+                            listState.animateScrollToItem(targetIndex)
+                            highlightedCommentId = target
+                            delay(2400L)
+                            if (highlightedCommentId == target) {
+                                highlightedCommentId = null
+                            }
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -595,6 +662,9 @@ fun PrDetailScreen(
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
                                             surfaceColor = slabColor,
+                                            isHighlighted = highlightedCommentId != null &&
+                                                (effectiveComment.databaseId == highlightedCommentId ||
+                                                    effectiveComment.id == highlightedCommentId.toString()),
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(effectiveComment, apiContent)
                                             },
@@ -666,6 +736,9 @@ fun PrDetailScreen(
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
                                             surfaceColor = slabColor,
+                                            isHighlighted = highlightedCommentId != null &&
+                                                (comment.databaseId == highlightedCommentId ||
+                                                    comment.id == highlightedCommentId.toString()),
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(comment, apiContent)
                                             },
@@ -698,6 +771,9 @@ fun PrDetailScreen(
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
                                         surfaceColor = slabColor,
+                                        isHighlighted = highlightedCommentId != null &&
+                                            (comment.databaseId == highlightedCommentId ||
+                                                comment.id == highlightedCommentId.toString()),
                                         onToggleReaction = { apiContent ->
                                             viewModel.toggleCommentReaction(comment, apiContent)
                                         },
@@ -1479,6 +1555,7 @@ private fun TimelineCommentCard(
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     surfaceColor: Color = Color.Unspecified,
+    isHighlighted: Boolean = false,
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
     onQuoteReply: () -> Unit,
@@ -1511,11 +1588,20 @@ private fun TimelineCommentCard(
     } else {
         MaterialTheme.colorScheme.background
     }
+    val targetSurface by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            resolvedSurface
+        },
+        animationSpec = tween(durationMillis = 360),
+        label = "prCommentHighlight",
+    )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(resolvedSurface),
+            .background(targetSurface),
     ) {
         Column(
             modifier = Modifier

@@ -315,10 +315,12 @@ object SettingsFormatters {
         pureBlackDarkMode: Boolean,
         dynamicColor: Boolean,
         appLanguageTag: String,
+        hideStatusBar: Boolean = false,
     ): String = buildList {
         add(themeModeLabel(themeMode))
         if (pureBlackDarkMode) add("Pure Black")
         if (dynamicColor) add("Dynamic Color")
+        if (hideStatusBar) add("Status bar hidden")
         if (appLanguageTag.isNotBlank()) add(languageLabel(appLanguageTag))
     }.joinToString(" · ")
 

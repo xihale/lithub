@@ -106,12 +106,13 @@ class SettingsFormattersAndStateTest {
     @Test
     fun appearanceSummaryFormatsActiveFlagsCleanly() {
         assertEquals(
-            "Dark · Pure Black · Dynamic Color · 中文",
+            "Dark · Pure Black · Dynamic Color · Status bar hidden · 中文",
             SettingsFormatters.appearanceSummary(
                 themeMode = ThemeMode.DARK,
                 pureBlackDarkMode = true,
                 dynamicColor = true,
                 appLanguageTag = "zh",
+                hideStatusBar = true,
             ),
         )
         assertEquals(

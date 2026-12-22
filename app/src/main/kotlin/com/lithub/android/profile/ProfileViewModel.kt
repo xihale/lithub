@@ -86,6 +86,7 @@ data class ProfileUiState(
     val dnsAutoRefreshIntervalMinutes: Int = DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
     val dnsSnapshot: DnsOptimizationSnapshot = DnsOptimizationSnapshot(),
     val pureBlackDarkMode: Boolean = false,
+    val hideStatusBar: Boolean = false,
     val svgDarkModeAdaptation: String = UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
     val hapticFeedbackEnabled: Boolean = true,
     val openLinksInCustomTabs: Boolean = true,
@@ -384,6 +385,7 @@ class ProfileViewModel @Inject constructor(
                 autoRefreshIntervalMinutes = prefs.dnsAutoRefreshIntervalMinutes,
             ),
             pureBlackDarkMode = rootTheme.pureBlackDarkMode,
+            hideStatusBar = rootTheme.hideStatusBar,
             svgDarkModeAdaptation = rootTheme.svgDarkModeAdaptation,
             hapticFeedbackEnabled = rootTheme.hapticFeedbackEnabled,
             openLinksInCustomTabs = rootTheme.openLinksInCustomTabs,
@@ -730,6 +732,12 @@ class ProfileViewModel @Inject constructor(
     fun setPureBlackDarkMode(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setPureBlackDarkMode(enabled)
+        }
+    }
+
+    fun setHideStatusBar(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setHideStatusBar(enabled)
         }
     }
 

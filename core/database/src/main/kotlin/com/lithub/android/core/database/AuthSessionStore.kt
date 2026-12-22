@@ -333,6 +333,7 @@ data class RootThemeSnapshot(
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,
+    val hideStatusBar: Boolean = false,
     val themeContrast: String = "STANDARD",
     val reducedMotionEnabled: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,

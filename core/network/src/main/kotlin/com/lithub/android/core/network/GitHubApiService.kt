@@ -118,6 +118,7 @@ data class GitHubNotificationSubjectDto(
     val title: String = "",
     val type: String = "PullRequest",
     val url: String? = null,
+    @SerialName("latest_comment_url") val latestCommentUrl: String? = null,
 )
 
 @Serializable
@@ -165,6 +166,11 @@ data class GitHubPullRequestDto(
     val assignees: List<GitHubOwnerDto> = emptyList(),
     val milestone: GitHubMilestoneDto? = null,
     @SerialName("requested_reviewers") val requestedReviewers: List<GitHubUserDto> = emptyList(),
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("merged_at") val mergedAt: String? = null,
+    @SerialName("merged_by") val mergedBy: GitHubOwnerDto? = null,
+    @SerialName("auto_merge") val autoMerge: JsonObject? = null,
+    @SerialName("author_association") val authorAssociation: String = "",
     val locked: Boolean = false,
     @SerialName("active_lock_reason") val activeLockReason: String? = null,
 )
@@ -277,6 +283,7 @@ data class GitHubSearchIssueItemDto(
     val title: String = "",
     val body: String? = null,
     val state: String = "open",
+    @SerialName("state_reason") val stateReason: String? = null,
     val draft: Boolean = false,
     val user: GitHubOwnerDto = GitHubOwnerDto(),
     @SerialName("repository_url") val repositoryUrl: String = "",
@@ -609,6 +616,12 @@ data class GitHubReactionsDto(
 )
 
 @Serializable
+data class GitHubIssueTypeDto(
+    val name: String = "",
+    val color: String = "",
+)
+
+@Serializable
 data class GitHubIssueDto(
     val id: Long = 0,
     @SerialName("node_id") val nodeId: String = "",
@@ -616,13 +629,18 @@ data class GitHubIssueDto(
     val title: String = "",
     val body: String? = null,
     val state: String = "open",
+    @SerialName("state_reason") val stateReason: String? = null,
+    val type: GitHubIssueTypeDto? = null,
     val user: GitHubOwnerDto = GitHubOwnerDto(),
+    @SerialName("author_association") val authorAssociation: String = "",
     val labels: List<GitHubLabelDto> = emptyList(),
     val assignees: List<GitHubOwnerDto> = emptyList(),
     val milestone: GitHubMilestoneDto? = null,
     val comments: Int = 0,
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("closed_by") val closedBy: GitHubOwnerDto? = null,
     @SerialName("pull_request") val pullRequest: JsonObject? = null,
     val reactions: GitHubReactionsDto? = null,
     val locked: Boolean = false,
@@ -1933,6 +1951,13 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Body request: GitHubCreateReleaseRequestDto,
+    ): GitHubReleaseDto
+
+    @GET("repos/{owner}/{repo}/releases/{release_id}")
+    suspend fun getReleaseById(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("release_id") releaseId: Long,
     ): GitHubReleaseDto
 
     @PATCH("repos/{owner}/{repo}/releases/{release_id}")

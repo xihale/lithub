@@ -2001,9 +2001,37 @@ private fun RepoIssueRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val isClosed = issue.state.equals("closed", ignoreCase = true)
-    val statusColor = if (isClosed) extended.purple else extended.emerald
-    val statusBg = if (isClosed) extended.purpleContainer else extended.emeraldContainer
-    val statusLabel = if (isClosed) "Closed" else "Open"
+    val normalizedReason = issue.stateReason?.lowercase()
+    val isMutedClose = isClosed && (normalizedReason == "not_planned" || normalizedReason == "duplicate")
+    val statusColor = when {
+        !isClosed -> extended.emerald
+        isMutedClose -> extended.textTertiary
+        else -> extended.purple
+    }
+    val statusBg = when {
+        !isClosed -> extended.emeraldContainer
+        isMutedClose -> extended.surfaceInset
+        else -> extended.purpleContainer
+    }
+    val statusLabel = when {
+        !isClosed -> "Open"
+        normalizedReason == "not_planned" -> "Not planned"
+        normalizedReason == "duplicate" -> "Duplicate"
+        normalizedReason == "completed" -> "Completed"
+        else -> "Closed"
+    }
+    val statusIcon = when {
+        !isClosed -> LitHubIcons.IssueOpened
+        isMutedClose -> LitHubIcons.Close
+        else -> LitHubIcons.CheckCircleOutline
+    }
+    val statusDescription = when {
+        !isClosed -> "Open"
+        normalizedReason == "not_planned" -> "Closed as not planned"
+        normalizedReason == "duplicate" -> "Closed as duplicate"
+        normalizedReason == "completed" -> "Closed as completed"
+        else -> "Closed"
+    }
     val relativeTime = remember(issue.updatedAt) { formatRelativeTime(issue.updatedAt) }
 
     Column(
@@ -2019,8 +2047,8 @@ private fun RepoIssueRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = LitHubIcons.IssueOpened,
-                contentDescription = null,
+                imageVector = statusIcon,
+                contentDescription = statusDescription,
                 tint = statusColor,
                 modifier = Modifier
                     .padding(top = 2.dp)

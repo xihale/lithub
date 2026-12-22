@@ -323,6 +323,7 @@ internal fun GitHubSearchIssueItemDto.toIssueSummary(): IssueSummary {
         number = number,
         title = title,
         state = state.uppercase(),
+        stateReason = stateReason?.takeIf { it.isNotBlank() },
         author = user.login,
         authorAvatarUrl = user.avatarUrl,
         labels = labels.map { it.name },
@@ -415,9 +416,11 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         changedFilesCount = changedFiles,
         checks = checks,
         labels = labels.map { it.name },
+        labelColors = labels.associate { it.name to it.color },
         comments = comments,
         isReviewRequested = isRequestedReviewer,
         authorAvatarUrl = user.avatarUrl,
+        authorRole = formatAuthorAssociation(authorAssociation),
         viewerCanMerge = hasWriteAccess && isOpen,
         viewerCanClose = hasWriteAccess || isAuthor,
         viewerCanReview = !isAuthor && isOpen && (hasReviewAccess || isRequestedReviewer),
@@ -430,6 +433,10 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         isDraft = draft,
         locked = locked,
         activeLockReason = activeLockReason,
+        mergedBy = mergedBy?.login?.takeIf { it.isNotBlank() },
+        mergedAt = mergedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
+        closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
+        autoMergeEnabled = autoMerge != null,
     )
 }
 
@@ -660,6 +667,8 @@ internal fun NotificationEntity.toModel(updatedAtEpochMs: Long? = null) = Notifi
     isDone = isDone,
     groupSection = groupSection,
     updatedAtEpochMs = updatedAtEpochMs,
+    subjectUrl = subjectUrl,
+    latestCommentUrl = latestCommentUrl,
 )
 
 internal fun PullRequestDetail.toActivePrEntity(orderIndex: Int) = ActivePrEntity(
@@ -1016,6 +1025,7 @@ internal fun GitHubIssueDto.toIssueSummary(owner: String, repo: String): IssueSu
     number = number,
     title = title,
     state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
+    stateReason = stateReason?.takeIf { it.isNotBlank() },
     author = user.login,
     authorAvatarUrl = user.avatarUrl,
     labels = labels.map { it.name },
@@ -1044,13 +1054,20 @@ internal fun GitHubIssueDto.toIssueDetail(
         title = title,
         body = body.orEmpty(),
         state = if (state.equals("closed", ignoreCase = true)) "CLOSED" else "OPEN",
+        stateReason = stateReason?.takeIf { it.isNotBlank() },
         author = user.login,
         authorAvatarUrl = user.avatarUrl,
+        authorRole = formatAuthorAssociation(authorAssociation),
+        issueType = type?.name?.takeIf { it.isNotBlank() },
+        issueTypeColor = type?.color?.takeIf { it.isNotBlank() },
         labels = labels.map { it.name },
+        labelColors = labels.associate { it.name to it.color },
         assignees = assignees.map { it.login },
         milestone = milestone?.title?.takeIf { it.isNotBlank() },
         createdAt = formatRelativeIsoTime(createdAt).ifBlank { createdAt },
         updatedAt = formatRelativeIsoTime(updatedAt).ifBlank { updatedAt },
+        closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
+        closedBy = closedBy?.login?.takeIf { it.isNotBlank() },
         comments = comments,
         reactions = reactions.toReactionMap(),
         viewerCanEdit = viewerCanEdit,
@@ -1059,6 +1076,15 @@ internal fun GitHubIssueDto.toIssueDetail(
         locked = locked,
         activeLockReason = activeLockReason,
     )
+}
+
+private fun formatAuthorAssociation(raw: String): String = when (raw.uppercase()) {
+    "OWNER" -> "Owner"
+    "MEMBER" -> "Member"
+    "COLLABORATOR" -> "Collaborator"
+    "CONTRIBUTOR" -> "Contributor"
+    "FIRST_TIME_CONTRIBUTOR" -> "First-time contributor"
+    else -> ""
 }
 
 internal fun GitHubLabelDto.toRepoLabel(): RepoLabel = RepoLabel(
@@ -1253,6 +1279,10 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         )?.takeIf { it.isNotBlank() }
     val commitUrl = rawCommitUrl?.let(::normalizeGitHubCommitUrl)
 
+    val dismissalMessage = runCatching {
+        this["dismissed_review"]?.jsonObject?.get("dismissal_message")?.jsonPrimitive?.contentOrNull
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     return PrTimelineEvent(
         id = id,
         eventType = eventType,
@@ -1280,6 +1310,7 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         issueTypeColor = issueTypeColor,
         milestoneTitle = milestoneTitle,
         stateReason = stateReason,
+        dismissalMessage = dismissalMessage,
     )
 }
 

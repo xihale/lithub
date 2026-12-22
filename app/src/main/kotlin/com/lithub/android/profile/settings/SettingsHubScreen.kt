@@ -326,6 +326,7 @@ private fun categorySummary(
         pureBlackDarkMode = state.pureBlackDarkMode,
         dynamicColor = state.dynamicColor,
         appLanguageTag = state.appLanguageTag,
+        hideStatusBar = state.hideStatusBar,
     )
     SettingsCategory.WIDGETS -> "5 widgets available"
     SettingsCategory.READING -> SettingsFormatters.readingSummary(

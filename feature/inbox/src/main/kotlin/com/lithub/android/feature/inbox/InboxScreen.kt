@@ -129,8 +129,24 @@ import kotlinx.collections.immutable.toImmutableList
 @Composable
 fun InboxScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
+    onOpenPrComment: (repoFullName: String, number: Int, targetCommentId: Long?) -> Unit = { repo, num, _ ->
+        onOpenPr(repo, num)
+    },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
+    onOpenRelease: (owner: String, repo: String, releaseId: Long?) -> Unit = { owner, repo, _ ->
+        onOpenRepo(owner, repo)
+    },
+    onOpenCommit: (owner: String, repo: String, sha: String) -> Unit = { owner, repo, _ ->
+        onOpenRepo(owner, repo)
+    },
+    onOpenActions: (owner: String, repo: String) -> Unit = { owner, repo ->
+        onOpenRepo(owner, repo)
+    },
+    onOpenUrl: (url: String) -> Unit = {},
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onIssueCommentClick: (owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit = { owner, repo, num, _ ->
+        onIssueClick(owner, repo, num)
+    },
     modifier: Modifier = Modifier,
     viewModel: InboxViewModel = hiltViewModel(),
 ) {
@@ -201,18 +217,34 @@ fun InboxScreen(
             if (item.isUnread) {
                 viewModel.markRead(item.id)
             }
-            val number = item.subjectNumber
-            val parts = item.repoFullName.split("/")
-            when {
-                item.subjectType.equals("PullRequest", ignoreCase = true) && number != null -> {
-                    onOpenPr(item.repoFullName, number)
+            when (val destination = resolveNotificationDestination(item)) {
+                is NotificationDestination.PullRequest -> {
+                    onOpenPrComment(destination.repoFullName, destination.number, destination.targetCommentId)
                 }
-                item.subjectType.equals("Issue", ignoreCase = true) && number != null && parts.size == 2 -> {
-                    onIssueClick(parts[0], parts[1], number)
+                is NotificationDestination.Issue -> {
+                    onIssueCommentClick(
+                        destination.owner,
+                        destination.repo,
+                        destination.number,
+                        destination.targetCommentId,
+                    )
                 }
-                parts.size == 2 -> {
-                    onOpenRepo(parts[0], parts[1])
+                is NotificationDestination.Release -> {
+                    onOpenRelease(destination.owner, destination.repo, destination.releaseId)
                 }
+                is NotificationDestination.Commit -> {
+                    onOpenCommit(destination.owner, destination.repo, destination.sha)
+                }
+                is NotificationDestination.Actions -> {
+                    onOpenActions(destination.owner, destination.repo)
+                }
+                is NotificationDestination.ExternalUrl -> {
+                    onOpenUrl(destination.url)
+                }
+                is NotificationDestination.Repository -> {
+                    onOpenRepo(destination.owner, destination.repo)
+                }
+                null -> Unit
             }
         }
     }

@@ -224,6 +224,7 @@ private data class RootThemeState(
     val codeTheme: CodeTheme = CodeTheme.VITESSE,
     val dynamicColor: Boolean = false,
     val pureBlackDarkMode: Boolean = false,
+    val hideStatusBar: Boolean = false,
     val themeContrast: String = UserPreferencesDataStore.CONTRAST_STANDARD,
     val reducedMotionEnabled: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
@@ -262,7 +263,7 @@ class MainActivity : AppCompatActivity() {
     private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
 
     private var appliedSystemBarDark: Boolean? = null
-    private var zenHideStatusBar: Boolean = ZenModeConfig.Default.enabled
+    private var hideStatusBar: Boolean = false
 
     private var screenCaptureCallback: Any? = null
 
@@ -308,16 +309,39 @@ class MainActivity : AppCompatActivity() {
                 )
             },
         )
-        // enableEdgeToEdge can touch WindowInsetsController state; re-apply Zen status bar.
-        applyZenStatusBar(zenHideStatusBar)
+        // enableEdgeToEdge can touch WindowInsetsController state; re-apply status bar mode.
+        applyStatusBarMode(hideStatusBar)
     }
 
-    private fun applyZenStatusBar(hideStatusBar: Boolean) {
-        zenHideStatusBar = hideStatusBar
+    private fun applyStatusBarMode(hide: Boolean) {
+        hideStatusBar = hide
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val targetMode = if (hide) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            }
+            if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = targetMode
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val targetMode = if (hide) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            }
+            if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = targetMode
+                }
+            }
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hideStatusBar) {
+        if (hide) {
             controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
             controller.show(WindowInsetsCompat.Type.statusBars())
@@ -327,7 +351,7 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyZenStatusBar(zenHideStatusBar)
+            applyStatusBarMode(hideStatusBar)
         }
     }
 
@@ -360,29 +384,17 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appLockManager.attachToProcessLifecycle()
-        zenHideStatusBar = userPreferencesDataStore.get()
+        hideStatusBar = userPreferencesDataStore.get()
             .getCachedRootThemeSnapshot()
-            ?.zenMode
-            ?.enabled
-            ?: ZenModeConfig.Default.enabled
+            ?.hideStatusBar
+            ?: false
         val initialSystemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         applyEdgeToEdge(initialSystemDark)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
-        applyZenStatusBar(zenHideStatusBar)
+        applyStatusBarMode(hideStatusBar)
         handleIncomingIntent(intent)
 
         setContent {
@@ -394,6 +406,7 @@ class MainActivity : AppCompatActivity() {
                         codeTheme = snap.codeTheme,
                         dynamicColor = snap.dynamicColor,
                         pureBlackDarkMode = snap.pureBlackDarkMode,
+                        hideStatusBar = snap.hideStatusBar,
                         themeContrast = snap.themeContrast,
                         reducedMotionEnabled = snap.reducedMotionEnabled,
                         hapticFeedbackEnabled = snap.hapticFeedbackEnabled,
@@ -413,6 +426,7 @@ class MainActivity : AppCompatActivity() {
                         codeTheme = snap.codeTheme,
                         dynamicColor = snap.dynamicColor,
                         pureBlackDarkMode = snap.pureBlackDarkMode,
+                        hideStatusBar = snap.hideStatusBar,
                         themeContrast = snap.themeContrast,
                         reducedMotionEnabled = snap.reducedMotionEnabled,
                         hapticFeedbackEnabled = snap.hapticFeedbackEnabled,
@@ -439,8 +453,8 @@ class MainActivity : AppCompatActivity() {
                 onDispose {}
             }
 
-            DisposableEffect(themeState.zenMode.enabled) {
-                applyZenStatusBar(themeState.zenMode.enabled)
+            DisposableEffect(themeState.hideStatusBar) {
+                applyStatusBarMode(themeState.hideStatusBar)
                 onDispose {}
             }
 
@@ -459,13 +473,13 @@ class MainActivity : AppCompatActivity() {
                         themeState.svgDarkModeAdaptation,
                     ),
                     LocalZenMode provides themeState.zenMode,
-                    LocalZenStatusBarHidden provides themeState.zenMode.enabled,
+                    LocalZenStatusBarHidden provides themeState.hideStatusBar,
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (themeState.zenMode.enabled) {
+                                if (themeState.hideStatusBar) {
                                     Modifier.consumeWindowInsets(
                                         WindowInsets.statusBars.only(WindowInsetsSides.Top),
                                     )
@@ -1270,8 +1284,22 @@ private fun LitHubAppShell(
                         )
                         TopLevelTab.INBOX -> InboxScreen(
                             onOpenPr = onOpenPr,
+                            onOpenPrComment = { repoFullName, number, targetCommentId ->
+                                pushDetail(LitHubRoute.PrDetail(repoFullName, number, targetCommentId))
+                            },
                             onOpenRepo = onOpenRepo,
+                            onOpenRelease = { owner, repo, releaseId ->
+                                pushDetail(LitHubRoute.RepoReleases(owner, repo, releaseId = releaseId))
+                            },
+                            onOpenCommit = onOpenCommit,
+                            onOpenActions = { owner, repo ->
+                                pushDetail(LitHubRoute.RepoActions(owner, repo))
+                            },
+                            onOpenUrl = onOpenUrl,
                             onIssueClick = onOpenIssue,
+                            onIssueCommentClick = { owner, repo, number, targetCommentId ->
+                                pushDetail(IssueDetailRoute(owner, repo, number, targetCommentId))
+                            },
                         )
                         TopLevelTab.EXPLORE -> SearchScreen(
                             onOpenRepo = onOpenRepo,
@@ -1292,7 +1320,7 @@ private fun LitHubAppShell(
                 }
             }
 
-        val topSafeInsets = if (zenMode.enabled) {
+        val topSafeInsets = if (LocalZenStatusBarHidden.current) {
             WindowInsets(0, 0, 0, 0)
         } else {
             WindowInsets.statusBars
@@ -1440,7 +1468,10 @@ private fun LitHubAppShell(
                             RepoScreen(
                                 owner = route.owner,
                                 name = route.repo,
-                                initialDestination = RepoInitialDestination.Releases(tag = route.tag),
+                                initialDestination = RepoInitialDestination.Releases(
+                                    tag = route.tag,
+                                    releaseId = route.releaseId,
+                                ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,
@@ -1456,6 +1487,7 @@ private fun LitHubAppShell(
                             PrDetailScreen(
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
+                                targetCommentId = route.targetCommentId,
                                 onBack = popBack,
                                 onOpenDiff = onOpenDiff,
                                 onUserClick = onOpenUser,
@@ -1480,6 +1512,7 @@ private fun LitHubAppShell(
                                 owner = route.owner,
                                 repo = route.repo,
                                 issueNumber = route.number,
+                                targetCommentId = route.targetCommentId,
                                 onBack = popBack,
                                 onUserClick = onOpenUser,
                                 onRepoClick = onOpenRepo,

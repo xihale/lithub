@@ -342,6 +342,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
 
             // Defaults
             assertFalse(store.pureBlackDarkMode.first())
+            assertFalse(store.hideStatusBar.first())
             assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_AUTO, store.svgDarkModeAdaptation.first())
             assertTrue(store.hapticFeedbackEnabled.first())
             assertTrue(store.openLinksInCustomTabs.first())
@@ -351,6 +352,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
 
             // Updates & normalization
             store.setPureBlackDarkMode(true)
+            store.setHideStatusBar(true)
             store.setSvgDarkModeAdaptation(" smart_invert ")
             store.setHapticFeedbackEnabled(false)
             store.setOpenLinksInCustomTabs(false)
@@ -359,6 +361,7 @@ class LitHubDatabaseMigrationAndPrefsTest {
             store.setDefaultStartTab("explore")
 
             assertTrue(store.pureBlackDarkMode.first())
+            assertTrue(store.hideStatusBar.first())
             assertEquals(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT, store.svgDarkModeAdaptation.first())
             assertFalse(store.hapticFeedbackEnabled.first())
             assertFalse(store.openLinksInCustomTabs.first())

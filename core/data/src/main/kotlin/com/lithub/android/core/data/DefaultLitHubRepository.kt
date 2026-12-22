@@ -1782,6 +1782,8 @@ class DefaultLitHubRepository private constructor(
                             isSaved = prev?.isSaved ?: false,
                             isDone = prev?.isDone ?: false,
                             groupSection = notificationGroupSection(dto.updatedAt),
+                            subjectUrl = dto.subject.url,
+                            latestCommentUrl = dto.subject.latestCommentUrl,
                         )
                     }
                     if (entities != existingNotifs) {
@@ -3826,6 +3828,17 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to fetch paged releases for %s/%s", owner, repo)
     }
 
+    override suspend fun getRepoReleaseById(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<ReleaseItem> = runCatching {
+        apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch release %d for %s/%s", releaseId, owner, repo)
+    }
+
     override suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,
@@ -4119,6 +4132,8 @@ class DefaultLitHubRepository private constructor(
                 isSaved = prev?.isSaved ?: false,
                 isDone = prev?.isDone ?: false,
                 groupSection = notificationGroupSection(dto.updatedAt),
+                subjectUrl = dto.subject.url,
+                latestCommentUrl = dto.subject.latestCommentUrl,
             )
         }
         if (entities.isNotEmpty()) {
@@ -4143,13 +4158,33 @@ class DefaultLitHubRepository private constructor(
         page: Int,
     ): Result<List<PrTimelineEvent>> = runCatching {
         val safePage = page.coerceAtLeast(1)
-        apiService.getIssueTimeline(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            perPage = 100,
-            page = safePage,
-        ).mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(index) }
+        val perPage = 100
+        if (safePage > 1) {
+            return@runCatching apiService.getIssueTimeline(
+                owner = owner,
+                repo = repo,
+                issueNumber = number,
+                perPage = perPage,
+                page = safePage,
+            ).mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(index) }
+        }
+        val collected = mutableListOf<PrTimelineEvent>()
+        var currentPage = 1
+        val maxPages = 5
+        while (currentPage <= maxPages) {
+            val rawPage = apiService.getIssueTimeline(
+                owner = owner,
+                repo = repo,
+                issueNumber = number,
+                perPage = perPage,
+                page = currentPage,
+            )
+            val offset = (currentPage - 1) * perPage
+            collected += rawPage.mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(offset + index) }
+            if (rawPage.size < perPage) break
+            currentPage += 1
+        }
+        collected
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch timeline for %s/%s#%d", owner, repo, number)

@@ -128,6 +128,11 @@ import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.TimelineComment
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -140,6 +145,7 @@ fun IssueDetailScreen(
     onUserClick: (String) -> Unit = {},
     onRepoClick: (String, String) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = {},
+    targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: IssueDetailViewModel = hiltViewModel(),
 ) {
@@ -172,6 +178,12 @@ fun IssueDetailScreen(
     var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
     var isCommentFullscreen by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
     var timelineEventsExpanded by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
+    var hasScrolledToTargetComment by rememberSaveable(owner, repo, issueNumber, targetCommentId) {
+        mutableStateOf(false)
+    }
+    var highlightedCommentId by remember(owner, repo, issueNumber, targetCommentId) {
+        mutableStateOf<Long?>(null)
+    }
     val scrollChromeState = rememberZenScrollChromeState(
         enabled = zenMode.isImmersiveReadingActive,
     )
@@ -375,6 +387,62 @@ fun IssueDetailScreen(
                     } else {
                         maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
                     }
+                    val lowSignalTrailingCount = if (lowSignalEvents.isNotEmpty()) {
+                        1 + if (timelineEventsExpanded) lowSignalEvents.size else 0
+                    } else {
+                        0
+                    }
+                    val targetOffsetFromEnd = remember(
+                        targetCommentId,
+                        displayEvents,
+                        primaryEvents,
+                        unmatchedComments,
+                        issue.comments,
+                        lowSignalTrailingCount,
+                    ) {
+                        if (targetCommentId == null || targetCommentId <= 0L) {
+                            null
+                        } else if (displayEvents.isNotEmpty()) {
+                            val primaryIdx = primaryEvents.indexOfFirst { event ->
+                                if (!event.eventType.equals("commented", ignoreCase = true)) {
+                                    false
+                                } else {
+                                    val matched = commentsById[event.id] ?: commentsByDbId[event.id]
+                                    val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
+                                    dbId == targetCommentId ||
+                                        event.id == targetCommentId.toString() ||
+                                        matched?.id == targetCommentId.toString()
+                                }
+                            }
+                            if (primaryIdx >= 0) {
+                                (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size
+                            } else {
+                                val unmatchedIdx = unmatchedComments.indexOfFirst {
+                                    it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+                                }
+                                if (unmatchedIdx >= 0) unmatchedComments.size - unmatchedIdx else null
+                            }
+                        } else {
+                            val commentIdx = issue.comments.indexOfFirst {
+                                it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+                            }
+                            if (commentIdx >= 0) issue.comments.size - commentIdx else null
+                        }
+                    }
+                    LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
+                        val target = targetCommentId ?: return@LaunchedEffect
+                        val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
+                        if (hasScrolledToTargetComment) return@LaunchedEffect
+                        val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                        val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
+                        hasScrolledToTargetComment = true
+                        listState.animateScrollToItem(targetIndex)
+                        highlightedCommentId = target
+                        delay(2400L)
+                        if (highlightedCommentId == target) {
+                            highlightedCommentId = null
+                        }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -439,6 +507,11 @@ fun IssueDetailScreen(
                         }
 
                         if (displayEvents.isNotEmpty()) {
+                            val latestClosedEventId = if (!uiState.isOpen) {
+                                displayEvents.lastOrNull { it.eventType.equals("closed", ignoreCase = true) }?.id
+                            } else {
+                                null
+                            }
                             itemsIndexed(
                                 items = primaryEvents,
                                 key = { index, event -> "issue-timeline-${event.id.ifBlank { "event" }}-$index" },
@@ -475,6 +548,9 @@ fun IssueDetailScreen(
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
                                         surfaceColor = slabColor,
+                                        isHighlighted = highlightedCommentId != null &&
+                                            (effectiveComment.databaseId == highlightedCommentId ||
+                                                effectiveComment.id == highlightedCommentId.toString()),
                                         onUserClick = onUserClick,
                                         onOpenUrl = onOpenUrl,
                                         onReplyClick = { viewModel.startReply(effectiveComment.authorLogin) },
@@ -494,6 +570,7 @@ fun IssueDetailScreen(
                                         onUserClick = onUserClick,
                                         onOpenUrl = onOpenUrl,
                                         isPullRequest = false,
+                                        fallbackCloseReason = if (event.id == latestClosedEventId) issue.stateReason else null,
                                         modifier = Modifier.animateItem(),
                                     )
                                 }
@@ -548,6 +625,9 @@ fun IssueDetailScreen(
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
                                         surfaceColor = slabColor,
+                                        isHighlighted = highlightedCommentId != null &&
+                                            (comment.databaseId == highlightedCommentId ||
+                                                comment.id == highlightedCommentId.toString()),
                                         onUserClick = onUserClick,
                                         onOpenUrl = onOpenUrl,
                                         onReplyClick = { viewModel.startReply(comment.authorLogin) },
@@ -588,6 +668,9 @@ fun IssueDetailScreen(
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     surfaceColor = slabColor,
+                                    isHighlighted = highlightedCommentId != null &&
+                                        (comment.databaseId == highlightedCommentId ||
+                                            comment.id == highlightedCommentId.toString()),
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                     onReplyClick = { viewModel.startReply(comment.authorLogin) },
@@ -864,7 +947,7 @@ private fun IssueDetailTopBar(
                                 LitHubDropdownMenuItem(
                                     text = "Close as not planned",
                                     leadingIcon = LitHubIcons.Close,
-                                    leadingIconTint = extended.textTertiary,
+                                    leadingIconTint = extended.coral,
                                     enabled = !isUpdatingState,
                                     onClick = {
                                         menuExpanded = false
@@ -874,7 +957,7 @@ private fun IssueDetailTopBar(
                                 LitHubDropdownMenuItem(
                                     text = "Close as duplicate",
                                     leadingIcon = LitHubIcons.Close,
-                                    leadingIconTint = extended.textTertiary,
+                                    leadingIconTint = extended.amber,
                                     enabled = !isUpdatingState,
                                     onClick = {
                                         menuExpanded = false
@@ -958,19 +1041,40 @@ private fun IssueHeaderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val normalizedReason = issue.stateReason?.lowercase()
+                val isNotPlanned = normalizedReason == "not_planned"
+                val isDuplicate = normalizedReason == "duplicate"
+                val statusLabel = when {
+                    isOpen -> "Open"
+                    isNotPlanned -> "Not planned"
+                    isDuplicate -> "Duplicate"
+                    normalizedReason == "completed" -> "Completed"
+                    else -> "Closed"
+                }
+                val statusTone = when {
+                    isOpen -> LitHubStatusTone.OPEN
+                    isNotPlanned || isDuplicate -> LitHubStatusTone.NEUTRAL
+                    else -> LitHubStatusTone.MERGED
+                }
+                val statusIcon = when {
+                    isOpen -> LitHubIcons.IssueOpened
+                    isNotPlanned || isDuplicate -> LitHubIcons.Close
+                    else -> LitHubIcons.CheckCircleOutline
+                }
+                val statusTint = when {
+                    isOpen -> extended.emerald
+                    isNotPlanned || isDuplicate -> extended.textTertiary
+                    else -> extended.purple
+                }
                 FlatStatusTag(
-                    label = if (isOpen) "Open" else "Closed",
-                    tone = if (isOpen) LitHubStatusTone.OPEN else LitHubStatusTone.CLOSED,
+                    label = statusLabel,
+                    tone = statusTone,
                     modifier = Modifier.height(24.dp),
                     leadingIcon = {
                         Icon(
-                            imageVector = if (isOpen) {
-                                LitHubIcons.IssueOpened
-                            } else {
-                                LitHubIcons.CheckCircleOutline
-                            },
+                            imageVector = statusIcon,
                             contentDescription = null,
-                            tint = if (isOpen) extended.emerald else extended.coral,
+                            tint = statusTint,
                             modifier = Modifier.size(13.dp),
                         )
                     },
@@ -989,34 +1093,57 @@ private fun IssueHeaderCard(
                         fallbackName = issue.author,
                         size = 20.dp,
                     )
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                append(issue.author)
-                            }
-                            withStyle(SpanStyle(color = extended.textTertiary)) {
-                                append(
-                                    if (relativeTime.isNotBlank()) " opened $relativeTime" else " opened",
-                                )
-                            }
-                        },
-                        style = LitHubMetaTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(issue.author)
+                                }
+                                if (issue.authorRole.isNotBlank()) {
+                                    withStyle(SpanStyle(color = extended.textTertiary)) {
+                                        append(" (${issue.authorRole})")
+                                    }
+                                }
+                                withStyle(SpanStyle(color = extended.textTertiary)) {
+                                    append(
+                                        if (relativeTime.isNotBlank()) " opened $relativeTime" else " opened",
+                                    )
+                                }
+                            },
+                            style = LitHubMetaTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (!isOpen && (!issue.closedBy.isNullOrBlank() || !issue.closedAt.isNullOrBlank())) {
+                        val closedSummary = buildString {
+                            append("Closed")
+                            if (!issue.closedBy.isNullOrBlank()) append(" by ${issue.closedBy}")
+                            if (!issue.closedAt.isNullOrBlank()) append(" ${issue.closedAt}")
+                        }
+                        Text(
+                            text = closedSummary,
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
             }
 
-            if (issue.labels.isNotEmpty() || issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank() || issue.viewerCanEdit) {
+            if (!issue.issueType.isNullOrBlank() || issue.labels.isNotEmpty() || issue.assignees.isNotEmpty() || !issue.milestone.isNullOrBlank() || issue.viewerCanEdit) {
                 TriageMetadataSection(
                     labels = issue.labels,
                     assignees = issue.assignees,
                     milestone = issue.milestone,
+                    labelColors = issue.labelColors,
+                    issueType = issue.issueType,
+                    issueTypeColor = issue.issueTypeColor,
                     canTriage = issue.viewerCanEdit,
                     onUserClick = onUserClick,
                     onEditTriage = onEditTriage,
@@ -1034,6 +1161,7 @@ private fun IssueCommentCard(
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     surfaceColor: Color = Color.Unspecified,
+    isHighlighted: Boolean = false,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onReplyClick: () -> Unit,
@@ -1064,11 +1192,20 @@ private fun IssueCommentCard(
     } else {
         MaterialTheme.colorScheme.background
     }
+    val targetSurface by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            resolvedSurface
+        },
+        animationSpec = tween(durationMillis = 360),
+        label = "issueCommentHighlight",
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(resolvedSurface),
+            .background(targetSurface),
     ) {
         Column(
             modifier = Modifier

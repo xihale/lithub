@@ -24,7 +24,11 @@ sealed interface LitHubRoute : NavKey {
     data class Repo(val owner: String, val name: String) : LitHubRoute
 
     @Serializable
-    data class PrDetail(val repoFullName: String, val number: Int) : LitHubRoute
+    data class PrDetail(
+        val repoFullName: String,
+        val number: Int,
+        val targetCommentId: Long? = null,
+    ) : LitHubRoute
 
     @Serializable
     data class DiffReview(val repoFullName: String, val number: Int) : LitHubRoute
@@ -63,6 +67,7 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val tag: String? = null,
+        val releaseId: Long? = null,
     ) : LitHubRoute
 
     @Serializable
@@ -77,4 +82,9 @@ data class UserProfileRoute(
 ) : LitHubRoute
 
 @Serializable
-data class IssueDetailRoute(val owner: String, val repo: String, val number: Int) : LitHubRoute
+data class IssueDetailRoute(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val targetCommentId: Long? = null,
+) : LitHubRoute

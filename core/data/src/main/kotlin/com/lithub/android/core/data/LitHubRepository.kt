@@ -480,6 +480,13 @@ interface LitHubRepository {
     ): Result<PagedResult<ReleaseItem>> =
         Result.failure(UnsupportedOperationException("Paged repo releases not supported"))
 
+    suspend fun getRepoReleaseById(
+        owner: String,
+        repo: String,
+        releaseId: Long,
+    ): Result<ReleaseItem> =
+        Result.failure(UnsupportedOperationException("Release lookup by ID not supported"))
+
     suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,

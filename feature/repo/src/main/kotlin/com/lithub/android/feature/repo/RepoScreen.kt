@@ -145,7 +145,7 @@ sealed interface RepoInitialDestination {
     data class CodeViewer(val ref: String, val path: String) : RepoInitialDestination
     data class CommitDetail(val sha: String) : RepoInitialDestination
     data class Actions(val runId: Long? = null) : RepoInitialDestination
-    data class Releases(val tag: String? = null) : RepoInitialDestination
+    data class Releases(val tag: String? = null, val releaseId: Long? = null) : RepoInitialDestination
 }
 
 @Composable
@@ -338,9 +338,11 @@ fun RepoOverviewScreen(
         else -> false
     }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
+    val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
     val isAtReleasesExit = isDirectReleases &&
-        uiState.releasesSheet.selectedRelease == null &&
-        !uiState.releasesSheet.isComposerOpen
+        !uiState.releasesSheet.isComposerOpen &&
+        (uiState.releasesSheet.selectedRelease == null ||
+            (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()))
     val activeSubpage = when {
         isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
         isDirectCommitDetail -> RepoActiveSubpage.COMMITS
