@@ -1147,19 +1147,6 @@ fun RepoOverviewScreen(
                                     },
                                 )
                             }
-                            uiState.releasesSheet.highlightedTag?.let { tag ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = "Focused release tag: $tag",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
