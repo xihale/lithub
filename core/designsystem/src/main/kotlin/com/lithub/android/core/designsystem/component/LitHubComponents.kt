@@ -29,12 +29,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -70,7 +75,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val StatusPillShape = RectangleShape
-private val SnackbarShape = LitHubCodeShape
 
 enum class LitHubStatusTone {
     OPEN,
@@ -555,78 +559,30 @@ fun LitHubSnackbar(
     snackbarData: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
-    val containerColor = litHubFloatingBarContainerColor()
-    val contentColor = MaterialTheme.colorScheme.onSurface
-    val actionColor = MaterialTheme.colorScheme.primary
-    val dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val actionLabel = snackbarData.visuals.actionLabel
-    val withDismissAction = snackbarData.visuals.withDismissAction
-    val border = BorderStroke(0.5.dp, extended.cardBorder)
-
-    Surface(
-        modifier = modifier
-            .padding(12.dp)
-            .fillMaxWidth(),
-        shape = SnackbarShape,
-        color = containerColor,
-        contentColor = contentColor,
-        tonalElevation = 0.dp,
-        shadowElevation = if (isDark) 0.dp else 3.dp,
-        border = border,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(
-                    start = 18.dp,
-                    end = if (actionLabel != null || withDismissAction) 6.dp else 18.dp,
-                    top = 6.dp,
-                    bottom = 6.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    key(snackbarData) {
+        val dismissState = rememberSwipeToDismissBoxState(
+            positionalThreshold = { totalDistance -> totalDistance * 0.3f },
+        )
+        SwipeToDismissBox(
+            state = dismissState,
+            onDismiss = { direction ->
+                if (direction != SwipeToDismissBoxValue.Settled) {
+                    snackbarData.dismiss()
+                }
+            },
+            backgroundContent = {},
+            modifier = modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = snackbarData.visuals.message,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = contentColor,
-                modifier = Modifier.weight(1f),
+            Snackbar(
+                snackbarData = snackbarData,
+                modifier = Modifier.padding(12.dp),
+                shape = SnackbarDefaults.shape,
+                containerColor = SnackbarDefaults.color,
+                contentColor = SnackbarDefaults.contentColor,
+                actionColor = SnackbarDefaults.actionColor,
+                actionContentColor = SnackbarDefaults.actionContentColor,
+                dismissActionContentColor = SnackbarDefaults.dismissActionContentColor,
             )
-            if (actionLabel != null) {
-                Surface(
-                    onClick = { snackbarData.performAction() },
-                    shape = LitHubControlShape,
-                    color = Color.Transparent,
-                    contentColor = actionColor,
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = actionColor,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            if (withDismissAction) {
-                IconButton(
-                    onClick = { snackbarData.dismiss() },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Dismiss",
-                        tint = dismissActionContentColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
         }
     }
 }

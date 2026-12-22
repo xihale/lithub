@@ -1107,6 +1107,7 @@ private fun LitHubAppShell(
             val result = shellSnackbarHostState.showSnackbar(
                 message = "Screenshot captured",
                 actionLabel = "Copy link",
+                withDismissAction = true,
                 duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed) {
