@@ -97,6 +97,12 @@ private enum class ClientIdSheetIntent {
     PKCE,
 }
 
+private data class SignInStageState(
+    val authState: AuthState,
+    val isSubmitting: Boolean,
+    val errorMessage: String?,
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignInScreen(
@@ -120,6 +126,10 @@ fun SignInScreen(
 
     val effectiveClientId = uiState.configuredClientId.ifBlank { BuildConfig.GITHUB_CLIENT_ID }
 
+    LaunchedEffect(isAddingAccount) {
+        viewModel.clearError()
+    }
+
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -132,6 +142,7 @@ fun SignInScreen(
         showScrim = false,
         onBack = {
             viewModel.cancelDeviceFlow()
+            viewModel.clearError()
             onCancelAddAccount()
         },
         modifier = modifier,
@@ -154,6 +165,7 @@ fun SignInScreen(
                 IconButton(
                     onClick = {
                         viewModel.cancelDeviceFlow()
+                        viewModel.clearError()
                         onCancelAddAccount()
                     },
                 ) {
@@ -208,21 +220,29 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(36.dp))
 
                 AnimatedContent(
-                    targetState = uiState.authState,
+                    targetState = SignInStageState(
+                        authState = uiState.authState,
+                        isSubmitting = uiState.isSubmitting,
+                        errorMessage = uiState.errorMessage ?: (uiState.authState as? AuthState.Error)?.message,
+                    ),
                     transitionSpec = {
                         LitHubMotion.skeletonToContentTransform()
                     },
-                    contentKey = { state ->
-                        when (state) {
-                            is AuthState.AwaitingDeviceApproval -> "device"
-                            AuthState.RequestingCode, AuthState.SigningIn, is AuthState.SignedIn -> "loading"
+                    contentKey = { stage ->
+                        when {
+                            stage.authState is AuthState.AwaitingDeviceApproval -> "device"
+                            stage.isSubmitting ||
+                                stage.authState == AuthState.RequestingCode ||
+                                stage.authState == AuthState.SigningIn ||
+                                (!isAddingAccount && stage.authState is AuthState.SignedIn) -> "loading"
                             else -> "idle"
                         }
                     },
                     label = "sign-in-state",
-                ) { authState ->
-                    when (authState) {
-                        is AuthState.AwaitingDeviceApproval -> {
+                ) { stage ->
+                    val authState = stage.authState
+                    when {
+                        authState is AuthState.AwaitingDeviceApproval -> {
                             DeviceApprovalCard(
                                 state = authState,
                                 onCopyCode = {
@@ -237,7 +257,10 @@ fun SignInScreen(
                             )
                         }
 
-                        AuthState.RequestingCode, AuthState.SigningIn, is AuthState.SignedIn -> {
+                        stage.isSubmitting ||
+                            authState == AuthState.RequestingCode ||
+                            authState == AuthState.SigningIn ||
+                            (!isAddingAccount && authState is AuthState.SignedIn) -> {
                             val label = if (authState == AuthState.RequestingCode) {
                                 "Connecting…"
                             } else {
@@ -264,21 +287,19 @@ fun SignInScreen(
                             }
                         }
 
-                        AuthState.SignedOut,
-                        AuthState.Restoring,
-                        is AuthState.Error,
-                        -> {
+                        else -> {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                if (authState is AuthState.Error) {
+                                val errorBannerMessage = stage.errorMessage
+                                if (!errorBannerMessage.isNullOrBlank()) {
                                     val extended = LitHubTheme.extendedColors
-                                    val isSessionExpired = authState.message.contains("expired", ignoreCase = true) ||
-                                        authState.message.contains("session", ignoreCase = true) ||
-                                        authState.message.contains("sign in again", ignoreCase = true) ||
-                                        authState.message.contains("401", ignoreCase = true)
+                                    val isSessionExpired = errorBannerMessage.contains("expired", ignoreCase = true) ||
+                                        errorBannerMessage.contains("session", ignoreCase = true) ||
+                                        errorBannerMessage.contains("sign in again", ignoreCase = true) ||
+                                        errorBannerMessage.contains("401", ignoreCase = true)
                                     val bannerAccent = if (isSessionExpired) extended.amber else MaterialTheme.colorScheme.error
                                     val bannerBg = if (isSessionExpired) {
                                         extended.amberContainer
@@ -317,7 +338,7 @@ fun SignInScreen(
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 Text(
-                                                    text = authState.message,
+                                                    text = errorBannerMessage,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -548,6 +569,10 @@ fun SignInScreen(
         ClientIdDialog(
             initialClientId = uiState.configuredClientId,
             onDismiss = { clientIdSheetIntent = null },
+            onUsePersonalAccessToken = {
+                clientIdSheetIntent = null
+                showPatSheet = true
+            },
             onSaveAndContinue = { enteredId ->
                 clientIdSheetIntent = null
                 viewModel.saveCustomClientId(enteredId) {
@@ -912,6 +937,7 @@ private fun OptionRow(
 private fun ClientIdDialog(
     initialClientId: String,
     onDismiss: () -> Unit,
+    onUsePersonalAccessToken: () -> Unit,
     onSaveAndContinue: (String) -> Unit,
 ) {
     var clientId by rememberSaveable(initialClientId) { mutableStateOf(initialClientId) }
@@ -922,14 +948,46 @@ private fun ClientIdDialog(
             Text(text = "GitHub Client ID")
         },
         text = {
-            LitHubOutlinedTextField(
-                value = clientId,
-                onValueChange = { clientId = it },
-                label = { Text("Client ID") },
-                placeholder = { Text("Ov23li...") },
-                singleLine = true,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Create an OAuth App in GitHub Settings → Developer settings → OAuth Apps, set the callback URL to lithub://oauth/callback, enable Device Flow, and paste its Client ID below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LitHubOutlinedTextField(
+                    value = clientId,
+                    onValueChange = { clientId = it },
+                    label = { Text("Client ID") },
+                    placeholder = { Text("Ov23li...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = onUsePersonalAccessToken,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(0.dp),
+                    border = BorderStroke(
+                        width = 0.5.dp,
+                        color = LitHubTheme.extendedColors.cardBorder,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Key,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = "Sign in with Personal Access Token",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

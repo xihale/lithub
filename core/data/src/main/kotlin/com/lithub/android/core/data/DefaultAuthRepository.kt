@@ -27,8 +27,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -108,6 +110,11 @@ class DefaultAuthRepository private constructor(
         get() = litHubRepositoryProvider()
 
     private val sessionMutex = Mutex()
+    private val _secondaryAuthErrors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _signInCompletions = MutableSharedFlow<AuthSession>(extraBufferCapacity = 4)
+
+    @Volatile
+    private var pendingRestoreSignedInState: AuthState.SignedIn? = null
 
     private val _authState = MutableStateFlow<AuthState>(
         if (autoStart) {
@@ -124,6 +131,8 @@ class DefaultAuthRepository private constructor(
         },
     )
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
+    override val secondaryAuthErrors: Flow<String> = _secondaryAuthErrors.asSharedFlow()
+    override val signInCompletions: Flow<AuthSession> = _signInCompletions.asSharedFlow()
 
     override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->
         custom?.trim()?.takeIf { it.isNotEmpty() }
@@ -451,40 +460,41 @@ class DefaultAuthRepository private constructor(
 
     private suspend fun clearSessionAsExpiredLocked() {
         cancelPollingInternal()
+        pendingRestoreSignedInState = null
         preferences.setPendingPkceSession(null)
         preferences.clearAuthSession()
         litHubRepository.clearLocalData()
         _authState.value = AuthState.Error(SESSION_EXPIRED_MESSAGE)
     }
 
-    override suspend fun startDeviceFlow(clientIdOverride: String?) {
+    override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> {
         cancelPollingInternal()
+        val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
-            _authState.value = AuthState.Error(
-                "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token.",
-            )
-            return
+            val message = "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
         }
 
+        pendingRestoreSignedInState = previousSignedInState
         _authState.value = AuthState.RequestingCode
         val deviceCode = runCatching {
             oauthApi.get().requestDeviceCode(clientId = clientId)
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Device code request failed")
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
-            return
+            reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = previousSignedInState)
+            return Result.failure(error)
         }
 
         if (!deviceCode.error.isNullOrBlank() ||
             deviceCode.deviceCode.isBlank() ||
             deviceCode.userCode.isBlank()
         ) {
-            _authState.value = AuthState.Error(
-                deviceCode.errorDescription ?: deviceCode.error ?: "Invalid response from GitHub Device Flow.",
-            )
-            return
+            val message = deviceCode.errorDescription ?: deviceCode.error ?: "Invalid response from GitHub Device Flow."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
         }
 
         _authState.value = AuthState.AwaitingDeviceApproval(
@@ -499,8 +509,10 @@ class DefaultAuthRepository private constructor(
                 deviceCode = deviceCode.deviceCode,
                 initialIntervalSec = deviceCode.interval.coerceAtLeast(5),
                 expiresInSec = deviceCode.expiresIn.coerceAtLeast(60),
+                restoreStateOnFailure = previousSignedInState,
             )
         }
+        return Result.success(Unit)
     }
 
     private suspend fun pollForDeviceToken(
@@ -508,6 +520,7 @@ class DefaultAuthRepository private constructor(
         deviceCode: String,
         initialIntervalSec: Int,
         expiresInSec: Int,
+        restoreStateOnFailure: AuthState.SignedIn?,
     ) {
         var intervalSec = initialIntervalSec
         val deadlineMs = System.currentTimeMillis() + expiresInSec * 1_000L
@@ -533,6 +546,7 @@ class DefaultAuthRepository private constructor(
                     expiresInSec = response.expiresIn,
                     oauthClientId = clientId,
                     authMethod = "device",
+                    restoreStateOnFailure = restoreStateOnFailure,
                 )
                 return
             }
@@ -544,16 +558,23 @@ class DefaultAuthRepository private constructor(
                     intervalSec = maxOf(intervalSec + 5, serverInterval)
                 }
                 "expired_token" -> {
-                    _authState.value = AuthState.Error("Device code expired. Please request a new code.")
+                    reportAuthError(
+                        "Device code expired. Please request a new code.",
+                        restoreStateOverride = restoreStateOnFailure,
+                    )
                     return
                 }
                 "access_denied" -> {
-                    _authState.value = AuthState.Error("GitHub authorization was cancelled.")
+                    reportAuthError(
+                        "GitHub authorization was cancelled.",
+                        restoreStateOverride = restoreStateOnFailure,
+                    )
                     return
                 }
                 else -> {
-                    _authState.value = AuthState.Error(
+                    reportAuthError(
                         response.errorDescription ?: response.error ?: "GitHub authorization failed.",
+                        restoreStateOverride = restoreStateOnFailure,
                     )
                     return
                 }
@@ -561,22 +582,31 @@ class DefaultAuthRepository private constructor(
         }
 
         if (_authState.value is AuthState.AwaitingDeviceApproval) {
-            _authState.value = AuthState.Error("Device code expired. Please request a new code.")
+            reportAuthError(
+                "Device code expired. Please request a new code.",
+                restoreStateOverride = restoreStateOnFailure,
+            )
         }
     }
 
     override fun cancelDeviceFlow() {
         cancelPollingInternal()
-        if (_authState.value !is AuthState.SignedIn) {
+        val restoreState = pendingRestoreSignedInState
+        pendingRestoreSignedInState = null
+        if (restoreState != null) {
+            _authState.value = restoreState
+        } else if (_authState.value !is AuthState.SignedIn) {
             _authState.value = AuthState.SignedOut
         }
     }
 
     override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? {
+        val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
-            _authState.value = AuthState.Error(
+            reportAuthError(
                 "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token.",
+                restoreStateOverride = previousSignedInState,
             )
             return null
         }
@@ -605,32 +635,36 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Failed to build PKCE authorization URI")
-            _authState.value = AuthState.Error("Unable to start GitHub sign-in. Please try again.")
+            reportAuthError(
+                "Unable to start GitHub sign-in. Please try again.",
+                restoreStateOverride = previousSignedInState,
+            )
             null
         }
     }
 
-    override suspend fun completePkceCallback(code: String, state: String) {
-        val session = preferences.getPendingPkceSession() ?: return
+    override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> {
+        val session = preferences.getPendingPkceSession()
+            ?: return Result.failure(IllegalStateException("No pending OAuth session."))
+        val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val isExpired = (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
         if (isExpired) {
             preferences.setPendingPkceSession(null)
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
-            }
-            return
+            val message = "OAuth state verification failed. Please try signing in again."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
         }
         val stateMatches = MessageDigest.isEqual(
             session.state.toByteArray(Charsets.UTF_8),
             state.toByteArray(Charsets.UTF_8),
         )
         if (!stateMatches) {
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
-            }
-            return
+            val message = "OAuth state verification failed. Please try signing in again."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
         }
         preferences.setPendingPkceSession(null)
+        pendingRestoreSignedInState = previousSignedInState
         _authState.value = AuthState.SigningIn
 
         val tokenResponse = runCatching {
@@ -643,71 +677,68 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "PKCE token exchange failed")
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
-            return
+            reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = previousSignedInState)
+            return Result.failure(error)
         }
 
         val accessToken = tokenResponse.accessToken
         if (accessToken.isNullOrBlank()) {
-            _authState.value = AuthState.Error(
-                tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token.",
-            )
-            return
+            val message = tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
         }
 
-        completeSignInWithToken(
+        return completeSignInWithToken(
             accessToken = accessToken,
             refreshToken = tokenResponse.refreshToken,
             expiresInSec = tokenResponse.expiresIn,
             oauthClientId = session.clientId,
             authMethod = "pkce",
+            restoreStateOnFailure = previousSignedInState,
         )
     }
 
-    override suspend fun signInWithPersonalAccessToken(token: String) {
+    override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) {
-            _authState.value = AuthState.Error("Personal access token cannot be empty.")
-            return
+            val message = "Personal access token cannot be empty."
+            reportAuthError(message)
+            return Result.failure(IllegalArgumentException(message))
         }
         if (!trimmed.all { it in '\u0021'..'\u007e' }) {
-            _authState.value = AuthState.Error("Personal access token contains invalid characters.")
-            return
+            val message = "Personal access token contains invalid characters."
+            reportAuthError(message)
+            return Result.failure(IllegalArgumentException(message))
         }
         cancelPollingInternal()
-        completeSignInWithToken(trimmed)
+        return completeSignInWithToken(trimmed)
     }
 
     override suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> {
         val endpoint = GitHubEndpointProvider.normalizeHost(host)
-            ?: return Result.failure<AuthSession>(
-                IllegalArgumentException("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."),
-            ).also {
-                if (_authState.value !is AuthState.SignedIn) {
-                    _authState.value = AuthState.Error("Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com).")
-                }
+            ?: run {
+                val message = "Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."
+                reportAuthError(message)
+                return Result.failure(IllegalArgumentException(message))
             }
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) {
-            val error = IllegalArgumentException("Personal access token cannot be empty.")
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error(error.message ?: "Personal access token cannot be empty.")
-            }
-            return Result.failure(error)
+            val message = "Personal access token cannot be empty."
+            reportAuthError(message)
+            return Result.failure(IllegalArgumentException(message))
         }
         if (!trimmedToken.all { it in '\u0021'..'\u007e' }) {
-            val error = IllegalArgumentException("Personal access token contains invalid characters.")
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error(error.message ?: "Personal access token contains invalid characters.")
-            }
-            return Result.failure(error)
+            val message = "Personal access token contains invalid characters."
+            reportAuthError(message)
+            return Result.failure(IllegalArgumentException(message))
         }
 
         return sessionMutex.withLock {
             cancelPollingInternal()
             val previousState = _authState.value
+            val restoreState = (previousState as? AuthState.SignedIn) ?: pendingRestoreSignedInState
             val previousAccountKey = preferences.activeAccountKey.value
-            if (previousState !is AuthState.SignedIn) {
+            if (restoreState == null && previousState !is AuthState.SignedIn) {
                 _authState.value = AuthState.SigningIn
             }
             runCatching {
@@ -729,6 +760,7 @@ class DefaultAuthRepository private constructor(
                     litHubRepository.clearLocalData()
                 }
                 preferences.commitSignedInAccount(account = account, user = user)
+                pendingRestoreSignedInState = null
                 _authState.value = AuthState.SignedIn(user)
                 scope.launch {
                     litHubRepository.refreshAll()
@@ -738,16 +770,14 @@ class DefaultAuthRepository private constructor(
                     host = endpoint.host,
                     apiBaseUrl = endpoint.apiBaseUrl,
                     webBaseUrl = endpoint.webBaseUrl,
-                )
+                ).also { session ->
+                    _signInCompletions.tryEmit(session)
+                }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 Timber.w(error, "Failed to validate GitHub Enterprise access token")
                 // Never wipe existing stored accounts when validating new credentials fails.
-                _authState.value = if (previousState is AuthState.SignedIn) {
-                    previousState
-                } else {
-                    AuthState.Error(GitHubErrorFormatter.format(error))
-                }
+                reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = restoreState)
             }
         }
     }
@@ -759,6 +789,7 @@ class DefaultAuthRepository private constructor(
     override suspend fun switchAccount(login: String, host: String?): Boolean {
         val target = sessionMutex.withLock {
             cancelPollingInternal()
+            pendingRestoreSignedInState = null
             val switched = preferences.switchAccount(login, host)
             if (!switched) return false
             val activeKey = preferences.activeAccountKey.value
@@ -783,6 +814,7 @@ class DefaultAuthRepository private constructor(
     override suspend fun removeAccount(login: String, host: String?): Boolean {
         val nextActiveKeyToRefresh = sessionMutex.withLock {
             cancelPollingInternal()
+            pendingRestoreSignedInState = null
             val previousActiveKey = preferences.activeAccountKey.value
             val nextActive = preferences.removeAccount(login, host)
             when {
@@ -814,6 +846,7 @@ class DefaultAuthRepository private constructor(
     override suspend fun signOut() {
         sessionMutex.withLock {
             cancelPollingInternal()
+            pendingRestoreSignedInState = null
             preferences.setPendingPkceSession(null)
             preferences.clearAuthSession()
             litHubRepository.clearLocalData()
@@ -827,11 +860,15 @@ class DefaultAuthRepository private constructor(
         expiresInSec: Long? = null,
         oauthClientId: String? = null,
         authMethod: String = "token",
-    ) {
-        sessionMutex.withLock {
+        restoreStateOnFailure: AuthState.SignedIn? = null,
+    ): Result<AuthSession> {
+        return sessionMutex.withLock {
             val previousState = _authState.value
+            val restoreState = restoreStateOnFailure
+                ?: (previousState as? AuthState.SignedIn)
+                ?: pendingRestoreSignedInState
             val previousAccountKey = preferences.activeAccountKey.value
-            if (previousState !is AuthState.SignedIn) {
+            if (restoreState == null && previousState !is AuthState.SignedIn) {
                 _authState.value = AuthState.SigningIn
             }
             runCatching {
@@ -856,20 +893,41 @@ class DefaultAuthRepository private constructor(
                     litHubRepository.clearLocalData()
                 }
                 preferences.commitSignedInAccount(account = account, user = user)
+                pendingRestoreSignedInState = null
                 _authState.value = AuthState.SignedIn(user)
                 scope.launch {
                     litHubRepository.refreshAll()
+                }
+                AuthSession(
+                    user = user,
+                    host = StoredAccount.DEFAULT_HOST,
+                    apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                    webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
+                ).also { session ->
+                    _signInCompletions.tryEmit(session)
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 Timber.w(error, "Failed to validate GitHub access token")
                 // Never wipe existing stored accounts when validating new credentials fails.
-                _authState.value = if (previousState is AuthState.SignedIn) {
-                    previousState
-                } else {
-                    AuthState.Error(GitHubErrorFormatter.format(error))
-                }
+                reportAuthError(GitHubErrorFormatter.format(error), restoreStateOverride = restoreState)
             }
+        }
+    }
+
+    private fun reportAuthError(
+        message: String,
+        restoreStateOverride: AuthState.SignedIn? = null,
+    ) {
+        val restoreState = restoreStateOverride
+            ?: pendingRestoreSignedInState
+            ?: (_authState.value as? AuthState.SignedIn)
+        pendingRestoreSignedInState = null
+        if (restoreState != null) {
+            _authState.value = restoreState
+            _secondaryAuthErrors.tryEmit(message)
+        } else {
+            _authState.value = AuthState.Error(message)
         }
     }
 

@@ -642,6 +642,14 @@ private fun LitHubApp(
         }
     }
 
+    LaunchedEffect(isAddingAccount, resolvedAuthRepository) {
+        if (!isAddingAccount) return@LaunchedEffect
+        resolvedAuthRepository.signInCompletions.collect {
+            isAddingAccount = false
+            startingAccountKey = null
+        }
+    }
+
     LaunchedEffect(isAddingAccount, activeAccountKey, authState) {
         if (!isAddingAccount) return@LaunchedEffect
         if (authState is AuthState.SignedIn &&
