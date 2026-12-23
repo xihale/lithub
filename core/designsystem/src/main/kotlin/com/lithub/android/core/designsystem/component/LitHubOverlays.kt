@@ -53,6 +53,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -705,6 +706,47 @@ fun LitHubAlertDialog(
             }
         }
     }
+}
+
+/**
+ * Shared destructive confirmation dialog built on [LitHubAlertDialog].
+ * Uses `LitHubTheme.extendedColors.coral` for the confirm button, `"Cancel"` for
+ * the dismiss button, and triggers [LitHubHaptics.segmentTick] on confirmation.
+ */
+@Composable
+fun LitHubDestructiveConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissLabel: String = "Cancel",
+) {
+    val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
+
+    LitHubAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    haptics.segmentTick()
+                    onConfirm()
+                },
+            ) {
+                Text(confirmLabel, color = extended.coral)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissLabel)
+            }
+        },
+    )
 }
 
 /**
