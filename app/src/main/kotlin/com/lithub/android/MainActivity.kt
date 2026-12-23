@@ -198,6 +198,8 @@ import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
+import com.lithub.android.profile.settings.SavedRepliesScreen
+import com.lithub.android.profile.settings.SettingsRouteScreen
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
 import com.lithub.android.security.AppLockState
@@ -1026,6 +1028,12 @@ private fun LitHubAppShell(
     val onOpenSearch = remember(pushDetail) {
         { pushDetail(LitHubRoute.Search()) }
     }
+    val onOpenSettings = remember(pushDetail) {
+        { pushDetail(LitHubRoute.Settings) }
+    }
+    val onOpenSavedReplies = remember(pushDetail) {
+        { pushDetail(LitHubRoute.SavedReplies) }
+    }
     val onOpenInbox = remember(selectTab) {
         { selectTab(TopLevelTab.INBOX) }
     }
@@ -1172,18 +1180,22 @@ private fun LitHubAppShell(
                         true
                     }
                     hasMod && keyEvent.key == Key.One -> {
+                        clearDetailStack()
                         selectTab(TopLevelTab.TODAY)
                         true
                     }
                     hasMod && keyEvent.key == Key.Two -> {
+                        clearDetailStack()
                         selectTab(TopLevelTab.INBOX)
                         true
                     }
                     hasMod && keyEvent.key == Key.Three -> {
+                        clearDetailStack()
                         selectTab(TopLevelTab.EXPLORE)
                         true
                     }
                     hasMod && keyEvent.key == Key.Four -> {
+                        clearDetailStack()
                         selectTab(TopLevelTab.PROFILE)
                         true
                     }
@@ -1259,6 +1271,7 @@ private fun LitHubAppShell(
                                             selected = selected,
                                             onClick = {
                                                 if (!selected) {
+                                                    if (hapticFeedbackEnabled) haptics.segmentTick()
                                                     selectTab(tab)
                                                 }
                                             },
@@ -1342,6 +1355,7 @@ private fun LitHubAppShell(
                             onOpenInbox = onOpenInbox,
                             onOpenUrl = onOpenUrl,
                             onAddAccount = onAddAccount,
+                            onOpenSettings = onOpenSettings,
                         )
                     }
                 }
@@ -1588,6 +1602,27 @@ private fun LitHubAppShell(
                                     .windowInsetsPadding(topSafeInsets)
                                     .navigationBarsPadding()
                                     .imePadding(),
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.Settings> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            SettingsRouteScreen(
+                                onBack = popBack,
+                                onOpenSavedReplies = onOpenSavedReplies,
+                                onOpenUrl = onOpenUrl,
+                                onAddAccount = onAddAccount,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(topSafeInsets)
+                                    .navigationBarsPadding(),
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.SavedReplies> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            SavedRepliesScreen(
+                                onBack = popBack,
                             )
                         }
                     }
