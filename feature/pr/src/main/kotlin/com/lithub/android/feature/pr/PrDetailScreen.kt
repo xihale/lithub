@@ -1004,6 +1004,19 @@ fun PrDetailScreen(
         }
     }
 
+    if (uiState.isReviewSheetOpen) {
+        SubmitReviewBottomSheet(
+            selectedOption = uiState.selectedReviewOption,
+            summaryDraft = uiState.reviewSummaryDraft,
+            isSubmitting = uiState.isSubmittingReview,
+            onSelectOption = viewModel::setReviewOption,
+            onSummaryChange = viewModel::updateReviewSummaryDraft,
+            onDismiss = viewModel::dismissReviewSheet,
+            onSubmit = viewModel::submitReview,
+            prNumber = effectiveNumber,
+        )
+    }
+
     if (uiState.isCommitsSheetOpen) {
         PrCommitsBottomSheet(
             commits = uiState.commits,

@@ -233,6 +233,8 @@ class TimelinePaginationViewModelTest {
                 timelineEvent("pr-tail-review", "reviewed", body = "Approved"),
             )
             vm.performReviewAction(PrReviewAction.APPROVE)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            vm.submitReview()
             awaitCondition { vm.uiState.value.reviewDecision == PrReviewAction.APPROVE && vm.uiState.value.timelineEvents.any { it.id == "pr-tail-review" } }
             assertEquals(listOf(TimelineRequest(page = 5, forceRefresh = true)), repo.timelineRequests)
             assertEquals(1, vm.uiState.value.timelineEvents.count { it.id == "pr-tail-comment" })

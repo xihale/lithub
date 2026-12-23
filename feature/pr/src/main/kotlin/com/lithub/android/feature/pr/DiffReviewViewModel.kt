@@ -82,6 +82,7 @@ data class DiffReviewUiState(
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val isSubmittingReview: Boolean = false,
     val snackbarMessage: String? = null,
     val errorMessage: String? = null,
     val isLoading: Boolean = true,
@@ -152,6 +153,7 @@ private data class DiffLocalState(
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val isSubmittingReview: Boolean = false,
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val reviewThreads: List<PullRequestReviewThread> = emptyList(),
     val threadResolvedOverrides: Map<String, Boolean> = emptyMap(),
@@ -176,7 +178,7 @@ private data class DiffLocalState(
 class DiffReviewViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val customScope: CoroutineScope?,
-    computeDispatcher: CoroutineDispatcher,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     @Inject
@@ -346,6 +348,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 isFileTreeSheetOpen = local.isFileTreeSheetOpen,
                 isReviewSheetOpen = local.isReviewSheetOpen,
                 selectedReviewOption = local.selectedReviewOption,
+                isSubmittingReview = local.isSubmittingReview,
                 snackbarMessage = local.snackbarMessage,
                 errorMessage = local.errorMessage,
                 isLoading = isLoading,
@@ -1043,18 +1046,22 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun openReviewSheet() {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(isReviewSheetOpen = true) }
     }
 
     fun dismissReviewSheet() {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(isReviewSheetOpen = false) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(selectedReviewOption = option) }
     }
 
     fun updateReviewSummaryDraft(text: String) {
+        if (localState.value.isSubmittingReview) return
         _reviewSummaryDraft.value = text
     }
 
@@ -1062,13 +1069,23 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         val key = diffKey.value ?: return
         val option = localState.value.selectedReviewOption
         val summary = _reviewSummaryDraft.value.trim()
+        if (option != DiffReviewSubmitOption.APPROVE && summary.isEmpty()) return
 
-        val (event, body) = when (option) {
-            DiffReviewSubmitOption.APPROVE -> "APPROVE" to summary
-            DiffReviewSubmitOption.COMMENT -> "COMMENT" to summary.ifEmpty { "Reviewed diff files." }
-            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES" to summary.ifEmpty {
-                "Changes requested during mobile diff review."
+        var acquired = false
+        localState.update { current ->
+            if (current.isSubmittingReview) {
+                current
+            } else {
+                acquired = true
+                current.copy(isSubmittingReview = true)
             }
+        }
+        if (!acquired) return
+
+        val event = when (option) {
+            DiffReviewSubmitOption.APPROVE -> "APPROVE"
+            DiffReviewSubmitOption.COMMENT -> "COMMENT"
+            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
         }
 
         scope.launch {
@@ -1076,18 +1093,22 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 repoFullName = key.repoFullName,
                 prNumber = key.prNumber,
                 event = event,
-                body = body,
+                body = summary,
             ).onSuccess {
+                if (diffKey.value != key) return@onSuccess
                 _reviewSummaryDraft.value = ""
                 localState.update {
                     it.copy(
+                        isSubmittingReview = false,
                         isReviewSheetOpen = false,
                         snackbarMessage = "Review submitted (${option.label})",
                     )
                 }
             }.onFailure { error ->
+                if (diffKey.value != key) return@onFailure
                 localState.update {
                     it.copy(
+                        isSubmittingReview = false,
                         snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
@@ -1097,5 +1118,17 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     fun clearSnackbar() {
         localState.update { it.copy(snackbarMessage = null) }
+    }
+
+    companion object {
+        internal fun createForTest(
+            repository: LitHubRepository,
+            scope: CoroutineScope,
+            computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        ): DiffReviewViewModel = DiffReviewViewModel(
+            repository = repository,
+            customScope = scope,
+            computeDispatcher = computeDispatcher,
+        )
     }
 }

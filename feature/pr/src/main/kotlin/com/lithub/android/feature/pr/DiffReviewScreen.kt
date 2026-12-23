@@ -632,15 +632,12 @@ fun DiffReviewScreen(
     }
 
     if (uiState.isReviewSheetOpen) {
-        SubmitReviewBottomSheet(
+        DiffReviewSubmitSheet(
+            viewModel = viewModel,
+            selectedOption = uiState.selectedReviewOption,
+            isSubmitting = uiState.isSubmittingReview,
             viewedCount = uiState.viewedCount,
             totalFiles = uiState.totalFiles,
-            selectedOption = uiState.selectedReviewOption,
-            summaryDraftFlow = viewModel.reviewSummaryDraft,
-            onSelectOption = viewModel::setReviewOption,
-            onSummaryChange = viewModel::updateReviewSummaryDraft,
-            onDismiss = viewModel::dismissReviewSheet,
-            onSubmit = viewModel::submitReview,
         )
     }
 }
@@ -2451,207 +2448,26 @@ private fun FileTreeBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SubmitReviewBottomSheet(
+private fun DiffReviewSubmitSheet(
+    viewModel: DiffReviewViewModel,
+    selectedOption: DiffReviewSubmitOption,
+    isSubmitting: Boolean,
     viewedCount: Int,
     totalFiles: Int,
-    selectedOption: DiffReviewSubmitOption,
-    summaryDraftFlow: StateFlow<String>,
-    onSelectOption: (DiffReviewSubmitOption) -> Unit,
-    onSummaryChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSubmit: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val summaryDraft by summaryDraftFlow.collectAsStateWithLifecycle()
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val submitContainerColor by animateColorAsState(
-        targetValue = when (selectedOption) {
-            DiffReviewSubmitOption.APPROVE -> extended.emerald
-            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
-            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
-        },
-        animationSpec = colorSpec,
-        label = "submitReviewContainerColor",
+    val summaryDraft by viewModel.reviewSummaryDraft.collectAsStateWithLifecycle()
+    SubmitReviewBottomSheet(
+        selectedOption = selectedOption,
+        summaryDraft = summaryDraft,
+        isSubmitting = isSubmitting,
+        onSelectOption = viewModel::setReviewOption,
+        onSummaryChange = viewModel::updateReviewSummaryDraft,
+        onDismiss = viewModel::dismissReviewSheet,
+        onSubmit = viewModel::submitReview,
+        viewedCount = viewedCount,
+        totalFiles = totalFiles,
     )
-
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Header: title + quiet viewed count
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Submit review",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "$viewedCount/$totalFiles viewed",
-                    style = LitHubMetaTextStyle.tabularNumbers(),
-                    color = extended.textTertiary,
-                )
-            }
-
-            // Roomy borderless tonal summary input
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 104.dp)
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (summaryDraft.isEmpty()) {
-                    Text(
-                        text = "Write a summary comment for the author…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                    )
-                }
-                BasicTextField(
-                    value = summaryDraft,
-                    onValueChange = onSummaryChange,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 80.dp),
-                )
-            }
-
-            // Clean vertical decision options (no cramped 3-column pill box)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DiffReviewSubmitOption.entries.forEach { option ->
-                    val selected = option == selectedOption
-                    val (icon, tint, subtitle) = when (option) {
-                        DiffReviewSubmitOption.COMMENT -> Triple(
-                            LitHubIcons.ChatBubbleOutline,
-                            MaterialTheme.colorScheme.primary,
-                            "General feedback without explicit approval",
-                        )
-                        DiffReviewSubmitOption.APPROVE -> Triple(
-                            LitHubIcons.CheckCircle,
-                            extended.emerald,
-                            "Approve merging these changes",
-                        )
-                        DiffReviewSubmitOption.REQUEST_CHANGES -> Triple(
-                            LitHubIcons.ErrorOutline,
-                            extended.amber,
-                            "Feedback that must be addressed before merging",
-                        )
-                    }
-                    val rowBg by animateColorAsState(
-                        targetValue = if (selected) tint.copy(alpha = 0.12f) else Color.Transparent,
-                        animationSpec = colorSpec,
-                        label = "reviewOptionRowBg_${option.name}",
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .background(rowBg)
-                            .clickable(role = Role.RadioButton) { onSelectOption(option) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (selected) tint else extended.textTertiary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = if (selected) {
-                                LitHubIcons.CheckCircle
-                            } else {
-                                LitHubIcons.RadioButtonUnchecked
-                            },
-                            contentDescription = null,
-                            tint = if (selected) tint else extended.textTertiary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            // Action row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = "Cancel",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onSubmit,
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = submitContainerColor,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text(
-                        text = when (selectedOption) {
-                            DiffReviewSubmitOption.APPROVE -> "Approve"
-                            DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
-                            DiffReviewSubmitOption.COMMENT -> "Submit comment"
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

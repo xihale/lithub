@@ -52,10 +52,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -3178,6 +3181,277 @@ internal fun CommentFullscreenComposer(
                     color = extended.textTertiary,
                     modifier = Modifier.padding(end = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SubmitReviewBottomSheet(
+    selectedOption: DiffReviewSubmitOption,
+    summaryDraft: String,
+    isSubmitting: Boolean,
+    onSelectOption: (DiffReviewSubmitOption) -> Unit,
+    onSummaryChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: () -> Unit,
+    viewedCount: Int? = null,
+    totalFiles: Int? = null,
+    prNumber: Int? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val currentIsSubmitting by rememberUpdatedState(isSubmitting)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            !currentIsSubmitting || targetValue != SheetValue.Hidden
+        },
+    )
+    val submitContainerColor by animateColorAsState(
+        targetValue = when (selectedOption) {
+            DiffReviewSubmitOption.APPROVE -> extended.emerald
+            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
+            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = colorSpec,
+        label = "submitReviewContainerColor",
+    )
+    val requiresComment = selectedOption != DiffReviewSubmitOption.APPROVE
+    val isMissingRequiredComment = requiresComment && summaryDraft.isBlank()
+    val canSubmit = !isSubmitting && !isMissingRequiredComment
+    val headerMeta = when {
+        viewedCount != null && totalFiles != null -> "$viewedCount/$totalFiles viewed"
+        prNumber != null -> "PR #$prNumber"
+        else -> null
+    }
+
+    LitHubModalBottomSheet(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        sheetState = sheetState,
+        dismissEnabled = !isSubmitting,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header: title + optional viewed file count or PR number
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Submit review",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (headerMeta != null) {
+                    Text(
+                        text = headerMeta,
+                        style = LitHubMetaTextStyle.tabularNumbers(),
+                        color = extended.textTertiary,
+                    )
+                }
+            }
+
+            // Roomy borderless tonal summary input + inline helper text
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 104.dp)
+                        .clip(LitHubControlShape)
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    if (summaryDraft.isEmpty()) {
+                        Text(
+                            text = "Write a summary comment for the author…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    BasicTextField(
+                        value = summaryDraft,
+                        onValueChange = { if (!isSubmitting) onSummaryChange(it) },
+                        enabled = !isSubmitting,
+                        readOnly = isSubmitting,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = if (isSubmitting) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 80.dp),
+                    )
+                }
+                Text(
+                    text = "Optional for Approve. Required for Comment or Request Changes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isMissingRequiredComment) {
+                        extended.amber
+                    } else {
+                        extended.textTertiary
+                    },
+                )
+            }
+
+            // Clean vertical decision options
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DiffReviewSubmitOption.entries.forEach { option ->
+                    val selected = option == selectedOption
+                    val (icon, tint, subtitle) = when (option) {
+                        DiffReviewSubmitOption.COMMENT -> Triple(
+                            LitHubIcons.ChatBubbleOutline,
+                            MaterialTheme.colorScheme.primary,
+                            "General feedback without explicit approval",
+                        )
+                        DiffReviewSubmitOption.APPROVE -> Triple(
+                            LitHubIcons.CheckCircle,
+                            extended.emerald,
+                            "Approve merging these changes",
+                        )
+                        DiffReviewSubmitOption.REQUEST_CHANGES -> Triple(
+                            LitHubIcons.ErrorOutline,
+                            extended.amber,
+                            "Feedback that must be addressed before merging",
+                        )
+                    }
+                    val rowBg by animateColorAsState(
+                        targetValue = if (selected) tint.copy(alpha = 0.12f) else Color.Transparent,
+                        animationSpec = colorSpec,
+                        label = "reviewOptionRowBg_${option.name}",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(LitHubControlShape)
+                            .background(rowBg)
+                            .clickable(
+                                enabled = !isSubmitting,
+                                role = Role.RadioButton,
+                            ) { onSelectOption(option) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) tint else extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (selected) {
+                                LitHubIcons.CheckCircle
+                            } else {
+                                LitHubIcons.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = if (selected) tint else extended.textTertiary.copy(alpha = 0.5f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            // Action row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { if (!isSubmitting) onDismiss() },
+                    enabled = !isSubmitting,
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = if (isSubmitting) {
+                            extended.textTertiary.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onSubmit,
+                    enabled = canSubmit,
+                    shape = LitHubControlShape,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = submitContainerColor,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = if (isSubmitting) {
+                            submitContainerColor.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                        },
+                        disabledContentColor = if (isSubmitting) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            extended.textTertiary
+                        },
+                    ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        Text(
+                            text = when (selectedOption) {
+                                DiffReviewSubmitOption.APPROVE -> "Approve"
+                                DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
+                                DiffReviewSubmitOption.COMMENT -> "Submit comment"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    }
+                }
             }
         }
     }
