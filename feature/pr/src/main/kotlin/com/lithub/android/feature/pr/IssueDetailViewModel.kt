@@ -295,16 +295,8 @@ class IssueDetailViewModel @Inject constructor(
 
     fun startReply(authorLogin: String) {
         _uiState.update { state ->
-            val prefix = "@$authorLogin "
-            val nextDraft = if (state.commentDraft.isBlank()) {
-                prefix
-            } else if (!state.commentDraft.contains("@$authorLogin")) {
-                "${state.commentDraft.trimEnd()} $prefix"
-            } else {
-                state.commentDraft
-            }
             state.copy(
-                commentDraft = nextDraft,
+                commentDraft = appendReplyMention(state.commentDraft, authorLogin),
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
