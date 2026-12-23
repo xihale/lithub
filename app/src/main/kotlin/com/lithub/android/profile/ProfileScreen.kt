@@ -8,14 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,11 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.database.StoredAccount
-import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.LocalImagePreviewer
-import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
+import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -68,19 +66,22 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
-import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.SavedReply
+import com.lithub.android.feature.user.ProfileActivityRow
+import com.lithub.android.feature.user.ProfileHeroHeader
+import com.lithub.android.feature.user.UserProfileHeroSkeleton
+import com.lithub.android.feature.user.UserProfileListSkeleton
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 
@@ -110,7 +111,7 @@ fun ProfileScreen(
     val zenMode = LitHubTheme.zenMode
     val listState = rememberLazyListState()
     val chromeState = rememberZenScrollChromeState(
-        enabled = zenMode.isMinimalistUiActive || zenMode.isImmersiveReadingActive,
+        enabled = zenMode.isMinimalistUiActive,
     )
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
@@ -134,33 +135,27 @@ fun ProfileScreen(
                 LitHubScreenHeader(
                     title = "Profile",
                     trailing = {
-                        Row(
-                            modifier = Modifier.offset(x = 13.5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (!signedInUser?.login.isNullOrBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        shareGitHubProfile(context, signedInUser.login)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Share,
-                                        contentDescription = "Share profile",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            IconButton(onClick = onOpenSettings) {
+                        if (!signedInUser?.login.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    shareGitHubProfile(context, signedInUser.login)
+                                },
+                            ) {
                                 Icon(
-                                    imageVector = LitHubIcons.Settings,
-                                    contentDescription = "Settings",
+                                    imageVector = LitHubIcons.Share,
+                                    contentDescription = "Share profile",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = LitHubIcons.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
                     },
                 )
@@ -178,118 +173,228 @@ fun ProfileScreen(
                 val followers = detail?.followers ?: signedInUser?.followers ?: 0
                 val following = detail?.following ?: 0
                 val publicGists = detail?.totalGists ?: 0
+                val profileLogin = detail?.login?.takeIf { it.isNotBlank() } ?: signedInUser?.login.orEmpty()
+                val hasProfile = signedInUser != null || detail != null
+                val authErrorMessage = (uiState.authState as? AuthState.Error)?.message
+                val combinedProfileError = uiState.profileError ?: authErrorMessage
 
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
                 ) {
-
-                if (signedInUser != null) {
-                    item(key = "identity-header", contentType = "identity") {
-                        EditorialIdentityHeader(
-                            user = signedInUser,
-                            detail = detail,
-                            publicRepos = publicRepos,
-                            followers = followers,
-                            following = following,
-                            publicGists = publicGists,
-                            accountCount = uiState.accounts.size,
-                            onOpenAccountSwitcher = { showAccountSwitcher = true },
-                            onOpenProfileTab = { tab, socialSegment ->
-                                onOpenUserProfile(signedInUser.login, tab, socialSegment)
-                            },
-                            onOpenUrl = onOpenUrl,
-                        )
-                    }
-
-                    if (!uiState.contributionCalendar.isEmpty || uiState.recentEvents.isNotEmpty()) {
-                        item(key = "activity-section", contentType = "activity") {
-                            Spacer(modifier = Modifier.height(18.dp))
-                            LitHubSectionHeader(title = "Contributions")
-                            ProfileActivityBand(
-                                calendar = uiState.contributionCalendar,
-                                recentEvents = uiState.recentEvents,
-                                onOpenRepo = onOpenRepo,
-                            )
+                    when {
+                        !hasProfile && (uiState.authState is AuthState.Restoring || uiState.isLoadingProfile) -> {
+                            item(key = "hero-skeleton", contentType = "skeleton") {
+                                UserProfileHeroSkeleton()
+                            }
+                            item(key = "list-skeleton", contentType = "skeleton") {
+                                UserProfileListSkeleton(itemCount = 5)
+                            }
                         }
-                    }
-                }
 
-                if (uiState.activePullRequests.isNotEmpty() || uiState.unreadNotificationCount > 0) {
-                    item(key = "radar-section", contentType = "radar") {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        LitHubSectionHeader(title = "On Your Radar")
-                        ProfileWorkRadarBand(
-                            unreadNotificationCount = uiState.unreadNotificationCount,
-                            activePullRequests = uiState.activePullRequests,
-                            onOpenInbox = onOpenInbox,
-                            onOpenPr = onOpenPr,
-                        )
-                    }
-                }
+                        !hasProfile && combinedProfileError != null -> {
+                            item(key = "profile-error", contentType = "error") {
+                                LitHubErrorState(
+                                    title = "Couldn't load profile",
+                                    message = combinedProfileError,
+                                    onRetry = viewModel::retryProfile,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                                )
+                            }
+                        }
 
-                if (signedInUser != null || uiState.recentRepos.isNotEmpty()) {
-                    item(key = "recent-repos-section", contentType = "repos") {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        LitHubSectionHeader(
-                            title = "Repositories",
-                            trailing = if (signedInUser != null) {
-                                {
-                                    Text(
-                                        text = if (publicRepos > 0) {
-                                            "All ${formatCompactCount(publicRepos)}"
-                                        } else {
-                                            "See all"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(0.dp))
-                                            .clickable(role = Role.Button) {
+                        !hasProfile -> {
+                            item(key = "profile-empty", contentType = "empty") {
+                                LitHubEmptyState(
+                                    title = "No profile loaded",
+                                    subtitle = "Sign in or retry to view your GitHub profile.",
+                                    icon = LitHubIcons.Person,
+                                    actionLabel = "Retry",
+                                    onAction = viewModel::retryProfile,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                                )
+                            }
+                        }
+
+                        else -> {
+                            item(key = "identity-header", contentType = "identity") {
+                                ProfileHeroHeader(
+                                    login = profileLogin,
+                                    name = detail?.name?.takeIf { it.isNotBlank() } ?: signedInUser?.name.orEmpty(),
+                                    avatarUrl = detail?.avatarUrl?.takeIf { it.isNotBlank() }
+                                        ?: signedInUser?.avatarUrl.orEmpty(),
+                                    bio = detail?.bio?.takeIf { it.isNotBlank() } ?: signedInUser?.bio.orEmpty(),
+                                    company = detail?.company.orEmpty(),
+                                    location = detail?.location.orEmpty(),
+                                    blog = detail?.blog.orEmpty(),
+                                    createdAt = detail?.createdAt.orEmpty(),
+                                    isOrganization = detail?.type.equals("Organization", ignoreCase = true),
+                                    followers = followers,
+                                    following = following,
+                                    publicRepos = publicRepos,
+                                    publicGists = publicGists,
+                                    onOpenUrl = onOpenUrl,
+                                    onOpenRepos = {
+                                        onOpenUserProfile(
+                                            profileLogin,
+                                            UserProfileTab.REPOSITORIES,
+                                            UserSocialSegment.FOLLOWERS,
+                                        )
+                                    },
+                                    onOpenFollowers = {
+                                        onOpenUserProfile(
+                                            profileLogin,
+                                            UserProfileTab.SOCIAL,
+                                            UserSocialSegment.FOLLOWERS,
+                                        )
+                                    },
+                                    onOpenFollowing = {
+                                        onOpenUserProfile(
+                                            profileLogin,
+                                            UserProfileTab.SOCIAL,
+                                            UserSocialSegment.FOLLOWING,
+                                        )
+                                    },
+                                    onOpenGists = {
+                                        onOpenUserProfile(
+                                            profileLogin,
+                                            UserProfileTab.GISTS,
+                                            UserSocialSegment.FOLLOWERS,
+                                        )
+                                    },
+                                    trailingAction = {
+                                        AccountSwitcherTrigger(
+                                            accountCount = uiState.accounts.size,
+                                            onClick = { showAccountSwitcher = true },
+                                        )
+                                    },
+                                )
+                            }
+
+                            val hasBodyContent = !uiState.contributionCalendar.isEmpty ||
+                                uiState.recentEvents.isNotEmpty() ||
+                                uiState.activePullRequests.isNotEmpty() ||
+                                uiState.unreadNotificationCount > 0 ||
+                                uiState.recentRepos.isNotEmpty()
+
+                            when {
+                                uiState.isLoadingProfile && detail == null && !hasBodyContent -> {
+                                    item(key = "profile-body-skeleton", contentType = "skeleton") {
+                                        UserProfileListSkeleton(itemCount = 4)
+                                    }
+                                }
+
+                                uiState.profileError != null && detail == null -> {
+                                    item(key = "profile-detail-error", contentType = "error") {
+                                        LitHubErrorState(
+                                            title = "Couldn't load profile",
+                                            message = uiState.profileError.orEmpty(),
+                                            onRetry = viewModel::retryProfile,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    if (uiState.isLoadingActivity &&
+                                        uiState.contributionCalendar.isEmpty &&
+                                        uiState.recentEvents.isEmpty()
+                                    ) {
+                                        item(key = "activity-skeleton", contentType = "skeleton") {
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            LitHubSectionHeader(title = "Contributions")
+                                            UserProfileListSkeleton(itemCount = 3)
+                                        }
+                                    } else if (!uiState.contributionCalendar.isEmpty || uiState.recentEvents.isNotEmpty()) {
+                                        item(key = "activity-section", contentType = "activity") {
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            LitHubSectionHeader(title = "Contributions")
+                                            ProfileActivityBand(
+                                                calendar = uiState.contributionCalendar,
+                                                recentEvents = uiState.recentEvents,
+                                                onOpenRepo = onOpenRepo,
+                                            )
+                                        }
+                                    }
+
+                                    if (uiState.activePullRequests.isNotEmpty() || uiState.unreadNotificationCount > 0) {
+                                        item(key = "radar-section", contentType = "radar") {
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            LitHubSectionHeader(title = "On Your Radar")
+                                            ProfileWorkRadarBand(
+                                                unreadNotificationCount = uiState.unreadNotificationCount,
+                                                activePullRequests = uiState.activePullRequests,
+                                                onOpenInbox = onOpenInbox,
+                                                onOpenPr = onOpenPr,
+                                            )
+                                        }
+                                    }
+
+                                    item(key = "recent-repos-section", contentType = "repos") {
+                                        Spacer(modifier = Modifier.height(18.dp))
+                                        LitHubSectionHeader(
+                                            title = "Repositories",
+                                            trailing = {
+                                                Text(
+                                                    text = if (publicRepos > 0) {
+                                                        "All ${formatCompactCount(publicRepos)}"
+                                                    } else {
+                                                        "See all"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(0.dp))
+                                                        .clickable(role = Role.Button) {
+                                                            onOpenUserProfile(
+                                                                profileLogin,
+                                                                UserProfileTab.REPOSITORIES,
+                                                                UserSocialSegment.FOLLOWERS,
+                                                            )
+                                                        }
+                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                )
+                                            },
+                                        )
+                                        StarredReposRow(
+                                            onClick = {
                                                 onOpenUserProfile(
-                                                    signedInUser.login,
-                                                    UserProfileTab.REPOSITORIES,
+                                                    profileLogin,
+                                                    UserProfileTab.STARRED,
                                                     UserSocialSegment.FOLLOWERS,
                                                 )
-                                            }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    )
+                                            },
+                                        )
+                                        if (uiState.recentRepos.isNotEmpty()) {
+                                            RecentRepositoriesBand(
+                                                ownerLogin = profileLogin,
+                                                repos = uiState.recentRepos,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenOwner = { owner ->
+                                                    onOpenUserProfile(
+                                                        owner,
+                                                        UserProfileTab.OVERVIEW,
+                                                        UserSocialSegment.FOLLOWERS,
+                                                    )
+                                                },
+                                            )
+                                        } else if (!uiState.isLoadingProfile && !uiState.isLoadingActivity) {
+                                            LitHubEmptyState(
+                                                title = "No repositories yet",
+                                                subtitle = "Your recent and pinned repositories will appear here.",
+                                                icon = LitHubIcons.Folder,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            )
+                                        }
+                                    }
                                 }
-                            } else {
-                                null
-                            },
-                        )
-                        if (signedInUser != null) {
-                            StarredReposRow(
-                                onClick = {
-                                    onOpenUserProfile(
-                                        signedInUser.login,
-                                        UserProfileTab.STARRED,
-                                        UserSocialSegment.FOLLOWERS,
-                                    )
-                                },
-                            )
-                        }
-                        if (uiState.recentRepos.isNotEmpty()) {
-                            RecentRepositoriesBand(
-                                ownerLogin = signedInUser?.login,
-                                repos = uiState.recentRepos,
-                                onOpenRepo = onOpenRepo,
-                                onOpenOwner = { owner ->
-                                    onOpenUserProfile(
-                                        owner,
-                                        UserProfileTab.OVERVIEW,
-                                        UserSocialSegment.FOLLOWERS,
-                                    )
-                                },
-                            )
+                            }
                         }
                     }
                 }
-            }
         }
         }
 
@@ -330,244 +435,37 @@ fun ProfileScreen(
 }
 
 // ---------------------------------------------------------------------------
-// 1. Flat Editorial Identity Header + Integrated Metrics & Quick Strip
+// 1. Account Switcher Trigger & Surface Band
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun EditorialIdentityHeader(
-    user: GitHubUser,
-    detail: UserProfileDetail?,
-    publicRepos: Int,
-    followers: Int,
-    following: Int,
-    publicGists: Int,
+private fun AccountSwitcherTrigger(
     accountCount: Int,
-    onOpenAccountSwitcher: () -> Unit,
-    onOpenProfileTab: (UserProfileTab, UserSocialSegment) -> Unit,
-    onOpenUrl: (String) -> Unit,
+    onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var bioExpanded by remember(user.login) { mutableStateOf(false) }
-
-    val rawName = (detail?.name?.takeIf { it.isNotBlank() } ?: user.name).trim()
-    val hasDistinctName = rawName.isNotEmpty() && !rawName.equals(user.login, ignoreCase = true)
-    val displayName = if (hasDistinctName) rawName else user.login
-    val bio = (detail?.bio?.takeIf { it.isNotBlank() } ?: user.bio).trim()
-    val company = detail?.company?.trim().orEmpty()
-    val location = detail?.location?.trim().orEmpty()
-    val rawBlog = detail?.blog?.trim().orEmpty()
-    val joinedYear = remember(detail?.createdAt) {
-        detail?.createdAt?.trim()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-    }
-    val displayBlog = remember(rawBlog) {
-        rawBlog.removePrefix("https://").removePrefix("http://").trimEnd('/')
-    }
-    val normalizedBlogUrl = remember(rawBlog) {
-        when {
-            rawBlog.isBlank() -> ""
-            rawBlog.startsWith("http://", ignoreCase = true) ||
-                rawBlog.startsWith("https://", ignoreCase = true) -> rawBlog
-            else -> "https://$rawBlog"
-        }
-    }
-
-    val metaEntries = remember(company, location, displayBlog, normalizedBlogUrl, joinedYear) {
-        buildList {
-            if (company.isNotBlank()) add(ProfileMetaEntry(text = company))
-            if (location.isNotBlank()) add(ProfileMetaEntry(text = location))
-            if (displayBlog.isNotBlank()) add(ProfileMetaEntry(text = displayBlog, url = normalizedBlogUrl))
-            if (joinedYear != null) add(ProfileMetaEntry(text = "Joined $joinedYear"))
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(0.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Identity Row: Avatar + Name + Quiet Account Switcher Trigger
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val imagePreviewer = LocalImagePreviewer.current
-                val rawAvatarUrl = detail?.avatarUrl?.takeIf { it.isNotBlank() } ?: user.avatarUrl
-                val previewableAvatarUrl = remember(rawAvatarUrl, user.login) {
-                    val resolved = rawAvatarUrl.takeIf { it.isNotBlank() }
-                        ?: user.login.takeIf { it.isNotBlank() }?.let { "https://github.com/$it.png?size=512" }
-                    resolved?.let(::upgradeAvatarUrlForPreview)
-                }
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LitHubAvatar(
-                        avatarUrl = rawAvatarUrl,
-                        fallbackName = displayName,
-                        size = 56.dp,
-                        onClick = if (imagePreviewer != null && previewableAvatarUrl != null) {
-                            {
-                                imagePreviewer(
-                                    MediaPreviewRequest(
-                                        imageUrl = previewableAvatarUrl,
-                                        title = displayName,
-                                        sourceUrl = previewableAvatarUrl,
-                                        applySvgDarkModeAdaptation = false,
-                                    ),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 26.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "@${user.login}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // Quiet borderless account switcher trigger
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable(role = Role.Button, onClick = onOpenAccountSwitcher)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = if (accountCount > 1) "$accountCount" else "Switch",
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        imageVector = LitHubIcons.KeyboardArrowDown,
-                        contentDescription = "Switch account",
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            if (bio.isNotBlank()) {
-                Text(
-                    text = bio,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
-                    maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable { bioExpanded = !bioExpanded },
-                )
-            }
-
-            if (metaEntries.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    metaEntries.forEachIndexed { index, entry ->
-                        if (index > 0) {
-                            Text(
-                                text = "·",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extended.textTertiary,
-                            )
-                        }
-                        if (entry.url != null) {
-                            Text(
-                                text = entry.text,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(0.dp))
-                                    .clickable(role = Role.Button) { onOpenUrl(entry.url) }
-                                    .padding(vertical = 1.dp),
-                            )
-                        } else {
-                            Text(
-                                text = entry.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Clean stats strip directly on the uniform surface
-        val zenMode = LitHubTheme.zenMode
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IdentityStatCell(
-                count = formatCompactCount(publicRepos),
-                label = "Repos",
-                onClick = { onOpenProfileTab(UserProfileTab.REPOSITORIES, UserSocialSegment.FOLLOWERS) },
-                modifier = Modifier.weight(1f),
-            )
-            if (!zenMode.isHideSocialMetricsActive) {
-                IdentityStatCell(
-                    count = formatCompactCount(followers),
-                    label = "Followers",
-                    onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWERS) },
-                    modifier = Modifier.weight(1f),
-                )
-                IdentityStatCell(
-                    count = formatCompactCount(following),
-                    label = "Following",
-                    onClick = { onOpenProfileTab(UserProfileTab.SOCIAL, UserSocialSegment.FOLLOWING) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            IdentityStatCell(
-                count = formatCompactCount(publicGists),
-                label = "Gists",
-                onClick = { onOpenProfileTab(UserProfileTab.GISTS, UserSocialSegment.FOLLOWERS) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Text(
+            text = if (accountCount > 1) "$accountCount" else "Switch",
+            style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = LitHubIcons.KeyboardArrowDown,
+            contentDescription = "Switch account",
+            tint = extended.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -580,44 +478,6 @@ private fun CleanSurfaceBand(
         modifier = modifier.fillMaxWidth(),
         content = content,
     )
-}
-
-private data class ProfileMetaEntry(
-    val text: String,
-    val url: String? = null,
-)
-
-@Composable
-private fun IdentityStatCell(
-    count: String,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(0.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = count,
-            style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = extended.textTertiary,
-            maxLines = 1,
-        )
-    }
 }
 
 @Composable
@@ -677,78 +537,18 @@ private fun ProfileActivityBand(
         val previewEvents = remember(recentEvents) { recentEvents.take(3) }
         if (previewEvents.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            previewEvents.forEach { event ->
-                CompactActivityRow(
+            previewEvents.forEachIndexed { index, event ->
+                if (index == 0 && !calendar.isEmpty) {
+                    LitHubHairlineDivider()
+                }
+                ProfileActivityRow(
                     event = event,
-                    onClick = {
-                        val parts = event.repoFullName.split("/")
-                        if (parts.size == 2) {
-                            onOpenRepo(parts[0], parts[1])
-                        }
-                    },
+                    onRepoClick = onOpenRepo,
                 )
+                if (index < previewEvents.lastIndex) {
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun CompactActivityRow(
-    event: GitHubEventItem,
-    onClick: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val dotColor = when (event.type) {
-        "PushEvent" -> extended.emerald
-        "PullRequestEvent", "PullRequestReviewEvent" -> extended.purple
-        "WatchEvent" -> extended.amber
-        "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
-        else -> extended.textTertiary
-    }
-    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                text = event.summary.ifBlank { event.repoFullName },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (event.repoFullName.isNotBlank()) {
-                Text(
-                    text = event.repoFullName,
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (relativeTime.isNotBlank()) {
-            Text(
-                text = relativeTime,
-                style = LitHubMetaTextStyle,
-                color = extended.textTertiary,
-                maxLines = 1,
-            )
         }
     }
 }

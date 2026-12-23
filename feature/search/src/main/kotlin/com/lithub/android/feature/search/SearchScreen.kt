@@ -122,6 +122,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -285,6 +286,8 @@ fun SearchCodeScreen(
     val chromeState = rememberZenScrollChromeState(
         enabled = zenMode.isMinimalistUiActive && !isSearchMode,
     )
+    val exploreListState = rememberLazyListState()
+    SyncZenChromeAtTop(listState = exploreListState, chromeState = chromeState)
 
     val scrollDismissKeyboardConnection = remember(focusManager, keyboardController) {
         object : NestedScrollConnection {
@@ -550,6 +553,7 @@ fun SearchCodeScreen(
                 ) {
                     if (uiState.query.isBlank()) {
                         ExploreDiscoveryFeed(
+                            listState = exploreListState,
                             featuredTopics = uiState.featuredTopics,
                             selectedTopic = uiState.selectedExploreTopic,
                             trendingSort = uiState.trendingSort,
@@ -2103,6 +2107,7 @@ private fun ExploreTopicPickerSheet(
 
 @Composable
 private fun ExploreDiscoveryFeed(
+    listState: LazyListState,
     featuredTopics: ImmutableList<ExploreTopic>,
     selectedTopic: ExploreTopic?,
     trendingSort: TrendingSortOption,
@@ -2121,7 +2126,6 @@ private fun ExploreDiscoveryFeed(
     modifier: Modifier = Modifier,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val listState = rememberLazyListState()
     val railTopics = remember(featuredTopics, selectedTopic) {
         if (selectedTopic != null && featuredTopics.none { it.id == selectedTopic.id }) {
             listOf(selectedTopic) + featuredTopics
