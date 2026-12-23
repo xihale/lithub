@@ -1883,6 +1883,239 @@ class DefaultLitHubRepositoryTest {
         assertEquals(1, nonEmptyIssues.items.size)
         assertEquals(42, nonEmptyIssues.items.first().number)
     }
+
+    @Test
+    fun `loadMoreNotifications upserts pages, preserves local flags, clamps perPage to 50, and stops on short page`() = runBlocking {
+        val repoDao = InMemoryRepoDao()
+        val notificationDao = InMemoryNotificationDao()
+        notificationDao.upsertAll(
+            listOf(
+                NotificationEntity(
+                    id = "notif-p1-1",
+                    repoFullName = "octocat/hello-world",
+                    title = "Page 1 item",
+                    subjectType = "PullRequest",
+                    subjectNumber = 1,
+                    reason = "REVIEW_REQUESTED",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "5m ago",
+                    isUnread = false,
+                    isSaved = true,
+                    isDone = false,
+                    groupSection = "Today",
+                ),
+                NotificationEntity(
+                    id = "notif-p2-1",
+                    repoFullName = "octocat/hello-world",
+                    title = "Old cached page 2 item",
+                    subjectType = "Issue",
+                    subjectNumber = 2,
+                    reason = "MENTION",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "2h ago",
+                    isUnread = true,
+                    isSaved = true,
+                    isDone = true,
+                    groupSection = "Today",
+                ),
+            ),
+        )
+
+        val recordedCalls = mutableListOf<Triple<Boolean, Int, Int>>()
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getNotifications" -> {
+                    val all = args?.get(0) as Boolean
+                    val perPage = args[1] as Int
+                    val page = args[2] as Int
+                    recordedCalls += Triple(all, perPage, page)
+                    when (page) {
+                        2 -> listOf(
+                            GitHubNotificationDto(
+                                id = "notif-p2-1",
+                                unread = true,
+                                reason = "mention",
+                                updatedAt = "2026-01-01T10:00:00Z",
+                                subject = GitHubNotificationSubjectDto(
+                                    title = "Updated page 2 item",
+                                    type = "Issue",
+                                    url = "https://api.github.com/repos/octocat/hello-world/issues/2",
+                                ),
+                                repository = sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"),
+                            ),
+                            GitHubNotificationDto(
+                                id = "notif-p2-2",
+                                unread = true,
+                                reason = "assign",
+                                updatedAt = "2026-01-01T09:00:00Z",
+                                subject = GitHubNotificationSubjectDto(
+                                    title = "Older unread PR",
+                                    type = "PullRequest",
+                                    url = "https://api.github.com/repos/acme/mobile/pulls/99",
+                                ),
+                                repository = sampleRepoDto(id = 2L, owner = "acme", name = "mobile"),
+                            ),
+                        )
+                        3 -> listOf(
+                            GitHubNotificationDto(
+                                id = "notif-p3-1",
+                                unread = true,
+                                reason = "comment",
+                                updatedAt = "2025-12-31T08:00:00Z",
+                                subject = GitHubNotificationSubjectDto(
+                                    title = "Last item",
+                                    type = "Issue",
+                                    url = "https://api.github.com/repos/acme/mobile/issues/100",
+                                ),
+                                repository = sampleRepoDto(id = 2L, owner = "acme", name = "mobile"),
+                            ),
+                        )
+                        else -> emptyList<GitHubNotificationDto>()
+                    }
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = repoDao,
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        // Page 2 with perPage = 2 returns 2 items -> hasNextPage = true
+        val page2 = repository.loadMoreNotifications(page = 2, perPage = 2).getOrThrow()
+        assertEquals(2, page2.page)
+        assertEquals(2, page2.items.size)
+        assertTrue(page2.hasNextPage)
+
+        val storedAfterPage2 = notificationDao.observeAll().first().associateBy { it.id }
+        assertEquals(setOf("notif-p1-1", "notif-p2-1", "notif-p2-2"), storedAfterPage2.keys)
+        assertEquals("Updated page 2 item", storedAfterPage2["notif-p2-1"]?.title)
+        assertTrue(storedAfterPage2["notif-p2-1"]?.isSaved == true)
+        assertTrue(storedAfterPage2["notif-p2-1"]?.isDone == true)
+        assertTrue(storedAfterPage2["notif-p1-1"]?.isSaved == true)
+
+        // Page 3 with perPage = 80 (clamped to 50) returns 1 item (< 50) -> hasNextPage = false
+        val page3 = repository.loadMoreNotifications(page = 3, perPage = 80).getOrThrow()
+        assertEquals(3, page3.page)
+        assertEquals(1, page3.items.size)
+        assertFalse(page3.hasNextPage)
+
+        assertEquals(
+            listOf(Triple(true, 2, 2), Triple(true, 50, 3)),
+            recordedCalls,
+        )
+        assertEquals(4, notificationDao.observeAll().first().size)
+    }
+
+    @Test
+    fun `loadMoreNotifications failure preserves cached notifications`() = runBlocking {
+        val notificationDao = InMemoryNotificationDao()
+        notificationDao.upsertAll(
+            listOf(
+                NotificationEntity(
+                    id = "cached-1",
+                    repoFullName = "octocat/hello-world",
+                    title = "Cached notification",
+                    subjectType = "Issue",
+                    subjectNumber = 7,
+                    reason = "MENTION",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "5m ago",
+                    isUnread = true,
+                    isSaved = false,
+                    isDone = false,
+                    groupSection = "Today",
+                ),
+            ),
+        )
+
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getNotifications" -> throw IOException("Network offline")
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val result = repository.loadMoreNotifications(page = 2)
+        assertTrue(result.isFailure)
+        assertEquals(listOf("cached-1"), notificationDao.observeAll().first().map { it.id })
+    }
+
+    @Test
+    fun `refreshAll requests page 1 with perPage 50 and preserves older cached page items`() = runBlocking {
+        val repoDao = InMemoryRepoDao()
+        val notificationDao = InMemoryNotificationDao()
+        notificationDao.upsertAll(
+            listOf(
+                NotificationEntity(
+                    id = "older-p2",
+                    repoFullName = "acme/mobile",
+                    title = "Older page 2 notification",
+                    subjectType = "PullRequest",
+                    subjectNumber = 55,
+                    reason = "REVIEW_REQUESTED",
+                    authorLogin = "acme",
+                    updatedAtRelative = "3d ago",
+                    isUnread = true,
+                    isSaved = true,
+                    isDone = false,
+                    groupSection = "Earlier",
+                ),
+            ),
+        )
+
+        var capturedNotifArgs: Triple<Boolean, Int, Int>? = null
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getUserRepos" -> emptyList<GitHubRepoDto>()
+                "getNotifications" -> {
+                    capturedNotifArgs = Triple(args?.get(0) as Boolean, args[1] as Int, args[2] as Int)
+                    listOf(
+                        GitHubNotificationDto(
+                            id = "fresh-p1",
+                            unread = true,
+                            reason = "mention",
+                            updatedAt = "2026-01-02T00:00:00Z",
+                            subject = GitHubNotificationSubjectDto(
+                                title = "Fresh page 1 item",
+                                type = "Issue",
+                                url = "https://api.github.com/repos/octocat/hello-world/issues/1",
+                            ),
+                            repository = sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"),
+                        ),
+                    )
+                }
+                "searchIssues" -> GitHubSearchIssuesResponseDto(items = emptyList())
+                "getUserEvents" -> emptyList<GitHubEventDto>()
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = repoDao,
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        assertTrue(repository.refreshAll().isSuccess)
+        assertEquals(Triple(true, 50, 1), capturedNotifArgs)
+        val stored = notificationDao.observeAll().first().associateBy { it.id }
+        assertTrue("fresh-p1" in stored)
+        assertTrue("older-p2" in stored)
+        assertTrue(stored["older-p2"]?.isSaved == true)
+    }
+
 }
 
 internal fun RepoEntity.toSummaryProjection(): RepoSummaryProjection = RepoSummaryProjection(

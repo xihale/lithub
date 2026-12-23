@@ -112,6 +112,7 @@ import com.lithub.android.core.network.GitHubGistFileContentDto
 import com.lithub.android.core.network.GitHubLinkHeaderParser
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
+import com.lithub.android.core.network.GitHubNotificationDto
 import com.lithub.android.core.network.GitHubReplaceTopicsRequestDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
@@ -1700,7 +1701,11 @@ class DefaultLitHubRepository private constructor(
 
             val notifsDeferred = async {
                 runCatchingLogged("Failed to fetch GitHub notifications") {
-                    apiService.getNotifications(all = true, perPage = 30)
+                    apiService.getNotifications(
+                        all = true,
+                        perPage = NOTIFICATIONS_PAGE_SIZE,
+                        page = 1,
+                    )
                 }
             }
 
@@ -1764,27 +1769,9 @@ class DefaultLitHubRepository private constructor(
                 async(Dispatchers.IO) {
                     val existingNotifs = notificationDao.getAllOnce()
                     val existingById = existingNotifs.associateBy { it.id }
-                    val entities = remoteNotifs.map { dto ->
-                        val prev = existingById[dto.id]
-                        NotificationEntity(
-                            id = dto.id,
-                            repoFullName = dto.repository.fullName,
-                            title = dto.subject.title,
-                            subjectType = dto.subject.type,
-                            subjectNumber = dto.subject.url?.substringAfterLast("/")?.toIntOrNull(),
-                            reason = mapNotificationReason(dto.reason).name,
-                            authorLogin = dto.repository.owner.login,
-                            updatedAtRelative = formatRelativeIsoTime(dto.updatedAt),
-                            isUnread = dto.unread,
-                            isSaved = prev?.isSaved ?: false,
-                            isDone = prev?.isDone ?: false,
-                            groupSection = notificationGroupSection(dto.updatedAt),
-                            subjectUrl = dto.subject.url,
-                            latestCommentUrl = dto.subject.latestCommentUrl,
-                        )
-                    }
-                    if (entities != existingNotifs) {
-                        notificationDao.replaceAll(entities)
+                    val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+                    if (entities.isNotEmpty()) {
+                        notificationDao.upsertAll(entities)
                     }
                 }
             } else {
@@ -4012,25 +3999,7 @@ class DefaultLitHubRepository private constructor(
         val existingById = withContext(Dispatchers.IO) {
             notificationDao.getAllOnce().associateBy { it.id }
         }
-        val entities = remoteUnread.map { dto ->
-            val prev = existingById[dto.id]
-            NotificationEntity(
-                id = dto.id,
-                repoFullName = dto.repository.fullName,
-                title = dto.subject.title,
-                subjectType = dto.subject.type,
-                subjectNumber = dto.subject.url?.substringAfterLast("/")?.toIntOrNull(),
-                reason = mapNotificationReason(dto.reason).name,
-                authorLogin = dto.repository.owner.login,
-                updatedAtRelative = formatRelativeIsoTime(dto.updatedAt),
-                isUnread = dto.unread,
-                isSaved = prev?.isSaved ?: false,
-                isDone = prev?.isDone ?: false,
-                groupSection = notificationGroupSection(dto.updatedAt),
-                subjectUrl = dto.subject.url,
-                latestCommentUrl = dto.subject.latestCommentUrl,
-            )
-        }
+        val entities = mapNotificationsToEntities(remoteUnread, existingById)
         if (entities.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 notificationDao.upsertAll(entities)
@@ -4039,6 +4008,70 @@ class DefaultLitHubRepository private constructor(
         remoteUnread.zip(entities) { dto, entity ->
             entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
         }
+    }
+
+    override suspend fun loadMoreNotifications(
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<NotificationItem>> = runCatching {
+        val safePage = page.coerceAtLeast(1)
+        val safePerPage = perPage.coerceIn(1, NOTIFICATIONS_PAGE_SIZE)
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (!hasToken) {
+            return@runCatching PagedResult(
+                items = emptyList(),
+                page = safePage,
+                hasNextPage = false,
+            )
+        }
+        val remoteNotifs = apiService.getNotifications(
+            all = true,
+            perPage = safePerPage,
+            page = safePage,
+        )
+        val existingById = withContext(Dispatchers.IO) {
+            notificationDao.getAllOnce().associateBy { it.id }
+        }
+        val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+        if (entities.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                notificationDao.upsertAll(entities)
+            }
+        }
+        val items = remoteNotifs.zip(entities) { dto, entity ->
+            entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
+        }
+        PagedResult(
+            items = items,
+            page = safePage,
+            hasNextPage = remoteNotifs.size >= safePerPage,
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to load notifications page %d", page)
+    }
+
+    private fun mapNotificationsToEntities(
+        remoteNotifs: List<GitHubNotificationDto>,
+        existingById: Map<String, NotificationEntity>,
+    ): List<NotificationEntity> = remoteNotifs.map { dto ->
+        val prev = existingById[dto.id]
+        NotificationEntity(
+            id = dto.id,
+            repoFullName = dto.repository.fullName,
+            title = dto.subject.title,
+            subjectType = dto.subject.type,
+            subjectNumber = dto.subject.url?.substringAfterLast("/")?.toIntOrNull(),
+            reason = mapNotificationReason(dto.reason).name,
+            authorLogin = dto.repository.owner.login,
+            updatedAtRelative = formatRelativeIsoTime(dto.updatedAt),
+            isUnread = dto.unread,
+            isSaved = prev?.isSaved ?: false,
+            isDone = prev?.isDone ?: false,
+            groupSection = notificationGroupSection(dto.updatedAt),
+            subjectUrl = dto.subject.url,
+            latestCommentUrl = dto.subject.latestCommentUrl,
+        )
     }
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
@@ -6243,6 +6276,7 @@ private fun RepoSummary.toCachedPermissions(): RepoPermissionsDto? {
 }
 
 private const val MAX_PR_CACHE_ENTRIES = 20
+private const val NOTIFICATIONS_PAGE_SIZE = 50
 private const val VIEWER_STAR_LISTS_CACHE_KEY = "viewer"
 private const val STAR_LISTS_DISK_TTL_MS = 24L * 60L * 60L * 1_000L
 private const val MAX_PERSISTED_REPO_NODE_IDS = 200

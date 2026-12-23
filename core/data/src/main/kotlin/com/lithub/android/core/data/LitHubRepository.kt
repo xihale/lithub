@@ -561,6 +561,12 @@ interface LitHubRepository {
     suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
         Result.failure(UnsupportedOperationException("Background notification sync not supported"))
 
+    suspend fun loadMoreNotifications(
+        page: Int,
+        perPage: Int = 50,
+    ): Result<PagedResult<NotificationItem>> =
+        Result.success(PagedResult(items = emptyList(), page = page.coerceAtLeast(1), hasNextPage = false))
+
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
 
     suspend fun getIssueTimeline(

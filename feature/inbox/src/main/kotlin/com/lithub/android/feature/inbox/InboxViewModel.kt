@@ -43,8 +43,31 @@ internal fun partitionFocusNotifications(
     return items.partition { it.reason.isHighSignalFocus }
 }
 
+/**
+ * Matches a notification against a user-entered local search query across title,
+ * repository full name, author login, and subject number (supporting `#123` or `123`).
+ * Every whitespace-separated token must match at least one field, case-insensitively.
+ */
+internal fun matchesInboxSearchQuery(
+    item: NotificationItem,
+    rawQuery: String,
+): Boolean {
+    val trimmed = rawQuery.trim()
+    if (trimmed.isEmpty()) return true
+    val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val subjectNumberText = item.subjectNumber?.toString()
+    return tokens.all { token ->
+        val numberToken = token.removePrefix("#")
+        item.title.contains(token, ignoreCase = true) ||
+            item.repoFullName.contains(token, ignoreCase = true) ||
+            item.authorLogin.contains(token, ignoreCase = true) ||
+            (subjectNumberText != null && numberToken.isNotEmpty() && subjectNumberText.contains(numberToken, ignoreCase = true))
+    }
+}
+
 enum class InboxFilter(val label: String) {
     ALL("All"),
+    UNREAD("Unread"),
     REVIEW("Review"),
     MENTIONS("Mentions"),
     ASSIGNED("Assigned"),
@@ -75,6 +98,7 @@ data class InboxUiState(
     val selectedFilter: InboxFilter = InboxFilter.ALL,
     val selectedRepo: String? = null,
     val selectedReason: NotificationReason? = null,
+    val searchQuery: String = "",
     val availableRepos: ImmutableList<String> = persistentListOf(),
     val newNotifications: ImmutableList<NotificationItem> = persistentListOf(),
     val earlierNotifications: ImmutableList<NotificationItem> = persistentListOf(),
@@ -89,6 +113,10 @@ data class InboxUiState(
     val isBatchActionInProgress: Boolean = false,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasMorePages: Boolean = true,
+    val loadMoreError: String? = null,
+    val hasLoadedAdditionalPage: Boolean = false,
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
 ) {
@@ -103,12 +131,27 @@ data class InboxUiState(
 
     val hasSecondaryFilters: Boolean
         get() = selectedRepo != null || selectedReason != null
+
+    val hasSearchQuery: Boolean
+        get() = searchQuery.isNotBlank()
+
+    val hasActiveFilters: Boolean
+        get() = selectedFilter != InboxFilter.ALL || hasSecondaryFilters || hasSearchQuery
 }
 
 private data class InboxFilterState(
     val filter: InboxFilter = InboxFilter.ALL,
     val selectedRepo: String? = null,
     val selectedReason: NotificationReason? = null,
+    val searchQuery: String = "",
+)
+
+private data class InboxPaginationState(
+    val currentPage: Int = 1,
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = true,
+    val loadMoreError: String? = null,
+    val hasLoadedAdditionalPage: Boolean = false,
 )
 
 private data class InboxPendingState(
@@ -152,9 +195,11 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private val pendingState = MutableStateFlow(InboxPendingState())
     private val selectionState = MutableStateFlow(InboxSelectionState())
     private val statusState = MutableStateFlow(InboxStatusState())
+    private val paginationState = MutableStateFlow(InboxPaginationState())
 
     private var nextBatchId: Long = 1L
     private var pendingCommitJob: Job? = null
+    private var loadMoreJob: Job? = null
     private var pendingDeadlineMs: Long = 0L
     private var isScreenActive: Boolean = true
 
@@ -166,8 +211,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
         filterState,
         pendingState,
         selectionState,
-        statusState,
-    ) { allItems, filters, pending, selection, status ->
+        combine(statusState, paginationState, ::Pair),
+    ) { allItems, filters, pending, selection, (status, pagination) ->
         latestItemsById = allItems.associateBy { it.id }
 
         val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
@@ -177,6 +222,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         val baseFiltered = when (filters.filter) {
             InboxFilter.ALL -> activeItems
+            InboxFilter.UNREAD -> activeItems.filter { it.isUnread }
             InboxFilter.REVIEW -> activeItems.filter {
                 it.reason == NotificationReason.REVIEW_REQUESTED
             }
@@ -206,7 +252,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
         val filtered = baseFiltered.filter { item ->
             val matchesRepo = filters.selectedRepo == null || item.repoFullName == filters.selectedRepo
             val matchesReason = filters.selectedReason == null || item.reason == filters.selectedReason
-            matchesRepo && matchesReason
+            val matchesSearch = matchesInboxSearchQuery(item, filters.searchQuery)
+            matchesRepo && matchesReason && matchesSearch
         }
 
         val (newItems, earlierItems) = filtered.partition { it.isUnread }
@@ -219,6 +266,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             selectedFilter = filters.filter,
             selectedRepo = filters.selectedRepo,
             selectedReason = filters.selectedReason,
+            searchQuery = filters.searchQuery,
             availableRepos = availableRepos.toImmutableList(),
             newNotifications = newItems.toImmutableList(),
             earlierNotifications = earlierItems.toImmutableList(),
@@ -233,6 +281,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
             isBatchActionInProgress = selection.isBatchActionInProgress,
             isLoading = status.isRefreshing && visibleAll.isEmpty() && status.errorMessage == null,
             isRefreshing = status.isRefreshing,
+            isLoadingMore = pagination.isLoadingMore,
+            hasMorePages = pagination.hasMore,
+            loadMoreError = pagination.loadMoreError,
+            hasLoadedAdditionalPage = pagination.hasLoadedAdditionalPage,
             errorMessage = status.errorMessage,
             snackbarMessage = status.snackbarMessage,
         )
@@ -248,10 +300,14 @@ class InboxViewModel @VisibleForTesting internal constructor(
     fun refresh() {
         if (statusState.value.isRefreshing) return
         commitPendingBatch()
+        loadMoreJob?.cancel()
+        loadMoreJob = null
         scope.launch {
             statusState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            paginationState.update { it.copy(isLoadingMore = false) }
             repository.refreshAll()
                 .onSuccess {
+                    paginationState.value = InboxPaginationState()
                     statusState.update { it.copy(isRefreshing = false, errorMessage = null) }
                 }
                 .onFailure { error ->
@@ -264,6 +320,55 @@ class InboxViewModel @VisibleForTesting internal constructor(
                     }
                 }
         }
+    }
+
+    fun loadMoreNotifications() {
+        loadMoreNotificationsInternal(forceRetry = false)
+    }
+
+    fun retryLoadMore() {
+        loadMoreNotificationsInternal(forceRetry = true)
+    }
+
+    private fun loadMoreNotificationsInternal(forceRetry: Boolean) {
+        if (statusState.value.isRefreshing) return
+        val current = paginationState.value
+        if (current.isLoadingMore || !current.hasMore) return
+        if (!forceRetry && current.loadMoreError != null) return
+
+        val nextPage = current.currentPage + 1
+        loadMoreJob?.cancel()
+        loadMoreJob = scope.launch {
+            paginationState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+            repository.loadMoreNotifications(page = nextPage, perPage = DEFAULT_PAGE_SIZE)
+                .onSuccess { paged ->
+                    paginationState.update { state ->
+                        state.copy(
+                            currentPage = if (paged.items.isNotEmpty()) paged.page else state.currentPage,
+                            isLoadingMore = false,
+                            hasMore = paged.hasNextPage,
+                            loadMoreError = null,
+                            hasLoadedAdditionalPage = true,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    paginationState.update { state ->
+                        state.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.format(error),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        filterState.update { it.copy(searchQuery = query) }
+    }
+
+    fun clearSearchQuery() {
+        filterState.update { it.copy(searchQuery = "") }
     }
 
     fun selectFilter(filter: InboxFilter) {
@@ -664,6 +769,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
     override fun onCleared() {
         pendingCommitJob?.cancel()
         pendingCommitJob = null
+        loadMoreJob?.cancel()
+        loadMoreJob = null
         if (pendingState.value.hiddenIds.isNotEmpty() || pendingState.value.pendingBatch != null) {
             pendingState.value = InboxPendingState()
         }
@@ -676,5 +783,6 @@ class InboxViewModel @VisibleForTesting internal constructor(
     companion object {
         internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
         internal const val MIN_EXTENSION_WINDOW_MS = 1_500L
+        internal const val DEFAULT_PAGE_SIZE = 50
     }
 }
