@@ -83,10 +83,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -111,6 +109,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -1339,7 +1338,7 @@ private fun UnifiedCodeRun(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -1399,7 +1398,7 @@ private fun UnifiedCodeRun(
                             }
                         },
                         onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptics.confirm()
                             val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                             val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
                             val label = when {
@@ -1541,7 +1540,7 @@ private fun SplitHalfCell(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val bg = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         line?.type == DiffLineType.ADD -> extended.diffAddBackground
@@ -1565,7 +1564,7 @@ private fun SplitHalfCell(
                 },
                 onLongClick = {
                     if (line != null) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.confirm()
                         val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                         val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
                         val label = when {

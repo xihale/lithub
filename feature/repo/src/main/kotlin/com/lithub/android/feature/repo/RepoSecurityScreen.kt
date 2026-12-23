@@ -56,6 +56,7 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -223,6 +224,7 @@ fun RepoSecuritySheet(
     val severityCounts = remember(uiState.alerts) {
         uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
     }
+    val haptics = rememberLitHubHaptics()
 
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -299,7 +301,10 @@ fun RepoSecuritySheet(
                     SecuritySeverityFilterChip(
                         label = "All (${uiState.alerts.size})",
                         selected = uiState.selectedSeverity == null,
-                        onClick = { viewModel.selectSeverity(null) },
+                        onClick = {
+                            haptics.segmentTick()
+                            viewModel.selectSeverity(null)
+                        },
                     )
                     listOf("critical", "high", "medium", "low").forEach { key ->
                         val count = severityCounts[key] ?: 0
@@ -307,7 +312,10 @@ fun RepoSecuritySheet(
                             SecuritySeverityFilterChip(
                                 label = "${key.replaceFirstChar { it.uppercase() }} ($count)",
                                 selected = uiState.selectedSeverity == key,
-                                onClick = { viewModel.selectSeverity(key) },
+                                onClick = {
+                                    haptics.segmentTick()
+                                    viewModel.selectSeverity(key)
+                                },
                             )
                         }
                     }

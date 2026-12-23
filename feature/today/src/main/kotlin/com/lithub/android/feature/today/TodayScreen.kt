@@ -107,6 +107,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.TrackedFilter
@@ -130,6 +131,7 @@ fun TodayScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val followingFeedState by viewModel.followingFeedState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
+    val haptics = rememberLitHubHaptics()
     var otherPrsExpanded by rememberSaveable { mutableStateOf(false) }
     var followingExpanded by rememberSaveable { mutableStateOf(false) }
     val collapseFollowing = zenMode.isFocusFilteringActive || zenMode.isHideSocialMetricsActive
@@ -500,7 +502,10 @@ fun TodayScreen(
                         ) { filter ->
                             val selected = filter == uiState.trackedFilter
                             Surface(
-                                onClick = { viewModel.selectTrackedFilter(filter) },
+                                onClick = {
+                                    haptics.segmentTick()
+                                    viewModel.selectTrackedFilter(filter)
+                                },
                                 shape = RoundedCornerShape(0.dp),
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -544,7 +549,10 @@ fun TodayScreen(
                             ) { kind ->
                                 val selected = kind == uiState.trackedKind
                                 Surface(
-                                    onClick = { viewModel.selectTrackedKind(kind) },
+                                    onClick = {
+                                        haptics.segmentTick()
+                                        viewModel.selectTrackedKind(kind)
+                                    },
                                     shape = RoundedCornerShape(0.dp),
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.secondaryContainer
@@ -693,8 +701,11 @@ fun TodayScreen(
                                 }
                             }
                         }
-                        val onTogglePin = remember(item, viewModel) {
-                            { viewModel.togglePinTrackedItem(item) }
+                        val onTogglePin = remember(item, viewModel, haptics) {
+                            {
+                                if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
+                                viewModel.togglePinTrackedItem(item)
+                            }
                         }
                         Column(
                             modifier = Modifier
@@ -2262,9 +2273,13 @@ private fun CreateRepoSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val sheetHaptics = rememberLitHubHaptics()
                     Switch(
                         checked = isPrivate,
-                        onCheckedChange = onPrivateChange,
+                        onCheckedChange = { checked ->
+                            if (checked) sheetHaptics.toggleOn() else sheetHaptics.toggleOff()
+                            onPrivateChange(checked)
+                        },
                         enabled = !isCreating,
                     )
                 }
@@ -2286,9 +2301,13 @@ private fun CreateRepoSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val autoInitHaptics = rememberLitHubHaptics()
                     Switch(
                         checked = autoInit,
-                        onCheckedChange = onAutoInitChange,
+                        onCheckedChange = { checked ->
+                            if (checked) autoInitHaptics.toggleOn() else autoInitHaptics.toggleOff()
+                            onAutoInitChange(checked)
+                        },
                         enabled = !isCreating,
                     )
                 }
@@ -2305,8 +2324,12 @@ private fun CreateRepoSheetContent(
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
+                    val submitHaptics = rememberLitHubHaptics()
                     Button(
-                        onClick = onSubmit,
+                        onClick = {
+                            submitHaptics.confirm()
+                            onSubmit()
+                        },
                         enabled = !isCreating && name.isNotBlank(),
                         shape = RoundedCornerShape(0.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -2397,6 +2420,7 @@ private fun FollowingFeedFilterSheetContent(
                 }
             },
         ) { innerPadding ->
+            val filterHaptics = rememberLitHubHaptics()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2412,7 +2436,11 @@ private fun FollowingFeedFilterSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(0.dp))
-                        .clickable { onToggleHideStarForkNoise(!preferences.hideStarForkNoise) }
+                        .clickable {
+                            val next = !preferences.hideStarForkNoise
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleHideStarForkNoise(next)
+                        }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2430,7 +2458,10 @@ private fun FollowingFeedFilterSheetContent(
                     }
                     Switch(
                         checked = preferences.hideStarForkNoise,
-                        onCheckedChange = onToggleHideStarForkNoise,
+                        onCheckedChange = { checked ->
+                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleHideStarForkNoise(checked)
+                        },
                     )
                 }
 
@@ -2439,7 +2470,11 @@ private fun FollowingFeedFilterSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(0.dp))
-                        .clickable { onToggleCollapseRepeated(!preferences.collapseRepeatedEvents) }
+                        .clickable {
+                            val next = !preferences.collapseRepeatedEvents
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleCollapseRepeated(next)
+                        }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2457,7 +2492,10 @@ private fun FollowingFeedFilterSheetContent(
                     }
                     Switch(
                         checked = preferences.collapseRepeatedEvents,
-                        onCheckedChange = onToggleCollapseRepeated,
+                        onCheckedChange = { checked ->
+                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleCollapseRepeated(checked)
+                        },
                     )
                 }
 
@@ -2472,7 +2510,10 @@ private fun FollowingFeedFilterSheetContent(
                     MuteEntryKind.entries.forEach { kind ->
                         val selected = selectedKind == kind
                         Surface(
-                            onClick = { selectedKind = kind },
+                            onClick = {
+                                filterHaptics.segmentTick()
+                                selectedKind = kind
+                            },
                             shape = RoundedCornerShape(0.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {

@@ -591,10 +591,11 @@ private fun AppLockOverlayHost(
     onUnlocked: () -> Unit,
 ) {
     val isAppLocked by isAppLockedFlow.collectAsStateWithLifecycle()
+    val reducedMotion = LitHubTheme.reducedMotion
     AnimatedVisibility(
         visible = isAppLocked,
-        enter = LitHubMotion.overlayEnter(),
-        exit = LitHubMotion.overlayExit(),
+        enter = LitHubMotion.overlayEnter(reducedMotion = reducedMotion),
+        exit = LitHubMotion.overlayExit(reducedMotion = reducedMotion),
     ) {
         AppLockOverlay(
             activity = activity,
@@ -678,7 +679,7 @@ private fun LitHubApp(
                     sizeTransform = null,
                 )
             } else {
-                LitHubMotion.skeletonToContentTransform()
+                LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
             }
         },
         label = "root-screen-transition",
@@ -1187,10 +1188,11 @@ private fun LitHubAppShell(
                 }
             },
             bottomBar = {
+            val bottomBarReducedMotion = LitHubTheme.reducedMotion
             AnimatedVisibility(
                 visible = showBottomBar,
-                enter = LitHubMotion.bottomBarEnter(),
-                exit = LitHubMotion.bottomBarExit(),
+                enter = LitHubMotion.bottomBarEnter(reducedMotion = bottomBarReducedMotion),
+                exit = LitHubMotion.bottomBarExit(reducedMotion = bottomBarReducedMotion),
             ) {
                 Surface(
                     color = extended.cardSurface,
@@ -1347,11 +1349,17 @@ private fun LitHubAppShell(
                 ),
                 transitionSpec = {
                     navTransitionKindHolder.kind = NavTransitionKind.PUSH
-                    LitHubMotion.screenPushTransform(fromTabsHost = initialState.isTabsHost())
+                    LitHubMotion.screenPushTransform(
+                        fromTabsHost = initialState.isTabsHost(),
+                        reducedMotion = reducedMotion,
+                    )
                 },
                 popTransitionSpec = {
                     navTransitionKindHolder.kind = NavTransitionKind.POP
-                    LitHubMotion.screenPopTransform(toTabsHost = targetState.isTabsHost())
+                    LitHubMotion.screenPopTransform(
+                        toTabsHost = targetState.isTabsHost(),
+                        reducedMotion = reducedMotion,
+                    )
                 },
                 predictivePopTransitionSpec = { swipeEdge ->
                     navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP

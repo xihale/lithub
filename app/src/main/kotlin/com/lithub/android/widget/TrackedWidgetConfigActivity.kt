@@ -81,6 +81,10 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = false)
             val themeContrast by userPreferencesDataStore.themeContrast
                 .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
+            val reducedMotionEnabled by userPreferencesDataStore.reducedMotionEnabled
+                .collectAsStateWithLifecycle(initialValue = false)
+            val hapticFeedbackEnabled by userPreferencesDataStore.hapticFeedbackEnabled
+                .collectAsStateWithLifecycle(initialValue = true)
 
             var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
             var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
@@ -119,6 +123,8 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
                 dynamicColor = dynamicColor,
                 pureBlackDarkMode = pureBlackDarkMode,
                 themeContrast = ThemeContrast.fromStorageValue(themeContrast),
+                reducedMotion = reducedMotionEnabled,
+                hapticFeedbackEnabled = hapticFeedbackEnabled,
             ) {
                 TrackedWidgetConfigScreen(
                     selectedFilter = selectedFilter,

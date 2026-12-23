@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 
 private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
@@ -53,11 +54,16 @@ private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
 /**
  * Shares a single [rememberInfiniteTransition] across all descendant [LitHubShimmerBox]es
  * so an entire skeleton screen runs on ONE animation clock with zero recomposition.
+ * When [LocalReducedMotion] is active, skips the infinite transition so placeholders stay static.
  */
 @Composable
 fun LitHubShimmerGroup(
     content: @Composable () -> Unit,
 ) {
+    if (LocalReducedMotion.current) {
+        CompositionLocalProvider(LocalShimmerProgress provides null, content = content)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "lithubShimmerGroup")
     val progressState = transition.animateFloat(
         initialValue = 0f,
@@ -74,6 +80,7 @@ fun LitHubShimmerGroup(
 /**
  * Calm, tonal shimmer placeholder box. Reads animation state strictly in the draw phase
  * via [drawWithCache] with zero composition-phase reads and zero per-frame Brush allocations.
+ * Renders a static [baseColor] fill without an infinite transition when [LocalReducedMotion] is active.
  */
 @Composable
 fun LitHubShimmerBox(
@@ -82,6 +89,21 @@ fun LitHubShimmerBox(
 ) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
+    val reducedMotion = LocalReducedMotion.current
+
+    if (reducedMotion) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .drawWithCache {
+                    onDrawBehind {
+                        drawRect(color = baseColor)
+                    }
+                },
+        )
+        return
+    }
+
     val highlightColor = extended.shimmerHighlight
 
     val progressState: State<Float> = LocalShimmerProgress.current ?: run {

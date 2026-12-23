@@ -75,11 +75,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +106,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -206,6 +205,7 @@ fun RepoOverviewScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val haptics = rememberLitHubHaptics()
 
     var pendingDownloadConflict by remember { mutableStateOf<PendingDownloadConflict?>(null) }
 
@@ -471,6 +471,7 @@ fun RepoOverviewScreen(
                                     onClick = {
                                         showOverflowMenu = false
                                         viewModel.togglePinned { isPinned ->
+                                            if (isPinned) haptics.toggleOn() else haptics.toggleOff()
                                             coroutineScope.launch {
                                                 snackbarHostState.showSnackbar(
                                                     if (isPinned) "Pinned ${repo.fullName} to Today"
@@ -1263,6 +1264,7 @@ fun RepoOverviewScreen(
                     }
                 },
                 onSave = {
+                    haptics.confirm()
                     viewModel.saveStarLists { result ->
                         coroutineScope.launch {
                             result.onSuccess { count ->
@@ -1279,6 +1281,7 @@ fun RepoOverviewScreen(
                     }
                 },
                 onUnstar = {
+                    haptics.toggleOff()
                     viewModel.unstarRepo { result ->
                         coroutineScope.launch {
                             result.onSuccess {
@@ -1330,6 +1333,7 @@ fun RepoOverviewScreen(
                 repoFullName = repo.fullName,
                 currentState = uiState.watchState,
                 onSelectState = { selectedState ->
+                    haptics.segmentTick()
                     viewModel.setWatchState(selectedState) { result ->
                         coroutineScope.launch {
                             result.onSuccess { confirmed ->
@@ -1357,6 +1361,7 @@ fun RepoOverviewScreen(
                 canManageBranches = uiState.canManageActions,
                 onSelectTab = viewModel::selectBranchSheetTab,
                 onSelectRef = { ref ->
+                    haptics.segmentTick()
                     viewModel.selectBranch(ref)
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar("Switched to $ref")
@@ -1772,6 +1777,7 @@ private fun RepoHeroCard(
         }
 
         // Full-width flat 48.dp action strip: Star | Watch | Fork
+        val heroHaptics = rememberLitHubHaptics()
         val starContent by animateColorAsState(
             targetValue = if (repo.isStarred) extended.amber else MaterialTheme.colorScheme.onSurface,
             animationSpec = LitHubMotion.ColorSpec,
@@ -1809,6 +1815,7 @@ private fun RepoHeroCard(
                     scaleY = starScale
                 },
                 onClick = {
+                    if (repo.isStarred) heroHaptics.toggleOff() else heroHaptics.toggleOn()
                     starPulsing = true
                     onToggleStar()
                 },
@@ -1874,14 +1881,14 @@ private fun RepoActionSegment(
     onLongClickLabel: String? = null,
     iconModifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val clickModifier = if (onLongClick != null) {
         Modifier.combinedClickable(
             enabled = enabled,
             onClick = onClick,
             onLongClickLabel = onLongClickLabel,
             onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptics.confirm()
                 onLongClick()
             },
         )

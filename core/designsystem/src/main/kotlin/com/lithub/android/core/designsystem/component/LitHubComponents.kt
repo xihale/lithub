@@ -53,8 +53,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -71,6 +73,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -114,7 +117,7 @@ private data class PressScaleElement(
 private class PressScaleNode(
     private var interactionSource: InteractionSource,
     private var pressedScale: Float,
-) : Modifier.Node(), LayoutModifierNode {
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
     private val scale = Animatable(1f)
     private var collectJob: Job? = null
 
@@ -144,6 +147,12 @@ private class PressScaleNode(
                 scale.snapTo(1f)
             }
             interactionSource.interactions.collect { interaction ->
+                if (currentValueOf(LocalReducedMotion)) {
+                    if (scale.value != 1f) {
+                        scale.snapTo(1f)
+                    }
+                    return@collect
+                }
                 when (interaction) {
                     is PressInteraction.Press -> {
                         launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
@@ -161,9 +170,10 @@ private class PressScaleNode(
         constraints: Constraints,
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
+        val reducedMotion = currentValueOf(LocalReducedMotion)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
-                val currentScale = scale.value
+                val currentScale = if (reducedMotion) 1f else scale.value
                 scaleX = currentScale
                 scaleY = currentScale
             }

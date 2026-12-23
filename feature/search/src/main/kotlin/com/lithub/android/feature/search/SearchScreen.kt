@@ -81,12 +81,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -118,6 +116,7 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -192,7 +191,8 @@ fun SearchCodeScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val searchFocusRequester = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
+    val reducedMotion = LitHubTheme.reducedMotion
     val motionScheme = MaterialTheme.motionScheme
     var isSearchFocused by remember { mutableStateOf(false) }
     var showTopicPickerSheet by remember { mutableStateOf(false) }
@@ -382,15 +382,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = (isSearchFocused || isStandaloneSearch) && liveSuggestions.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     SearchSuggestionsStrip(
                         suggestions = liveSuggestions,
                         onSelectSuggestion = { suggestion ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.applySuggestion(suggestion)
                         },
                     )
@@ -399,15 +399,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = isSearchMode,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(6.dp))
                     ScopeFilterRow(
                         activeScope = uiState.activeScope,
                         onSelectScope = { scope ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.selectScope(scope)
                         },
                     )
@@ -416,15 +416,15 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = isSearchMode && parsedQuery.qualifiers.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     ParsedQualifiersStrip(
                         qualifiers = parsedQuery.qualifiers,
                         onRemoveQualifier = { qualifier ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.segmentTick()
                             viewModel.removeQualifier(qualifier)
                         },
                     )
@@ -434,8 +434,8 @@ fun SearchCodeScreen(
             AnimatedVisibility(
                 visible = isSearchMode &&
                     (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -459,8 +459,8 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.REPOSITORIES,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -474,8 +474,8 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.USERS,
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -490,8 +490,8 @@ fun SearchCodeScreen(
             AnimatedVisibility(
                 visible = uiState.query.isNotBlank() &&
                     (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
-                enter = LitHubMotion.expandEnter(),
-                exit = LitHubMotion.collapseExit(),
+                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -525,7 +525,7 @@ fun SearchCodeScreen(
                     onRemoveHistory = viewModel::deleteSearchHistory,
                     onClearHistory = viewModel::clearSearchHistory,
                     onSelectQualifier = { qualifier ->
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.segmentTick()
                         viewModel.onQueryChange(qualifier)
                     },
                     modifier = Modifier
@@ -558,11 +558,11 @@ fun SearchCodeScreen(
                             isTrendingLoading = uiState.isTrendingLoading,
                             trendingError = uiState.trendingError,
                             onSelectTopic = { topic ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.segmentTick()
                                 viewModel.selectExploreTopic(topic)
                             },
                             onSelectTrendingSort = { sort ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.segmentTick()
                                 viewModel.selectTrendingSort(sort)
                             },
                             onOpenAllTopics = { showTopicPickerSheet = true },
@@ -658,13 +658,13 @@ fun SearchCodeScreen(
                 errorMessage = uiState.topicsError,
                 onSearchQueryChange = viewModel::onTopicSearchQueryChange,
                 onSelectTopic = { topic ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.segmentTick()
                     viewModel.selectExploreTopic(topic)
                     viewModel.onTopicSearchQueryChange("")
                     showTopicPickerSheet = false
                 },
                 onSelectCustomSlug = { slug ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.segmentTick()
                     viewModel.selectCustomTopicSlug(slug)
                     viewModel.onTopicSearchQueryChange("")
                     showTopicPickerSheet = false

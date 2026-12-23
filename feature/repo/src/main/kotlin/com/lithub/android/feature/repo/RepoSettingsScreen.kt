@@ -67,6 +67,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -1111,13 +1112,18 @@ private fun RepoSettingsToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val haptics = rememberLitHubHaptics()
+    val handleCheckedChange: (Boolean) -> Unit = { next ->
+        if (next) haptics.toggleOn() else haptics.toggleOff()
+        onCheckedChange(next)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .alpha(if (enabled) 1f else 0.55f)
             .clickable(enabled = enabled, role = Role.Switch) {
-                onCheckedChange(!checked)
+                handleCheckedChange(!checked)
             }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1150,7 +1156,7 @@ private fun RepoSettingsToggleRow(
         } else {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = handleCheckedChange,
                 enabled = enabled,
             )
         }
