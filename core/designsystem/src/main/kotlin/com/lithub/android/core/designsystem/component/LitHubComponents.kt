@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,6 +39,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,12 +52,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -73,8 +80,12 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val StatusPillShape = RectangleShape
+
+/** Minimum interactive touch target size required by DESIGN.md §4.2. */
+val LitHubMinTouchTargetSize: Dp = 48.dp
 
 enum class LitHubStatusTone {
     OPEN,
@@ -169,6 +180,161 @@ private class PressScaleNode(
             }
         }
     }
+}
+
+/**
+ * Enforces a minimum interactive touch target (default 48×48dp per DESIGN.md §4.2)
+ * using a lightweight [ModifierNodeElement] without deprecated `composed {}` wrappers.
+ *
+ * Applies minimum constraints so downstream clickable/semantics nodes measure at least
+ * [minWidth] × [minHeight], and centers smaller children inside the expanded touch bounds.
+ */
+fun Modifier.litHubMinTouchTarget(
+    minWidth: Dp = LitHubMinTouchTargetSize,
+    minHeight: Dp = LitHubMinTouchTargetSize,
+): Modifier = this then LitHubMinTouchTargetElement(minWidth, minHeight)
+
+private data class LitHubMinTouchTargetElement(
+    val minWidth: Dp,
+    val minHeight: Dp,
+) : ModifierNodeElement<LitHubMinTouchTargetNode>() {
+    override fun create(): LitHubMinTouchTargetNode =
+        LitHubMinTouchTargetNode(minWidth, minHeight)
+
+    override fun update(node: LitHubMinTouchTargetNode) {
+        node.minWidth = minWidth
+        node.minHeight = minHeight
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "litHubMinTouchTarget"
+        properties["minWidth"] = minWidth
+        properties["minHeight"] = minHeight
+    }
+}
+
+private class LitHubMinTouchTargetNode(
+    var minWidth: Dp,
+    var minHeight: Dp,
+) : Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val targetMinWidth = minWidth.roundToPx()
+        val targetMinHeight = minHeight.roundToPx()
+        val wrappedConstraints = Constraints(
+            minWidth = targetMinWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
+            maxWidth = constraints.maxWidth,
+            minHeight = targetMinHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
+            maxHeight = constraints.maxHeight,
+        )
+        val placeable = measurable.measure(wrappedConstraints)
+        val width = maxOf(placeable.width, targetMinWidth.coerceAtMost(constraints.maxWidth))
+        val height = maxOf(placeable.height, targetMinHeight.coerceAtMost(constraints.maxHeight))
+        return layout(width, height) {
+            val x = ((width - placeable.width) / 2f).roundToInt()
+            val y = ((height - placeable.height) / 2f).roundToInt()
+            placeable.placeRelative(x, y)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = maxOf(measurable.minIntrinsicWidth(height), minWidth.roundToPx())
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = maxOf(measurable.maxIntrinsicWidth(height), minWidth.roundToPx())
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = maxOf(measurable.minIntrinsicHeight(width), minHeight.roundToPx())
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = maxOf(measurable.maxIntrinsicHeight(width), minHeight.roundToPx())
+}
+
+/**
+ * Compact icon action button rendering a configurable visual icon (such as 13dp or 18dp)
+ * centered inside a guaranteed 48×48dp touch target with [Role.Button] semantics.
+ */
+@Composable
+fun LitHubIconActionButton(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    iconSize: Dp = 18.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    disabledTint: Color = tint.copy(alpha = 0.38f),
+    onClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .litHubMinTouchTarget()
+            .clip(LitHubControlShape)
+            .clickable(
+                interactionSource = resolvedInteractionSource,
+                indication = ripple(bounded = true),
+                enabled = enabled,
+                onClickLabel = onClickLabel,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = if (enabled) tint else disabledTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Compact inline interactive container for text tabs, text buttons, and filter pills.
+ * Enforces a minimum 48×48dp touch target without inflating inner visual pill or label height.
+ */
+@Composable
+fun LitHubInlineAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    shape: Shape = LitHubControlShape,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentAlignment: Alignment = Alignment.Center,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .litHubMinTouchTarget()
+            .clip(shape)
+            .clickable(
+                interactionSource = resolvedInteractionSource,
+                indication = ripple(bounded = true),
+                enabled = enabled,
+                onClickLabel = onClickLabel,
+                role = role,
+                onClick = onClick,
+            )
+            .padding(contentPadding),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
 }
 
 @Composable

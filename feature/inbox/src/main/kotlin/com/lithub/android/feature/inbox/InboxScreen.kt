@@ -99,6 +99,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
@@ -1513,7 +1514,7 @@ private fun SwipeableNotificationRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NotificationRowContent(
+internal fun NotificationRowContent(
     item: NotificationItem,
     isMinimalistUi: Boolean = false,
     isSelectionMode: Boolean,
@@ -1683,40 +1684,32 @@ private fun NotificationRowContent(
             if (!isSelectionMode) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    IconButton(
+                    LitHubIconActionButton(
+                        imageVector = if (item.isSaved) InboxBookmarkFilledIcon else InboxBookmarkOutlineIcon,
+                        contentDescription = if (item.isSaved) {
+                            "Remove local save"
+                        } else {
+                            "Save on this device"
+                        },
                         onClick = onToggleSaved,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (item.isSaved) InboxBookmarkFilledIcon else InboxBookmarkOutlineIcon,
-                            contentDescription = if (item.isSaved) {
-                                "Remove local save"
-                            } else {
-                                "Save on this device"
-                            },
-                            tint = if (item.isSaved) {
-                                extended.amber
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            },
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        iconSize = 18.dp,
+                        tint = if (item.isSaved) {
+                            extended.amber
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        },
+                    )
 
                     Box {
-                        IconButton(
+                        LitHubIconActionButton(
+                            imageVector = LitHubIcons.MoreVert,
+                            contentDescription = "More notification actions",
                             onClick = { menuExpanded = true },
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.MoreVert,
-                                contentDescription = "More notification actions",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            iconSize = 18.dp,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         LitHubDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },

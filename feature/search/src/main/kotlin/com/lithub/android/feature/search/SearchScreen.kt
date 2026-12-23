@@ -88,6 +88,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -109,6 +110,8 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconActionButton
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
@@ -903,7 +906,7 @@ private fun SearchSuggestionsStrip(
 }
 
 @Composable
-private fun ParsedQualifiersStrip(
+internal fun ParsedQualifiersStrip(
     qualifiers: List<ParsedSearchQualifier>,
     onRemoveQualifier: (ParsedSearchQualifier) -> Unit,
     modifier: Modifier = Modifier,
@@ -919,52 +922,52 @@ private fun ParsedQualifiersStrip(
             key = { "${it.startIndex}:${it.canonicalToken}" },
             contentType = { "parsed_qualifier" },
         ) { qualifier ->
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier.height(30.dp),
+            Box(
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Row(
-                    modifier = Modifier.padding(start = 10.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .height(30.dp),
                 ) {
-                    if (qualifier.key == "language") {
-                        LitHubLanguageDot(language = qualifier.value, size = 7.dp)
-                        Spacer(modifier = Modifier.width(2.dp))
-                    }
-                    Text(
-                        text = "${if (qualifier.negated) "-" else ""}${qualifier.key}:",
-                        style = LitHubMonoMetaTextStyle.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        ),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = qualifier.value,
-                        style = LitHubMonoMetaTextStyle.copy(
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        maxLines = 1,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .clickable { onRemoveQualifier(qualifier) },
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Remove ${qualifier.canonicalToken}",
-                            modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                        if (qualifier.key == "language") {
+                            LitHubLanguageDot(language = qualifier.value, size = 7.dp)
+                            Spacer(modifier = Modifier.width(2.dp))
+                        }
+                        Text(
+                            text = "${if (qualifier.negated) "-" else ""}${qualifier.key}:",
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            ),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = qualifier.value,
+                            style = LitHubMonoMetaTextStyle.copy(
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            maxLines = 1,
                         )
                     }
                 }
+                LitHubIconActionButton(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = "Remove ${qualifier.canonicalToken}",
+                    onClick = { onRemoveQualifier(qualifier) },
+                    iconSize = 13.dp,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
             }
         }
     }
@@ -1118,7 +1121,7 @@ private fun ScopeFilterRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FilterOptionPill(
+internal fun FilterOptionPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1154,33 +1157,38 @@ private fun FilterOptionPill(
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "filterPillBorder",
     )
-    Surface(
+    LitHubInlineAction(
         onClick = onClick,
-        shape = CircleShape,
-        color = bg,
-        modifier = modifier.height(34.dp),
+        modifier = modifier,
+        role = Role.Button,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Surface(
+            shape = CircleShape,
+            color = bg,
+            modifier = Modifier.height(34.dp),
         ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = fg,
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = fg,
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 1,
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = fg,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -1729,7 +1737,7 @@ private fun ExploreTopicCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExploreTopicPickerSheet(
+internal fun ExploreTopicPickerSheet(
     selectedTopic: ExploreTopic?,
     searchQuery: String,
     topics: ImmutableList<ExploreTopic>,
@@ -1832,14 +1840,17 @@ private fun ExploreTopicPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .height(44.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(0.dp),
                     color = extended.surfaceInset,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(
+                                start = 12.dp,
+                                end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1874,13 +1885,11 @@ private fun ExploreTopicPickerSheet(
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
-                            Icon(
+                            LitHubIconActionButton(
                                 imageVector = LitHubIcons.Close,
                                 contentDescription = "Clear topic search",
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSearchQueryChange("") },
+                                onClick = { onSearchQueryChange("") },
+                                iconSize = 18.dp,
                                 tint = extended.textTertiary,
                             )
                         }

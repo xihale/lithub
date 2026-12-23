@@ -111,6 +111,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -964,7 +965,7 @@ internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when 
 }
 
 @Composable
-private fun PrDetailTopBar(
+internal fun PrDetailTopBar(
     repoFullName: String,
     prNumber: Int,
     effectiveState: PrState,
@@ -1053,21 +1054,17 @@ private fun PrDetailTopBar(
                 }
             }
 
-            IconButton(
+            LitHubIconActionButton(
+                imageVector = LitHubIcons.PushPin,
+                contentDescription = if (isTracked) "Untrack pull request" else "Track pull request",
                 onClick = onToggleTracked,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.PushPin,
-                    contentDescription = if (isTracked) "Untrack pull request" else "Track pull request",
-                    tint = if (isTracked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+                iconSize = 18.dp,
+                tint = if (isTracked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
 
             Box {
                 IconButton(onClick = { menuExpanded = true }) {

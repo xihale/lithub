@@ -71,6 +71,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -487,7 +488,7 @@ fun ProfileScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EditorialIdentityHeader(
+internal fun EditorialIdentityHeader(
     user: GitHubUser,
     detail: UserProfileDetail?,
     publicRepos: Int,
@@ -606,28 +607,30 @@ private fun EditorialIdentityHeader(
                 }
 
                 // Quiet borderless account switcher trigger
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable(role = Role.Button, onClick = onOpenAccountSwitcher)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                LitHubInlineAction(
+                    onClick = onOpenAccountSwitcher,
+                    role = Role.Button,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 ) {
-                    Text(
-                        text = if (accountCount > 1) "$accountCount" else "Switch",
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        imageVector = LitHubIcons.KeyboardArrowDown,
-                        contentDescription = "Switch account",
-                        tint = extended.textTertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (accountCount > 1) "$accountCount" else "Switch",
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = LitHubIcons.KeyboardArrowDown,
+                            contentDescription = "Switch account",
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
 

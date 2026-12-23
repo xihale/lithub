@@ -101,6 +101,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeVie
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubShimmerBox
@@ -414,7 +415,7 @@ private fun InlineEditorialStat(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FollowActionButton(
+internal fun FollowActionButton(
     isFollowing: Boolean,
     isPending: Boolean,
     onClick: () -> Unit,
@@ -452,34 +453,38 @@ private fun FollowActionButton(
         label = "followScale",
     )
 
-    Surface(
+    LitHubInlineAction(
         onClick = onClick,
         enabled = !isPending,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(0.dp),
-        color = containerColor,
-        contentColor = contentColor,
-        border = BorderStroke(0.5.dp, borderColor),
-        modifier = Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
+        role = Role.Button,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Surface(
+            shape = RoundedCornerShape(0.dp),
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(0.5.dp, borderColor),
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         ) {
-            Icon(
-                imageVector = if (isFollowing) LitHubIcons.Check else LitHubIcons.PersonAdd,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = if (isFollowing) "Following" else "Follow",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = if (isFollowing) LitHubIcons.Check else LitHubIcons.PersonAdd,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = if (isFollowing) "Following" else "Follow",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -975,20 +980,24 @@ internal fun LazyListScope.repositoriesTabItems(
                         label = "sortFg_${sort.name}",
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(chipBg)
-                            .clickable { onSelectSort(sort) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    LitHubInlineAction(
+                        onClick = { onSelectSort(sort) },
+                        role = Role.Tab,
                     ) {
-                        Text(
-                            text = sort.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = chipFg,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(0.dp))
+                                .background(chipBg)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = sort.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = chipFg,
+                            )
+                        }
                     }
                 }
             }
