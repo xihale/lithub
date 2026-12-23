@@ -470,11 +470,169 @@ class InboxViewModelTest {
                 isSaved = false,
                 isDone = false,
             ),
+            NotificationItem(
+                id = "sub1",
+                repoFullName = "acme/app",
+                title = "Watched repo update #6",
+                subjectType = "Issue",
+                subjectNumber = 6,
+                reason = NotificationReason.SUBSCRIBED,
+                authorLogin = "frank",
+                updatedAtRelative = "7m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "tm1",
+                repoFullName = "acme/app",
+                title = "Team mentioned in #7",
+                subjectType = "PullRequest",
+                subjectNumber = 7,
+                reason = NotificationReason.TEAM_MENTION,
+                authorLogin = "grace",
+                updatedAtRelative = "8m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sec1",
+                repoFullName = "acme/app",
+                title = "Dependabot alert",
+                subjectType = "RepositoryVulnerabilityAlert",
+                subjectNumber = null,
+                reason = NotificationReason.SECURITY_ALERT,
+                authorLogin = "dependabot",
+                updatedAtRelative = "9m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "app1",
+                repoFullName = "acme/app",
+                title = "Deployment approval requested",
+                subjectType = "WorkflowRun",
+                subjectNumber = null,
+                reason = NotificationReason.APPROVAL_REQUESTED,
+                authorLogin = "heidi",
+                updatedAtRelative = "10m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "oth1",
+                repoFullName = "acme/app",
+                title = "Unknown reason update",
+                subjectType = "Issue",
+                subjectNumber = 8,
+                reason = NotificationReason.OTHER,
+                authorLogin = "ivan",
+                updatedAtRelative = "11m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
         )
 
         val (direct, other) = partitionFocusNotifications(items)
-        assertEquals(listOf("r1", "a1", "m1"), direct.map { it.id })
-        assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
+        assertEquals(listOf("r1", "a1", "m1", "tm1", "sec1", "app1"), direct.map { it.id })
+        assertEquals(listOf("c1", "s1", "cm1", "sub1", "oth1"), other.map { it.id })
+    }
+
+    @Test
+    fun mentionsFilter_includesMentionTeamMentionAndComment_andExcludesSubscribedSecurityAlertAndOther() {
+        val items = listOf(
+            NotificationItem(
+                id = "m1",
+                repoFullName = "acme/app",
+                title = "Direct mention",
+                subjectType = "Issue",
+                subjectNumber = 1,
+                reason = NotificationReason.MENTION,
+                authorLogin = "alice",
+                updatedAtRelative = "1m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "tm1",
+                repoFullName = "acme/app",
+                title = "Team mention",
+                subjectType = "PullRequest",
+                subjectNumber = 2,
+                reason = NotificationReason.TEAM_MENTION,
+                authorLogin = "bob",
+                updatedAtRelative = "2m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "cm1",
+                repoFullName = "acme/app",
+                title = "Comment on thread",
+                subjectType = "Issue",
+                subjectNumber = 3,
+                reason = NotificationReason.COMMENT,
+                authorLogin = "carol",
+                updatedAtRelative = "3m ago",
+                isUnread = false,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sub1",
+                repoFullName = "acme/app",
+                title = "Passive subscribed update",
+                subjectType = "Issue",
+                subjectNumber = 4,
+                reason = NotificationReason.SUBSCRIBED,
+                authorLogin = "dave",
+                updatedAtRelative = "4m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "sec1",
+                repoFullName = "acme/app",
+                title = "Security alert",
+                subjectType = "RepositoryVulnerabilityAlert",
+                subjectNumber = null,
+                reason = NotificationReason.SECURITY_ALERT,
+                authorLogin = "dependabot",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "oth1",
+                repoFullName = "acme/app",
+                title = "Unknown reason",
+                subjectType = "Issue",
+                subjectNumber = 5,
+                reason = NotificationReason.OTHER,
+                authorLogin = "eve",
+                updatedAtRelative = "6m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+        )
+
+        val harness = createHarness(initialItems = items)
+        try {
+            val vm = harness.viewModel
+            vm.selectFilter(InboxFilter.MENTIONS)
+            assertEquals(listOf("m1", "tm1", "cm1"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
     }
 
     private fun InboxUiState.allVisibleIds(): List<String> =

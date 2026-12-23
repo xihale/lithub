@@ -24,7 +24,9 @@ import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.GitHubWorkflowJobsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.RepoPermissionsDto
+import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PrCheckSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -695,5 +697,67 @@ class GitHubMappersTest {
             """.trimIndent(),
         ) as JsonObject
         assertEquals("completed", closed.toPrTimelineEvent(4)!!.stateReason)
+    }
+
+    @Test
+    fun `mapNotificationReason maps canonical GitHub reasons and falls back to OTHER`() {
+        assertEquals(NotificationReason.REVIEW_REQUESTED, mapNotificationReason("review_requested"))
+        assertEquals(NotificationReason.MENTION, mapNotificationReason("mention"))
+        assertEquals(NotificationReason.TEAM_MENTION, mapNotificationReason("team_mention"))
+        assertEquals(NotificationReason.ASSIGN, mapNotificationReason("assign"))
+        assertEquals(NotificationReason.COMMENT, mapNotificationReason("comment"))
+        assertEquals(NotificationReason.CI_ACTIVITY, mapNotificationReason("ci_activity"))
+        assertEquals(NotificationReason.STATE_CHANGE, mapNotificationReason("state_change"))
+        assertEquals(NotificationReason.SUBSCRIBED, mapNotificationReason("subscribed"))
+        assertEquals(NotificationReason.AUTHOR, mapNotificationReason("author"))
+        assertEquals(NotificationReason.SECURITY_ALERT, mapNotificationReason("security_alert"))
+        assertEquals(NotificationReason.MANUAL, mapNotificationReason("manual"))
+        assertEquals(NotificationReason.INVITATION, mapNotificationReason("invitation"))
+        assertEquals(NotificationReason.APPROVAL_REQUESTED, mapNotificationReason("approval_requested"))
+
+        // Case-insensitive and whitespace-tolerant
+        assertEquals(NotificationReason.SUBSCRIBED, mapNotificationReason(" SUBSCRIBED "))
+        assertEquals(NotificationReason.SECURITY_ALERT, mapNotificationReason("Security_Alert"))
+
+        // Unknown / future / blank values fall back to OTHER, not MENTION
+        assertEquals(NotificationReason.OTHER, mapNotificationReason("unknown_future_reason"))
+        assertEquals(NotificationReason.OTHER, mapNotificationReason(""))
+        assertEquals(NotificationReason.OTHER, mapNotificationReason("   "))
+    }
+
+    @Test
+    fun `NotificationEntity toModel preserves known reasons and falls back to OTHER on unknown value`() {
+        val baseEntity = NotificationEntity(
+            id = "n1",
+            repoFullName = "octocat/hello-world",
+            title = "Watched repo update",
+            subjectType = "Issue",
+            subjectNumber = 42,
+            reason = NotificationReason.SUBSCRIBED.name,
+            authorLogin = "octocat",
+            updatedAtRelative = "5m ago",
+            isUnread = true,
+            isSaved = false,
+            isDone = false,
+            groupSection = "TODAY",
+        )
+
+        assertEquals(NotificationReason.SUBSCRIBED, baseEntity.toModel().reason)
+        assertEquals(
+            NotificationReason.TEAM_MENTION,
+            baseEntity.copy(reason = NotificationReason.TEAM_MENTION.name).toModel().reason,
+        )
+        assertEquals(
+            NotificationReason.SECURITY_ALERT,
+            baseEntity.copy(reason = NotificationReason.SECURITY_ALERT.name).toModel().reason,
+        )
+        assertEquals(
+            NotificationReason.APPROVAL_REQUESTED,
+            baseEntity.copy(reason = NotificationReason.APPROVAL_REQUESTED.name).toModel().reason,
+        )
+        assertEquals(
+            NotificationReason.OTHER,
+            baseEntity.copy(reason = "LEGACY_OR_FUTURE_REASON").toModel().reason,
+        )
     }
 }

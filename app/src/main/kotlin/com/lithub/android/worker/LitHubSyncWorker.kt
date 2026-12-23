@@ -211,12 +211,13 @@ class LitHubSyncWorker @AssistedInject constructor(
         private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
         private const val MAX_RETRY_ATTEMPTS = 3
 
-        // GitHub reasons "mention", "team_mention", and "author" map to NotificationReason.MENTION;
-        // "review_requested" -> REVIEW_REQUESTED; "assign" -> ASSIGN.
         private val HIGH_PRIORITY_REASONS = setOf(
             NotificationReason.MENTION,
+            NotificationReason.TEAM_MENTION,
             NotificationReason.REVIEW_REQUESTED,
             NotificationReason.ASSIGN,
+            NotificationReason.SECURITY_ALERT,
+            NotificationReason.APPROVAL_REQUESTED,
         )
 
         internal fun isHighPriorityReason(reason: NotificationReason): Boolean =
@@ -262,13 +263,21 @@ class LitHubSyncWorker @AssistedInject constructor(
             return (nowMs - offsetMs).coerceAtLeast(0L)
         }
 
-        private fun reasonLabel(reason: NotificationReason): String = when (reason) {
+        internal fun reasonLabel(reason: NotificationReason): String = when (reason) {
             NotificationReason.REVIEW_REQUESTED -> "Review requested"
             NotificationReason.MENTION -> "Mentioned"
+            NotificationReason.TEAM_MENTION -> "Team mentioned"
             NotificationReason.ASSIGN -> "Assigned"
+            NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
+            NotificationReason.SECURITY_ALERT -> "Security alert"
             NotificationReason.COMMENT -> "Comment"
+            NotificationReason.AUTHOR -> "Authored"
+            NotificationReason.SUBSCRIBED -> "Subscribed"
             NotificationReason.CI_ACTIVITY -> "CI activity"
             NotificationReason.STATE_CHANGE -> "State changed"
+            NotificationReason.MANUAL -> "Manual"
+            NotificationReason.INVITATION -> "Invitation"
+            NotificationReason.OTHER -> "Other"
         }
     }
 }
