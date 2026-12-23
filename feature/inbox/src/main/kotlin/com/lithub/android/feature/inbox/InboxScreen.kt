@@ -1994,10 +1994,18 @@ private fun reasonDisplayLabel(reason: NotificationReason, subjectType: String):
 private fun reasonFilterLabel(reason: NotificationReason): String = when (reason) {
     NotificationReason.REVIEW_REQUESTED -> "Review requested"
     NotificationReason.MENTION -> "Mentioned you"
+    NotificationReason.TEAM_MENTION -> "Team mentioned"
     NotificationReason.ASSIGN -> "Assigned"
+    NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
+    NotificationReason.SECURITY_ALERT -> "Security alert"
     NotificationReason.COMMENT -> "Commented"
+    NotificationReason.AUTHOR -> "Authored"
+    NotificationReason.SUBSCRIBED -> "Subscribed"
     NotificationReason.CI_ACTIVITY -> "CI activity"
     NotificationReason.STATE_CHANGE -> "State updated"
+    NotificationReason.MANUAL -> "Manual"
+    NotificationReason.INVITATION -> "Invitation"
+    NotificationReason.OTHER -> "Other"
 }
 
 private val InboxBookmarkFilledIcon: ImageVector by lazy {

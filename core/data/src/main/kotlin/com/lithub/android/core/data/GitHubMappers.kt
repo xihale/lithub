@@ -568,14 +568,21 @@ internal fun notificationGroupSection(isoTimestamp: String): String {
     }.getOrDefault("TODAY")
 }
 
-internal fun mapNotificationReason(rawReason: String): NotificationReason = when (rawReason.lowercase()) {
+internal fun mapNotificationReason(rawReason: String): NotificationReason = when (rawReason.trim().lowercase()) {
     "review_requested" -> NotificationReason.REVIEW_REQUESTED
-    "mention", "team_mention", "author" -> NotificationReason.MENTION
+    "mention" -> NotificationReason.MENTION
+    "team_mention" -> NotificationReason.TEAM_MENTION
     "assign" -> NotificationReason.ASSIGN
     "comment" -> NotificationReason.COMMENT
     "ci_activity" -> NotificationReason.CI_ACTIVITY
     "state_change" -> NotificationReason.STATE_CHANGE
-    else -> NotificationReason.MENTION
+    "subscribed" -> NotificationReason.SUBSCRIBED
+    "author" -> NotificationReason.AUTHOR
+    "security_alert" -> NotificationReason.SECURITY_ALERT
+    "manual" -> NotificationReason.MANUAL
+    "invitation" -> NotificationReason.INVITATION
+    "approval_requested" -> NotificationReason.APPROVAL_REQUESTED
+    else -> NotificationReason.OTHER
 }
 
 internal fun languageColorHex(language: String): Long = when (language.lowercase()) {
@@ -659,7 +666,7 @@ internal fun NotificationEntity.toModel(updatedAtEpochMs: Long? = null) = Notifi
     title = title,
     subjectType = subjectType,
     subjectNumber = subjectNumber,
-    reason = runCatching { NotificationReason.valueOf(reason) }.getOrDefault(NotificationReason.MENTION),
+    reason = runCatching { NotificationReason.valueOf(reason) }.getOrDefault(NotificationReason.OTHER),
     authorLogin = authorLogin,
     updatedAtRelative = updatedAtRelative,
     isUnread = isUnread,

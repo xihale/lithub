@@ -182,6 +182,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
             }
             InboxFilter.MENTIONS -> activeItems.filter {
                 it.reason == NotificationReason.MENTION ||
+                    it.reason == NotificationReason.TEAM_MENTION ||
                     it.reason == NotificationReason.COMMENT
             }
             InboxFilter.ASSIGNED -> activeItems.filter {

@@ -48,16 +48,27 @@ enum class CheckStatus {
 enum class NotificationReason {
     REVIEW_REQUESTED,
     MENTION,
+    TEAM_MENTION,
     ASSIGN,
+    APPROVAL_REQUESTED,
+    SECURITY_ALERT,
     COMMENT,
+    AUTHOR,
+    SUBSCRIBED,
     CI_ACTIVITY,
     STATE_CHANGE,
+    MANUAL,
+    INVITATION,
+    OTHER,
 }
 
 val NotificationReason.isHighSignalFocus: Boolean
     get() = this == NotificationReason.REVIEW_REQUESTED ||
         this == NotificationReason.ASSIGN ||
-        this == NotificationReason.MENTION
+        this == NotificationReason.MENTION ||
+        this == NotificationReason.TEAM_MENTION ||
+        this == NotificationReason.SECURITY_ALERT ||
+        this == NotificationReason.APPROVAL_REQUESTED
 
 @Serializable
 enum class DiffLineType {
