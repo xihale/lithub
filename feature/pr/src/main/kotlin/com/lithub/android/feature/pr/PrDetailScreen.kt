@@ -413,14 +413,16 @@ fun PrDetailScreen(
                         deletions = dockPr.deletions,
                         changedFilesCount = dockPr.changedFilesCount,
                         viewerCanMerge = dockPr.viewerCanMerge && isOpen,
-                        viewerCanReview = dockPr.viewerCanReview && isOpen,
+                        viewerCanReview = (dockPr.viewerCanReview || uiState.hasPendingReview) && isOpen,
                         isViewerAuthor = dockPr.isViewerAuthor,
                         reviewDecision = uiState.reviewDecision,
+                        hasPendingReview = uiState.hasPendingReview,
+                        pendingCommentCount = uiState.pendingCommentCount,
                         onDraftChange = viewModel::updateCommentDraft,
                         onExpand = { isCommentFullscreen = true },
                         onSend = viewModel::submitComment,
                         onFilesClick = { onOpenDiff(effectiveRepo, effectiveNumber) },
-                        onReviewAction = viewModel::performReviewAction,
+                        onOpenReviewSheet = viewModel::openReviewSheet,
                         onOpenMergeSheet = viewModel::openMergeSheet,
                     )
                 }
@@ -634,6 +636,16 @@ fun PrDetailScreen(
                                     PrReviewersSummaryStrip(
                                         reviews = uiState.reviewerSummaries,
                                         onUserClick = onUserClick,
+                                    )
+                                }
+                            }
+
+                            val activePendingReview = uiState.pendingReview
+                            if (activePendingReview != null && uiState.effectivePrState == PrState.OPEN) {
+                                item(key = "pr-pending-review-banner", contentType = "pending-review-banner") {
+                                    PendingReviewBanner(
+                                        pendingReview = activePendingReview,
+                                        onOpenReviewSheet = { viewModel.openReviewSheet() },
                                     )
                                 }
                             }
@@ -1006,15 +1018,18 @@ fun PrDetailScreen(
     }
 
     if (uiState.isReviewSheetOpen) {
-        SubmitReviewBottomSheet(
+        UnifiedReviewComposerBottomSheet(
             selectedOption = uiState.selectedReviewOption,
             summaryDraft = uiState.reviewSummaryDraft,
+            pendingReview = uiState.pendingReview,
+            pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
+            isDiscarding = uiState.isDiscardingReview,
             onSelectOption = viewModel::setReviewOption,
             onSummaryChange = viewModel::updateReviewSummaryDraft,
             onDismiss = viewModel::dismissReviewSheet,
             onSubmit = viewModel::submitReview,
-            prNumber = effectiveNumber,
+            onDiscardPendingReview = viewModel::discardPendingReview,
         )
     }
 
@@ -1585,11 +1600,13 @@ private fun PrActionFloatingDock(
     viewerCanReview: Boolean,
     isViewerAuthor: Boolean,
     reviewDecision: PrReviewAction?,
+    hasPendingReview: Boolean,
+    pendingCommentCount: Int,
     onDraftChange: (String) -> Unit,
     onExpand: () -> Unit,
     onSend: () -> Unit,
     onFilesClick: () -> Unit,
-    onReviewAction: (PrReviewAction) -> Unit,
+    onOpenReviewSheet: (DiffReviewSubmitOption) -> Unit,
     onOpenMergeSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1658,13 +1675,14 @@ private fun PrActionFloatingDock(
                 }
 
                 if (showActionMenu) {
-                    val isMergePrimary = viewerCanMerge && (isViewerAuthor || !viewerCanReview)
+                    val isMergePrimary = viewerCanMerge && !hasPendingReview && (isViewerAuthor || !viewerCanReview)
                     val actionLabel = when {
                         isMergePrimary -> "Merge"
+                        hasPendingReview -> "Review"
                         reviewDecision == PrReviewAction.APPROVE -> "Approved"
                         else -> "Review"
                     }
-                    val targetTint = if (!isMergePrimary && reviewDecision == PrReviewAction.APPROVE) {
+                    val targetTint = if (!isMergePrimary && !hasPendingReview && reviewDecision == PrReviewAction.APPROVE) {
                         extended.emerald
                     } else {
                         MaterialTheme.colorScheme.primary
@@ -1699,6 +1717,9 @@ private fun PrActionFloatingDock(
                                 color = actionTint,
                                 maxLines = 1,
                             )
+                            if (hasPendingReview && viewerCanReview) {
+                                PendingReviewCountBadge(count = pendingCommentCount)
+                            }
                             Icon(
                                 imageVector = LitHubIcons.KeyboardArrowDown,
                                 contentDescription = "Review and merge actions",
@@ -1731,7 +1752,15 @@ private fun PrActionFloatingDock(
                                                 leadingIcon = LitHubIcons.CheckCircle,
                                                 onClick = {
                                                     actionMenuExpanded = false
-                                                    onReviewAction(PrReviewAction.APPROVE)
+                                                    onOpenReviewSheet(DiffReviewSubmitOption.APPROVE)
+                                                },
+                                            )
+                                            LitHubDropdownMenuItem(
+                                                text = "Comment",
+                                                leadingIcon = LitHubIcons.ChatBubbleOutline,
+                                                onClick = {
+                                                    actionMenuExpanded = false
+                                                    onOpenReviewSheet(DiffReviewSubmitOption.COMMENT)
                                                 },
                                             )
                                             LitHubDropdownMenuItem(
@@ -1739,7 +1768,7 @@ private fun PrActionFloatingDock(
                                                 leadingIcon = LitHubIcons.EditNote,
                                                 onClick = {
                                                     actionMenuExpanded = false
-                                                    onReviewAction(PrReviewAction.REQUEST_CHANGES)
+                                                    onOpenReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
                                                 },
                                             )
                                         }

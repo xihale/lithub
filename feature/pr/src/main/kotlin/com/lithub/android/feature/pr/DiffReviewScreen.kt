@@ -21,6 +21,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,6 +119,7 @@ import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboa
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -515,6 +518,7 @@ fun DiffReviewScreen(
                                     composerStartLine = uiState.composerStartLine,
                                     composerSide = uiState.composerSide,
                                     composerDraftFlow = viewModel.composerDraft,
+                                    hasPendingReview = uiState.hasPendingReview,
                                     isSubmittingInlineComment = uiState.isSubmittingInlineComment,
                                     rangeAnchorLine = uiState.rangeAnchorLine,
                                     rangeAnchorSide = uiState.rangeAnchorSide,
@@ -540,7 +544,8 @@ fun DiffReviewScreen(
                                     onInsertSuggestion = viewModel::insertSuggestion,
                                     onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
                                     onDismissComposer = viewModel::dismissLineComposer,
-                                    onSubmitInlineComment = viewModel::submitInlineComment,
+                                    onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
+                                    onSubmitSingleComment = { viewModel.submitInlineComment(addToReview = false) },
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                 )
@@ -618,6 +623,8 @@ fun DiffReviewScreen(
             DiffReviewFloatingDock(
                 canGoPrev = uiState.canGoPrev,
                 canGoNext = uiState.canGoNext,
+                hasPendingReview = uiState.hasPendingReview,
+                pendingCommentCount = uiState.pendingCommentCount,
                 onPrevClick = viewModel::previousFile,
                 onFilesClick = viewModel::openFileTreeSheet,
                 onNextClick = viewModel::nextFile,
@@ -650,7 +657,10 @@ fun DiffReviewScreen(
         DiffReviewSubmitSheet(
             viewModel = viewModel,
             selectedOption = uiState.selectedReviewOption,
+            pendingReview = uiState.pendingReview,
+            pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
+            isDiscarding = uiState.isDiscardingReview,
             viewedCount = uiState.viewedCount,
             totalFiles = uiState.totalFiles,
         )
@@ -1111,6 +1121,7 @@ private fun DiffHunkCard(
     composerStartLine: Int?,
     composerSide: String,
     composerDraftFlow: StateFlow<String>,
+    hasPendingReview: Boolean,
     isSubmittingInlineComment: Boolean,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
@@ -1131,7 +1142,8 @@ private fun DiffHunkCard(
     onInsertSuggestion: (List<String>) -> Unit,
     onStartRangeSelection: () -> Unit,
     onDismissComposer: () -> Unit,
-    onSubmitInlineComment: () -> Unit,
+    onSubmitToReview: () -> Unit,
+    onSubmitSingleComment: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -1379,12 +1391,14 @@ private fun DiffHunkCard(
                         endLine = segment.endLine,
                         draftFlow = composerDraftFlow,
                         selectedDiffLines = selectedDiffLines,
+                        hasPendingReview = hasPendingReview,
                         isSubmitting = isSubmittingInlineComment,
                         onDraftChange = onComposerDraftChange,
                         onInsertSuggestion = { onInsertSuggestion(selectedDiffLines) },
                         onStartRangeSelection = onStartRangeSelection,
                         onCancel = onDismissComposer,
-                        onSubmit = onSubmitInlineComment,
+                        onSubmitToReview = onSubmitToReview,
+                        onSubmitSingleComment = onSubmitSingleComment,
                     )
                 }
             }
@@ -1793,6 +1807,12 @@ private fun ReviewThreadCard(
                         textStyle = LitHubMonoMetaTextStyle,
                     )
                 }
+                if (thread.isPending) {
+                    FlatStatusTag(
+                        label = "Pending",
+                        tone = LitHubStatusTone.WARNING,
+                    )
+                }
                 if (thread.isOutdated) {
                     FlatStatusTag(
                         label = "Outdated",
@@ -1866,29 +1886,31 @@ private fun ReviewThreadCard(
                     },
                 )
             }
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-                    .clickable(
-                        enabled = !isResolving,
-                        role = Role.Button,
-                        onClick = onToggleResolve,
-                    ),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = when {
-                        isResolving -> "Updating…"
-                        thread.isResolved -> "Unresolve"
-                        else -> "Resolve"
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (canMutateThread && !isResolving) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        extended.textTertiary
-                    },
-                )
+            if (!thread.isPending) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                        .clickable(
+                            enabled = !isResolving,
+                            role = Role.Button,
+                            onClick = onToggleResolve,
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = when {
+                            isResolving -> "Updating…"
+                            thread.isResolved -> "Unresolve"
+                            else -> "Resolve"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (canMutateThread && !isResolving) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
+                    )
+                }
             }
         }
     }
@@ -2020,18 +2042,21 @@ private fun ReviewThreadCommentRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InlineCommentComposerCard(
     startLine: Int?,
     endLine: Int,
     draftFlow: StateFlow<String>,
     selectedDiffLines: ImmutableList<String>,
+    hasPendingReview: Boolean,
     isSubmitting: Boolean,
     onDraftChange: (String) -> Unit,
     onInsertSuggestion: () -> Unit,
     onStartRangeSelection: () -> Unit,
     onCancel: () -> Unit,
-    onSubmit: () -> Unit,
+    onSubmitToReview: () -> Unit,
+    onSubmitSingleComment: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val draft by draftFlow.collectAsStateWithLifecycle()
@@ -2152,10 +2177,10 @@ private fun InlineCommentComposerCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(
                     onClick = onCancel,
@@ -2163,9 +2188,16 @@ private fun InlineCommentComposerCard(
                 ) {
                     Text("Cancel")
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                if (!hasPendingReview) {
+                    TextButton(
+                        onClick = onSubmitSingleComment,
+                        enabled = draft.isNotBlank() && !isSubmitting,
+                    ) {
+                        Text("Add single comment")
+                    }
+                }
                 Button(
-                    onClick = onSubmit,
+                    onClick = onSubmitToReview,
                     enabled = draft.isNotBlank() && !isSubmitting,
                     shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
@@ -2183,7 +2215,7 @@ private fun InlineCommentComposerCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("Add comment")
+                    Text(if (hasPendingReview) "Add to review" else "Start a review")
                 }
             }
         }
@@ -2194,6 +2226,8 @@ private fun InlineCommentComposerCard(
 private fun DiffReviewFloatingDock(
     canGoPrev: Boolean,
     canGoNext: Boolean,
+    hasPendingReview: Boolean,
+    pendingCommentCount: Int,
     onPrevClick: () -> Unit,
     onFilesClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -2298,6 +2332,9 @@ private fun DiffReviewFloatingDock(
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
+                    if (hasPendingReview) {
+                        PendingReviewCountBadge(count = pendingCommentCount)
+                    }
                 }
             }
         }
@@ -2474,21 +2511,27 @@ private fun FileTreeBottomSheet(
 private fun DiffReviewSubmitSheet(
     viewModel: DiffReviewViewModel,
     selectedOption: DiffReviewSubmitOption,
+    pendingReview: PendingPullRequestReview?,
+    pendingCommentCount: Int,
     isSubmitting: Boolean,
+    isDiscarding: Boolean,
     viewedCount: Int,
     totalFiles: Int,
 ) {
     val summaryDraft by viewModel.reviewSummaryDraft.collectAsStateWithLifecycle()
-    SubmitReviewBottomSheet(
+    UnifiedReviewComposerBottomSheet(
         selectedOption = selectedOption,
         summaryDraft = summaryDraft,
+        pendingReview = pendingReview,
+        pendingCommentCount = pendingCommentCount,
         isSubmitting = isSubmitting,
+        isDiscarding = isDiscarding,
+        viewedProgressText = "$viewedCount/$totalFiles viewed",
         onSelectOption = viewModel::setReviewOption,
         onSummaryChange = viewModel::updateReviewSummaryDraft,
         onDismiss = viewModel::dismissReviewSheet,
         onSubmit = viewModel::submitReview,
-        viewedCount = viewedCount,
-        totalFiles = totalFiles,
+        onDiscardPendingReview = viewModel::discardPendingReview,
     )
 }
 

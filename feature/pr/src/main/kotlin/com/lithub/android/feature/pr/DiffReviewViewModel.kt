@@ -9,6 +9,7 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -82,7 +84,9 @@ data class DiffReviewUiState(
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val pendingReview: PendingPullRequestReview? = null,
     val isSubmittingReview: Boolean = false,
+    val isDiscardingReview: Boolean = false,
     val snackbarMessage: String? = null,
     val errorMessage: String? = null,
     val isLoading: Boolean = true,
@@ -99,6 +103,18 @@ data class DiffReviewUiState(
 
     val currentFileThreads: ImmutableList<PullRequestReviewThread>
         get() = currentFile?.let { threadsByFile[it.path] } ?: persistentListOf()
+
+    val hasPendingReview: Boolean
+        get() = pendingReview != null
+
+    val pendingCommentCount: Int
+        get() {
+            val active = pendingReview ?: return 0
+            val localPendingComments = threadsByFile.values.sumOf { threads ->
+                threads.sumOf { thread -> thread.comments.count { it.isPending } }
+            }
+            return maxOf(active.commentCount, localPendingComments)
+        }
 
     val activeComposerLineRange: IntRange?
         get() = activeComposerLine?.let { end ->
@@ -148,6 +164,7 @@ private data class DiffSnapshot(
     val files: List<DiffFile> = emptyList(),
     val threads: List<PullRequestReviewThread> = emptyList(),
     val headCommitSha: String? = null,
+    val pendingReview: PendingPullRequestReview? = null,
 )
 
 private data class MergedDiffDomainState(
@@ -172,7 +189,9 @@ private data class DiffLocalState(
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val pendingReview: PendingPullRequestReview? = null,
     val isSubmittingReview: Boolean = false,
+    val isDiscardingReview: Boolean = false,
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val reviewThreads: List<PullRequestReviewThread> = emptyList(),
     val threadResolvedOverrides: Map<String, Boolean> = emptyMap(),
@@ -246,6 +265,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     private var filesMetadataJob: Job? = null
     private var commitsMetadataJob: Job? = null
     private var threadsMetadataJob: Job? = null
+    private var pendingReviewJob: Job? = null
+    private var pendingReviewObserveJob: Job? = null
     private val diffSnapshots = mutableMapOf<DiffKey, DiffSnapshot>()
 
     private val observedFiles = diffKey
@@ -392,7 +413,9 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 isFileTreeSheetOpen = local.isFileTreeSheetOpen,
                 isReviewSheetOpen = local.isReviewSheetOpen,
                 selectedReviewOption = local.selectedReviewOption,
+                pendingReview = local.pendingReview,
                 isSubmittingReview = local.isSubmittingReview,
+                isDiscardingReview = local.isDiscardingReview,
                 snackbarMessage = local.snackbarMessage,
                 errorMessage = local.errorMessage,
                 isLoading = isLoading,
@@ -422,6 +445,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             filesMetadataJob?.cancel()
             commitsMetadataJob?.cancel()
             threadsMetadataJob?.cancel()
+            pendingReviewJob?.cancel()
+            pendingReviewObserveJob?.cancel()
             val snapshot = diffSnapshots[next]
             val seededFiles = snapshot?.files.orEmpty()
             val seededThreads = snapshot?.threads.orEmpty()
@@ -446,6 +471,9 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     isRangeFallback = false,
                     headCommitSha = snapshot?.headCommitSha,
                     reviewThreads = seededThreads,
+                    pendingReview = snapshot?.pendingReview,
+                    isSubmittingReview = false,
+                    isDiscardingReview = false,
                     threadResolvedOverrides = emptyMap(),
                     resolvingThreadIds = emptySet(),
                     viewedOverrides = emptyMap(),
@@ -458,6 +486,15 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     isSubmittingReply = false,
                     pendingDiscardAction = null,
                 )
+            }
+            pendingReviewObserveJob = scope.launch {
+                repository.observePendingPullRequestReview(repoFullName, prNumber)
+                    .drop(1)
+                    .collect { observedPending ->
+                        if (diffKey.value != next) return@collect
+                        localState.update { it.copy(pendingReview = observedPending) }
+                        rememberDiffSnapshot(next)
+                    }
             }
             loadDiffMetadata(repoFullName, prNumber, normalizedBase, normalizedHead)
         }
@@ -485,6 +522,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             files = if (state.loadedFilesKey == key) state.loadedFiles else emptyList(),
             threads = state.reviewThreads,
             headCommitSha = state.headCommitSha,
+            pendingReview = state.pendingReview,
         )
     }
 
@@ -543,6 +581,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
         val parts = repoFullName.split("/")
         threadsMetadataJob?.cancel()
+        pendingReviewJob?.cancel()
         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
             threadsMetadataJob = scope.launch {
                 repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
@@ -550,6 +589,19 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         if (diffKey.value != expectedKey) return@launch
                         localState.update { state ->
                             state.copy(reviewThreads = threads)
+                        }
+                        rememberDiffSnapshot(expectedKey)
+                    }
+            }
+            pendingReviewJob = scope.launch {
+                repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
+                    .onSuccess { pending ->
+                        if (diffKey.value != expectedKey) return@launch
+                        if (pending != null && pending.body.isNotBlank() && _reviewSummaryDraft.value.isBlank()) {
+                            _reviewSummaryDraft.value = pending.body
+                        }
+                        localState.update { state ->
+                            state.copy(pendingReview = pending)
                         }
                         rememberDiffSnapshot(expectedKey)
                     }
@@ -1123,7 +1175,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun submitInlineComment() {
+    fun submitInlineComment(addToReview: Boolean = true) {
         val key = diffKey.value ?: return
         val currentFile = uiState.value.currentFile ?: return
         val endLineRaw = localState.value.activeComposerLine ?: return
@@ -1156,17 +1208,43 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             return
         }
 
+        localState.update { it.copy(isSubmittingInlineComment = true) }
         scope.launch {
             localState.update { it.copy(isSubmittingInlineComment = true, pendingDiscardAction = null) }
+            val owner = parts[0]
+            val repo = parts[1]
+            var activePending = if (addToReview) localState.value.pendingReview else null
+            if (addToReview && activePending == null) {
+                val started = repository.startPendingPullRequestReview(
+                    owner = owner,
+                    repo = repo,
+                    number = key.prNumber,
+                    commitOid = localState.value.headCommitSha,
+                )
+                val startedReview = started.getOrNull()
+                if (startedReview == null) {
+                    val error = started.exceptionOrNull()
+                    localState.update {
+                        it.copy(
+                            isSubmittingInlineComment = false,
+                            snackbarMessage = GitHubErrorFormatter.format(error),
+                        )
+                    }
+                    return@launch
+                }
+                activePending = startedReview
+                localState.update { it.copy(pendingReview = startedReview) }
+            }
             repository.createPullRequestReviewThread(
-                owner = parts[0],
-                repo = parts[1],
+                owner = owner,
+                repo = repo,
                 number = key.prNumber,
                 path = currentFile.path,
                 startLine = effectiveStartLine,
                 line = effectiveEndLine,
                 side = side,
                 body = body,
+                pullRequestReviewId = activePending?.reviewId,
             ).onSuccess { createdThread ->
                 localState.update { state ->
                     val normalizedThread = createdThread.copy(
@@ -1174,20 +1252,52 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         line = createdThread.line ?: effectiveEndLine,
                         startLine = createdThread.startLine ?: effectiveStartLine,
                         diffSide = createdThread.diffSide.ifBlank { side },
+                        isPending = createdThread.isPending || addToReview,
+                        comments = if (addToReview) {
+                            createdThread.comments.map { it.copy(isPending = true) }
+                        } else {
+                            createdThread.comments
+                        },
                     )
                     val filtered = state.reviewThreads.filterNot { it.threadId == normalizedThread.threadId }
+                    val updatedPending = if (addToReview && activePending != null) {
+                        val currentPending = state.pendingReview ?: activePending
+                        currentPending.copy(commentCount = currentPending.commentCount + 1)
+                    } else {
+                        state.pendingReview
+                    }
                     _composerDraft.value = ""
                     _composerInitialDraft.value = ""
                     state.copy(
                         isSubmittingInlineComment = false,
                         reviewThreads = filtered + normalizedThread,
+                        pendingReview = updatedPending,
                         activeComposerLine = null,
                         composerStartLine = null,
                         pendingDiscardAction = null,
-                        snackbarMessage = "Comment posted on $lineLabel",
+                        snackbarMessage = if (addToReview) {
+                            "Added to pending review on $lineLabel"
+                        } else {
+                            "Comment posted on $lineLabel"
+                        },
                     )
                 }
+                rememberDiffSnapshot(key)
             }.onFailure { error ->
+                if (addToReview && activePending != null) {
+                    val refreshed = repository.getPendingPullRequestReview(owner, repo, key.prNumber)
+                    if (refreshed.isSuccess && refreshed.getOrNull() == null) {
+                        localState.update {
+                            it.copy(
+                                isSubmittingInlineComment = false,
+                                pendingReview = null,
+                                snackbarMessage = "Your pending review was already submitted or discarded on GitHub. Your comment draft was kept.",
+                            )
+                        }
+                        refreshReviewThreads(key)
+                        return@onFailure
+                    }
+                }
                 localState.update {
                     it.copy(
                         isSubmittingInlineComment = false,
@@ -1265,34 +1375,53 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun openReviewSheet() {
-        if (localState.value.isSubmittingReview) return
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(isReviewSheetOpen = true) }
     }
 
     fun dismissReviewSheet() {
-        if (localState.value.isSubmittingReview) return
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(isReviewSheetOpen = false) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {
-        if (localState.value.isSubmittingReview) return
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(selectedReviewOption = option) }
     }
 
     fun updateReviewSummaryDraft(text: String) {
-        if (localState.value.isSubmittingReview) return
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         _reviewSummaryDraft.value = text
     }
 
     fun submitReview() {
         val key = diffKey.value ?: return
-        val option = localState.value.selectedReviewOption
+        val currentLocal = localState.value
+        val option = currentLocal.selectedReviewOption
         val summary = _reviewSummaryDraft.value.trim()
-        if (option != DiffReviewSubmitOption.APPROVE && summary.isEmpty()) return
+        val activePending = currentLocal.pendingReview
+        val effectivePendingCount = if (activePending != null) {
+            maxOf(
+                activePending.commentCount,
+                currentLocal.reviewThreads.sumOf { thread -> thread.comments.count { it.isPending } },
+            )
+        } else {
+            0
+        }
+
+        if (!canSubmitPrReview(option, summary, effectivePendingCount)) {
+            localState.update {
+                it.copy(
+                    snackbarMessage = reviewSummaryValidationMessage(option, summary, effectivePendingCount)
+                        ?: "Add a summary comment to submit this review.",
+                )
+            }
+            return
+        }
 
         var acquired = false
         localState.update { current ->
-            if (current.isSubmittingReview) {
+            if (current.isSubmittingReview || current.isDiscardingReview) {
                 current
             } else {
                 acquired = true
@@ -1308,23 +1437,67 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
 
         scope.launch {
-            repository.submitPullRequestReview(
-                repoFullName = key.repoFullName,
-                prNumber = key.prNumber,
-                event = event,
-                body = summary,
-            ).onSuccess {
+            val result = if (activePending != null) {
+                repository.submitPendingPullRequestReview(
+                    repoFullName = key.repoFullName,
+                    prNumber = key.prNumber,
+                    pullRequestReviewId = activePending.reviewId,
+                    event = event,
+                    body = summary,
+                )
+            } else {
+                repository.submitPullRequestReview(
+                    repoFullName = key.repoFullName,
+                    prNumber = key.prNumber,
+                    event = event,
+                    body = summary,
+                )
+            }
+            result.onSuccess {
                 if (diffKey.value != key) return@onSuccess
                 _reviewSummaryDraft.value = ""
-                localState.update {
-                    it.copy(
+                localState.update { state ->
+                    val settledThreads = state.reviewThreads.map { thread ->
+                        if (thread.isPending) {
+                            thread.copy(
+                                isPending = false,
+                                comments = thread.comments.map { it.copy(isPending = false) },
+                            )
+                        } else {
+                            thread
+                        }
+                    }
+                    state.copy(
                         isSubmittingReview = false,
                         isReviewSheetOpen = false,
+                        pendingReview = null,
+                        reviewThreads = settledThreads,
                         snackbarMessage = "Review submitted (${option.label})",
                     )
                 }
+                rememberDiffSnapshot(key)
+                refreshReviewThreads(key)
             }.onFailure { error ->
                 if (diffKey.value != key) return@onFailure
+                if (activePending != null) {
+                    val parts = key.repoFullName.split("/")
+                    if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                        val refreshed = repository.getPendingPullRequestReview(parts[0], parts[1], key.prNumber)
+                        if (refreshed.isSuccess && refreshed.getOrNull() == null) {
+                            localState.update { state ->
+                                state.copy(
+                                    isSubmittingReview = false,
+                                    pendingReview = null,
+                                    reviewThreads = state.reviewThreads.filterNot { it.isPending },
+                                    snackbarMessage = "Your pending review was already submitted or discarded on GitHub. Your summary draft was kept so you can submit a new review.",
+                                )
+                            }
+                            rememberDiffSnapshot(key)
+                            refreshReviewThreads(key)
+                            return@onFailure
+                        }
+                    }
+                }
                 localState.update {
                     it.copy(
                         isSubmittingReview = false,
@@ -1332,6 +1505,73 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun discardPendingReview() {
+        val key = diffKey.value ?: return
+        val currentLocal = localState.value
+        val activePending = currentLocal.pendingReview ?: return
+        if (currentLocal.isSubmittingReview || currentLocal.isDiscardingReview) return
+
+        localState.update { it.copy(isDiscardingReview = true) }
+        scope.launch {
+            repository.deletePendingPullRequestReview(
+                repoFullName = key.repoFullName,
+                prNumber = key.prNumber,
+                pullRequestReviewId = activePending.reviewId,
+            ).onSuccess {
+                localState.update { state ->
+                    state.copy(
+                        isDiscardingReview = false,
+                        isReviewSheetOpen = false,
+                        pendingReview = null,
+                        reviewThreads = state.reviewThreads.filterNot { it.isPending },
+                        snackbarMessage = "Pending review discarded",
+                    )
+                }
+                rememberDiffSnapshot(key)
+                refreshReviewThreads(key)
+            }.onFailure { error ->
+                val parts = key.repoFullName.split("/")
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                    val refreshed = repository.getPendingPullRequestReview(parts[0], parts[1], key.prNumber)
+                    if (refreshed.isSuccess && refreshed.getOrNull() == null) {
+                        localState.update { state ->
+                            state.copy(
+                                isDiscardingReview = false,
+                                isReviewSheetOpen = false,
+                                pendingReview = null,
+                                reviewThreads = state.reviewThreads.filterNot { it.isPending },
+                                snackbarMessage = "Your pending review was already submitted or discarded on GitHub.",
+                            )
+                        }
+                        rememberDiffSnapshot(key)
+                        refreshReviewThreads(key)
+                        return@onFailure
+                    }
+                }
+                localState.update {
+                    it.copy(
+                        isDiscardingReview = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun refreshReviewThreads(expectedKey: DiffKey) {
+        val parts = expectedKey.repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+        threadsMetadataJob?.cancel()
+        threadsMetadataJob = scope.launch {
+            repository.getPullRequestReviewThreads(parts[0], parts[1], expectedKey.prNumber)
+                .onSuccess { threads ->
+                    if (diffKey.value != expectedKey) return@launch
+                    localState.update { it.copy(reviewThreads = threads) }
+                    rememberDiffSnapshot(expectedKey)
+                }
         }
     }
 

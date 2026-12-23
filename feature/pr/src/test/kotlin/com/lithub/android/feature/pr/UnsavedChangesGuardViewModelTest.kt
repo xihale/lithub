@@ -183,7 +183,7 @@ class UnsavedChangesGuardViewModelTest {
             // Inline comment submission
             vm.onDiffLineClicked(lineNumber = 5, side = "RIGHT")
             vm.updateComposerDraft("Ship it")
-            vm.submitInlineComment()
+            vm.submitInlineComment(addToReview = false)
             assertTrue(vm.uiState.value.isSubmittingInlineComment)
             assertFalse(vm.requestNavigateBack())
             assertFalse(vm.uiState.value.showDiscardDialog)
@@ -475,6 +475,7 @@ class UnsavedChangesGuardViewModelTest {
             line: Int,
             side: String,
             body: String,
+            pullRequestReviewId: String?,
         ): Result<PrReviewThread> = createThreadDeferred?.await()
             ?: Result.success(PullRequestReviewThread(threadId = "t1", isResolved = false, path = path, line = line))
 

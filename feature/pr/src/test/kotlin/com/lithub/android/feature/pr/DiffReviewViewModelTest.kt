@@ -386,6 +386,7 @@ class DiffReviewViewModelTest {
             line: Int,
             side: String,
             body: String,
+            pullRequestReviewId: String?,
         ): Result<PrReviewThread> {
             lastInlineCommentBody = body
             return Result.success(
@@ -425,6 +426,29 @@ class DiffReviewViewModelTest {
                     createdAt = "2026-01-01T00:00:00Z",
                 ),
             )
+        }
+
+        override suspend fun startPendingPullRequestReview(
+            owner: String,
+            repo: String,
+            number: Int,
+            commitOid: String?,
+        ): Result<com.lithub.android.core.model.PendingPullRequestReview> = Result.success(
+            com.lithub.android.core.model.PendingPullRequestReview(
+                reviewId = "pending-review-1",
+                commentCount = 0,
+            ),
+        )
+
+        override suspend fun submitPendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            pullRequestReviewId: String,
+            event: String,
+            body: String,
+        ): Result<Unit> {
+            lastReviewBody = body
+            return Result.success(Unit)
         }
 
         override suspend fun submitPullRequestReview(
