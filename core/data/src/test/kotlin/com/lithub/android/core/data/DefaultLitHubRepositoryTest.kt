@@ -40,6 +40,7 @@ import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
+import com.lithub.android.core.network.GitHubSearchIssueItemDto
 import com.lithub.android.core.network.GitHubSearchIssuesResponseDto
 import com.lithub.android.core.network.GitHubSetLabelsRequestDto
 import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
@@ -56,6 +57,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -1640,6 +1642,183 @@ class DefaultLitHubRepositoryTest {
         assertEquals(1, observeActivePrByKeyCalls)
         assertNotNull(detailPr)
         assertEquals(fullPrBody, detailPr!!.body)
+    }
+
+    @Test
+    fun `previously unprotected suspend methods propagate CancellationException`() = runBlocking {
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "markNotificationThreadRead",
+                "markAllNotificationsRead",
+                "getRepoBranches",
+                -> throw CancellationException("cancelled $methodName")
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val doneCancelled = try {
+            repository.markNotificationDoneResult("thread-1")
+            false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue("markNotificationDoneResult should rethrow CancellationException", doneCancelled)
+
+        val readCancelled = try {
+            repository.markNotificationReadResult("thread-2")
+            false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue("markNotificationReadResult should rethrow CancellationException", readCancelled)
+
+        val markAllCancelled = try {
+            repository.markAllNotificationsRead()
+            false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue("markAllNotificationsRead should rethrow CancellationException", markAllCancelled)
+
+        val branchesCancelled = try {
+            repository.getRepoBranches("square", "okhttp")
+            false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue("getRepoBranches should rethrow CancellationException", branchesCancelled)
+    }
+
+    @Test
+    fun `paged list endpoints clamp page below 1 and compute hasNextPage from Link header`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        var nextLinkHeader: String? =
+            """<https://api.github.com/users/octocat/followers?page=2>; rel="next", <https://api.github.com/users/octocat/followers?page=3>; rel="last""""
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getUserFollowersPaged" -> {
+                    val page = args?.get(2) as Int
+                    requestedPages += page
+                    val rawResponse = okhttp3.Response.Builder()
+                        .request(Request.Builder().url("https://api.github.com/users/octocat/followers?page=$page").build())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .apply {
+                            nextLinkHeader?.let { header("Link", it) }
+                        }
+                        .build()
+                    Response.success(
+                        listOf(GitHubUserDto(id = 1L, login = "alice")),
+                        rawResponse,
+                    )
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val firstPage = repository.getUserFollowersPaged(
+            username = " octocat ",
+            page = 0,
+            perPage = 30,
+        ).getOrThrow()
+        assertEquals(1, firstPage.page)
+        assertEquals(listOf(1), requestedPages)
+        assertTrue("Expected hasNextPage=true when Link header contains rel=\"next\"", firstPage.hasNextPage)
+        assertEquals(listOf("alice"), firstPage.items.map { it.login })
+
+        nextLinkHeader = null
+        val lastPage = repository.getUserFollowersPaged(
+            username = "octocat",
+            page = -5,
+            perPage = 30,
+        ).getOrThrow()
+        assertEquals(1, lastPage.page)
+        assertEquals(listOf(1, 1), requestedPages)
+        assertFalse("Expected hasNextPage=false when Link header is absent and itemCount < perPage", lastPage.hasNextPage)
+    }
+
+    @Test
+    fun `paged search returns empty PagedResult without network call for blank queries and respects Link header`() = runBlocking {
+        var apiCalls = 0
+        var capturedQuery: String? = null
+        var capturedPage: Int? = null
+
+        val api = fakeApi { methodName, args ->
+            apiCalls++
+            when (methodName) {
+                "searchIssuesPaged" -> {
+                    capturedQuery = args?.get(0) as String
+                    capturedPage = args[4] as Int
+                    val rawResponse = okhttp3.Response.Builder()
+                        .request(Request.Builder().url("https://api.github.com/search/issues").build())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header("Link", """<https://api.github.com/search/issues?page=2>; rel="next"""")
+                        .build()
+                    Response.success(
+                        GitHubSearchIssuesResponseDto(
+                            totalCount = 50,
+                            items = listOf(
+                                GitHubSearchIssueItemDto(
+                                    id = 10L,
+                                    number = 42,
+                                    title = "Fix pagination",
+                                    state = "open",
+                                    user = GitHubOwnerDto(login = "octocat"),
+                                    repositoryUrl = "https://api.github.com/repos/square/okhttp",
+                                ),
+                            ),
+                        ),
+                        rawResponse,
+                    )
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val emptyRepos = repository.searchReposPaged(query = "   ", page = -3, perPage = 30).getOrThrow()
+        assertTrue(emptyRepos.items.isEmpty())
+        assertEquals(1, emptyRepos.page)
+        assertFalse(emptyRepos.hasNextPage)
+
+        val emptyIssues = repository.searchIssuesPaged(query = "", page = 0, perPage = 30).getOrThrow()
+        assertTrue(emptyIssues.items.isEmpty())
+        assertEquals(1, emptyIssues.page)
+        assertFalse(emptyIssues.hasNextPage)
+        assertEquals("Blank search queries must not invoke the API", 0, apiCalls)
+
+        val nonEmptyIssues = repository.searchIssuesPaged(query = "pagination", page = 0, perPage = 30).getOrThrow()
+        assertEquals(1, apiCalls)
+        assertEquals("pagination is:issue", capturedQuery)
+        assertEquals(1, capturedPage)
+        assertEquals(1, nonEmptyIssues.page)
+        assertTrue(nonEmptyIssues.hasNextPage)
+        assertEquals(1, nonEmptyIssues.items.size)
+        assertEquals(42, nonEmptyIssues.items.first().number)
     }
 }
 

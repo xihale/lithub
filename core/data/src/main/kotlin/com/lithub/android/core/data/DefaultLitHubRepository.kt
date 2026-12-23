@@ -467,8 +467,7 @@ class DefaultLitHubRepository private constructor(
             forceRefresh = effectiveForceRefresh,
         ) {
             val viewerLogin = preferences.cachedUserFlow.first()?.login
-                ?: runCatching { apiService.getAuthenticatedUser().login }
-                    .onFailure { if (it is CancellationException) throw it }
+                ?: runCatchingCancellable { apiService.getAuthenticatedUser().login }
                     .getOrNull()
             val pinnedIds = preferences.observePinnedRepoIds().first().toSet()
             val repos = apiService.getUserRepos(
@@ -493,10 +492,7 @@ class DefaultLitHubRepository private constructor(
                 return Result.success(stalePersisted.repos)
             }
         }
-        return result.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch maintained repositories")
-        }
+        return result.onFailureLogged("Failed to fetch maintained repositories")
     }
 
     override suspend fun fetchTrackedItems(
@@ -593,10 +589,7 @@ class DefaultLitHubRepository private constructor(
                 return Result.success(stalePersisted.items)
             }
         }
-        return result.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch tracked items (filter=%s, kind=%s)", filter, kind)
-        }
+        return result.onFailureLogged("Failed to fetch tracked items (filter=%s, kind=%s)", filter, kind)
     }
 
     private suspend fun fetchMaintainedTrackedItemsInternal(
@@ -616,7 +609,7 @@ class DefaultLitHubRepository private constructor(
         val chunkResults = coroutineScope {
             queries.map { query ->
                 async {
-                    runCatching {
+                    runCatchingLogged("Failed to search maintained tracked items (query=%s)", query) {
                         apiService.searchIssuesPaged(
                             query = query,
                             sort = "updated",
@@ -629,9 +622,6 @@ class DefaultLitHubRepository private constructor(
                             val key = "${summary.owner.lowercase()}/${summary.repo.lowercase()}#${summary.number}"
                             rawUpdatedAt to summary.toTrackedItemSummary(isPinnedManual = key in manualKeySet)
                         }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to search maintained tracked items (query=%s)", query)
                     }
                 }
             }.map { it.await() }
@@ -702,7 +692,7 @@ class DefaultLitHubRepository private constructor(
     ): List<TrackedItemSummary> = coroutineScope {
         filteredKeys.map { key ->
             async {
-                runCatching {
+                runCatchingLogged("Failed to fetch manually tracked item %s", key.stableKey) {
                     if (key.isPullRequest) {
                         val pr = apiService.getPullRequest(key.owner, key.repo, key.number)
                         val state = when {
@@ -738,9 +728,6 @@ class DefaultLitHubRepository private constructor(
                             isPinnedManual = true,
                         )
                     }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Timber.w(error, "Failed to fetch manually tracked item %s", key.stableKey)
                 }.getOrNull()
             }
         }.mapNotNull { it.await() }
@@ -869,9 +856,7 @@ class DefaultLitHubRepository private constructor(
                             .ifBlank { item.repository.language.orEmpty() },
                     )
                 }
-            }.onFailure { error ->
-                Timber.w(error, "GitHub code search failed")
-            }.getOrDefault(emptyList())
+            }.onFailureLogged("GitHub code search failed").getOrDefault(emptyList())
             emit(results)
         }
     }
@@ -893,9 +878,7 @@ class DefaultLitHubRepository private constructor(
                 apiService.searchRepositories(query = trimmed, perPage = 20, sort = sort).items.map { dto ->
                     dto.toSummary(isPinned = false)
                 }
-            }.onFailure { error ->
-                Timber.w(error, "GitHub repository search failed")
-            }.getOrDefault(emptyList())
+            }.onFailureLogged("GitHub repository search failed").getOrDefault(emptyList())
             emit(results)
         }
     }
@@ -912,9 +895,7 @@ class DefaultLitHubRepository private constructor(
                 forceRefresh = httpCacheController.isForceRefreshActive,
             ) {
                 apiService.searchUsers(query = trimmed, sort = sort, perPage = 20).items.map { it.toUserSummary() }
-            }.onFailure { error ->
-                Timber.w(error, "GitHub user search failed")
-            }.getOrDefault(emptyList())
+            }.onFailureLogged("GitHub user search failed").getOrDefault(emptyList())
             emit(results)
         }
     }
@@ -940,11 +921,7 @@ class DefaultLitHubRepository private constructor(
                 repoDao.getByFullName(owner, name)
             }
             val repoDeferred = async {
-                runCatching { apiService.getRepo(owner, name) }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch repo overview")
-                    }
+                runCatchingLogged("Failed to fetch repo overview") { apiService.getRepo(owner, name) }
                     .getOrNull()
             }
             val readmeDeferred = async {
@@ -969,15 +946,14 @@ class DefaultLitHubRepository private constructor(
                 if (!hasTokenDeferred.await()) {
                     RepoWatchState.NOT_WATCHING
                 } else {
-                    runCatching {
+                    runCatchingCancellable {
                         val response = apiService.getRepoSubscription(owner, name)
                         when {
                             response.code() == 404 -> RepoWatchState.NOT_WATCHING
                             response.isSuccessful -> response.body()?.toWatchState() ?: RepoWatchState.NOT_WATCHING
                             else -> RepoWatchState.NOT_WATCHING
                         }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
+                    }.onFailureCancellable { error ->
                         Timber.d(error, "No subscription info")
                     }.getOrDefault(RepoWatchState.NOT_WATCHING)
                 }
@@ -986,14 +962,13 @@ class DefaultLitHubRepository private constructor(
                 if (!hasTokenDeferred.await()) {
                     null
                 } else {
-                    runCatching {
+                    runCatchingCancellable {
                         when (apiService.isRepoStarred(owner, name).code()) {
                             204 -> true
                             404 -> false
                             else -> null
                         }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
+                    }.onFailureCancellable { error ->
                         Timber.d(error, "Unable to query star status")
                     }.getOrNull()
                 }
@@ -1049,31 +1024,20 @@ class DefaultLitHubRepository private constructor(
             }
 
             val prDeferred = async {
-                runCatching { apiService.getPullRequest(owner, repo, number) }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch PR")
-                    }
+                runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }
                     .getOrNull()
             }
             val commentsDeferred = async {
-                runCatching {
+                runCatchingLogged("Failed to fetch comments") {
                     apiService.getIssueComments(owner, repo, number, perPage = 50)
                         .map { it.toTimelineComment() }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Timber.w(error, "Failed to fetch comments")
                 }.getOrDefault(emptyList())
             }
             val repoDeferred = if (cachedPermissions != null) {
                 null
             } else {
                 async {
-                    runCatching { apiService.getRepo(owner, repo) }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                            Timber.w(error, "Failed to fetch repo permissions")
-                        }
+                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner, repo) }
                         .getOrNull()
                 }
             }
@@ -1083,10 +1047,7 @@ class DefaultLitHubRepository private constructor(
                 null
             } else {
                 async {
-                    runCatching { preferences.cachedUserFlow.first()?.login }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                        }
+                    runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                         .getOrNull()
                 }
             }
@@ -1101,12 +1062,9 @@ class DefaultLitHubRepository private constructor(
 
             val checkSummaryDeferred = async {
                 if (prDto.head.sha.isNotBlank()) {
-                    runCatching {
+                    runCatchingLogged("Failed to fetch check runs") {
                         val runsDto = apiService.getCheckRuns(owner, repo, prDto.head.sha, perPage = 50)
                         runsDto.checkRuns.toCheckSummary()
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch check runs")
                     }.getOrDefault(PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING))
                 } else {
                     PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
@@ -1212,7 +1170,7 @@ class DefaultLitHubRepository private constructor(
             repoDao.toggleStar(target.id)
         }
         if (!preferences.getAccessToken().isNullOrBlank()) {
-            runCatching {
+            runCatchingCancellable {
                 if (currentlyStarred) {
                     apiService.unstarRepository(owner, name)
                 } else {
@@ -1223,8 +1181,7 @@ class DefaultLitHubRepository private constructor(
                     removeRepoFromCachedStarLists(owner, name)
                 }
                 invalidateRepoCaches(owner, name)
-            }.onFailure { error ->
-                if (error is CancellationException) throw error
+            }.onFailureCancellable { error ->
                 Timber.w(error, "Failed to sync star state")
                 if (target != null) {
                     repoDao.toggleStar(target.id)
@@ -1233,7 +1190,7 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> = runCatching {
+    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> = runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
         val target = repoDao.getByFullName(owner, name)
         val currentlyStarred = target?.isStarred ?: false
         val toggledLocal = target != null && currentlyStarred != starred
@@ -1258,15 +1215,13 @@ class DefaultLitHubRepository private constructor(
             }
         }
         starred
-    }.onFailure { error ->
-        Timber.w(error, "Failed to set star state=%s for %s/%s", starred, owner, name)
     }
 
     override suspend fun getRepoStarLists(
         owner: String,
         name: String,
         forceRefresh: Boolean,
-    ): Result<RepoStarListsState> = runCatching {
+    ): Result<RepoStarListsState> = runCatchingLogged("Failed to fetch star lists for %s/%s", owner, name) {
         requireSignedIn("manage star lists")
         val normalizedOwner = owner.trim()
         val normalizedRepo = name.trim()
@@ -1277,7 +1232,7 @@ class DefaultLitHubRepository private constructor(
             if (l1Lists != null) {
                 val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
                 val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
-                return@runCatching RepoStarListsState(
+                return@runCatchingLogged RepoStarListsState(
                     repoNodeId = repoNodeId,
                     viewerHasStarred = viewerHasStarred,
                     lists = l1Lists.map { it.toUserStarList(repoNodeId) },
@@ -1289,7 +1244,7 @@ class DefaultLitHubRepository private constructor(
                 memoryCache.viewerStarLists.put(VIEWER_STAR_LISTS_CACHE_KEY, l2Entry.lists)
                 val repoNodeId = resolveRepositoryNodeId(normalizedOwner, normalizedRepo)
                 val viewerHasStarred = repoDao.getByFullName(normalizedOwner, normalizedRepo)?.isStarred ?: false
-                return@runCatching RepoStarListsState(
+                return@runCatchingLogged RepoStarListsState(
                     repoNodeId = repoNodeId,
                     viewerHasStarred = viewerHasStarred,
                     lists = l2Entry.lists.map { it.toUserStarList(repoNodeId) },
@@ -1342,9 +1297,6 @@ class DefaultLitHubRepository private constructor(
                 lists = fetched.map { it.toUserStarList(repoNodeId) },
             )
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch star lists for %s/%s", owner, name)
     }
 
     override suspend fun updateRepoStarLists(
@@ -1352,7 +1304,7 @@ class DefaultLitHubRepository private constructor(
         name: String,
         repoNodeId: String,
         listIds: List<String>,
-    ): Result<List<String>> = runCatching {
+    ): Result<List<String>> = runCatchingLogged("Failed to update star lists for %s/%s", owner, name) {
         requireSignedIn("update star lists")
         require(repoNodeId.isNotBlank()) { "Repository node ID is required to update star lists" }
         val response = executeGraphQlChecked(
@@ -1375,16 +1327,13 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateRepoCaches(owner, name)
         confirmedIds
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update star lists for %s/%s", owner, name)
     }
 
     override suspend fun createUserStarList(
         name: String,
         description: String,
         isPrivate: Boolean,
-    ): Result<UserStarList> = runCatching {
+    ): Result<UserStarList> = runCatchingLogged("Failed to create star list %s", name) {
         requireSignedIn("create a star list")
         val trimmedName = name.trim()
         require(trimmedName.isNotBlank()) { "List name cannot be empty" }
@@ -1417,19 +1366,14 @@ class DefaultLitHubRepository private constructor(
             persistViewerStarLists(updated)
         }
         created
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create star list %s", name)
     }
 
-    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = runCatching {
+    override suspend fun markNotificationDoneResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s done", notificationId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             apiService.markNotificationThreadRead(notificationId)
         }
         notificationDao.markDone(notificationId)
-    }.onFailure { error ->
-        Timber.w(error, "Failed to mark notification %s done", notificationId)
     }
 
     override suspend fun toggleNotificationSaved(notificationId: String) {
@@ -1442,14 +1386,12 @@ class DefaultLitHubRepository private constructor(
         notificationDao.toggleSavedBatch(uniqueIds)
     }
 
-    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatching {
+    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s read", notificationId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             apiService.markNotificationThreadRead(notificationId)
         }
         notificationDao.markRead(notificationId)
-    }.onFailure { error ->
-        Timber.w(error, "Failed to mark notification %s read", notificationId)
     }
 
     override suspend fun markNotificationsReadResult(
@@ -1461,12 +1403,10 @@ class DefaultLitHubRepository private constructor(
         errorLogLabel = "mark read",
     )
 
-    override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = runCatching {
+    override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s unread", notificationId) {
         // GitHub's REST API does not expose an endpoint to mark a single thread as unread,
         // so update local state only.
         notificationDao.markUnread(notificationId)
-    }.onFailure { error ->
-        Timber.w(error, "Failed to mark notification %s unread", notificationId)
     }
 
     override suspend fun markNotificationsUnreadResult(
@@ -1491,14 +1431,12 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun markAllNotificationsRead(): Result<Unit> = runCatching {
+    override suspend fun markAllNotificationsRead(): Result<Unit> = runCatchingLogged("Failed to mark all notifications read") {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             apiService.markAllNotificationsRead(GitHubMarkNotificationsReadRequestDto(read = true))
         }
         notificationDao.markAllRead()
-    }.onFailure { error ->
-        Timber.w(error, "Failed to mark all notifications read")
     }
 
     override suspend fun toggleDiffFileViewed(
@@ -1518,7 +1456,7 @@ class DefaultLitHubRepository private constructor(
         repoFullName: String,
         prNumber: Int,
         body: String,
-    ): Result<TimelineComment> = runCatching {
+    ): Result<TimelineComment> = runCatchingLogged("Failed to post comment") {
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "Comment cannot be empty" }
         val (owner, repo) = splitRepoFullName(repoFullName)
@@ -1545,8 +1483,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         newComment
-    }.onFailure { error ->
-        Timber.w(error, "Failed to post comment")
     }
 
     override suspend fun submitPullRequestReview(
@@ -1554,7 +1490,7 @@ class DefaultLitHubRepository private constructor(
         prNumber: Int,
         event: String,
         body: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to submit %s review", event) {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: error("Invalid repository name: $repoFullName")
         val token = preferences.getAccessToken()
@@ -1588,15 +1524,13 @@ class DefaultLitHubRepository private constructor(
             val key = prCacheKey(repoFullName, prNumber)
             updatePrDetailCached(key) { it.copy(comments = it.comments + reviewComment) }
         }
-    }.onFailure { error ->
-        Timber.w(error, "Failed to submit %s review", event)
     }
 
     override suspend fun mergePullRequest(
         repoFullName: String,
         prNumber: Int,
         mergeMethod: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to merge") {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: error("Invalid repository name: $repoFullName")
         val token = preferences.getAccessToken()
@@ -1623,8 +1557,6 @@ class DefaultLitHubRepository private constructor(
                 }
             }
         }
-    }.onFailure { error ->
-        Timber.w(error, "Failed to merge")
     }
 
     override suspend fun createIssue(
@@ -1632,7 +1564,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         title: String,
         body: String,
-    ): Result<CreatedIssue> = runCatching {
+    ): Result<CreatedIssue> = runCatchingLogged("Failed to create issue") {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Issue title is required" }
         val token = preferences.getAccessToken()
@@ -1653,8 +1585,6 @@ class DefaultLitHubRepository private constructor(
         ).also {
             invalidateRepoCaches(owner.trim(), repo.trim())
         }
-    }.onFailure { error ->
-        Timber.w(error, "Failed to create issue")
     }
 
     override suspend fun getRepoDirectoryContents(
@@ -1678,9 +1608,7 @@ class DefaultLitHubRepository private constructor(
             }
             dtos.map { it.toRepoContentItem() }
                 .sortedWith(compareByDescending<RepoContentItem> { it.isDirectory }.thenBy { it.name.lowercase() })
-        }.onFailure { error ->
-            Timber.w(error, "Failed to load directory contents")
-        }
+        }.onFailureLogged("Failed to load directory contents")
     }
 
     override suspend fun getRepoFileContent(
@@ -1720,9 +1648,7 @@ class DefaultLitHubRepository private constructor(
                     rawUrl = rawUrl,
                 )
             }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to load file content")
-        }
+        }.onFailureLogged("Failed to load file content")
     }
 
     override suspend fun refreshAll(): Result<Unit> = refreshAll(force = true)
@@ -1763,51 +1689,38 @@ class DefaultLitHubRepository private constructor(
         return false
     }
 
-    private suspend fun performRefreshAll(): Result<Unit> = runCatching {
+    private suspend fun performRefreshAll(): Result<Unit> = runCatchingLogged("GitHub sync failed; serving cached data") {
 
         coroutineScope {
             val reposDeferred = async {
-                runCatching {
+                runCatchingLogged("Failed to fetch GitHub user repositories") {
                     apiService.getUserRepos(sort = "updated", perPage = 20)
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Timber.w(error, "Failed to fetch GitHub user repositories")
                 }
             }
 
             val notifsDeferred = async {
-                runCatching {
+                runCatchingLogged("Failed to fetch GitHub notifications") {
                     apiService.getNotifications(all = true, perPage = 30)
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Timber.w(error, "Failed to fetch GitHub notifications")
                 }
             }
 
             val prsDeferred = async {
-                runCatching {
+                runCatchingLogged("Failed to fetch active GitHub pull requests") {
                     apiService.searchIssues(
                         query = "is:pr is:open involves:@me",
                         perPage = 10,
                     ).items.map { it.toPullRequestSummary() }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Timber.w(error, "Failed to fetch active GitHub pull requests")
                 }
             }
 
             val eventsDeferred = async {
                 val login = preferences.cachedUserFlow.first()?.login
-                    ?: runCatching { apiService.getAuthenticatedUser().login }
-                        .onFailure { if (it is CancellationException) throw it }
+                    ?: runCatchingCancellable { apiService.getAuthenticatedUser().login }
                         .getOrNull()
                 if (!login.isNullOrBlank()) {
-                    runCatching {
+                    runCatchingLogged("Failed to fetch recent GitHub activity for %s", login) {
                         apiService.getUserEvents(username = login, perPage = 15)
                             .map { it.toActivityEvent() }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch recent GitHub activity for %s", login)
                     }.getOrNull()
                 } else {
                     null
@@ -1923,9 +1836,6 @@ class DefaultLitHubRepository private constructor(
             }
             Unit
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "GitHub sync failed; serving cached data")
     }
 
     override suspend fun clearLocalData() {
@@ -2093,10 +2003,9 @@ class DefaultLitHubRepository private constructor(
                     if (!hasToken || isRequestedCurrentUser) {
                         false
                     } else {
-                        runCatching {
+                        runCatchingCancellable {
                             apiService.checkFollowingUser(cleanUsername).code() == 204
-                        }.onFailure { error ->
-                            if (error is CancellationException) throw error
+                        }.onFailureCancellable { error ->
                             Timber.d(error, "Failed to check follow status for %s", cleanUsername)
                         }.getOrDefault(false)
                     }
@@ -2117,9 +2026,7 @@ class DefaultLitHubRepository private constructor(
                     isCurrentUser = isCurrentUser,
                 )
             }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch user profile for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch user profile for %s", username)
     }
 
     override suspend fun getUserRepos(
@@ -2135,9 +2042,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getPublicUserRepos(username = clean, sort = sort, perPage = 30)
                 .map { it.toSummary(isPinned = false) }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch repos for user %s", username)
-        }
+        }.onFailureLogged("Failed to fetch repos for user %s", username)
     }
 
     override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> {
@@ -2150,9 +2055,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getUserStarredRepos(username = clean, perPage = 30)
                 .map { it.toSummary(isPinned = false, isStarred = true) }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch starred repos for user %s", username)
-        }
+        }.onFailureLogged("Failed to fetch starred repos for user %s", username)
     }
 
     override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> {
@@ -2168,9 +2071,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getAuthenticatedUserStarredRepos(perPage = 30)
                 .map { it.toSummary(isPinned = false, isStarred = true) }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch authenticated user's starred repos")
-        }
+        }.onFailureLogged("Failed to fetch authenticated user's starred repos")
     }
 
     override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> {
@@ -2183,9 +2084,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getUserFollowers(username = clean, perPage = 30)
                 .map { it.toUserSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch followers for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch followers for %s", username)
     }
 
     override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> {
@@ -2198,9 +2097,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getUserFollowing(username = clean, perPage = 30)
                 .map { it.toUserSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch following for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch following for %s", username)
     }
 
     override suspend fun getUserPublicEvents(
@@ -2231,9 +2128,7 @@ class DefaultLitHubRepository private constructor(
                 }
             }
             events.map { it.toGitHubEventItem() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch public events for %s (org=%s)", username, isOrganization)
-        }
+        }.onFailureLogged("Failed to fetch public events for %s (org=%s)", username, isOrganization)
     }
 
     private suspend fun fetchOrgPublicEventsOrEmpty(org: String): List<GitHubEventDto> = try {
@@ -2289,16 +2184,18 @@ class DefaultLitHubRepository private constructor(
                 }
             }
             items
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch received events for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch received events for %s", username)
     }
 
     override suspend fun getReceivedEventsPaged(
         username: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<GitHubEventItem>> = runCatching {
+    ): Result<PagedResult<GitHubEventItem>> = runCatchingLogged(
+        "Failed to fetch paged received events for %s (page=%d)",
+        username,
+        page,
+    ) {
         val isCurrentUserFeed = username.isNullOrBlank()
         val resolvedLogin = username?.trim()?.takeIf { it.isNotEmpty() }
             ?: preferences.cachedUserFlow.first()?.login
@@ -2307,18 +2204,21 @@ class DefaultLitHubRepository private constructor(
             throw IllegalArgumentException("Unable to resolve GitHub username")
         }
         val safePage = page.coerceAtLeast(1)
-        val response = apiService.getUserReceivedEventsPaged(
+        val paged = apiService.getUserReceivedEventsPaged(
             username = resolvedLogin,
             perPage = perPage,
             page = safePage,
+        ).toPagedResult(
+            page = safePage,
+            perPage = perPage,
+            extractItems = { it },
+            mapItems = { dtos -> dtos.map { it.toGitHubEventItem() } },
         )
-        val body = response.requireBody()
-        val items = body.map { it.toGitHubEventItem() }
         if (isCurrentUserFeed && safePage == 1) {
-            followingEventsFlow.value = items
+            followingEventsFlow.value = paged.items
             homeCacheDao?.let { dao ->
                 withContext(Dispatchers.IO) {
-                    val entities = items.mapIndexed { index, item -> item.toFollowingEventEntity(index) }
+                    val entities = paged.items.mapIndexed { index, item -> item.toFollowingEventEntity(index) }
                     if (entities != dao.getFollowingEventsOnce()) {
                         dao.replaceFollowingEvents(entities)
                     }
@@ -2326,15 +2226,7 @@ class DefaultLitHubRepository private constructor(
             }
         }
         // GitHub REST API caps received_events at 300 events (10 pages x 30).
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.size,
-            perPage = perPage,
-        ) && (safePage * perPage) < 300
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged received events for %s (page=%d)", username, page)
+        paged.copy(hasNextPage = paged.hasNextPage && (safePage * perPage) < 300)
     }
 
     override suspend fun getUserGists(username: String): Result<List<GistSummary>> {
@@ -2356,9 +2248,7 @@ class DefaultLitHubRepository private constructor(
                 apiService.getUserGists(username = clean, perPage = 30)
             }
             dtos.map { it.toGistSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch gists for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch gists for %s", username)
     }
 
     override suspend fun getGistDetail(gistId: String): Result<GistSummary> {
@@ -2370,12 +2260,10 @@ class DefaultLitHubRepository private constructor(
             forceRefresh = httpCacheController.isForceRefreshActive,
         ) {
             apiService.getGist(clean).toGistSummary()
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch gist %s", gistId)
-        }
+        }.onFailureLogged("Failed to fetch gist %s", gistId)
     }
 
-    override suspend fun followUser(username: String): Result<Unit> = runCatching {
+    override suspend fun followUser(username: String): Result<Unit> = runCatchingLogged("Failed to follow user %s", username) {
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to follow users" }
         val response = apiService.followUser(username.trim())
@@ -2383,12 +2271,9 @@ class DefaultLitHubRepository private constructor(
             error("Failed to follow user (HTTP ${response.code()})")
         }
         invalidateUserCaches(username.trim())
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to follow user %s", username)
     }
 
-    override suspend fun unfollowUser(username: String): Result<Unit> = runCatching {
+    override suspend fun unfollowUser(username: String): Result<Unit> = runCatchingLogged("Failed to unfollow user %s", username) {
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to unfollow users" }
         val response = apiService.unfollowUser(username.trim())
@@ -2396,12 +2281,9 @@ class DefaultLitHubRepository private constructor(
             error("Failed to unfollow user (HTTP ${response.code()})")
         }
         invalidateUserCaches(username.trim())
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to unfollow user %s", username)
     }
 
-    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = runCatching {
+    override suspend fun createRepository(request: CreateRepoRequest): Result<CreatedRepo> = runCatchingLogged("Failed to create repository") {
         val trimmedName = request.name.trim()
         require(trimmedName.isNotEmpty()) { "Repository name is required" }
         val token = preferences.getAccessToken()
@@ -2422,9 +2304,6 @@ class DefaultLitHubRepository private constructor(
             owner = dto.owner.login,
             htmlUrl = dto.htmlUrl,
         )
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create repository")
     }
 
     // --- Repository Deep Dive ---
@@ -2438,9 +2317,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoBranches(owner = owner, repo = repo, perPage = 50)
                 .map { it.toRepoBranchItem() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch branches")
-        }
+        }.onFailureLogged("Failed to fetch branches")
 
     override suspend fun getRepoTags(owner: String, repo: String): Result<List<RepoBranchItem>> =
         memoryCache.getOrFetchResult(
@@ -2451,9 +2328,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoTags(owner = owner, repo = repo, perPage = 50)
                 .map { it.toRepoBranchItem() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch tags")
-        }
+        }.onFailureLogged("Failed to fetch tags")
 
     override suspend fun getRepoCommits(
         owner: String,
@@ -2468,9 +2343,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoCommits(owner = owner, repo = repo, sha = branch, perPage = 30)
                 .map { it.toCommitSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch commits")
-        }
+        }.onFailureLogged("Failed to fetch commits")
 
     override suspend fun getCommitDetail(
         owner: String,
@@ -2492,9 +2365,7 @@ class DefaultLitHubRepository private constructor(
                     files = dto.files.map { it.toDiffFile(isViewed = false) },
                 )
             }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch commit")
-        }
+        }.onFailureLogged("Failed to fetch commit")
 
     override suspend fun getRepoReleases(owner: String, repo: String): Result<List<ReleaseItem>> =
         memoryCache.getOrFetchResult(
@@ -2505,9 +2376,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoReleases(owner = owner, repo = repo, perPage = 20)
                 .map { it.toReleaseItem() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch releases")
-        }
+        }.onFailureLogged("Failed to fetch releases")
 
     override suspend fun getRepoWorkflowRuns(owner: String, repo: String): Result<List<WorkflowRunItem>> =
         memoryCache.getOrFetchResult(
@@ -2519,36 +2388,28 @@ class DefaultLitHubRepository private constructor(
             apiService.getRepoWorkflowRuns(owner = owner, repo = repo, perPage = 25)
                 .workflowRuns
                 .map { it.toWorkflowRunItem() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch workflow runs")
-        }
+        }.onFailureLogged("Failed to fetch workflow runs")
 
     override suspend fun getWorkflowRunJobs(
         owner: String,
         name: String,
         runId: Long,
-    ): Result<List<WorkflowJobItem>> = runCatching {
+    ): Result<List<WorkflowJobItem>> = runCatchingLogged("Failed to fetch workflow run jobs for run %d", runId) {
         apiService.getWorkflowRunJobs(owner = owner, repo = name, runId = runId, perPage = 50)
             .jobs
             .map { it.toWorkflowJobItem() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch workflow run jobs for run %d", runId)
     }
 
     override suspend fun getWorkflowJobLogs(
         owner: String,
         name: String,
         jobId: Long,
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingLogged("Failed to fetch workflow job logs for job %d", jobId) {
         withContext(Dispatchers.IO) {
             apiService.getWorkflowJobLogs(owner = owner, repo = name, jobId = jobId).use { body ->
                 readWorkflowJobLogs(body.byteStream())
             }
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch workflow job logs for job %d", jobId)
     }
 
     override suspend fun getRepoContributors(owner: String, repo: String): Result<List<UserSummary>> =
@@ -2560,9 +2421,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoContributors(owner = owner, repo = repo, perPage = 30)
                 .map { it.toUserSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch contributors")
-        }
+        }.onFailureLogged("Failed to fetch contributors")
 
     override suspend fun getRepoStargazers(owner: String, repo: String): Result<List<UserSummary>> =
         memoryCache.getOrFetchResult(
@@ -2573,15 +2432,13 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoStargazers(owner = owner, repo = repo, perPage = 30)
                 .map { it.toUserSummary() }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch stargazers")
-        }
+        }.onFailureLogged("Failed to fetch stargazers")
 
     override suspend fun setRepoWatchState(
         owner: String,
         repo: String,
         state: RepoWatchState,
-    ): Result<RepoWatchState> = runCatching {
+    ): Result<RepoWatchState> = runCatchingLogged("Failed to update watch state") {
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to watch repositories" }
         val result = when (state) {
@@ -2609,20 +2466,14 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateRepoCaches(owner, repo)
         result
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update watch state")
     }
 
-    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = runCatching {
+    override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = runCatchingLogged("Failed to fork repository") {
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to fork repositories" }
         apiService.forkRepository(owner = owner, repo = repo)
             .toSummary(isPinned = false)
             .also { invalidateRepoCaches(owner, repo) }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fork repository")
     }
 
     override suspend fun getRepoForksPaged(
@@ -2631,30 +2482,26 @@ class DefaultLitHubRepository private constructor(
         sort: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val safeSort = sort.trim().lowercase().takeIf {
-            it == "newest" || it == "oldest" || it == "stargazers" || it == "watchers"
-        } ?: "newest"
-        val response = apiService.getRepoForks(
-            owner = owner,
-            repo = repo,
-            sort = safeSort,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toSummary(isPinned = false) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch forks for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<RepoSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch forks for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            val safeSort = sort.trim().lowercase().takeIf {
+                it == "newest" || it == "oldest" || it == "stargazers" || it == "watchers"
+            } ?: "newest"
+            apiService.getRepoForks(
+                owner = owner,
+                repo = repo,
+                sort = safeSort,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false) } },
+    )
 
     override suspend fun getRepoIssues(
         owner: String,
@@ -2671,9 +2518,7 @@ class DefaultLitHubRepository private constructor(
             apiService.getRepoIssues(owner = owner, repo = repo, state = state, perPage = 30)
                 .filter { includePullRequests || it.pullRequest == null }
                 .map { it.toIssueSummary(owner = owner, repo = repo) }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch issues")
-        }
+        }.onFailureLogged("Failed to fetch issues")
 
     // --- Issues & PR Write Actions ---
 
@@ -2691,27 +2536,17 @@ class DefaultLitHubRepository private constructor(
             coroutineScope {
                 val issueDeferred = async { apiService.getIssue(owner = owner, repo = repo, issueNumber = number) }
                 val commentsDeferred = async {
-                    runCatching {
+                    runCatchingLogged("Failed to fetch comments for issue #%d", number) {
                         apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
                             .map { it.toTimelineComment() }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Timber.w(error, "Failed to fetch comments for issue #%d", number)
                     }.getOrDefault(emptyList())
                 }
                 val repoDeferred = async {
-                    runCatching { apiService.getRepo(owner = owner, repo = repo) }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                            Timber.w(error, "Failed to fetch repo permissions")
-                        }
+                    runCatchingLogged("Failed to fetch repo permissions") { apiService.getRepo(owner = owner, repo = repo) }
                         .getOrNull()
                 }
                 val viewerLoginDeferred = async {
-                    runCatching { preferences.cachedUserFlow.first()?.login }
-                        .onFailure { error ->
-                            if (error is CancellationException) throw error
-                        }
+                    runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                         .getOrNull()
                 }
                 val issueDto = issueDeferred.await()
@@ -2726,9 +2561,7 @@ class DefaultLitHubRepository private constructor(
                     viewerLogin = viewerLogin,
                 )
             }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch issue detail #%d", number)
-        }
+        }.onFailureLogged("Failed to fetch issue detail #%d", number)
 
     override suspend fun updateIssue(
         owner: String,
@@ -2740,7 +2573,7 @@ class DefaultLitHubRepository private constructor(
         stateReason: String?,
         assignees: List<String>?,
         milestone: Int?,
-    ): Result<IssueDetail> = runCatching {
+    ): Result<IssueDetail> = runCatchingLogged("Failed to update issue #%d", number) {
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to update issues" }
         val updatedDto = apiService.updateIssue(
@@ -2756,10 +2589,10 @@ class DefaultLitHubRepository private constructor(
                 milestone = milestone,
             ),
         )
-        val comments = runCatching {
+        val comments = runCatchingCancellable {
             apiService.getIssueComments(owner = owner, repo = repo, issueNumber = number, perPage = 50)
                 .map { it.toTimelineComment() }
-        }.onFailure { if (it is CancellationException) throw it }
+        }
             .getOrDefault(emptyList())
         updatedDto.toIssueDetail(
             owner = owner,
@@ -2767,9 +2600,6 @@ class DefaultLitHubRepository private constructor(
             comments = comments,
             viewerCanEditOverride = true,
         )
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update issue #%d", number)
     }
 
     override suspend fun postIssueComment(
@@ -2777,7 +2607,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         body: String,
-    ): Result<TimelineComment> = runCatching {
+    ): Result<TimelineComment> = runCatchingLogged("Failed to post comment on issue #%d", number) {
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "Comment cannot be empty" }
         val token = preferences.getAccessToken()
@@ -2788,9 +2618,6 @@ class DefaultLitHubRepository private constructor(
             issueNumber = number,
             request = GitHubCreateCommentRequestDto(body = trimmed),
         ).toTimelineComment()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to post comment on issue #%d", number)
     }
 
     override suspend fun updatePullRequest(
@@ -2799,7 +2626,7 @@ class DefaultLitHubRepository private constructor(
         title: String?,
         body: String?,
         state: String?,
-    ): Result<PullRequestDetail> = runCatching {
+    ): Result<PullRequestDetail> = runCatchingLogged("Failed to update PR") {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: error("Invalid repository name: $repoFullName")
         val token = preferences.getAccessToken()
@@ -2818,13 +2645,11 @@ class DefaultLitHubRepository private constructor(
         val cached = prDetailsCache.value[key]
         val (repoPermissions, viewerLogin) = coroutineScope {
             val permissionsDeferred = async {
-                runCatching { apiService.getRepo(owner, repo).permissions }
-                    .onFailure { if (it is CancellationException) throw it }
+                runCatchingCancellable { apiService.getRepo(owner, repo).permissions }
                     .getOrNull()
             }
             val viewerDeferred = async {
-                runCatching { preferences.cachedUserFlow.first()?.login }
-                    .onFailure { if (it is CancellationException) throw it }
+                runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                     .getOrNull()
             }
             permissionsDeferred.await() to viewerDeferred.await()
@@ -2847,25 +2672,19 @@ class DefaultLitHubRepository private constructor(
             }
         }
         detail
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update PR")
     }
 
     override suspend fun getPullRequestCommits(
         repoFullName: String,
         prNumber: Int,
-    ): Result<List<CommitSummary>> = runCatching {
+    ): Result<List<CommitSummary>> = runCatchingLogged("Failed to fetch commits for PR") {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: error("Invalid repository name: $repoFullName")
         apiService.getPullRequestCommits(owner = owner, repo = repo, pullNumber = prNumber, perPage = 50)
             .map { it.toCommitSummary() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch commits for PR")
     }
 
-    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = runCatching {
+    override suspend fun muteNotificationThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to mute notification thread %s", threadId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             val response = apiService.setNotificationThreadSubscription(
@@ -2877,9 +2696,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         notificationDao.markDone(threadId)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to mute notification thread %s", threadId)
     }
 
     override suspend fun muteNotificationThreads(
@@ -2912,10 +2728,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoLabels(owner = cleanOwner, repo = cleanRepo, perPage = 100)
                 .map { it.toRepoLabel() }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch labels")
-        }
+        }.onFailureLogged("Failed to fetch labels")
     }
 
     override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> {
@@ -2929,10 +2742,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoAssignees(owner = cleanOwner, repo = cleanRepo, perPage = 100)
                 .map { it.toSimpleUser() }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch assignees")
-        }
+        }.onFailureLogged("Failed to fetch assignees")
     }
 
     override suspend fun getRepoMilestones(
@@ -2951,10 +2761,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getRepoMilestones(owner = cleanOwner, repo = cleanRepo, state = state, perPage = 100)
                 .map { it.toRepoMilestone() }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch milestones")
-        }
+        }.onFailureLogged("Failed to fetch milestones")
     }
 
     override suspend fun setIssueLabels(
@@ -2962,7 +2769,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         labels: List<String>,
-    ): Result<List<RepoLabel>> = runCatching {
+    ): Result<List<RepoLabel>> = runCatchingLogged("Failed to set labels on #%d", number) {
         requireSignedIn("update labels")
         apiService.setIssueLabels(
             owner = owner,
@@ -2970,9 +2777,6 @@ class DefaultLitHubRepository private constructor(
             issueNumber = number,
             request = GitHubSetLabelsRequestDto(labels = labels),
         ).map { it.toRepoLabel() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to set labels on #%d", number)
     }
 
     override suspend fun setIssueAssignees(
@@ -2980,7 +2784,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         assignees: List<String>,
-    ): Result<IssueDetail> = runCatching {
+    ): Result<IssueDetail> = runCatchingLogged("Failed to set assignees on #%d", number) {
         requireSignedIn("update assignees")
         val updatedDto = apiService.updateIssueAssignees(
             owner = owner,
@@ -2989,9 +2793,6 @@ class DefaultLitHubRepository private constructor(
             request = GitHubUpdateIssueAssigneesRequestDto(assignees = assignees),
         )
         updatedDto.toIssueDetail(owner = owner, repo = repo, viewerCanEditOverride = true)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to set assignees on #%d", number)
     }
 
     override suspend fun setIssueMilestone(
@@ -2999,7 +2800,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         milestoneNumber: Int?,
-    ): Result<IssueDetail> = runCatching {
+    ): Result<IssueDetail> = runCatchingLogged("Failed to set milestone on #%d", number) {
         requireSignedIn("update milestone")
         val updatedDto = apiService.updateIssueMilestone(
             owner = owner,
@@ -3008,9 +2809,6 @@ class DefaultLitHubRepository private constructor(
             request = GitHubUpdateIssueMilestoneRequestDto(milestone = milestoneNumber),
         )
         updatedDto.toIssueDetail(owner = owner, repo = repo, viewerCanEditOverride = true)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to set milestone on #%d", number)
     }
 
     override suspend fun requestPullRequestReviewers(
@@ -3018,10 +2816,10 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to request reviewers on #%d", pullNumber) {
         requireSignedIn("request reviewers")
         val cleaned = reviewers.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return@runCatching
+        if (cleaned.isEmpty()) return@runCatchingLogged
         apiService.requestPullRequestReviewers(
             owner = owner,
             repo = repo,
@@ -3029,9 +2827,6 @@ class DefaultLitHubRepository private constructor(
             request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to request reviewers on #%d", pullNumber)
     }
 
     override suspend fun removePullRequestReviewers(
@@ -3039,10 +2834,10 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to remove reviewers on #%d", pullNumber) {
         requireSignedIn("remove reviewers")
         val cleaned = reviewers.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return@runCatching
+        if (cleaned.isEmpty()) return@runCatchingLogged
         apiService.removePullRequestReviewers(
             owner = owner,
             repo = repo,
@@ -3050,12 +2845,9 @@ class DefaultLitHubRepository private constructor(
             request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to remove reviewers on #%d", pullNumber)
     }
 
-    override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = runCatching {
+    override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = runCatchingLogged("Failed to mark PR %s ready for review", pullRequestNodeId) {
         requireSignedIn("mark pull request ready for review")
         require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
         executeGraphQlChecked(
@@ -3063,12 +2855,9 @@ class DefaultLitHubRepository private constructor(
             variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to mark PR %s ready for review", pullRequestNodeId)
     }
 
-    override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = runCatching {
+    override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = runCatchingLogged("Failed to convert PR %s to draft", pullRequestNodeId) {
         requireSignedIn("convert pull request to draft")
         require(pullRequestNodeId.isNotBlank()) { "Pull request node ID is required" }
         executeGraphQlChecked(
@@ -3076,16 +2865,13 @@ class DefaultLitHubRepository private constructor(
             variables = buildJsonObject { put("pullRequestId", pullRequestNodeId) },
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to convert PR %s to draft", pullRequestNodeId)
     }
 
     override suspend fun getPullRequestReviewThreads(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<List<PullRequestReviewThread>> = runCatching {
+    ): Result<List<PullRequestReviewThread>> = runCatchingLogged("Failed to fetch review threads for #%d", number) {
         val response = executeGraphQlChecked(
             query = GRAPHQL_FETCH_PR_REVIEW_THREADS,
             variables = buildJsonObject {
@@ -3095,9 +2881,6 @@ class DefaultLitHubRepository private constructor(
             },
         )
         response.parsePullRequestReviewThreads()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch review threads for #%d", number)
     }
 
     override suspend fun getUserContributionCalendar(
@@ -3116,9 +2899,7 @@ class DefaultLitHubRepository private constructor(
                 variables = buildJsonObject { put("login", clean) },
             )
             response.parseContributionCalendar()
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch contribution calendar for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch contribution calendar for %s", username)
     }
 
     override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> {
@@ -3135,12 +2916,10 @@ class DefaultLitHubRepository private constructor(
                 variables = buildJsonObject { put("login", clean) },
             )
             response.parsePinnedRepos()
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch pinned repositories for %s", username)
-        }
+        }.onFailureLogged("Failed to fetch pinned repositories for %s", username)
     }
 
-    override suspend fun resolveReviewThread(threadId: String): Result<Unit> = runCatching {
+    override suspend fun resolveReviewThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to resolve review thread %s", threadId) {
         requireSignedIn("resolve review thread")
         require(threadId.isNotBlank()) { "Review thread ID is required" }
         executeGraphQlChecked(
@@ -3148,12 +2927,9 @@ class DefaultLitHubRepository private constructor(
             variables = buildJsonObject { put("threadId", threadId) },
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to resolve review thread %s", threadId)
     }
 
-    override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = runCatching {
+    override suspend fun unresolveReviewThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to unresolve review thread %s", threadId) {
         requireSignedIn("unresolve review thread")
         require(threadId.isNotBlank()) { "Review thread ID is required" }
         executeGraphQlChecked(
@@ -3161,9 +2937,6 @@ class DefaultLitHubRepository private constructor(
             variables = buildJsonObject { put("threadId", threadId) },
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to unresolve review thread %s", threadId)
     }
 
     // --- Comment Edit, Delete & Per-Comment Reactions ---
@@ -3173,7 +2946,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         commentId: Long,
         body: String,
-    ): Result<TimelineComment> = runCatching {
+    ): Result<TimelineComment> = runCatchingLogged("Failed to update comment %d", commentId) {
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "Comment cannot be empty" }
         requireSignedIn("edit comments")
@@ -3183,16 +2956,13 @@ class DefaultLitHubRepository private constructor(
             commentId = commentId,
             request = GitHubUpdateCommentRequestDto(body = trimmed),
         ).toTimelineComment()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update comment %d", commentId)
     }
 
     override suspend fun deleteIssueComment(
         owner: String,
         repo: String,
         commentId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to delete comment %d", commentId) {
         requireSignedIn("delete comments")
         val response = apiService.deleteIssueComment(
             owner = owner,
@@ -3202,25 +2972,19 @@ class DefaultLitHubRepository private constructor(
         if (!response.isSuccessful) {
             error("Failed to delete comment (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete comment %d", commentId)
     }
 
     override suspend fun getIssueCommentReactions(
         owner: String,
         repo: String,
         commentId: Long,
-    ): Result<List<CommentReaction>> = runCatching {
+    ): Result<List<CommentReaction>> = runCatchingLogged("Failed to fetch reactions for comment %d", commentId) {
         apiService.getIssueCommentReactions(
             owner = owner,
             repo = repo,
             commentId = commentId,
             perPage = 100,
         ).map { it.toCommentReaction() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch reactions for comment %d", commentId)
     }
 
     override suspend fun deleteIssueCommentReaction(
@@ -3228,7 +2992,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         commentId: Long,
         reactionId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to delete reaction %d on comment %d", reactionId, commentId) {
         requireSignedIn("remove reactions")
         val response = apiService.deleteIssueCommentReaction(
             owner = owner,
@@ -3239,9 +3003,6 @@ class DefaultLitHubRepository private constructor(
         if (!response.isSuccessful) {
             error("Failed to remove reaction (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete reaction %d on comment %d", reactionId, commentId)
     }
 
     override suspend fun toggleIssueCommentReaction(
@@ -3249,7 +3010,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         commentId: Long,
         content: String,
-    ): Result<Boolean> = runCatching {
+    ): Result<Boolean> = runCatchingLogged("Failed to toggle reaction on comment %d", commentId) {
         val trimmed = content.trim()
         require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
         requireSignedIn("react to comments")
@@ -3285,9 +3046,6 @@ class DefaultLitHubRepository private constructor(
             )
             true
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to toggle reaction on comment %d", commentId)
     }
 
     // --- Create Pull Request ---
@@ -3300,7 +3058,7 @@ class DefaultLitHubRepository private constructor(
         head: String,
         base: String,
         draft: Boolean,
-    ): Result<PullRequestDetail> = runCatching {
+    ): Result<PullRequestDetail> = runCatchingLogged("Failed to create pull request") {
         val trimmedTitle = title.trim()
         val trimmedHead = head.trim()
         val trimmedBase = base.trim()
@@ -3310,8 +3068,7 @@ class DefaultLitHubRepository private constructor(
         requireSignedIn("create pull requests")
         coroutineScope {
             val viewerLoginDeferred = async {
-                runCatching { preferences.cachedUserFlow.first()?.login }
-                    .onFailure { if (it is CancellationException) throw it }
+                runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                     .getOrNull()
             }
             try {
@@ -3339,9 +3096,6 @@ class DefaultLitHubRepository private constructor(
                 throw error
             }
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create pull request")
     }
 
     // --- GitHub Actions Write Controls ---
@@ -3350,57 +3104,45 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         runId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to re-run workflow %d", runId) {
         requireSignedIn("re-run workflow")
         val response = apiService.rerunWorkflowRun(owner = owner, repo = repo, runId = runId)
         if (!response.isSuccessful) {
             error("Failed to re-run workflow (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to re-run workflow %d", runId)
     }
 
     override suspend fun rerunWorkflowFailedJobs(
         owner: String,
         repo: String,
         runId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to re-run failed jobs for workflow %d", runId) {
         requireSignedIn("re-run failed jobs")
         val response = apiService.rerunWorkflowFailedJobs(owner = owner, repo = repo, runId = runId)
         if (!response.isSuccessful) {
             error("Failed to re-run failed jobs (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to re-run failed jobs for workflow %d", runId)
     }
 
     override suspend fun cancelWorkflowRun(
         owner: String,
         repo: String,
         runId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to cancel workflow %d", runId) {
         requireSignedIn("cancel workflow run")
         val response = apiService.cancelWorkflowRun(owner = owner, repo = repo, runId = runId)
         if (!response.isSuccessful) {
             error("Failed to cancel workflow run (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to cancel workflow %d", runId)
     }
 
     override suspend fun getRepoWorkflows(
         owner: String,
         repo: String,
-    ): Result<List<WorkflowSummary>> = runCatching {
+    ): Result<List<WorkflowSummary>> = runCatchingLogged("Failed to fetch workflows") {
         apiService.getRepoWorkflows(owner = owner, repo = repo, perPage = 50)
             .workflows
             .map { it.toWorkflowSummary() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch workflows")
     }
 
     override suspend fun dispatchWorkflow(
@@ -3408,7 +3150,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         workflowId: Long,
         ref: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to dispatch workflow %d", workflowId) {
         val trimmedRef = ref.trim()
         require(trimmedRef.isNotEmpty()) { "Branch or tag ref cannot be empty" }
         requireSignedIn("dispatch workflow")
@@ -3421,9 +3163,6 @@ class DefaultLitHubRepository private constructor(
         if (!response.isSuccessful) {
             error("Failed to dispatch workflow (HTTP ${response.code()})")
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to dispatch workflow %d", workflowId)
     }
 
     // --- Paged Search ---
@@ -3434,30 +3173,28 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = runCatching {
+    ): Result<PagedResult<RepoSummary>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
-        val response = apiService.searchRepositoriesPaged(
-            query = trimmed,
-            sort = sort,
-            order = order,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toSummary(isPinned = false) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged repo search failed",
+            request = { resolvedPage ->
+                apiService.searchRepositoriesPaged(
+                    query = trimmed,
+                    sort = sort,
+                    order = order,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false) } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged repo search failed")
     }
 
     override suspend fun searchUsersPaged(
@@ -3466,30 +3203,28 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<UserSummary>> = runCatching {
+    ): Result<PagedResult<UserSummary>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
-        val response = apiService.searchUsersPaged(
-            query = trimmed,
-            sort = sort,
-            order = order,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toUserSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged user search failed",
+            request = { resolvedPage ->
+                apiService.searchUsersPaged(
+                    query = trimmed,
+                    sort = sort,
+                    order = order,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.map { it.toUserSummary() } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged user search failed")
     }
 
     override suspend fun searchIssuesPaged(
@@ -3498,11 +3233,11 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> = runCatching {
+    ): Result<PagedResult<IssueSummary>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
         val qualifiedQuery = if (
             trimmed.contains("is:issue", ignoreCase = true) ||
@@ -3513,24 +3248,22 @@ class DefaultLitHubRepository private constructor(
         } else {
             "$trimmed is:issue"
         }
-        val response = apiService.searchIssuesPaged(
-            query = qualifiedQuery,
-            sort = sort,
-            order = order,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toIssueSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged issue search failed",
+            request = { resolvedPage ->
+                apiService.searchIssuesPaged(
+                    query = qualifiedQuery,
+                    sort = sort,
+                    order = order,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged issue search failed")
     }
 
     override suspend fun searchPullRequestsPaged(
@@ -3539,11 +3272,11 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> = runCatching {
+    ): Result<PagedResult<IssueSummary>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
         val qualifiedQuery = if (
             trimmed.contains("is:pr", ignoreCase = true) ||
@@ -3553,52 +3286,48 @@ class DefaultLitHubRepository private constructor(
         } else {
             "$trimmed is:pr"
         }
-        val response = apiService.searchIssuesPaged(
-            query = qualifiedQuery,
-            sort = sort,
-            order = order,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toIssueSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged PR search failed",
+            request = { resolvedPage ->
+                apiService.searchIssuesPaged(
+                    query = qualifiedQuery,
+                    sort = sort,
+                    order = order,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged PR search failed")
     }
 
     override suspend fun searchCodePaged(
         query: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<CodeSearchMatch>> = runCatching {
+    ): Result<PagedResult<CodeSearchMatch>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
-        val response = apiService.searchCodePaged(
-            query = trimmed,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.mapIndexed { idx, item -> item.toCodeSearchMatch(idx, trimmed) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged code search failed",
+            request = { resolvedPage ->
+                apiService.searchCodePaged(
+                    query = trimmed,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.mapIndexed { idx, item -> item.toCodeSearchMatch(idx, trimmed) } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged code search failed")
     }
 
     override suspend fun searchCommitsPaged(
@@ -3607,70 +3336,66 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<CommitSearchResult>> = runCatching {
+    ): Result<PagedResult<CommitSearchResult>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
-        val response = apiService.searchCommitsPaged(
-            query = trimmed,
-            sort = sort,
-            order = order,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toCommitSearchResult() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged commit search failed",
+            request = { resolvedPage ->
+                apiService.searchCommitsPaged(
+                    query = trimmed,
+                    sort = sort,
+                    order = order,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos -> dtos.map { it.toCommitSearchResult() } },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged commit search failed")
     }
 
     override suspend fun searchTopicsPaged(
         query: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<TopicSearchItem>> = runCatching {
+    ): Result<PagedResult<TopicSearchItem>> {
         val trimmed = query.trim()
         val safePage = page.coerceAtLeast(1)
         if (trimmed.isEmpty()) {
-            return@runCatching PagedResult(emptyList(), safePage, hasNextPage = false)
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
         }
-        val response = apiService.searchTopicsPaged(
-            query = trimmed,
-            perPage = perPage,
+        return fetchPagedBody(
             page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items
-            .filter { it.name.isNotBlank() }
-            .map { dto ->
-                TopicSearchItem(
-                    name = dto.name,
-                    displayName = dto.displayName.orEmpty(),
-                    shortDescription = dto.shortDescription.orEmpty(),
-                    description = dto.description.orEmpty(),
-                    createdBy = dto.createdBy.orEmpty(),
-                    featured = dto.featured,
-                    curated = dto.curated,
-                )
-            }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
             perPage = perPage,
+            failureMessage = "Paged topic search failed",
+            request = { resolvedPage ->
+                apiService.searchTopicsPaged(
+                    query = trimmed,
+                    perPage = perPage,
+                    page = resolvedPage,
+                )
+            },
+            extractItems = { it.items },
+            mapItems = { dtos ->
+                dtos.filter { it.name.isNotBlank() }.map { dto ->
+                    TopicSearchItem(
+                        name = dto.name,
+                        displayName = dto.displayName.orEmpty(),
+                        shortDescription = dto.shortDescription.orEmpty(),
+                        description = dto.description.orEmpty(),
+                        createdBy = dto.createdBy.orEmpty(),
+                        featured = dto.featured,
+                        curated = dto.curated,
+                    )
+                }
+            },
         )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Paged topic search failed")
     }
 
     // --- Search History ---
@@ -3711,29 +3436,26 @@ class DefaultLitHubRepository private constructor(
         includePullRequests: Boolean,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getRepoIssuesPaged(
-            owner = owner,
-            repo = repo,
-            state = state,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos
-            .filter { includePullRequests || it.pullRequest == null }
-            .map { it.toIssueSummary(owner = owner, repo = repo) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged issues for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<IssueSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged issues for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            apiService.getRepoIssuesPaged(
+                owner = owner,
+                repo = repo,
+                state = state,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos ->
+            dtos.filter { includePullRequests || it.pullRequest == null }
+                .map { it.toIssueSummary(owner = owner, repo = repo) }
+        },
+    )
 
     override suspend fun getRepoPullRequestsPaged(
         owner: String,
@@ -3741,33 +3463,31 @@ class DefaultLitHubRepository private constructor(
         state: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<PullRequestDetail>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getPullRequestsPaged(
-            owner = owner,
-            repo = repo,
-            state = state,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { dto ->
-            dto.toPullRequestDetail(
-                repoFullName = "$owner/$repo",
-                comments = emptyList(),
-                checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+    ): Result<PagedResult<PullRequestDetail>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged PRs for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            apiService.getPullRequestsPaged(
+                owner = owner,
+                repo = repo,
+                state = state,
+                perPage = perPage,
+                page = safePage,
             )
-        }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged PRs for %s/%s", owner, repo)
-    }
+        },
+        mapItems = { dtos ->
+            dtos.map { dto ->
+                dto.toPullRequestDetail(
+                    repoFullName = "$owner/$repo",
+                    comments = emptyList(),
+                    checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
+                )
+            }
+        },
+    )
 
     override suspend fun getRepoCommitsPaged(
         owner: String,
@@ -3775,63 +3495,52 @@ class DefaultLitHubRepository private constructor(
         branch: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<CommitSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getRepoCommitsPaged(
-            owner = owner,
-            repo = repo,
-            sha = branch,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toCommitSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged commits for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<CommitSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged commits for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            apiService.getRepoCommitsPaged(
+                owner = owner,
+                repo = repo,
+                sha = branch,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toCommitSummary() } },
+    )
 
     override suspend fun getRepoReleasesPaged(
         owner: String,
         repo: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<ReleaseItem>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getRepoReleasesPaged(
-            owner = owner,
-            repo = repo,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toReleaseItem() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged releases for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<ReleaseItem>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged releases for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            apiService.getRepoReleasesPaged(
+                owner = owner,
+                repo = repo,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toReleaseItem() } },
+    )
 
     override suspend fun getRepoReleaseById(
         owner: String,
         repo: String,
         releaseId: Long,
-    ): Result<ReleaseItem> = runCatching {
+    ): Result<ReleaseItem> = runCatchingLogged("Failed to fetch release %d for %s/%s", releaseId, owner, repo) {
         apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch release %d for %s/%s", releaseId, owner, repo)
     }
 
     override suspend fun getRepoWorkflowRunsPaged(
@@ -3839,26 +3548,23 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<WorkflowRunItem>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getRepoWorkflowRunsPaged(
-            owner = owner,
-            repo = repo,
-            perPage = perPage,
-            page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.workflowRuns.map { it.toWorkflowRunItem() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.workflowRuns.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged workflow runs for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<WorkflowRunItem>> = fetchPagedBody(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged workflow runs for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            apiService.getRepoWorkflowRunsPaged(
+                owner = owner,
+                repo = repo,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        extractItems = { it.workflowRuns },
+        mapItems = { dtos -> dtos.map { it.toWorkflowRunItem() } },
+    )
 
     override suspend fun getCommitRangeDiffFiles(
         repoFullName: String,
@@ -3872,7 +3578,12 @@ class DefaultLitHubRepository private constructor(
         if (safeBase.isEmpty() || safeHead.isEmpty()) {
             return Result.failure(IllegalArgumentException("Commit range SHAs must not be blank"))
         }
-        val result = runCatching {
+        return runCatchingLogged(
+            "Failed to fetch commit range diff for %s (%s..%s)",
+            repoFullName,
+            safeBase,
+            safeHead,
+        ) {
             val response = apiService.compareCommits(
                 owner = owner,
                 repo = repo,
@@ -3883,17 +3594,6 @@ class DefaultLitHubRepository private constructor(
                 dto.files.map { fileDto -> fileDto.toDiffFile(isViewed = false) }
             }
         }
-        result.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(
-                error,
-                "Failed to fetch commit range diff for %s (%s..%s)",
-                repoFullName,
-                safeBase,
-                safeHead,
-            )
-        }
-        return result
     }
 
     override suspend fun getPullRequestFilesPaged(
@@ -3925,23 +3625,28 @@ class DefaultLitHubRepository private constructor(
             ?.map { it.path }
             ?.toSet()
             .orEmpty()
-        val result = runCatching {
-            val response = apiService.getPullRequestFilesPaged(
+        val result = runCatchingLogged(
+            "Failed to fetch paged PR files for %s#%d",
+            repoFullName,
+            prNumber,
+        ) {
+            val paged = apiService.getPullRequestFilesPaged(
                 owner = owner,
                 repo = repo,
                 pullNumber = prNumber,
                 perPage = perPage,
                 page = safePage,
-            )
-            val dtos = response.requireBody()
-            val files = withContext(Dispatchers.Default) {
-                dtos.map { dto -> dto.toDiffFile(isViewed = dto.filename in existingViewed) }
-            }
-            val hasNext = GitHubLinkHeaderParser.hasNextPage(
-                linkHeader = response.headers()["Link"],
-                itemCount = dtos.size,
+            ).toPagedResult(
+                page = safePage,
                 perPage = perPage,
+                extractItems = { it },
+                mapItems = { dtos ->
+                    withContext(Dispatchers.Default) {
+                        dtos.map { dto -> dto.toDiffFile(isViewed = dto.filename in existingViewed) }
+                    }
+                },
             )
+            val files = paged.items
             if (safePage == 1) {
                 putDiffFilesCached(key, files)
             } else if (files.isNotEmpty()) {
@@ -3956,23 +3661,18 @@ class DefaultLitHubRepository private constructor(
                     pruneStoredAtKeys(diffFilesStoredAtMs, diffFilesCache.value.keys)
                 }
             }
-            PagedResult(items = files, page = safePage, hasNextPage = hasNext)
+            paged
         }
-        val error = result.exceptionOrNull()
-        if (error != null) {
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch paged PR files for %s#%d", repoFullName, prNumber)
-            if (safePage == 1) {
-                val stale = diffFilesCache.value[key]
-                if (stale != null) {
-                    return Result.success(
-                        PagedResult(
-                            items = stale,
-                            page = 1,
-                            hasNextPage = perPage > 0 && stale.size >= perPage,
-                        ),
-                    )
-                }
+        if (result.isFailure && safePage == 1) {
+            val stale = diffFilesCache.value[key]
+            if (stale != null) {
+                return Result.success(
+                    PagedResult(
+                        items = stale,
+                        page = 1,
+                        hasNextPage = perPage > 0 && stale.size >= perPage,
+                    ),
+                )
             }
         }
         return result
@@ -3985,129 +3685,99 @@ class DefaultLitHubRepository private constructor(
         sort: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = runCatching {
-        val clean = username.trim()
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getPublicUserReposPaged(
-            username = clean,
-            sort = sort,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toSummary(isPinned = false) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged repos for user %s", username)
-    }
+    ): Result<PagedResult<RepoSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged repos for user %s",
+        username,
+        request = { safePage ->
+            apiService.getPublicUserReposPaged(
+                username = username.trim(),
+                sort = sort,
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false) } },
+    )
 
     override suspend fun getUserStarredReposPaged(
         username: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = runCatching {
-        val clean = username.trim()
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getUserStarredReposPaged(
-            username = clean,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toSummary(isPinned = false, isStarred = true) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged starred repos for user %s", username)
-    }
+    ): Result<PagedResult<RepoSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged starred repos for user %s",
+        username,
+        request = { safePage ->
+            apiService.getUserStarredReposPaged(
+                username = username.trim(),
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false, isStarred = true) } },
+    )
 
     override suspend fun getAuthenticatedUserStarredReposPaged(
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> = runCatching {
-        requireSignedIn("view your starred repositories")
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getAuthenticatedUserStarredReposPaged(
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toSummary(isPinned = false, isStarred = true) }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged authenticated starred repos")
-    }
+    ): Result<PagedResult<RepoSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged authenticated starred repos",
+        request = { safePage ->
+            requireSignedIn("view your starred repositories")
+            apiService.getAuthenticatedUserStarredReposPaged(
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false, isStarred = true) } },
+    )
 
     override suspend fun getUserFollowersPaged(
         username: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<UserSummary>> = runCatching {
-        val clean = username.trim()
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getUserFollowersPaged(
-            username = clean,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toUserSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged followers for user %s", username)
-    }
+    ): Result<PagedResult<UserSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged followers for user %s",
+        username,
+        request = { safePage ->
+            apiService.getUserFollowersPaged(
+                username = username.trim(),
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toUserSummary() } },
+    )
 
     override suspend fun getUserFollowingPaged(
         username: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<UserSummary>> = runCatching {
-        val clean = username.trim()
-        val safePage = page.coerceAtLeast(1)
-        val response = apiService.getUserFollowingPaged(
-            username = clean,
-            perPage = perPage,
-            page = safePage,
-        )
-        val dtos = response.requireBody()
-        val items = dtos.map { it.toUserSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = dtos.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch paged following for user %s", username)
-    }
+    ): Result<PagedResult<UserSummary>> = fetchPagedList(
+        page = page,
+        perPage = perPage,
+        failureMessage = "Failed to fetch paged following for user %s",
+        username,
+        request = { safePage ->
+            apiService.getUserFollowingPaged(
+                username = username.trim(),
+                perPage = perPage,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toUserSummary() } },
+    )
 
     // --- Inbox Remote Done / Unsubscribe / Background Sync ---
 
-    override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> = runCatching {
+    override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s done remotely", threadId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             val response = apiService.markNotificationThreadDone(threadId)
@@ -4120,9 +3790,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         notificationDao.markDone(threadId)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to mark notification %s done remotely", threadId)
     }
 
     override suspend fun markNotificationsDoneRemote(
@@ -4152,7 +3819,7 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to unmark notification %s done", notificationId)
     }
 
-    override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatching {
+    override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatchingLogged("Failed to unsubscribe notification thread %s", threadId) {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
             val response = apiService.unsubscribeNotificationThread(threadId)
@@ -4161,9 +3828,6 @@ class DefaultLitHubRepository private constructor(
             }
         }
         notificationDao.markDone(threadId)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to unsubscribe notification thread %s", threadId)
     }
 
     override suspend fun unsubscribeNotificationThreads(
@@ -4237,10 +3901,10 @@ class DefaultLitHubRepository private constructor(
         )
     }
 
-    override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> = runCatching {
+    override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> = runCatchingLogged("Background notification sync failed") {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (!hasToken) {
-            return@runCatching emptyList()
+            return@runCatchingLogged emptyList()
         }
         val remoteUnread = apiService.getNotifications(all = false, perPage = 30)
         val existingById = withContext(Dispatchers.IO) {
@@ -4273,9 +3937,6 @@ class DefaultLitHubRepository private constructor(
         remoteUnread.zip(entities) { dto, entity ->
             entity.toModel(updatedAtEpochMs = parseIsoToEpochMs(dto.updatedAt))
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Background notification sync failed")
     }
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
@@ -4337,7 +3998,7 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<List<PrReviewSummary>> = runCatching {
+    ): Result<List<PrReviewSummary>> = runCatchingLogged("Failed to fetch reviews for %s/%s#%d", owner, repo, number) {
         apiService.getPullRequestReviews(
             owner = owner,
             repo = repo,
@@ -4345,15 +4006,12 @@ class DefaultLitHubRepository private constructor(
             perPage = 100,
             page = 1,
         ).map { it.toPrReviewSummary() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch reviews for %s/%s#%d", owner, repo, number)
     }
 
     override suspend fun replyToReviewThread(
         threadId: String,
         body: String,
-    ): Result<PrReviewThreadComment> = runCatching {
+    ): Result<PrReviewThreadComment> = runCatchingLogged("Failed to reply to review thread %s", threadId) {
         requireSignedIn("reply to review thread")
         val cleanThreadId = threadId.trim()
         val cleanBody = body.trim()
@@ -4372,9 +4030,6 @@ class DefaultLitHubRepository private constructor(
             ?: error("Missing comment in addPullRequestReviewThreadReply response")
         commentObj.parseReviewThreadCommentNode()
             ?: error("Invalid comment payload in addPullRequestReviewThreadReply response")
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to reply to review thread %s", threadId)
     }
 
     override suspend fun createPullRequestReviewThread(
@@ -4386,7 +4041,7 @@ class DefaultLitHubRepository private constructor(
         line: Int,
         side: String,
         body: String,
-    ): Result<PrReviewThread> = runCatching {
+    ): Result<PrReviewThread> = runCatchingLogged("Failed to create review thread on %s/%s#%d", owner, repo, number) {
         requireSignedIn("create review thread")
         val cleanPath = path.trim()
         val cleanBody = body.trim()
@@ -4417,9 +4072,6 @@ class DefaultLitHubRepository private constructor(
             ?: error("Missing thread in addPullRequestReviewThread response")
         threadObj.parseReviewThreadNode()
             ?: error("Invalid thread payload in addPullRequestReviewThread response")
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create review thread on %s/%s#%d", owner, repo, number)
     }
 
     override suspend fun setPullRequestFileViewed(
@@ -4428,7 +4080,7 @@ class DefaultLitHubRepository private constructor(
         number: Int,
         path: String,
         viewed: Boolean,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to set file viewed=%s for %s/%s#%d %s", viewed, owner, repo, number, path) {
         requireSignedIn("update file viewed state")
         val cleanPath = path.trim()
         require(cleanPath.isNotEmpty()) { "File path is required" }
@@ -4447,25 +4099,19 @@ class DefaultLitHubRepository private constructor(
             }
         }
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to set file viewed=%s for %s/%s#%d %s", viewed, owner, repo, number, path)
     }
 
     override suspend fun getCheckRunAnnotations(
         owner: String,
         repo: String,
         checkRunId: Long,
-    ): Result<List<CheckRunAnnotation>> = runCatching {
+    ): Result<List<CheckRunAnnotation>> = runCatchingLogged("Failed to fetch check run annotations for %s/%s check %d", owner, repo, checkRunId) {
         apiService.getCheckRunAnnotations(
             owner = owner,
             repo = repo,
             checkRunId = checkRunId,
             perPage = 50,
         ).map { it.toCheckRunAnnotation() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch check run annotations for %s/%s check %d", owner, repo, checkRunId)
     }
 
     override suspend fun lockIssue(
@@ -4473,7 +4119,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         lockReason: String?,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to lock %s/%s#%d", owner, repo, number) {
         requireSignedIn("lock conversation")
         val request = lockReason?.trim()?.takeIf { it.isNotEmpty() }?.let { LockIssueRequestDto(lockReason = it) }
         val response = apiService.lockIssue(
@@ -4487,16 +4133,13 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateIssueAndPrCache(owner, repo, number)
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to lock %s/%s#%d", owner, repo, number)
     }
 
     override suspend fun unlockIssue(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to unlock %s/%s#%d", owner, repo, number) {
         requireSignedIn("unlock conversation")
         val response = apiService.unlockIssue(
             owner = owner,
@@ -4508,9 +4151,6 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateIssueAndPrCache(owner, repo, number)
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to unlock %s/%s#%d", owner, repo, number)
     }
 
     override suspend fun searchRepoIssuesPaged(
@@ -4523,37 +4163,33 @@ class DefaultLitHubRepository private constructor(
         author: String?,
         sort: String?,
         page: Int,
-    ): Result<PagedResult<IssueSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val perPage = 30
-        val builtQuery = buildRepoIssuesSearchQuery(
-            owner = owner,
-            repo = repo,
-            isPullRequest = isPullRequest,
-            state = state,
-            query = query,
-            label = label,
-            author = author,
-        )
-        val response = apiService.searchIssuesPaged(
-            query = builtQuery,
-            sort = sort?.trim()?.takeIf { it.isNotEmpty() },
-            order = null,
-            perPage = perPage,
-            page = safePage,
-        )
-        val body = response.requireBody()
-        val items = body.items.map { it.toIssueSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = body.items.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Repo issue/PR search failed for %s/%s", owner, repo)
-    }
+    ): Result<PagedResult<IssueSummary>> = fetchPagedBody(
+        page = page,
+        perPage = 30,
+        failureMessage = "Repo issue/PR search failed for %s/%s",
+        owner,
+        repo,
+        request = { safePage ->
+            val builtQuery = buildRepoIssuesSearchQuery(
+                owner = owner,
+                repo = repo,
+                isPullRequest = isPullRequest,
+                state = state,
+                query = query,
+                label = label,
+                author = author,
+            )
+            apiService.searchIssuesPaged(
+                query = builtQuery,
+                sort = sort?.trim()?.takeIf { it.isNotEmpty() },
+                order = null,
+                perPage = 30,
+                page = safePage,
+            )
+        },
+        extractItems = { it.items },
+        mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
+    )
 
     // --- Phase 3: Discussions (B1) ---
 
@@ -4582,10 +4218,7 @@ class DefaultLitHubRepository private constructor(
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionCategoryNode()
             }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch discussion categories for %s/%s", owner, repo)
-        }
+        }.onFailureLogged("Failed to fetch discussion categories for %s/%s", owner, repo)
     }
 
     override suspend fun getRepoDiscussions(
@@ -4621,10 +4254,7 @@ class DefaultLitHubRepository private constructor(
             nodes.orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.parseDiscussionSummaryNode()
             }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch discussions for %s/%s", owner, repo)
-        }
+        }.onFailureLogged("Failed to fetch discussions for %s/%s", owner, repo)
     }
 
     override suspend fun getDiscussionDetail(
@@ -4652,10 +4282,7 @@ class DefaultLitHubRepository private constructor(
             val repoObj = data["repository"] as? JsonObject ?: error("Repository not found")
             val discussionObj = repoObj["discussion"] as? JsonObject ?: error("Discussion #$number not found")
             discussionObj.parseDiscussionDetailNode() ?: error("Unable to parse discussion #$number")
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch discussion %s/%s#%d", owner, repo, number)
-        }
+        }.onFailureLogged("Failed to fetch discussion %s/%s#%d", owner, repo, number)
     }
 
     override suspend fun createDiscussion(
@@ -4664,7 +4291,7 @@ class DefaultLitHubRepository private constructor(
         categoryId: String,
         title: String,
         body: String,
-    ): Result<DiscussionSummary> = runCatching {
+    ): Result<DiscussionSummary> = runCatchingLogged("Failed to create discussion in %s/%s", owner, repo) {
         requireSignedIn("create a discussion")
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotBlank()) { "Discussion title cannot be empty" }
@@ -4685,16 +4312,13 @@ class DefaultLitHubRepository private constructor(
         val repoPrefix = "${owner.trim().lowercase()}/${repo.trim().lowercase()}"
         memoryCache.repoDiscussions.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
         created
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create discussion in %s/%s", owner, repo)
     }
 
     override suspend fun addDiscussionComment(
         discussionId: String,
         body: String,
         replyToId: String?,
-    ): Result<DiscussionComment> = runCatching {
+    ): Result<DiscussionComment> = runCatchingLogged("Failed to add discussion comment on %s", discussionId) {
         requireSignedIn("comment on a discussion")
         val trimmedBody = body.trim()
         require(trimmedBody.isNotBlank()) { "Comment body cannot be empty" }
@@ -4713,15 +4337,12 @@ class DefaultLitHubRepository private constructor(
         val payload = data["addDiscussionComment"] as? JsonObject ?: error("Missing addDiscussionComment payload")
         val commentObj = payload["comment"] as? JsonObject ?: error("Missing created discussion comment")
         commentObj.parseDiscussionCommentNode() ?: error("Unable to parse discussion comment")
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to add discussion comment on %s", discussionId)
     }
 
     override suspend fun markDiscussionCommentAsAnswer(
         commentId: String,
         isAnswer: Boolean,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to mark discussion comment %s answer=%s", commentId, isAnswer) {
         requireSignedIn("update discussion answer")
         executeGraphQlChecked(
             query = if (isAnswer) GRAPHQL_MARK_DISCUSSION_ANSWER else GRAPHQL_UNMARK_DISCUSSION_ANSWER,
@@ -4730,9 +4351,6 @@ class DefaultLitHubRepository private constructor(
             },
         )
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to mark discussion comment %s answer=%s", commentId, isAnswer)
     }
 
     // --- Phase 3: File Tree, File CRUD & Branch Management (B2 & B3) ---
@@ -4763,10 +4381,7 @@ class DefaultLitHubRepository private constructor(
                 .map { it.path }
                 .sorted()
                 .toList()
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
-        }
+        }.onFailureLogged("Failed to fetch file tree for %s/%s@%s", owner, repo, ref)
     }
 
     override suspend fun upsertRepoFile(
@@ -4777,7 +4392,7 @@ class DefaultLitHubRepository private constructor(
         commitMessage: String,
         branch: String,
         sha: String?,
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingLogged("Failed to upsert file %s in %s/%s", path, owner, repo) {
         requireSignedIn("commit file changes")
         val cleanPath = path.trim().trimStart('/')
         require(cleanPath.isNotBlank()) { "File path cannot be empty" }
@@ -4800,9 +4415,6 @@ class DefaultLitHubRepository private constructor(
         invalidateRepoCaches(owner.trim(), repo.trim())
         result.commit?.sha?.takeIf { it.isNotBlank() }
             ?: result.content?.sha.orEmpty()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to upsert file %s in %s/%s", path, owner, repo)
     }
 
     override suspend fun deleteRepoFile(
@@ -4812,7 +4424,7 @@ class DefaultLitHubRepository private constructor(
         commitMessage: String,
         branch: String,
         sha: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to delete file %s in %s/%s", path, owner, repo) {
         requireSignedIn("delete repository files")
         val cleanPath = path.trim().trimStart('/')
         require(cleanPath.isNotBlank()) { "File path cannot be empty" }
@@ -4832,9 +4444,6 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateRepoCaches(owner.trim(), repo.trim())
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete file %s in %s/%s", path, owner, repo)
     }
 
     override suspend fun createBranch(
@@ -4842,7 +4451,7 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         newBranchName: String,
         fromBranch: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to create branch %s from %s in %s/%s", newBranchName, fromBranch, owner, repo) {
         requireSignedIn("create a branch")
         val cleanNewBranch = newBranchName.trim().removePrefix("refs/heads/")
         val cleanFromBranch = fromBranch.trim().removePrefix("refs/heads/")
@@ -4865,16 +4474,13 @@ class DefaultLitHubRepository private constructor(
         )
         invalidateRepoCaches(owner.trim(), repo.trim())
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create branch %s from %s in %s/%s", newBranchName, fromBranch, owner, repo)
     }
 
     override suspend fun deleteBranch(
         owner: String,
         repo: String,
         branchName: String,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to delete branch %s in %s/%s", branchName, owner, repo) {
         requireSignedIn("delete a branch")
         val cleanBranch = branchName.trim().removePrefix("refs/heads/")
         require(cleanBranch.isNotBlank()) { "Branch name cannot be empty" }
@@ -4888,9 +4494,6 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateRepoCaches(owner.trim(), repo.trim())
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete branch %s in %s/%s", branchName, owner, repo)
     }
 
     // --- Phase 3: File Commit History & Commit Comments (B4) ---
@@ -4901,43 +4504,37 @@ class DefaultLitHubRepository private constructor(
         path: String,
         ref: String?,
         page: Int,
-    ): Result<PagedResult<CommitSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val perPage = 30
-        val response = apiService.getRepoCommitsPaged(
-            owner = owner.trim(),
-            repo = repo.trim(),
-            sha = ref?.trim()?.takeIf { it.isNotEmpty() },
-            perPage = perPage,
-            page = safePage,
-            path = path.trim().trimStart('/').takeIf { it.isNotEmpty() },
-        )
-        val items = response.requireBody().map { it.toCommitSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = items.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch file commits for %s/%s:%s", owner, repo, path)
-    }
+    ): Result<PagedResult<CommitSummary>> = fetchPagedList(
+        page = page,
+        perPage = 30,
+        failureMessage = "Failed to fetch file commits for %s/%s:%s",
+        owner,
+        repo,
+        path,
+        request = { safePage ->
+            apiService.getRepoCommitsPaged(
+                owner = owner.trim(),
+                repo = repo.trim(),
+                sha = ref?.trim()?.takeIf { it.isNotEmpty() },
+                perPage = 30,
+                page = safePage,
+                path = path.trim().trimStart('/').takeIf { it.isNotEmpty() },
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toCommitSummary() } },
+    )
 
     override suspend fun getCommitComments(
         owner: String,
         repo: String,
         sha: String,
-    ): Result<List<CommitCommentItem>> = runCatching {
+    ): Result<List<CommitCommentItem>> = runCatchingLogged("Failed to fetch commit comments for %s/%s@%s", owner, repo, sha) {
         apiService.getCommitComments(
             owner = owner.trim(),
             repo = repo.trim(),
             commitSha = sha.trim(),
             perPage = 100,
         ).map { it.toCommitCommentItem() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch commit comments for %s/%s@%s", owner, repo, sha)
     }
 
     override suspend fun addCommitComment(
@@ -4947,7 +4544,7 @@ class DefaultLitHubRepository private constructor(
         body: String,
         path: String?,
         line: Int?,
-    ): Result<CommitCommentItem> = runCatching {
+    ): Result<CommitCommentItem> = runCatchingLogged("Failed to add commit comment for %s/%s@%s", owner, repo, sha) {
         requireSignedIn("comment on a commit")
         val trimmedBody = body.trim()
         require(trimmedBody.isNotBlank()) { "Comment body cannot be empty" }
@@ -4961,9 +4558,6 @@ class DefaultLitHubRepository private constructor(
                 line = line,
             ),
         ).toCommitCommentItem()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to add commit comment for %s/%s@%s", owner, repo, sha)
     }
 
     // --- Phase 3: Gist CRUD & Comments (B5) ---
@@ -4972,7 +4566,7 @@ class DefaultLitHubRepository private constructor(
         description: String,
         files: Map<String, String>,
         isPublic: Boolean,
-    ): Result<GistSummary> = runCatching {
+    ): Result<GistSummary> = runCatchingLogged("Failed to create gist") {
         requireSignedIn("create a gist")
         require(files.isNotEmpty()) { "A gist must contain at least one file" }
         apiService.createGist(
@@ -4982,16 +4576,13 @@ class DefaultLitHubRepository private constructor(
                 files = files.mapValues { (_, content) -> GitHubGistFileContentDto(content = content) },
             ),
         ).toGistSummary()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create gist")
     }
 
     override suspend fun updateGist(
         gistId: String,
         description: String,
         files: Map<String, String?>,
-    ): Result<GistSummary> = runCatching {
+    ): Result<GistSummary> = runCatchingLogged("Failed to update gist %s", gistId) {
         requireSignedIn("update a gist")
         apiService.updateGist(
             gistId = gistId.trim(),
@@ -5000,35 +4591,26 @@ class DefaultLitHubRepository private constructor(
                 files = files.mapValues { (_, content) -> content?.let { GitHubGistFileContentDto(content = it) } },
             ),
         ).toGistSummary()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update gist %s", gistId)
     }
 
-    override suspend fun deleteGist(gistId: String): Result<Unit> = runCatching {
+    override suspend fun deleteGist(gistId: String): Result<Unit> = runCatchingLogged("Failed to delete gist %s", gistId) {
         requireSignedIn("delete a gist")
         val response = apiService.deleteGist(gistId = gistId.trim())
         if (!response.isSuccessful) {
             throw HttpException(response)
         }
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete gist %s", gistId)
     }
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = runCatching {
+    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = runCatchingLogged("Failed to fetch comments for gist %s", gistId) {
         apiService.getGistComments(gistId = gistId.trim(), perPage = 100)
             .map { it.toGistCommentItem() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch comments for gist %s", gistId)
     }
 
     override suspend fun addGistComment(
         gistId: String,
         body: String,
-    ): Result<GistCommentItem> = runCatching {
+    ): Result<GistCommentItem> = runCatchingLogged("Failed to add comment to gist %s", gistId) {
         requireSignedIn("comment on a gist")
         val trimmedBody = body.trim()
         require(trimmedBody.isNotBlank()) { "Comment body cannot be empty" }
@@ -5036,9 +4618,6 @@ class DefaultLitHubRepository private constructor(
             gistId = gistId.trim(),
             request = GitHubCreateCommentRequestDto(body = trimmedBody),
         ).toGistCommentItem()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to add comment to gist %s", gistId)
     }
 
     // --- Phase 3: Star Lists Write, Org Members & Teams (B7, B8) ---
@@ -5052,7 +4631,7 @@ class DefaultLitHubRepository private constructor(
         isPrivate = false,
     )
 
-    override suspend fun deleteStarList(listId: String): Result<Unit> = runCatching {
+    override suspend fun deleteStarList(listId: String): Result<Unit> = runCatchingLogged("Failed to delete star list %s", listId) {
         requireSignedIn("delete a star list")
         require(listId.isNotBlank()) { "Star list ID cannot be empty" }
         executeGraphQlChecked(
@@ -5071,16 +4650,13 @@ class DefaultLitHubRepository private constructor(
             persistViewerStarLists(updated)
         }
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete star list %s", listId)
     }
 
     override suspend fun updateRepoStarLists(
         owner: String,
         repo: String,
         listIds: List<String>,
-    ): Result<List<String>> = runCatching {
+    ): Result<List<String>> = runCatchingLogged("Failed to update star lists for %s/%s", owner, repo) {
         requireSignedIn("update star lists")
         val repoNodeId = resolveRepositoryNodeId(owner.trim(), repo.trim())
         updateRepoStarLists(
@@ -5089,33 +4665,25 @@ class DefaultLitHubRepository private constructor(
             repoNodeId = repoNodeId,
             listIds = listIds,
         ).getOrThrow()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update star lists for %s/%s", owner, repo)
     }
 
     override suspend fun getOrgMembersPaged(
         org: String,
         page: Int,
-    ): Result<PagedResult<UserSummary>> = runCatching {
-        val safePage = page.coerceAtLeast(1)
-        val perPage = 30
-        val response = apiService.getOrgMembersPaged(
-            org = org.trim(),
-            perPage = perPage,
-            page = safePage,
-        )
-        val items = response.requireBody().map { it.toUserSummary() }
-        val hasNext = GitHubLinkHeaderParser.hasNextPage(
-            linkHeader = response.headers()["Link"],
-            itemCount = items.size,
-            perPage = perPage,
-        )
-        PagedResult(items = items, page = safePage, hasNextPage = hasNext)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch members for org %s", org)
-    }
+    ): Result<PagedResult<UserSummary>> = fetchPagedList(
+        page = page,
+        perPage = 30,
+        failureMessage = "Failed to fetch members for org %s",
+        org,
+        request = { safePage ->
+            apiService.getOrgMembersPaged(
+                org = org.trim(),
+                perPage = 30,
+                page = safePage,
+            )
+        },
+        mapItems = { dtos -> dtos.map { it.toUserSummary() } },
+    )
 
     override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> {
         val cleanOrg = org.trim()
@@ -5127,10 +4695,7 @@ class DefaultLitHubRepository private constructor(
         ) {
             apiService.getOrgTeams(org = cleanOrg, perPage = 100)
                 .map { it.toOrgTeamSummary() }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch teams for org %s", org)
-        }
+        }.onFailureLogged("Failed to fetch teams for org %s", org)
     }
 
     // --- Phase 3: Repo Governance, Actions Artifacts & Security Alerts (B9, B10, B12) ---
@@ -5152,17 +4717,14 @@ class DefaultLitHubRepository private constructor(
                 repo = cleanRepo,
                 perPage = 50,
             ).map { it.toRepoContributor() }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch contributors for %s/%s", owner, repo)
-        }
+        }.onFailureLogged("Failed to fetch contributors for %s/%s", owner, repo)
     }
 
     override suspend fun updateRepoTopics(
         owner: String,
         repo: String,
         topics: List<String>,
-    ): Result<List<String>> = runCatching {
+    ): Result<List<String>> = runCatchingLogged("Failed to update topics for %s/%s", owner, repo) {
         requireSignedIn("update repository topics")
         val normalized = topics
             .map { it.trim().lowercase() }
@@ -5175,26 +4737,20 @@ class DefaultLitHubRepository private constructor(
         )
         invalidateRepoCaches(owner.trim(), repo.trim())
         response.names
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update topics for %s/%s", owner, repo)
     }
 
     override suspend fun getRepoSettings(
         owner: String,
         repo: String,
-    ): Result<RepoSettings> = runCatching {
+    ): Result<RepoSettings> = runCatchingLogged("Failed to fetch settings for %s/%s", owner, repo) {
         apiService.getRepo(owner.trim(), repo.trim()).toRepoSettings()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch settings for %s/%s", owner, repo)
     }
 
     override suspend fun updateRepoSettings(
         owner: String,
         repo: String,
         request: UpdateRepoSettingsRequest,
-    ): Result<RepoSettings> = runCatching {
+    ): Result<RepoSettings> = runCatchingLogged("Failed to update settings for %s/%s", owner, repo) {
         requireSignedIn("update repository settings")
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
@@ -5231,9 +4787,6 @@ class DefaultLitHubRepository private constructor(
             repoDao.upsertAll(listOf(refreshedSummary.toEntity()))
         }
         updatedDto.toRepoSettings()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update settings for %s/%s", owner, repo)
     }
 
     override suspend fun createRelease(
@@ -5244,7 +4797,7 @@ class DefaultLitHubRepository private constructor(
         body: String,
         draft: Boolean,
         prerelease: Boolean,
-    ): Result<ReleaseItem> = runCatching {
+    ): Result<ReleaseItem> = runCatchingLogged("Failed to create release %s for %s/%s", tagName, owner, repo) {
         requireSignedIn("create a release")
         val cleanTag = tagName.trim()
         require(cleanTag.isNotBlank()) { "Tag name cannot be empty" }
@@ -5261,9 +4814,6 @@ class DefaultLitHubRepository private constructor(
         ).toReleaseItem()
         invalidateRepoCaches(owner.trim(), repo.trim())
         result
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to create release %s for %s/%s", tagName, owner, repo)
     }
 
     override suspend fun updateRelease(
@@ -5275,7 +4825,7 @@ class DefaultLitHubRepository private constructor(
         body: String,
         draft: Boolean,
         prerelease: Boolean,
-    ): Result<ReleaseItem> = runCatching {
+    ): Result<ReleaseItem> = runCatchingLogged("Failed to update release %d for %s/%s", releaseId, owner, repo) {
         requireSignedIn("update a release")
         val result = apiService.updateRelease(
             owner = owner.trim(),
@@ -5291,16 +4841,13 @@ class DefaultLitHubRepository private constructor(
         ).toReleaseItem()
         invalidateRepoCaches(owner.trim(), repo.trim())
         result
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to update release %d for %s/%s", releaseId, owner, repo)
     }
 
     override suspend fun deleteRelease(
         owner: String,
         repo: String,
         releaseId: Long,
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = runCatchingLogged("Failed to delete release %d for %s/%s", releaseId, owner, repo) {
         requireSignedIn("delete a release")
         val response = apiService.deleteRelease(
             owner = owner.trim(),
@@ -5312,16 +4859,13 @@ class DefaultLitHubRepository private constructor(
         }
         invalidateRepoCaches(owner.trim(), repo.trim())
         Unit
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete release %d for %s/%s", releaseId, owner, repo)
     }
 
     override suspend fun generateReleaseNotes(
         owner: String,
         repo: String,
         tagName: String,
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingLogged("Failed to generate release notes for %s/%s@%s", owner, repo, tagName) {
         requireSignedIn("generate release notes")
         val cleanTag = tagName.trim()
         require(cleanTag.isNotBlank()) { "Tag name cannot be empty" }
@@ -5331,32 +4875,26 @@ class DefaultLitHubRepository private constructor(
             request = GitHubGenerateReleaseNotesRequestDto(tagName = cleanTag),
         )
         response.body.ifBlank { response.name }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to generate release notes for %s/%s@%s", owner, repo, tagName)
     }
 
     override suspend fun getWorkflowRunArtifacts(
         owner: String,
         repo: String,
         runId: Long,
-    ): Result<List<WorkflowArtifact>> = runCatching {
+    ): Result<List<WorkflowArtifact>> = runCatchingLogged("Failed to fetch artifacts for %s/%s run %d", owner, repo, runId) {
         apiService.getWorkflowRunArtifacts(
             owner = owner.trim(),
             repo = repo.trim(),
             runId = runId,
             perPage = 50,
         ).artifacts.map { it.toWorkflowArtifact() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch artifacts for %s/%s run %d", owner, repo, runId)
     }
 
     override suspend fun resolveArtifactDownloadUrl(
         owner: String,
         repo: String,
         artifactId: Long,
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingLogged("Failed to resolve artifact %d download URL for %s/%s", artifactId, owner, repo) {
         requireSignedIn("download workflow artifacts")
         val baseClient = okHttpClient ?: OkHttpClient()
         val noRedirectClient = baseClient.newBuilder()
@@ -5390,24 +4928,18 @@ class DefaultLitHubRepository private constructor(
                 }
             }
         }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to resolve artifact %d download URL for %s/%s", artifactId, owner, repo)
     }
 
     override suspend fun getDependabotAlerts(
         owner: String,
         repo: String,
-    ): Result<List<SecurityAlertItem>> = runCatching {
+    ): Result<List<SecurityAlertItem>> = runCatchingLogged("Failed to fetch Dependabot alerts for %s/%s", owner, repo) {
         apiService.getDependabotAlerts(
             owner = owner.trim(),
             repo = repo.trim(),
             state = null,
             perPage = 50,
         ).map { it.toSecurityAlertItem() }
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch Dependabot alerts for %s/%s", owner, repo)
     }
 
     // --- Phase 4: Local Saved Replies (B11) & Offline Pending Actions ---
@@ -5431,7 +4963,7 @@ class DefaultLitHubRepository private constructor(
         title: String,
         body: String,
         id: Long,
-    ): Result<Long> = runCatching {
+    ): Result<Long> = runCatchingLogged("Failed to save saved reply") {
         val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
         val cleanTitle = title.trim()
         val cleanBody = body.trim()
@@ -5445,17 +4977,11 @@ class DefaultLitHubRepository private constructor(
                 updatedAtMs = clock(),
             ),
         )
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to save saved reply")
     }
 
-    override suspend fun deleteSavedReply(id: Long): Result<Unit> = runCatching {
+    override suspend fun deleteSavedReply(id: Long): Result<Unit> = runCatchingLogged("Failed to delete saved reply id=%d", id) {
         val dao = savedReplyDao ?: error("Saved replies storage is unavailable")
         dao.deleteById(id)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to delete saved reply id=%d", id)
     }
 
     override fun observePendingActions(): Flow<List<OfflinePendingAction>> =
@@ -5482,7 +5008,7 @@ class DefaultLitHubRepository private constructor(
         targetKey: String,
         payloadJson: String,
         accountLogin: String?,
-    ): Result<Long> = runCatching {
+    ): Result<Long> = runCatchingLogged("Failed to enqueue offline pending action %s (%s)", actionType, targetKey) {
         val dao = offlinePendingActionDao ?: error("Offline pending actions storage is unavailable")
         val cleanType = actionType.trim()
         val cleanTarget = targetKey.trim()
@@ -5502,9 +5028,6 @@ class DefaultLitHubRepository private constructor(
                 createdAtMs = clock(),
             ),
         )
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to enqueue offline pending action %s (%s)", actionType, targetKey)
     }
 
     override suspend fun replayPendingActions(): Result<Int> = runCatching {
@@ -5718,6 +5241,87 @@ class DefaultLitHubRepository private constructor(
         }
         return body() ?: throw IllegalStateException("Empty response body (HTTP ${code()})")
     }
+
+    private inline fun <T> runCatchingCancellable(
+        block: () -> T,
+    ): Result<T> = try {
+        Result.success(block())
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
+
+    private inline fun <T> Result<T>.onFailureCancellable(
+        action: (Throwable) -> Unit,
+    ): Result<T> = onFailure { error ->
+        if (error is CancellationException) throw error
+        action(error)
+    }
+
+    private fun <T> Result<T>.onFailureLogged(
+        failureMessage: String,
+        vararg args: Any?,
+    ): Result<T> = onFailureCancellable { error ->
+        Timber.w(error, failureMessage, *args)
+    }
+
+    private inline fun <T> runCatchingLogged(
+        failureMessage: String,
+        vararg args: Any?,
+        block: () -> T,
+    ): Result<T> = runCatchingCancellable(block).onFailureLogged(failureMessage, *args)
+
+    private inline fun <Body, Dto, T> Response<Body>.toPagedResult(
+        page: Int,
+        perPage: Int,
+        extractItems: (Body) -> List<Dto>,
+        mapItems: (List<Dto>) -> List<T>,
+    ): PagedResult<T> {
+        val dtos = extractItems(requireBody())
+        val items = mapItems(dtos)
+        val hasNext = GitHubLinkHeaderParser.hasNextPage(
+            linkHeader = headers()["Link"],
+            itemCount = dtos.size,
+            perPage = perPage,
+        )
+        return PagedResult(items = items, page = page, hasNextPage = hasNext)
+    }
+
+    private inline fun <Body, Dto, T> fetchPagedBody(
+        page: Int,
+        perPage: Int,
+        failureMessage: String,
+        vararg failureArgs: Any?,
+        request: (safePage: Int) -> Response<Body>,
+        extractItems: (Body) -> List<Dto>,
+        mapItems: (List<Dto>) -> List<T>,
+    ): Result<PagedResult<T>> = runCatchingLogged(failureMessage, *failureArgs) {
+        val safePage = page.coerceAtLeast(1)
+        request(safePage).toPagedResult(
+            page = safePage,
+            perPage = perPage,
+            extractItems = extractItems,
+            mapItems = mapItems,
+        )
+    }
+
+    private inline fun <Dto, T> fetchPagedList(
+        page: Int,
+        perPage: Int,
+        failureMessage: String,
+        vararg failureArgs: Any?,
+        request: (safePage: Int) -> Response<List<Dto>>,
+        mapItems: (List<Dto>) -> List<T>,
+    ): Result<PagedResult<T>> = fetchPagedBody(
+        page = page,
+        perPage = perPage,
+        failureMessage = failureMessage,
+        failureArgs = failureArgs,
+        request = request,
+        extractItems = { it },
+        mapItems = mapItems,
+    )
 
     private suspend fun requireSignedIn(action: String) {
         val token = preferences.getAccessToken()
