@@ -24,6 +24,7 @@ import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
 import com.lithub.android.core.model.TokenProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,10 +56,18 @@ private val Context.litHubDataStore: DataStore<Preferences> by preferencesDataSt
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
+internal data class DecodeObservers(
+    val onDecodeTrackedItemsMap: () -> Unit = {},
+    val onDecodeManualTrackedItems: () -> Unit = {},
+    val onDecodeWatchedRepos: () -> Unit = {},
+    val onDecodeContributionCalendar: () -> Unit = {},
+)
+
 @Singleton
 class UserPreferencesDataStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     private val tokenCrypto: TokenCrypto,
+    private val decodeObservers: DecodeObservers = DecodeObservers(),
 ) : TokenProvider, GitHubEndpointProvider, NetworkAccelerationConfigProvider, UserPreferencesStore {
 
     @Inject
@@ -304,16 +314,21 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override fun observeManualTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemKey>> =
-        dataStore.data.map { prefs ->
-            val raw = prefs[Keys.MANUAL_TRACKED_ITEMS_JSON].orEmpty()
-            if (raw.isBlank()) {
-                emptyList()
-            } else {
-                runCatching {
-                    trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
-                }.getOrDefault(emptyList())
+        dataStore.data
+            .map { prefs -> prefs[Keys.MANUAL_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { raw ->
+                if (raw.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    decodeObservers.onDecodeManualTrackedItems()
+                    runCatching {
+                        trackedItemsJson.decodeFromString<List<com.lithub.android.core.model.TrackedItemKey>>(raw)
+                    }.getOrDefault(emptyList())
+                }
             }
-        }.distinctUntilChanged()
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {
         val deduped = items.distinctBy { it.stableKey }
@@ -356,15 +371,20 @@ class UserPreferencesDataStore internal constructor(
     }
 
     override fun observeCachedTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
-        dataStore.data.map { prefs ->
-            val targetAccount = effectiveAccountKey(null)
-            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(prefs[Keys.CACHED_TRACKED_ITEMS_JSON])
-            entries.values
-                .filter { it.accountKey.equals(targetAccount, ignoreCase = true) }
-                .maxByOrNull { it.updatedAtEpochMs }
-                ?.items
-                .orEmpty()
-        }.distinctUntilChanged()
+        dataStore.data
+            .map { prefs -> effectiveAccountKey(null) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { (targetAccount, raw) ->
+                decodeObservers.onDecodeTrackedItemsMap()
+                val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
+                entries.values
+                    .filter { it.accountKey.equals(targetAccount, ignoreCase = true) }
+                    .maxByOrNull { it.updatedAtEpochMs }
+                    ?.items
+                    .orEmpty()
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override fun observeCachedTrackedItems(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -389,18 +409,23 @@ class UserPreferencesDataStore internal constructor(
         perPage: Int,
         accountKey: String?,
     ): Flow<TrackedItemsCacheEntry?> =
-        dataStore.data.map { prefs ->
-            val targetAccount = effectiveAccountKey(accountKey)
-            val key = CacheKeyBuilders.trackedItemsKey(
-                accountKey = targetAccount,
-                filter = filter,
-                kind = kind,
-                watchedRepos = watchedRepos,
-                perPage = perPage,
-            )
-            val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(prefs[Keys.CACHED_TRACKED_ITEMS_JSON])
-            entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
-        }.distinctUntilChanged()
+        dataStore.data
+            .map { prefs -> effectiveAccountKey(accountKey) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
+            .distinctUntilChanged()
+            .map { (targetAccount, raw) ->
+                val key = CacheKeyBuilders.trackedItemsKey(
+                    accountKey = targetAccount,
+                    filter = filter,
+                    kind = kind,
+                    watchedRepos = watchedRepos,
+                    perPage = perPage,
+                )
+                decodeObservers.onDecodeTrackedItemsMap()
+                val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
+                entries[key]?.takeIf { it.accountKey.equals(targetAccount, ignoreCase = true) }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getCachedTrackedItems(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -509,9 +534,15 @@ class UserPreferencesDataStore internal constructor(
         }.getOrDefault(emptyList())
     }
 
-    override val trackedWatchedReposFlow: Flow<List<String>> = dataStore.data.map { prefs ->
-        decodeWatchedRepos(prefs[Keys.TRACKED_WATCHED_REPOS_JSON])
-    }.distinctUntilChanged()
+    override val trackedWatchedReposFlow: Flow<List<String>> = dataStore.data
+        .map { prefs -> prefs[Keys.TRACKED_WATCHED_REPOS_JSON] }
+        .distinctUntilChanged()
+        .map { raw ->
+            decodeObservers.onDecodeWatchedRepos()
+            decodeWatchedRepos(raw)
+        }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     override suspend fun getTrackedWatchedRepos(): List<String> =
         trackedWatchedReposFlow.first()
@@ -719,9 +750,15 @@ class UserPreferencesDataStore internal constructor(
     fun observeCachedContributionCalendar(login: String): Flow<ContributionCalendar?> {
         val normalized = login.trim()
         if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data.map { prefs ->
-            ContributionCalendarCacheCodec.decode(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
-        }.distinctUntilChanged()
+        return dataStore.data
+            .map { prefs -> prefs[Keys.WIDGET_CONTRIBUTION_CACHE] }
+            .distinctUntilChanged()
+            .map { raw ->
+                decodeObservers.onDecodeContributionCalendar()
+                ContributionCalendarCacheCodec.decode(raw, normalized)
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
     }
 
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
@@ -735,9 +772,15 @@ class UserPreferencesDataStore internal constructor(
     override fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> {
         val normalized = accountKey.trim()
         if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data.map { prefs ->
-            ContributionCalendarCacheCodec.decodeEntry(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
-        }.distinctUntilChanged()
+        return dataStore.data
+            .map { prefs -> prefs[Keys.WIDGET_CONTRIBUTION_CACHE] }
+            .distinctUntilChanged()
+            .map { raw ->
+                decodeObservers.onDecodeContributionCalendar()
+                ContributionCalendarCacheCodec.decodeEntry(raw, normalized)
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? {
