@@ -146,8 +146,11 @@ internal data class ReactionOption(
 
 internal val CollabQuickReactionOptions = listOf(
     ReactionOption("+1", "👍"),
-    ReactionOption("heart", "❤️"),
+    ReactionOption("-1", "👎"),
+    ReactionOption("laugh", "😄"),
     ReactionOption("hooray", "🎉"),
+    ReactionOption("confused", "😕"),
+    ReactionOption("heart", "❤️"),
     ReactionOption("rocket", "🚀"),
     ReactionOption("eyes", "👀"),
 )
@@ -707,22 +710,39 @@ internal fun CommentReactionBar(
                 expanded = pickerExpanded,
                 onDismissRequest = { pickerExpanded = false },
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    CollabQuickReactionOptions.forEach { option ->
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(LitHubControlShape)
-                                .clickable {
-                                    pickerExpanded = false
-                                    onToggleReaction(option.apiContent)
-                                },
-                            contentAlignment = Alignment.Center,
+                    CollabQuickReactionOptions.chunked(4).forEach { rowOptions ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(text = option.emoji, fontSize = 18.sp)
+                            rowOptions.forEach { option ->
+                                val isSelected = option.apiContent in viewerReactions || option.emoji in viewerReactions
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                        .clip(LitHubControlShape)
+                                        .background(
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        )
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "Toggle ${option.emoji} reaction",
+                                        ) {
+                                            pickerExpanded = false
+                                            onToggleReaction(option.apiContent)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = option.emoji, fontSize = 18.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -2816,19 +2836,13 @@ internal fun DetailCommentCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(onClick = onReplyClick),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extended.textTertiary,
-                )
-            }
+            CommentReactionBar(
+                reactions = comment.reactions,
+                viewerReactions = comment.viewerReactions,
+                onToggleReaction = onToggleReaction,
+                onReply = onReplyClick,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }

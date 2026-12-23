@@ -52,6 +52,7 @@ data class IssueDetailUiState(
     val isSavingEdit: Boolean = false,
     val isUpdatingState: Boolean = false,
     val reactionCounts: ImmutableMap<String, Int> = persistentMapOf(),
+    val userReactedContents: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val commentFocusRequestId: Int = 0,
     val commentCursorToStartId: Int = 0,
@@ -118,6 +119,7 @@ class IssueDetailViewModel internal constructor(
     private var loadJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
+    private var reactionsJob: Job? = null
     private var triageLoadJob: Job? = null
 
     init {
@@ -139,6 +141,7 @@ class IssueDetailViewModel internal constructor(
             loadJob?.cancel()
             timelineJob?.cancel()
             loadMoreTimelineJob?.cancel()
+            reactionsJob?.cancel()
             triageLoadJob?.cancel()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
@@ -158,6 +161,7 @@ class IssueDetailViewModel internal constructor(
                     isSavingEdit = false,
                     isUpdatingState = false,
                     reactionCounts = persistentMapOf(),
+                    userReactedContents = persistentSetOf(),
                     activeTriagePicker = null,
                     isLoadingTriageOptions = false,
                     triageLoadError = null,
@@ -193,6 +197,7 @@ class IssueDetailViewModel internal constructor(
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
+        loadReactions(owner, repo, issueNumber, isRefresh = false)
         scope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
             repository.observeManualTrackedItems()
@@ -229,6 +234,56 @@ class IssueDetailViewModel internal constructor(
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0 || state.isRefreshing) return
         loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
         loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+        loadReactions(state.owner, state.repo, state.issueNumber, isRefresh = true)
+    }
+
+    private fun loadReactions(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
+        reactionsJob?.cancel()
+        reactionsJob = scope.launch {
+            val result = if (isRefresh) {
+                repository.withForceRefresh { repository.getIssueReactions(owner, repo, issueNumber) }
+            } else {
+                repository.getIssueReactions(owner, repo, issueNumber)
+            }
+            result.onSuccess { reactions ->
+                _uiState.update { state ->
+                    if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                        return@update state
+                    }
+                    val viewerLogin = state.currentUserLogin
+                        ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                    val fetchedCounts = linkedMapOf<String, Int>()
+                    val viewerReactions = linkedSetOf<String>()
+                    reactions.forEach { item ->
+                        val apiKey = reactionKeyToApiContent(item.content)
+                        fetchedCounts[apiKey] = (fetchedCounts[apiKey] ?: 0) + 1
+                        if (!viewerLogin.isNullOrBlank() && item.userLogin.equals(viewerLogin, ignoreCase = true)) {
+                            viewerReactions += apiKey
+                        }
+                    }
+                    val serverRollup = linkedMapOf<String, Int>()
+                    state.issue?.reactions.orEmpty().forEach { (rawKey, count) ->
+                        if (count > 0) {
+                            val apiKey = reactionKeyToApiContent(rawKey)
+                            serverRollup[apiKey] = (serverRollup[apiKey] ?: 0) + count
+                        }
+                    }
+                    val mergedCounts = linkedMapOf<String, Int>()
+                    val allKeys = linkedSetOf<String>().apply {
+                        addAll(serverRollup.keys)
+                        addAll(fetchedCounts.keys)
+                    }
+                    allKeys.forEach { key ->
+                        val count = maxOf(serverRollup[key] ?: 0, fetchedCounts[key] ?: 0)
+                        if (count > 0) mergedCounts[key] = count
+                    }
+                    state.copy(
+                        reactionCounts = mergedCounts.toImmutableMap(),
+                        userReactedContents = viewerReactions.toImmutableSet(),
+                    )
+                }
+            }
+        }
     }
 
     fun loadNextTimelinePage() {
@@ -913,6 +968,78 @@ class IssueDetailViewModel internal constructor(
                     _uiState.update {
                         it.copy(
                             isPostingComment = false,
+                            snackbarMessage = GitHubErrorFormatter.format(error),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun addReaction(content: String) {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
+        val apiContent = reactionKeyToApiContent(content)
+        val wasReacted = apiContent in state.userReactedContents
+        val delta = if (wasReacted) -1 else 1
+
+        // Optimistic update
+        _uiState.update { current ->
+            val updatedCounts = current.reactionCounts.toMutableMap()
+            val nextCount = (updatedCounts[apiContent] ?: 0) + delta
+            if (nextCount <= 0) updatedCounts.remove(apiContent) else updatedCounts[apiContent] = nextCount
+            val nextViewer = if (wasReacted) {
+                current.userReactedContents - apiContent
+            } else {
+                current.userReactedContents + apiContent
+            }
+            current.copy(
+                reactionCounts = updatedCounts.toImmutableMap(),
+                userReactedContents = nextViewer.toImmutableSet(),
+            )
+        }
+
+        scope.launch {
+            repository.toggleIssueReaction(state.owner, state.repo, state.issueNumber, apiContent)
+                .onSuccess { added ->
+                    val expectedAdded = !wasReacted
+                    if (added != expectedAdded) {
+                        val correction = if (added) 2 else -2
+                        _uiState.update { current ->
+                            if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                                return@update current
+                            }
+                            val adjusted = current.reactionCounts.toMutableMap()
+                            val correctedCount = (adjusted[apiContent] ?: 0) + correction
+                            if (correctedCount <= 0) adjusted.remove(apiContent) else adjusted[apiContent] = correctedCount
+                            val nextViewer = if (added) {
+                                current.userReactedContents + apiContent
+                            } else {
+                                current.userReactedContents - apiContent
+                            }
+                            current.copy(
+                                reactionCounts = adjusted.toImmutableMap(),
+                                userReactedContents = nextViewer.toImmutableSet(),
+                            )
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    // Revert optimistic update on failure
+                    _uiState.update { current ->
+                        if (current.owner != state.owner || current.repo != state.repo || current.issueNumber != state.issueNumber) {
+                            return@update current
+                        }
+                        val reverted = current.reactionCounts.toMutableMap()
+                        val next = (reverted[apiContent] ?: 0) - delta
+                        if (next <= 0) reverted.remove(apiContent) else reverted[apiContent] = next
+                        val nextViewer = if (wasReacted) {
+                            current.userReactedContents + apiContent
+                        } else {
+                            current.userReactedContents - apiContent
+                        }
+                        current.copy(
+                            reactionCounts = reverted.toImmutableMap(),
+                            userReactedContents = nextViewer.toImmutableSet(),
                             snackbarMessage = GitHubErrorFormatter.format(error),
                         )
                     }

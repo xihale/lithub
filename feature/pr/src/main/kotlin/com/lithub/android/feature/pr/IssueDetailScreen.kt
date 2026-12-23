@@ -510,6 +510,15 @@ fun IssueDetailScreen(
                             )
                         }
 
+                        item(key = "issue-description-reactions", contentType = "issue_description_reactions") {
+                            CommentReactionBar(
+                                reactions = uiState.reactionCounts,
+                                viewerReactions = uiState.userReactedContents,
+                                onToggleReaction = viewModel::addReaction,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            )
+                        }
+
                         item(key = "issue-comments-header") {
                             val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
                             LitHubCommentSectionHeader(

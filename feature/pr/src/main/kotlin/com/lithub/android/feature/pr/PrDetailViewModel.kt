@@ -22,11 +22,15 @@ import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,6 +104,8 @@ data class PrDetailUiState(
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
     val isTracked: Boolean = false,
+    val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
+    val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
     val isCommentSheetOpen: Boolean = false,
     val commentDraft: String = "",
@@ -189,6 +195,8 @@ private data class PrLocalOverrides(
     val checkJobLogsError: String? = null,
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    val descriptionReactions: Map<String, Int> = emptyMap(),
+    val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
@@ -234,6 +242,7 @@ class PrDetailViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
     private val externalScope: CoroutineScope? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     @Inject
@@ -244,17 +253,18 @@ class PrDetailViewModel internal constructor(
         repository = repository,
         authRepository = authRepository,
         externalScope = null,
+        computeDispatcher = Dispatchers.Default,
     )
 
     private val scope: CoroutineScope
         get() = externalScope ?: viewModelScope
-
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
     private var reviewsJob: Job? = null
+    private var descriptionReactionsJob: Job? = null
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
@@ -347,6 +357,8 @@ class PrDetailViewModel internal constructor(
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
             isTracked = isCurrentTracked,
+            descriptionReactions = local.descriptionReactions.toImmutableMap(),
+            descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
             isCommentSheetOpen = local.isCommentSheetOpen,
             commentDraft = local.commentDraft,
@@ -384,7 +396,7 @@ class PrDetailViewModel internal constructor(
             errorMessage = local.errorMessage,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
@@ -399,6 +411,7 @@ class PrDetailViewModel internal constructor(
             timelineJob?.cancel()
             loadMoreTimelineJob?.cancel()
             reviewsJob?.cancel()
+            descriptionReactionsJob?.cancel()
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
@@ -559,6 +572,29 @@ class PrDetailViewModel internal constructor(
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
                         localState.update { it.copy(reviews = reviews) }
+                    }
+                }
+        }
+        descriptionReactionsJob?.cancel()
+        descriptionReactionsJob = scope.launch {
+            repository.getIssueReactions(owner, repo, prNumber)
+                .onSuccess { reactions ->
+                    if (prKey.value != expectedKey) return@onSuccess
+                    val viewerLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                    val counts = linkedMapOf<String, Int>()
+                    val viewerSet = linkedSetOf<String>()
+                    reactions.forEach { item ->
+                        val apiKey = reactionKeyToApiContent(item.content)
+                        counts[apiKey] = (counts[apiKey] ?: 0) + 1
+                        if (!viewerLogin.isNullOrBlank() && item.userLogin.equals(viewerLogin, ignoreCase = true)) {
+                            viewerSet += apiKey
+                        }
+                    }
+                    localState.update {
+                        it.copy(
+                            descriptionReactions = counts,
+                            descriptionViewerReactions = viewerSet,
+                        )
                     }
                 }
         }
@@ -820,6 +856,73 @@ class PrDetailViewModel internal constructor(
 
     fun toggleChecksExpanded() {
         localState.update { it.copy(checksExpanded = !it.checksExpanded) }
+    }
+
+    fun toggleDescriptionReaction(rawContent: String) {
+        val apiContent = reactionKeyToApiContent(rawContent)
+        val (owner, repo) = repoOwnerAndName() ?: return
+        val expectedKey = prKey.value ?: return
+        val number = uiState.value.pr?.number ?: expectedKey.prNumber
+        val wasReacted = apiContent in localState.value.descriptionViewerReactions
+        val delta = if (wasReacted) -1 else 1
+
+        localState.update { state ->
+            val next = state.descriptionReactions.toMutableMap()
+            val nextCount = (next[apiContent] ?: 0) + delta
+            if (nextCount <= 0) next.remove(apiContent) else next[apiContent] = nextCount
+            state.copy(
+                descriptionReactions = next,
+                descriptionViewerReactions = if (wasReacted) {
+                    state.descriptionViewerReactions - apiContent
+                } else {
+                    state.descriptionViewerReactions + apiContent
+                },
+            )
+        }
+
+        scope.launch {
+            repository.toggleIssueReaction(
+                owner = owner,
+                repo = repo,
+                number = number,
+                content = apiContent,
+            ).onSuccess { added ->
+                if (prKey.value != expectedKey) return@onSuccess
+                val expectedAdded = !wasReacted
+                if (added != expectedAdded) {
+                    val correction = if (added) 2 else -2
+                    localState.update { state ->
+                        val adjusted = state.descriptionReactions.toMutableMap()
+                        val correctedCount = (adjusted[apiContent] ?: 0) + correction
+                        if (correctedCount <= 0) adjusted.remove(apiContent) else adjusted[apiContent] = correctedCount
+                        state.copy(
+                            descriptionReactions = adjusted,
+                            descriptionViewerReactions = if (added) {
+                                state.descriptionViewerReactions + apiContent
+                            } else {
+                                state.descriptionViewerReactions - apiContent
+                            },
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                if (prKey.value != expectedKey) return@onFailure
+                localState.update { state ->
+                    val reverted = state.descriptionReactions.toMutableMap()
+                    val nextCount = (reverted[apiContent] ?: 0) - delta
+                    if (nextCount <= 0) reverted.remove(apiContent) else reverted[apiContent] = nextCount
+                    state.copy(
+                        descriptionReactions = reverted,
+                        descriptionViewerReactions = if (wasReacted) {
+                            state.descriptionViewerReactions + apiContent
+                        } else {
+                            state.descriptionViewerReactions - apiContent
+                        },
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
+            }
+        }
     }
 
     fun toggleCommentReaction(comment: TimelineComment, rawContent: String) {

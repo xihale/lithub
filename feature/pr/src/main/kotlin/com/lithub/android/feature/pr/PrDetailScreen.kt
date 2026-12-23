@@ -680,6 +680,19 @@ fun PrDetailScreen(
                                 }
                             }
 
+                            item(key = "pr-description-reactions", contentType = "pr-description-reactions") {
+                                CommentReactionBar(
+                                    reactions = uiState.descriptionReactions,
+                                    viewerReactions = uiState.descriptionViewerReactions,
+                                    onToggleReaction = viewModel::toggleDescriptionReaction,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                                )
+                            }
+
+                            item(key = "pr-description-bottom-spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+
                             item(key = "pr-comments-header", contentType = "comments-header") {
                                 val showActivityOnly = loadedPr.comments.isEmpty() && displayEvents.isNotEmpty()
                                 LitHubCommentSectionHeader(
