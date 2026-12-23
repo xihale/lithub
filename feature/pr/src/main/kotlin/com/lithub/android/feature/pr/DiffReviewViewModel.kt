@@ -19,6 +19,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -78,6 +80,7 @@ data class DiffReviewUiState(
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
+    val isSubmittingReview: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
     val hasMoreFiles: Boolean = false,
@@ -152,6 +155,7 @@ private data class DiffLocalState(
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val isSubmittingReview: Boolean = false,
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
     val reviewThreads: List<PullRequestReviewThread> = emptyList(),
     val threadResolvedOverrides: Map<String, Boolean> = emptyMap(),
@@ -172,9 +176,23 @@ private data class DiffLocalState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class DiffReviewViewModel @Inject constructor(
+class DiffReviewViewModel internal constructor(
     private val repository: LitHubRepository,
+    private val externalScope: CoroutineScope? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+    ) : this(
+        repository = repository,
+        externalScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = externalScope ?: viewModelScope
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
@@ -281,7 +299,7 @@ class DiffReviewViewModel @Inject constructor(
             local = local,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
     val uiState: StateFlow<DiffReviewUiState> = combine(
@@ -318,6 +336,7 @@ class DiffReviewViewModel @Inject constructor(
             isReviewSheetOpen = local.isReviewSheetOpen,
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = drafts.reviewSummaryDraft,
+            isSubmittingReview = local.isSubmittingReview,
             snackbarMessage = local.snackbarMessage,
             isLoading = local.isLoading && mergedFiles.isEmpty(),
             hasMoreFiles = local.hasMoreFiles,
@@ -326,7 +345,7 @@ class DiffReviewViewModel @Inject constructor(
     }
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = DiffReviewUiState(),
         )
@@ -412,7 +431,7 @@ class DiffReviewViewModel @Inject constructor(
     ) {
         val expectedKey = DiffKey(repoFullName, prNumber, baseSha, headSha)
         filesMetadataJob?.cancel()
-        filesMetadataJob = viewModelScope.launch {
+        filesMetadataJob = scope.launch {
             if (expectedKey.isCommitRange) {
                 repository.getCommitRangeDiffFiles(repoFullName, baseSha!!, headSha!!)
                     .onSuccess { rangeFiles ->
@@ -445,7 +464,7 @@ class DiffReviewViewModel @Inject constructor(
             }
         }
         commitsMetadataJob?.cancel()
-        commitsMetadataJob = viewModelScope.launch {
+        commitsMetadataJob = scope.launch {
             repository.getPullRequestCommits(repoFullName, prNumber)
                 .onSuccess { commits ->
                     if (diffKey.value != expectedKey) return@launch
@@ -459,7 +478,7 @@ class DiffReviewViewModel @Inject constructor(
         val parts = repoFullName.split("/")
         threadsMetadataJob?.cancel()
         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            threadsMetadataJob = viewModelScope.launch {
+            threadsMetadataJob = scope.launch {
                 repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
                     .onSuccess { threads ->
                         if (diffKey.value != expectedKey) return@launch
@@ -1014,18 +1033,22 @@ class DiffReviewViewModel @Inject constructor(
     }
 
     fun openReviewSheet() {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(isReviewSheetOpen = true) }
     }
 
     fun dismissReviewSheet() {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(isReviewSheetOpen = false) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {
+        if (localState.value.isSubmittingReview) return
         localState.update { it.copy(selectedReviewOption = option) }
     }
 
     fun updateReviewSummaryDraft(text: String) {
+        if (localState.value.isSubmittingReview) return
         draftState.update { it.copy(reviewSummaryDraft = text) }
     }
 
@@ -1033,32 +1056,46 @@ class DiffReviewViewModel @Inject constructor(
         val key = diffKey.value ?: return
         val option = localState.value.selectedReviewOption
         val summary = draftState.value.reviewSummaryDraft.trim()
+        if (option != DiffReviewSubmitOption.APPROVE && summary.isEmpty()) return
 
-        val (event, body) = when (option) {
-            DiffReviewSubmitOption.APPROVE -> "APPROVE" to summary
-            DiffReviewSubmitOption.COMMENT -> "COMMENT" to summary.ifEmpty { "Reviewed diff files." }
-            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES" to summary.ifEmpty {
-                "Changes requested during mobile diff review."
+        var acquired = false
+        localState.update { current ->
+            if (current.isSubmittingReview) {
+                current
+            } else {
+                acquired = true
+                current.copy(isSubmittingReview = true)
             }
         }
+        if (!acquired) return
 
-        viewModelScope.launch {
+        val event = when (option) {
+            DiffReviewSubmitOption.APPROVE -> "APPROVE"
+            DiffReviewSubmitOption.COMMENT -> "COMMENT"
+            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
+        }
+
+        scope.launch {
             repository.submitPullRequestReview(
                 repoFullName = key.repoFullName,
                 prNumber = key.prNumber,
                 event = event,
-                body = body,
+                body = summary,
             ).onSuccess {
+                if (diffKey.value != key) return@onSuccess
                 draftState.update { it.copy(reviewSummaryDraft = "") }
                 localState.update {
                     it.copy(
+                        isSubmittingReview = false,
                         isReviewSheetOpen = false,
                         snackbarMessage = "Review submitted (${option.label})",
                     )
                 }
             }.onFailure { error ->
+                if (diffKey.value != key) return@onFailure
                 localState.update {
                     it.copy(
+                        isSubmittingReview = false,
                         snackbarMessage = GitHubErrorFormatter.format(error),
                     )
                 }
@@ -1068,5 +1105,17 @@ class DiffReviewViewModel @Inject constructor(
 
     fun clearSnackbar() {
         localState.update { it.copy(snackbarMessage = null) }
+    }
+
+    companion object {
+        internal fun createForTest(
+            repository: LitHubRepository,
+            scope: CoroutineScope,
+            computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        ): DiffReviewViewModel = DiffReviewViewModel(
+            repository = repository,
+            externalScope = scope,
+            computeDispatcher = computeDispatcher,
+        )
     }
 }

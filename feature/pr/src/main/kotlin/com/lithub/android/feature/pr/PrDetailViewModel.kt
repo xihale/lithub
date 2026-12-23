@@ -30,6 +30,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -110,6 +112,10 @@ data class PrDetailUiState(
     val isMergeSheetOpen: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
     val isMerging: Boolean = false,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val isSubmittingReview: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingCommits: Boolean = false,
@@ -199,6 +205,10 @@ private data class PrLocalOverrides(
     val isMergeSheetOpen: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
     val isMerging: Boolean = false,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val isSubmittingReview: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: List<CommitSummary> = emptyList(),
     val isLoadingCommits: Boolean = false,
@@ -228,10 +238,26 @@ private data class PrLocalOverrides(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class PrDetailViewModel @Inject constructor(
+class PrDetailViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val externalScope: CoroutineScope? = null,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        externalScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = externalScope ?: viewModelScope
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
@@ -338,6 +364,10 @@ class PrDetailViewModel @Inject constructor(
             isMergeSheetOpen = local.isMergeSheetOpen,
             selectedMergeMethod = local.selectedMergeMethod,
             isMerging = local.isMerging,
+            isReviewSheetOpen = local.isReviewSheetOpen,
+            selectedReviewOption = local.selectedReviewOption,
+            reviewSummaryDraft = local.reviewSummaryDraft,
+            isSubmittingReview = local.isSubmittingReview,
             isCommitsSheetOpen = local.isCommitsSheetOpen,
             commits = local.commits.toImmutableList(),
             isLoadingCommits = local.isLoadingCommits,
@@ -365,10 +395,10 @@ class PrDetailViewModel @Inject constructor(
             errorMessage = local.errorMessage,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PrDetailUiState(),
         )
@@ -387,7 +417,7 @@ class PrDetailViewModel @Inject constructor(
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
-            detailJob = viewModelScope.launch {
+            detailJob = scope.launch {
                 val cachedFromRepository = repository.observePullRequest(repoFullName, prNumber).first()
                 if (prKey.value != next) return@launch
                 val seeded = cachedFromRepository ?: snapshot
@@ -464,7 +494,7 @@ class PrDetailViewModel @Inject constructor(
         val expectedKey = PrKey(repoFullName, prNumber)
 
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
+        timelineJob = scope.launch {
             localState.update { it.copy(isLoadingTimeline = true) }
             repository.getIssueTimeline(owner, repo, prNumber)
                 .onSuccess { events ->
@@ -479,7 +509,7 @@ class PrDetailViewModel @Inject constructor(
                 }
         }
         reviewsJob?.cancel()
-        reviewsJob = viewModelScope.launch {
+        reviewsJob = scope.launch {
             repository.getPullRequestReviews(owner, repo, prNumber)
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
@@ -1422,61 +1452,105 @@ class PrDetailViewModel @Inject constructor(
     }
 
     fun performReviewAction(action: PrReviewAction) {
+        when (action) {
+            PrReviewAction.SQUASH_AND_MERGE -> openMergeSheet()
+            PrReviewAction.APPROVE -> openReviewSheet(DiffReviewSubmitOption.APPROVE)
+            PrReviewAction.REQUEST_CHANGES -> openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
+        }
+    }
+
+    fun openReviewSheet(option: DiffReviewSubmitOption) {
+        val state = uiState.value
+        val pr = state.pr
+        if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
+        if (localState.value.isSubmittingReview) return
+        localState.update {
+            it.copy(
+                isReviewSheetOpen = true,
+                selectedReviewOption = option,
+            )
+        }
+    }
+
+    fun dismissReviewSheet() {
+        if (localState.value.isSubmittingReview) return
+        localState.update { it.copy(isReviewSheetOpen = false) }
+    }
+
+    fun setReviewOption(option: DiffReviewSubmitOption) {
+        if (localState.value.isSubmittingReview) return
+        localState.update { it.copy(selectedReviewOption = option) }
+    }
+
+    fun updateReviewSummaryDraft(text: String) {
+        if (localState.value.isSubmittingReview) return
+        localState.update { it.copy(reviewSummaryDraft = text) }
+    }
+
+    fun submitReview() {
         val key = prKey.value ?: return
         val state = uiState.value
         val pr = state.pr
-        val repoName = pr?.repoFullName ?: key.repoFullName
-        val number = pr?.number ?: key.prNumber
+        if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
 
-        when (action) {
-            PrReviewAction.SQUASH_AND_MERGE -> {
-                openMergeSheet()
-                return
+        val option = localState.value.selectedReviewOption
+        val summary = localState.value.reviewSummaryDraft.trim()
+        if (option != DiffReviewSubmitOption.APPROVE && summary.isEmpty()) return
+
+        var acquired = false
+        localState.update { current ->
+            if (current.isSubmittingReview) {
+                current
+            } else {
+                acquired = true
+                current.copy(isSubmittingReview = true)
             }
-            PrReviewAction.APPROVE -> {
-                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
-                    repository.submitPullRequestReview(
-                        repoFullName = repoName,
-                        prNumber = number,
-                        event = "APPROVE",
-                        body = "Approved changes — LGTM!",
-                    ).onSuccess {
-                        localState.update {
-                            it.copy(
-                                reviewDecision = PrReviewAction.APPROVE,
-                                snackbarMessage = "Approved PR #$number",
-                            )
-                        }
-                        loadTimelineAndReviews(repoName, number)
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
-                        }
-                    }
+        }
+        if (!acquired) return
+
+        val repoName = pr.repoFullName.ifBlank { key.repoFullName }
+        val number = pr.number.takeIf { it > 0 } ?: key.prNumber
+        val event = when (option) {
+            DiffReviewSubmitOption.APPROVE -> "APPROVE"
+            DiffReviewSubmitOption.COMMENT -> "COMMENT"
+            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
+        }
+
+        scope.launch {
+            repository.submitPullRequestReview(
+                repoFullName = repoName,
+                prNumber = number,
+                event = event,
+                body = summary,
+            ).onSuccess {
+                if (prKey.value != key) return@onSuccess
+                val updatedDecision = when (option) {
+                    DiffReviewSubmitOption.APPROVE -> PrReviewAction.APPROVE
+                    DiffReviewSubmitOption.REQUEST_CHANGES -> PrReviewAction.REQUEST_CHANGES
+                    DiffReviewSubmitOption.COMMENT -> null
                 }
-            }
-            PrReviewAction.REQUEST_CHANGES -> {
-                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
-                    repository.submitPullRequestReview(
-                        repoFullName = repoName,
-                        prNumber = number,
-                        event = "REQUEST_CHANGES",
-                        body = "Requested changes.",
-                    ).onSuccess {
-                        localState.update {
-                            it.copy(
-                                reviewDecision = PrReviewAction.REQUEST_CHANGES,
-                                snackbarMessage = "Requested changes on #$number",
-                            )
-                        }
-                        loadTimelineAndReviews(repoName, number)
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
-                        }
-                    }
+                val message = when (option) {
+                    DiffReviewSubmitOption.APPROVE -> "Approved PR #$number"
+                    DiffReviewSubmitOption.REQUEST_CHANGES -> "Requested changes on #$number"
+                    DiffReviewSubmitOption.COMMENT -> "Submitted review comment on #$number"
+                }
+                localState.update {
+                    it.copy(
+                        reviewDecision = updatedDecision ?: it.reviewDecision,
+                        isReviewSheetOpen = false,
+                        reviewSummaryDraft = "",
+                        isSubmittingReview = false,
+                        snackbarMessage = message,
+                    )
+                }
+                loadTimelineAndReviews(repoName, number)
+            }.onFailure { error ->
+                if (prKey.value != key) return@onFailure
+                localState.update {
+                    it.copy(
+                        isSubmittingReview = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
                 }
             }
         }
@@ -1489,6 +1563,18 @@ class PrDetailViewModel @Inject constructor(
     companion object {
         const val DESCRIPTION_REACTION_ID = "pr-description"
         private const val MAX_JOB_LOG_LINES = 1000
+
+        internal fun createForTest(
+            repository: LitHubRepository,
+            authRepository: AuthRepository,
+            scope: CoroutineScope,
+            computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        ): PrDetailViewModel = PrDetailViewModel(
+            repository = repository,
+            authRepository = authRepository,
+            externalScope = scope,
+            computeDispatcher = computeDispatcher,
+        )
     }
 }
 
