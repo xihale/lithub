@@ -62,6 +62,7 @@ class CacheAdaptationTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}
+        override suspend fun unmarkDone(id: String) {}
         override suspend fun toggleSaved(id: String) {}
         override suspend fun markRead(id: String) {}
         override suspend fun markUnread(id: String) {}

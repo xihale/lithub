@@ -7,10 +7,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -343,19 +345,126 @@ class InboxViewModelTest {
             assertEquals(listOf("1"), harness.repo.toggleSavedCalls)
             assertEquals("Saved 1 notification on this device", vm.uiState.value.snackbarMessage)
 
-            // Batch Done
+            // Batch Done -> stages pending batch, clears selection, supports undo, commits when committed
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            vm.batchMarkDone()
+            assertFalse(vm.uiState.value.isSelectionMode)
+            assertTrue(vm.uiState.value.selectedIds.isEmpty())
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertEquals(listOf("1", "2"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // Undo cancels bulk Done without remote calls and restores items
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            assertTrue("1" in vm.uiState.value.allVisibleIds())
+            assertTrue("2" in vm.uiState.value.allVisibleIds())
+
+            // Re-stage single-selected Batch Done and commit
             vm.enterSelectionMode("1")
             vm.batchMarkDone()
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(1, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+            vm.commitPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
             assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
-            assertEquals("Marked 1 notification done", vm.uiState.value.snackbarMessage)
 
-            // Select All Visible & Batch Unsubscribe
+            // Select All Visible & Batch Unsubscribe -> stages pending batch, clears selection, commits
             vm.selectAllVisible()
             assertEquals(setOf("2", "3"), vm.uiState.value.selectedIds)
             vm.batchUnsubscribe()
-            assertEquals(listOf("2", "3"), harness.repo.unsubscribeCalls)
-            assertEquals("Unsubscribed from 2 threads", vm.uiState.value.snackbarMessage)
             assertFalse(vm.uiState.value.isSelectionMode)
+            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+
+            vm.commitPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("2", "3"), harness.repo.unsubscribeCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchDoneAndUnsubscribe_commitAfterUndoTimer_andCrossTypeCommitsPreviousBatch() = runBlocking {
+        val harness = createHarness(undoTimeoutMs = 40L, clockMs = { System.nanoTime() / 1_000_000L })
+        try {
+            val vm = harness.viewModel
+
+            // Stage bulk Done and verify automatic timer commit
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            vm.batchMarkDone()
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(2, vm.uiState.value.pendingBatch?.count)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+
+            delay(120L)
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchUnsubscribe_withActiveDoneBatch_commitsPreviousBatchFirst() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val items = sampleNotifications()
+
+            // Stage single Done, then switch to selection mode and bulk unsubscribe
+            vm.requestMarkDone(items[0])
+            assertEquals(PendingInboxActionType.DONE, vm.uiState.value.pendingBatch?.type)
+            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+
+            vm.enterSelectionMode("2")
+            vm.toggleSelection("3")
+            assertEquals(listOf("1"), harness.repo.doneRemoteCalls)
+
+            vm.batchUnsubscribe()
+            assertEquals(PendingInboxActionType.UNSUBSCRIBE, vm.uiState.value.pendingBatch?.type)
+            assertEquals(listOf("2", "3"), vm.uiState.value.pendingBatch?.items?.map { it.id })
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+
+            // Undo restores both unsubscribed items
+            vm.undoPendingBatch()
+            assertNull(vm.uiState.value.pendingBatch)
+            assertTrue(harness.repo.unsubscribeCalls.isEmpty())
+            assertEquals(listOf("3", "2"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun moveToInbox_restoresDoneItemLocally_andShowsDeviceLocalSnackbar() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // Item 4 starts in DONE
+            vm.selectFilter(InboxFilter.DONE)
+            assertEquals(listOf("4"), vm.uiState.value.allVisibleIds())
+            assertEquals(1, vm.uiState.value.doneCount)
+
+            vm.moveToInbox("4")
+            assertEquals(listOf("4"), harness.repo.unmarkDoneCalls)
+            assertEquals(0, vm.uiState.value.doneCount)
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertEquals("Moved to inbox (this device)", vm.uiState.value.snackbarMessage)
+
+            // Item 4 is now back in ALL inbox
+            vm.selectFilter(InboxFilter.ALL)
+            assertTrue("4" in vm.uiState.value.allVisibleIds())
         } finally {
             harness.close()
         }
@@ -498,6 +607,7 @@ class InboxViewModelTest {
         private val itemsFlow = MutableStateFlow(initialItems)
 
         val doneRemoteCalls = mutableListOf<String>()
+        val unmarkDoneCalls = mutableListOf<String>()
         val unsubscribeCalls = mutableListOf<String>()
         val toggleSavedCalls = mutableListOf<String>()
         val markReadCalls = mutableListOf<String>()
@@ -510,6 +620,14 @@ class InboxViewModelTest {
             doneRemoteCalls += threadId
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
+            }
+            return Result.success(Unit)
+        }
+
+        override suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> {
+            unmarkDoneCalls += notificationId
+            itemsFlow.update { list ->
+                list.map { if (it.id == notificationId) it.copy(isDone = false) else it }
             }
             return Result.success(Unit)
         }

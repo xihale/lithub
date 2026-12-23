@@ -115,6 +115,9 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isDone = 1, isUnread = 0 WHERE id = :id")
     suspend fun markDone(id: String)
 
+    @Query("UPDATE notifications SET isDone = 0 WHERE id = :id")
+    suspend fun unmarkDone(id: String)
+
     @Query("UPDATE notifications SET isSaved = NOT isSaved WHERE id = :id")
     suspend fun toggleSaved(id: String)
 

@@ -123,6 +123,10 @@ class DefaultLitHubRepositoryTest {
             state.value = state.value.map { if (it.id == id) it.copy(isDone = true, isUnread = false) else it }
         }
 
+        override suspend fun unmarkDone(id: String) {
+            state.value = state.value.map { if (it.id == id) it.copy(isDone = false) else it }
+        }
+
         override suspend fun toggleSaved(id: String) {
             state.value = state.value.map { if (it.id == id) it.copy(isSaved = !it.isSaved) else it }
         }

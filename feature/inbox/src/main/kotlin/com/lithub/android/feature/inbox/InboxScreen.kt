@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +94,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -154,6 +156,7 @@ fun InboxScreen(
     val zenMode = LitHubTheme.zenMode
     var otherUpdatesExpanded by rememberSaveable { mutableStateOf(false) }
     var showSecondaryFilters by rememberSaveable { mutableStateOf(false) }
+    var showMarkAllReadConfirmDialog by rememberSaveable { mutableStateOf(false) }
     val isFocusPartitionActive = zenMode.isFocusFilteringActive &&
         uiState.selectedFilter == InboxFilter.ALL &&
         uiState.selectedReason == null
@@ -186,6 +189,12 @@ fun InboxScreen(
             if (context.findActivity()?.isChangingConfigurations != true) {
                 viewModel.onScreenDisposed()
             }
+        }
+    }
+
+    LaunchedEffect(uiState.unreadCount) {
+        if (uiState.unreadCount == 0) {
+            showMarkAllReadConfirmDialog = false
         }
     }
 
@@ -352,7 +361,7 @@ fun InboxScreen(
                                             }
                                             if (uiState.unreadCount > 0) {
                                                 TextButton(
-                                                    onClick = viewModel::markAllRead,
+                                                    onClick = { showMarkAllReadConfirmDialog = true },
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                                 ) {
                                                     Text(
@@ -516,6 +525,7 @@ fun InboxScreen(
                             onMarkRead = { viewModel.markRead(it.id) },
                             onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
+                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
                             onToggleSaved = { item ->
@@ -582,6 +592,7 @@ fun InboxScreen(
                                 onMarkRead = { viewModel.markRead(it.id) },
                                 onMarkUnread = { viewModel.markUnread(it.id) },
                                 onMarkDone = viewModel::requestMarkDone,
+                                onMoveToInbox = { viewModel.moveToInbox(it.id) },
                                 onMute = viewModel::muteThread,
                                 onUnsubscribe = viewModel::requestUnsubscribe,
                                 onToggleSaved = { item ->
@@ -614,6 +625,7 @@ fun InboxScreen(
                             onMarkRead = { viewModel.markRead(it.id) },
                             onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
+                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
                             onToggleSaved = { item ->
@@ -650,6 +662,7 @@ fun InboxScreen(
                             onMarkRead = { viewModel.markRead(it.id) },
                             onMarkUnread = { viewModel.markUnread(it.id) },
                             onMarkDone = viewModel::requestMarkDone,
+                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
                             onMute = viewModel::muteThread,
                             onUnsubscribe = viewModel::requestUnsubscribe,
                             onToggleSaved = { item ->
@@ -727,6 +740,39 @@ fun InboxScreen(
                 ),
         ) { data ->
             LitHubSnackbar(snackbarData = data)
+        }
+
+        if (showMarkAllReadConfirmDialog && uiState.unreadCount > 0) {
+            val unreadCount = uiState.unreadCount
+            val unreadLabel = if (unreadCount == 1) {
+                "1 unread notification"
+            } else {
+                "$unreadCount unread notifications"
+            }
+            LitHubAlertDialog(
+                onDismissRequest = { showMarkAllReadConfirmDialog = false },
+                title = { Text("Mark all notifications read?") },
+                text = {
+                    Text(
+                        "Mark $unreadLabel as read across your GitHub account? This action cannot be undone.",
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showMarkAllReadConfirmDialog = false
+                            viewModel.markAllRead()
+                        },
+                    ) {
+                        Text("Mark all read")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMarkAllReadConfirmDialog = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
         }
     }
 }
@@ -1265,6 +1311,7 @@ private fun LazyListScope.notificationGroupSection(
     onMarkRead: (NotificationItem) -> Unit,
     onMarkUnread: (NotificationItem) -> Unit,
     onMarkDone: (NotificationItem) -> Unit,
+    onMoveToInbox: (NotificationItem) -> Unit,
     onMute: (NotificationItem) -> Unit,
     onUnsubscribe: (NotificationItem) -> Unit,
     onToggleSaved: (NotificationItem) -> Unit,
@@ -1306,6 +1353,7 @@ private fun LazyListScope.notificationGroupSection(
         val onItemMarkRead = remember(item, onMarkRead) { { onMarkRead(item) } }
         val onItemMarkUnread = remember(item, onMarkUnread) { { onMarkUnread(item) } }
         val onItemSwipeDone = remember(item, onMarkDone) { { onMarkDone(item) } }
+        val onItemMoveToInbox = remember(item, onMoveToInbox) { { onMoveToInbox(item) } }
         val onItemSwipeMute = remember(item, onMute) { { onMute(item) } }
         val onItemUnsubscribe = remember(item, onUnsubscribe) { { onUnsubscribe(item) } }
         val onItemToggleSaved = remember(item, onToggleSaved) { { onToggleSaved(item) } }
@@ -1329,6 +1377,7 @@ private fun LazyListScope.notificationGroupSection(
                 onMarkRead = onItemMarkRead,
                 onMarkUnread = onItemMarkUnread,
                 onSwipeDone = onItemSwipeDone,
+                onMoveToInbox = onItemMoveToInbox,
                 onSwipeMute = onItemSwipeMute,
                 onUnsubscribe = onItemUnsubscribe,
                 onToggleSaved = onItemToggleSaved,
@@ -1353,6 +1402,7 @@ private fun SwipeableNotificationRow(
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
     onSwipeDone: () -> Unit,
+    onMoveToInbox: () -> Unit,
     onSwipeMute: () -> Unit,
     onUnsubscribe: () -> Unit,
     onToggleSaved: () -> Unit,
@@ -1503,6 +1553,7 @@ private fun SwipeableNotificationRow(
             onMarkRead = onMarkRead,
             onMarkUnread = onMarkUnread,
             onMarkDone = onSwipeDone,
+            onMoveToInbox = onMoveToInbox,
             onMute = onSwipeMute,
             onUnsubscribe = onUnsubscribe,
             onToggleSaved = onToggleSaved,
@@ -1523,6 +1574,7 @@ private fun NotificationRowContent(
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
     onMarkDone: () -> Unit,
+    onMoveToInbox: () -> Unit,
     onMute: () -> Unit,
     onUnsubscribe: () -> Unit,
     onToggleSaved: () -> Unit,
@@ -1747,6 +1799,15 @@ private fun NotificationRowContent(
                                     onClick = {
                                         menuExpanded = false
                                         onMarkDone()
+                                    },
+                                )
+                            } else {
+                                LitHubDropdownMenuItem(
+                                    text = "Move to inbox",
+                                    leadingIcon = LitHubIcons.Inbox,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMoveToInbox()
                                     },
                                 )
                             }

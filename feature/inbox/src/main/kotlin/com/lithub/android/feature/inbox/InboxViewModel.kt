@@ -339,6 +339,18 @@ class InboxViewModel @VisibleForTesting internal constructor(
         }
     }
 
+    fun moveToInbox(notificationId: String) {
+        scope.launch {
+            repository.unmarkNotificationDone(notificationId)
+                .onSuccess {
+                    emitTransientSnackbar("Moved to inbox (this device)")
+                }
+                .onFailure { error ->
+                    emitTransientSnackbar(GitHubErrorFormatter.format(error))
+                }
+        }
+    }
+
     fun requestMarkDone(item: NotificationItem) {
         stagePendingAction(item = item, type = PendingInboxActionType.DONE)
     }
@@ -352,8 +364,15 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     private fun stagePendingAction(item: NotificationItem, type: PendingInboxActionType) {
+        stagePendingActions(items = listOf(item), type = type)
+    }
+
+    private fun stagePendingActions(items: List<NotificationItem>, type: PendingInboxActionType) {
         val currentState = pendingState.value
-        if (item.id in currentState.hiddenIds) return
+        val newItems = items
+            .distinctBy { it.id }
+            .filter { it.id !in currentState.hiddenIds }
+        if (newItems.isEmpty()) return
 
         val previousBatch = currentState.pendingBatch
         val coalescing = previousBatch != null && previousBatch.type == type
@@ -385,13 +404,13 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         val updatedBatch = if (coalescing) {
             previousBatch.copy(
-                items = (previousBatch.items + item).toImmutableList(),
+                items = (previousBatch.items + newItems).toImmutableList(),
                 deadlineMs = nextDeadlineMs,
                 totalDurationMs = nextTotalDurationMs,
             )
         } else {
             PendingInboxBatch(
-                items = persistentListOf(item),
+                items = newItems.toImmutableList(),
                 type = type,
                 batchId = nextBatchId++,
                 deadlineMs = nextDeadlineMs,
@@ -399,9 +418,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
             )
         }
 
+        val newIds = newItems.map { it.id }
         pendingState.update { state ->
             state.copy(
-                hiddenIds = state.hiddenIds + item.id,
+                hiddenIds = state.hiddenIds + newIds,
                 pendingBatch = updatedBatch,
             )
         }
@@ -579,19 +599,22 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     fun batchMarkDone() {
-        runBatchAction(
-            action = { id -> repository.markNotificationDoneRemote(id) },
-            successMessage = { count -> "Marked $count ${plural(count)} done" },
-            partialMessage = { ok, failed -> "Marked $ok done; $failed failed" },
-        )
+        stageSelectedBatchAction(PendingInboxActionType.DONE)
     }
 
     fun batchUnsubscribe() {
-        runBatchAction(
-            action = { id -> repository.unsubscribeNotificationThread(id) },
-            successMessage = { count -> "Unsubscribed from $count ${plural(count, "thread", "threads")}" },
-            partialMessage = { ok, failed -> "Unsubscribed from $ok; $failed failed" },
-        )
+        stageSelectedBatchAction(PendingInboxActionType.UNSUBSCRIBE)
+    }
+
+    private fun stageSelectedBatchAction(type: PendingInboxActionType) {
+        val currentSelection = selectionState.value
+        if (currentSelection.selectedIds.isEmpty() || currentSelection.isBatchActionInProgress) return
+
+        val items = currentSelection.selectedIds.mapNotNull { latestItemsById[it] }
+        selectionState.value = InboxSelectionState()
+        if (items.isNotEmpty()) {
+            stagePendingActions(items = items, type = type)
+        }
     }
 
     fun batchToggleSaved() {
