@@ -92,7 +92,7 @@ data class InboxUiState(
     val snackbarMessage: String? = null,
 ) {
     val isEmpty: Boolean
-        get() = !isLoading && newNotifications.isEmpty() && earlierNotifications.isEmpty()
+        get() = !isLoading && errorMessage == null && newNotifications.isEmpty() && earlierNotifications.isEmpty()
 
     val selectedCount: Int
         get() = selectedIds.size
@@ -258,7 +258,6 @@ class InboxViewModel @VisibleForTesting internal constructor(
                         it.copy(
                             isRefreshing = false,
                             errorMessage = message,
-                            snackbarMessage = message,
                         )
                     }
                 }

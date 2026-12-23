@@ -96,14 +96,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -112,6 +115,7 @@ import com.lithub.android.core.designsystem.component.litHubFloatingBarContainer
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -426,9 +430,19 @@ fun InboxScreen(
                     }
                 }
 
-                if (uiState.errorMessage != null) {
+                val inboxSectionState = resolveLoadableSectionState(
+                    isLoading = uiState.isLoading,
+                    isEmpty = uiState.visibleCount == 0,
+                    errorMessage = uiState.errorMessage,
+                )
+
+                if (inboxSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
                     item(key = "inbox-error-banner", contentType = "banner") {
-                        LitHubGroupedCard(
+                        LitHubSyncErrorBanner(
+                            title = "Could not sync inbox",
+                            message = uiState.errorMessage.orEmpty(),
+                            retryLabel = "Retry",
+                            onRetry = viewModel::refresh,
                             modifier = Modifier
                                 .padding(top = 12.dp)
                                 .animateItem(
@@ -436,65 +450,69 @@ fun InboxScreen(
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
-                            contentPadding = PaddingValues(16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Could not sync inbox",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = LitHubTheme.extendedColors.coral,
-                                    )
-                                    Text(
-                                        text = uiState.errorMessage.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                TextButton(onClick = viewModel::refresh) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
+                        )
                     }
                 }
 
-                if (uiState.isLoading) {
-                    item(key = "inbox-loading-state", contentType = "loading") {
-                        LitHubListSkeleton(
-                            itemCount = 5,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        )
+                when (inboxSectionState) {
+                    LitHubLoadableSectionState.LOADING -> {
+                        item(key = "inbox-loading-state", contentType = "loading") {
+                            LitHubListSkeleton(
+                                itemCount = 5,
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
                     }
-                } else if (uiState.isEmpty) {
-                    item(key = "inbox-empty-state", contentType = "empty") {
-                        InboxAllClearState(
-                            selectedFilter = uiState.selectedFilter,
-                            hasSecondaryFilters = uiState.hasSecondaryFilters,
-                            hasOtherNotifications = uiState.totalActiveCount > 0,
-                            onClearSecondaryFilters = viewModel::clearSecondaryFilters,
-                            onShowAll = viewModel::clearAllFilters,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 16.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        )
+
+                    LitHubLoadableSectionState.ERROR_EMPTY -> {
+                        item(key = "inbox-error-state", contentType = "error") {
+                            LitHubErrorState(
+                                title = "Could not sync inbox",
+                                message = uiState.errorMessage.orEmpty(),
+                                retryLabel = "Retry",
+                                onRetry = viewModel::refresh,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 16.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
                     }
-                } else if (isFocusPartitionActive && focusPartition != null) {
+
+                    LitHubLoadableSectionState.EMPTY -> {
+                        item(key = "inbox-empty-state", contentType = "empty") {
+                            InboxAllClearState(
+                                selectedFilter = uiState.selectedFilter,
+                                hasSecondaryFilters = uiState.hasSecondaryFilters,
+                                hasOtherNotifications = uiState.totalActiveCount > 0,
+                                onClearSecondaryFilters = viewModel::clearSecondaryFilters,
+                                onShowAll = viewModel::clearAllFilters,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 16.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                    }
+
+                    LitHubLoadableSectionState.CONTENT,
+                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                    -> {
+                    if (isFocusPartitionActive && focusPartition != null) {
                     val (directImmutable, otherImmutable) = focusPartition
 
                     if (directImmutable.isNotEmpty()) {
@@ -661,6 +679,8 @@ fun InboxScreen(
                             onEnterSelection = { viewModel.enterSelectionMode(it.id) },
                         )
                     }
+                }
+                }
                 }
             }
         }

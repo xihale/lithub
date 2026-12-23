@@ -79,6 +79,7 @@ data class DiffReviewUiState(
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
     val snackbarMessage: String? = null,
+    val errorMessage: String? = null,
     val isLoading: Boolean = true,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
@@ -161,6 +162,7 @@ private data class DiffLocalState(
     val headCommitSha: String? = null,
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
+    val errorMessage: String? = null,
     val isLoading: Boolean = true,
     val loadedFilesKey: DiffKey? = null,
     val loadedFiles: List<DiffFile> = emptyList(),
@@ -319,6 +321,7 @@ class DiffReviewViewModel @Inject constructor(
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = drafts.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
+            errorMessage = if (mergedFiles.isEmpty()) local.errorMessage else null,
             isLoading = local.isLoading && mergedFiles.isEmpty(),
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
@@ -358,6 +361,7 @@ class DiffReviewViewModel @Inject constructor(
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
                     snackbarMessage = null,
+                    errorMessage = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -385,6 +389,7 @@ class DiffReviewViewModel @Inject constructor(
         localState.update {
             it.copy(
                 isLoading = true,
+                errorMessage = null,
                 filesPage = 1,
                 hasMoreFiles = false,
                 isLoadingMoreFiles = false,
@@ -422,6 +427,7 @@ class DiffReviewViewModel @Inject constructor(
                                 loadedFilesKey = expectedKey,
                                 loadedFiles = rangeFiles,
                                 isLoading = false,
+                                errorMessage = null,
                                 filesPage = 1,
                                 hasMoreFiles = false,
                                 isLoadingMoreFiles = false,
@@ -495,6 +501,7 @@ class DiffReviewViewModel @Inject constructor(
                             loadedFilesKey = expectedKey,
                             loadedFiles = cachedFiles,
                             isLoading = false,
+                            errorMessage = null,
                         )
                     }
                 }
@@ -510,6 +517,7 @@ class DiffReviewViewModel @Inject constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = paged.items,
                         isLoading = false,
+                        errorMessage = null,
                         filesPage = paged.page,
                         hasMoreFiles = paged.hasNextPage,
                         isLoadingMoreFiles = false,
@@ -517,8 +525,9 @@ class DiffReviewViewModel @Inject constructor(
                 }
                 rememberDiffSnapshot(expectedKey)
             }
-            .onFailure {
+            .onFailure { error ->
                 if (diffKey.value != expectedKey) return@coroutineScope
+                val formattedError = GitHubErrorFormatter.format(error)
                 val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
                 if (diffKey.value != expectedKey) return@coroutineScope
                 localState.update { state ->
@@ -528,6 +537,7 @@ class DiffReviewViewModel @Inject constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = resolvedFiles,
                         isLoading = false,
+                        errorMessage = if (resolvedFiles.isEmpty()) formattedError else null,
                         filesPage = 1,
                         hasMoreFiles = false,
                         isLoadingMoreFiles = false,

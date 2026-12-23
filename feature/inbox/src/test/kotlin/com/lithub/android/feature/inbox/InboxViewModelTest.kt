@@ -477,6 +477,40 @@ class InboxViewModelTest {
         assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
     }
 
+    @Test
+    fun refreshFailure_whenEmpty_setsErrorMessage_marksNotEmpty_andDoesNotDuplicateSnackbar() {
+        val harness = createHarness(initialItems = emptyList())
+        try {
+            harness.repo.nextRefreshResult = Result.failure(java.net.UnknownHostException("api.github.com"))
+            harness.viewModel.refresh()
+
+            val state = harness.viewModel.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertNull(state.snackbarMessage)
+            assertFalse(state.isEmpty)
+            assertFalse(state.isLoading)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withCachedItems_preservesItems_andDoesNotDuplicateSnackbar() {
+        val harness = createHarness()
+        try {
+            harness.repo.nextRefreshResult = Result.failure(java.net.SocketTimeoutException("timeout"))
+            harness.viewModel.refresh()
+
+            val state = harness.viewModel.uiState.value
+            assertEquals("Request timed out. Try again.", state.errorMessage)
+            assertNull(state.snackbarMessage)
+            assertFalse(state.isEmpty)
+            assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 
@@ -503,6 +537,7 @@ class InboxViewModelTest {
         val markReadCalls = mutableListOf<String>()
         val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
+        var nextRefreshResult: Result<Unit> = Result.success(Unit)
 
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
 
@@ -553,7 +588,7 @@ class InboxViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
+        override suspend fun refreshAll(): Result<Unit> = nextRefreshResult
     }
 
     companion object {

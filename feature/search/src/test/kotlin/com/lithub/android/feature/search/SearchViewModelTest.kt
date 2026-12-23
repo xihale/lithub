@@ -586,6 +586,61 @@ class SearchViewModelTest {
         assertTrue(extSuggestions.any { it.insertText == "*.kt" })
     }
 
+    @Test
+    fun explorePullToRefreshFailure_preservesCachedReposAndExposesTrendingError() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.ensureDiscoveryLoaded()
+            awaitIdle { !vm.uiState.value.isTrendingLoading && vm.uiState.value.trendingRepos.isNotEmpty() }
+            assertEquals(1, vm.uiState.value.trendingRepos.size)
+            assertNull(vm.uiState.value.trendingError)
+
+            repo.failNextRepoCall = true
+            vm.retryTrending()
+            awaitIdle { vm.uiState.value.trendingError != null }
+
+            val failedState = vm.uiState.value
+            assertEquals(1, failedState.trendingRepos.size)
+            assertEquals("Network timeout", failedState.trendingError)
+            assertFalse(failedState.isTrendingLoading)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun featuredTopicsPaginationFailure_exposesTopicsErrorAndRetriesPagination() = runBlocking {
+        val repo = FakeSearchRepository()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = SearchViewModel.createForTest(repo, testScope, searchDebounceMs = 0L)
+            vm.ensureDiscoveryLoaded()
+            awaitIdle { !vm.uiState.value.isTopicsLoading && vm.uiState.value.hasMoreTopics }
+            assertTrue(vm.uiState.value.topicCatalogItems.isNotEmpty())
+            assertNull(vm.uiState.value.topicsError)
+
+            repo.failNextTopicsPage = 2
+            vm.loadMoreTopics()
+            awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError != null }
+
+            val failedState = vm.uiState.value
+            assertEquals("Network timeout", failedState.topicsError)
+            assertTrue(failedState.topicCatalogItems.isNotEmpty())
+            assertTrue(failedState.hasMoreTopics)
+
+            vm.retryTopics()
+            awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError == null && !vm.uiState.value.hasMoreTopics }
+
+            val recoveredState = vm.uiState.value
+            assertNull(recoveredState.topicsError)
+            assertFalse(recoveredState.hasMoreTopics)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
     private suspend fun awaitIdle(predicate: () -> Boolean) {
         repeat(50) {
             if (predicate()) return
@@ -606,6 +661,8 @@ private class FakeSearchRepository : LitHubRepository {
     var lastIssueQuery: String? = null
     var lastIssueSort: String? = null
     var failNextRepoPage: Boolean = false
+    var failNextRepoCall: Boolean = false
+    var failNextTopicsPage: Int? = null
     var repoPagedCallCount: Int = 0
 
     override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
@@ -630,6 +687,10 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<TopicSearchItem>> {
         lastTopicsQuery = query
+        if (failNextTopicsPage == page) {
+            failNextTopicsPage = null
+            return Result.failure(IllegalStateException("Network timeout"))
+        }
         val items = if (query == SearchViewModel.FEATURED_TOPICS_QUERY) {
             listOf(
                 TopicSearchItem(
@@ -672,6 +733,10 @@ private class FakeSearchRepository : LitHubRepository {
         lastRepoPagedQuery = query
         lastTrendingQuery = query
         lastTrendingSort = sort
+        if (failNextRepoCall) {
+            failNextRepoCall = false
+            return Result.failure(IllegalStateException("Network timeout"))
+        }
         if (failNextRepoPage && page > 1) {
             failNextRepoPage = false
             return Result.failure(IllegalStateException("Network timeout"))

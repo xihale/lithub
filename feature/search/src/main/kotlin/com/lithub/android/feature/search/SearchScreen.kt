@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -121,10 +122,12 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -1929,8 +1932,8 @@ private fun ExploreTopicPickerSheet(
                     }
                     else -> {
                         val topicsListState = rememberLazyListState()
-                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore) {
-                            if (!hasMore || isLoadingMore || topics.isEmpty()) return@LaunchedEffect
+                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore, errorMessage) {
+                            if (!hasMore || isLoadingMore || errorMessage != null || topics.isEmpty()) return@LaunchedEffect
                             snapshotFlow {
                                 val layoutInfo = topicsListState.layoutInfo
                                 val totalItems = layoutInfo.totalItemsCount
@@ -2125,6 +2128,17 @@ private fun ExploreTopicPickerSheet(
                                     )
                                 }
                             }
+                        } else if (errorMessage != null && topics.isNotEmpty()) {
+                            item(key = "sheet-topics-error", contentType = "error") {
+                                LitHubSyncErrorBanner(
+                                    title = "Couldn't load more topics",
+                                    message = errorMessage,
+                                    retryLabel = "Retry",
+                                    onRetry = onRetry,
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -2314,8 +2328,28 @@ private fun ExploreDiscoveryFeed(
             }
         }
 
-        when {
-            isTrendingLoading -> {
+        val trendingSectionState = resolveLoadableSectionState(
+            isLoading = isTrendingLoading,
+            isEmpty = trendingRepos.isEmpty(),
+            errorMessage = trendingError,
+        )
+
+        if (trendingSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+            item(key = "trending-error-banner", contentType = "banner") {
+                LitHubSyncErrorBanner(
+                    title = "Couldn't refresh trending",
+                    message = trendingError.orEmpty(),
+                    retryLabel = "Retry",
+                    onRetry = onRetryTrending,
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .animateItem(),
+                )
+            }
+        }
+
+        when (trendingSectionState) {
+            LitHubLoadableSectionState.LOADING -> {
                 item(key = "trending-skeleton", contentType = "skeleton") {
                     LitHubListSkeleton(
                         itemCount = 5,
@@ -2323,11 +2357,11 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            trendingError != null -> {
+            LitHubLoadableSectionState.ERROR_EMPTY -> {
                 item(key = "trending-error", contentType = "error") {
                     LitHubErrorState(
                         title = "Couldn't load trending",
-                        message = trendingError,
+                        message = trendingError.orEmpty(),
                         onRetry = onRetryTrending,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
@@ -2335,7 +2369,7 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            trendingRepos.isEmpty() -> {
+            LitHubLoadableSectionState.EMPTY -> {
                 item(key = "trending-empty", contentType = "empty") {
                     LitHubEmptyState(
                         title = if (selectedTopic != null) {
@@ -2363,7 +2397,9 @@ private fun ExploreDiscoveryFeed(
                     )
                 }
             }
-            else -> {
+            LitHubLoadableSectionState.CONTENT,
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            -> {
                 itemsIndexed(
                     items = trendingRepos,
                     key = { _, repo -> "trending:${repo.id}" },
