@@ -54,6 +54,7 @@ class InboxTouchTargetTest {
                     onMarkRead = {},
                     onMarkUnread = {},
                     onMarkDone = {},
+                    onMoveToInbox = {},
                     onMute = {},
                     onUnsubscribe = {},
                     onToggleSaved = { bookmarkClicks++ },

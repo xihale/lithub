@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.model.GitHubUser
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -23,26 +22,14 @@ class ProfileTouchTargetTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun editorialIdentityHeader_accountSwitcherIsAtLeast48dpAndInvokesClick() {
+    fun accountSwitcherTrigger_isAtLeast48dpAndInvokesClick() {
         var switcherClicks = 0
 
         composeRule.setContent {
             LitHubTheme {
-                EditorialIdentityHeader(
-                    user = GitHubUser(
-                        login = "octocat",
-                        name = "The Octocat",
-                        avatarUrl = "",
-                    ),
-                    detail = null,
-                    publicRepos = 12,
-                    followers = 34,
-                    following = 5,
-                    publicGists = 2,
+                AccountSwitcherTrigger(
                     accountCount = 1,
-                    onOpenAccountSwitcher = { switcherClicks++ },
-                    onOpenProfileTab = { _, _ -> },
-                    onOpenUrl = {},
+                    onClick = { switcherClicks++ },
                 )
             }
         }

@@ -5,9 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
@@ -38,9 +34,7 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,30 +52,7 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setResult(Activity.RESULT_CANCELED)
-
-        val appWidgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID,
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            finish()
-            return
-        }
-
-        enableEdgeToEdge()
-
-        setContent {
-            val themeMode by userPreferencesDataStore.themeMode
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val dynamicColor by userPreferencesDataStore.dynamicColor
-                .collectAsStateWithLifecycle(initialValue = false)
-            val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
-                .collectAsStateWithLifecycle(initialValue = false)
-            val themeContrast by userPreferencesDataStore.themeContrast
-                .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
-
+        setWidgetConfigContent(userPreferencesDataStore) { appWidgetId, darkTheme ->
             var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
             var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
             var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -108,61 +79,48 @@ class TrackedWidgetConfigActivity : ComponentActivity() {
                 }
             }
 
-            val darkTheme = when (themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
-
-            LitHubTheme(
-                darkTheme = darkTheme,
-                dynamicColor = dynamicColor,
-                pureBlackDarkMode = pureBlackDarkMode,
-                themeContrast = ThemeContrast.fromStorageValue(themeContrast),
-            ) {
-                TrackedWidgetConfigScreen(
-                    selectedFilter = selectedFilter,
-                    selectedKind = selectedKind,
-                    selectedRepos = selectedRepos,
-                    maintainedRepos = maintainedRepos,
-                    isLoadingMaintained = isLoadingMaintained,
-                    isSaving = isSaving,
-                    initialPreviewDark = darkTheme,
-                    onFilterSelected = { filter ->
-                        selectedFilter = filter
-                        if (filter == TrackedFilter.REVIEW_REQUESTED) {
-                            selectedKind = TrackedItemKind.PR
-                        }
-                    },
-                    onKindSelected = { selectedKind = it },
-                    onClearSelectedRepos = { selectedRepos = emptyList() },
-                    onToggleRepo = { repoFullName ->
-                        val exists = selectedRepos.any { it.equals(repoFullName, ignoreCase = true) }
-                        selectedRepos = if (exists) {
-                            selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
+            TrackedWidgetConfigScreen(
+                selectedFilter = selectedFilter,
+                selectedKind = selectedKind,
+                selectedRepos = selectedRepos,
+                maintainedRepos = maintainedRepos,
+                isLoadingMaintained = isLoadingMaintained,
+                isSaving = isSaving,
+                initialPreviewDark = darkTheme,
+                onFilterSelected = { filter ->
+                    selectedFilter = filter
+                    if (filter == TrackedFilter.REVIEW_REQUESTED) {
+                        selectedKind = TrackedItemKind.PR
+                    }
+                },
+                onKindSelected = { selectedKind = it },
+                onClearSelectedRepos = { selectedRepos = emptyList() },
+                onToggleRepo = { repoFullName ->
+                    val exists = selectedRepos.any { it.equals(repoFullName, ignoreCase = true) }
+                    selectedRepos = if (exists) {
+                        selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
+                    } else {
+                        selectedRepos + repoFullName
+                    }
+                },
+                onClose = { finish() },
+                onSave = {
+                    if (!isSaving) {
+                        isSaving = true
+                        val kindToSave = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
+                            TrackedItemKind.PR
                         } else {
-                            selectedRepos + repoFullName
+                            selectedKind
                         }
-                    },
-                    onClose = { finish() },
-                    onSave = {
-                        if (!isSaving) {
-                            isSaving = true
-                            val kindToSave = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
-                                TrackedItemKind.PR
-                            } else {
-                                selectedKind
-                            }
-                            val reposToSave = if (selectedFilter == TrackedFilter.MAINTAINED) {
-                                selectedRepos.takeIf { it.isNotEmpty() }
-                            } else {
-                                null
-                            }
-                            saveAndFinish(appWidgetId, selectedFilter, kindToSave, reposToSave)
+                        val reposToSave = if (selectedFilter == TrackedFilter.MAINTAINED) {
+                            selectedRepos.takeIf { it.isNotEmpty() }
+                        } else {
+                            null
                         }
-                    },
-                )
-            }
+                        saveAndFinish(appWidgetId, selectedFilter, kindToSave, reposToSave)
+                    }
+                },
+            )
         }
     }
 

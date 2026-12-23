@@ -5,14 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -20,23 +16,12 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.size
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
 import com.lithub.android.R
 import com.lithub.android.core.database.WidgetTrackedCacheEntry
 import com.lithub.android.core.model.ThemeMode
@@ -289,52 +274,14 @@ private fun TrackedItemsWidgetContent(
             ),
             watchedReposCount = snapshot.watchedReposCount,
         )
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(openToday),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = headerTitle,
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = palette.secondaryInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-                if (snapshot.items.isNotEmpty()) {
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    Text(
-                        text = snapshot.items.size.toString(),
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = palette.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
-            }
-            Box(
-                modifier = GlanceModifier
-                    .size(34.dp)
-                    .clickable(actionRunCallback<RefreshTrackedWidgetAction>()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_refresh),
-                    contentDescription = context.getString(R.string.widget_refresh),
-                    colorFilter = ColorFilter.tint(palette.mutedInk),
-                    modifier = GlanceModifier.size(16.dp),
-                )
-            }
-        }
+        EditorialListHeader(
+            context = context,
+            title = headerTitle,
+            count = snapshot.items.size,
+            palette = palette,
+            onHeaderClick = openToday,
+            onRefresh = actionRunCallback<RefreshTrackedWidgetAction>(),
+        )
 
         Spacer(modifier = GlanceModifier.height(10.dp))
 
@@ -346,30 +293,12 @@ private fun TrackedItemsWidgetContent(
         val visibleItems = snapshot.items.take(maxItems)
 
         if (visibleItems.isEmpty()) {
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .clickable(openToday),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_check),
-                    contentDescription = context.getString(R.string.widget_tracked_empty),
-                    colorFilter = ColorFilter.tint(palette.accent),
-                    modifier = GlanceModifier.size(22.dp),
-                )
-                Spacer(modifier = GlanceModifier.height(6.dp))
-                Text(
-                    text = context.getString(R.string.widget_tracked_empty),
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = palette.primaryInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
+            EditorialEmptyState(
+                title = context.getString(R.string.widget_tracked_empty),
+                palette = palette,
+                onClick = openToday,
+                titleFontSize = 13.sp,
+            )
         } else {
             val isChinese = context.resources.configuration.locales[0]?.language.equals("zh", ignoreCase = true)
             Column(
@@ -421,42 +350,14 @@ private fun TrackedWidgetRow(
         }
     }
 
-    Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .clickable(openAction),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = GlanceModifier
-                .size(8.dp)
-                .cornerRadius(4.dp)
-                .background(dotColor),
-        ) {}
-        Spacer(modifier = GlanceModifier.width(10.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                text = item.title,
-                maxLines = 1,
-                style = TextStyle(
-                    color = palette.primaryInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
-            if (showSubtitle) {
-                Spacer(modifier = GlanceModifier.height(1.dp))
-                Text(
-                    text = subtitle,
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 11.sp,
-                    ),
-                )
-            }
-        }
-    }
+    EditorialStatusDotRow(
+        title = item.title,
+        subtitle = subtitle,
+        dotColor = dotColor,
+        palette = palette,
+        onClick = openAction,
+        showSubtitle = showSubtitle,
+    )
 }
 
 class TrackedItemsWidgetReceiver : GlanceAppWidgetReceiver() {

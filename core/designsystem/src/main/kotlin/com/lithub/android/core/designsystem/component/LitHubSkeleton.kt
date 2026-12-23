@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -42,10 +44,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.ThemeContrast
 
 private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
@@ -53,11 +57,16 @@ private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
 /**
  * Shares a single [rememberInfiniteTransition] across all descendant [LitHubShimmerBox]es
  * so an entire skeleton screen runs on ONE animation clock with zero recomposition.
+ * When [LocalReducedMotion] is active, skips the infinite transition so placeholders stay static.
  */
 @Composable
 fun LitHubShimmerGroup(
     content: @Composable () -> Unit,
 ) {
+    if (LocalReducedMotion.current) {
+        CompositionLocalProvider(LocalShimmerProgress provides null, content = content)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "lithubShimmerGroup")
     val progressState = transition.animateFloat(
         initialValue = 0f,
@@ -74,6 +83,7 @@ fun LitHubShimmerGroup(
 /**
  * Calm, tonal shimmer placeholder box. Reads animation state strictly in the draw phase
  * via [drawWithCache] with zero composition-phase reads and zero per-frame Brush allocations.
+ * Renders a static [baseColor] fill without an infinite transition when [LocalReducedMotion] is active.
  */
 @Composable
 fun LitHubShimmerBox(
@@ -82,6 +92,21 @@ fun LitHubShimmerBox(
 ) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
+    val reducedMotion = LocalReducedMotion.current
+
+    if (reducedMotion) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .drawWithCache {
+                    onDrawBehind {
+                        drawRect(color = baseColor)
+                    }
+                },
+        )
+        return
+    }
+
     val highlightColor = extended.shimmerHighlight
 
     val progressState: State<Float> = LocalShimmerProgress.current ?: run {
@@ -617,12 +642,140 @@ fun LitHubErrorState(
                     containerColor = extended.cardSurface,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
                 Text(
                     text = retryLabel,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Compact inline sync-failure banner shown above cached content when a refresh or
+ * pagination request fails while stale data remains visible.
+ */
+@Composable
+fun LitHubSyncErrorBanner(
+    message: String,
+    title: String = "Sync failed",
+    retryLabel: String = "Retry",
+    onRetry: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    LitHubGroupedCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = extended.coral,
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) {
+                    Text(retryLabel)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Mutually exclusive visual states for a loadable section so loading, empty-with-error,
+ * cached-with-error, genuine empty, and normal content never contradict each other.
+ */
+enum class LitHubLoadableSectionState {
+    LOADING,
+    ERROR_EMPTY,
+    CONTENT_WITH_ERROR,
+    EMPTY,
+    CONTENT,
+}
+
+/**
+ * Resolves the single active [LitHubLoadableSectionState] from loading, emptiness, and error flags.
+ */
+fun resolveLoadableSectionState(
+    isLoading: Boolean,
+    isEmpty: Boolean,
+    errorMessage: String?,
+): LitHubLoadableSectionState = when {
+    isLoading && isEmpty -> LitHubLoadableSectionState.LOADING
+    !errorMessage.isNullOrBlank() && isEmpty -> LitHubLoadableSectionState.ERROR_EMPTY
+    !errorMessage.isNullOrBlank() -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+    isEmpty -> LitHubLoadableSectionState.EMPTY
+    else -> LitHubLoadableSectionState.CONTENT
+}
+
+/**
+ * Shared state container enforcing mutual exclusion between loading, empty-with-error
+ * ([LitHubErrorState]), cached-with-error ([LitHubSyncErrorBanner] plus content),
+ * genuine empty ([LitHubEmptyState]), and normal content.
+ */
+@Composable
+fun LitHubLoadableSection(
+    isLoading: Boolean,
+    isEmpty: Boolean,
+    errorMessage: String?,
+    onRetry: (() -> Unit)? = null,
+    errorTitle: String = "Something went wrong",
+    bannerTitle: String = "Sync failed",
+    retryLabel: String = "Retry",
+    modifier: Modifier = Modifier,
+    loadingContent: @Composable () -> Unit,
+    emptyContent: @Composable () -> Unit,
+    errorContent: @Composable (message: String) -> Unit = { message ->
+        LitHubErrorState(
+            title = errorTitle,
+            message = message,
+            retryLabel = retryLabel,
+            onRetry = onRetry,
+        )
+    },
+    errorBannerContent: @Composable (message: String) -> Unit = { message ->
+        LitHubSyncErrorBanner(
+            title = bannerTitle,
+            message = message,
+            retryLabel = retryLabel,
+            onRetry = onRetry,
+        )
+    },
+    content: @Composable () -> Unit,
+) {
+    val state = resolveLoadableSectionState(
+        isLoading = isLoading,
+        isEmpty = isEmpty,
+        errorMessage = errorMessage,
+    )
+    Column(modifier = modifier) {
+        when (state) {
+            LitHubLoadableSectionState.LOADING -> loadingContent()
+            LitHubLoadableSectionState.ERROR_EMPTY -> errorContent(errorMessage.orEmpty())
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR -> {
+                errorBannerContent(errorMessage.orEmpty())
+                content()
+            }
+            LitHubLoadableSectionState.EMPTY -> emptyContent()
+            LitHubLoadableSectionState.CONTENT -> content()
         }
     }
 }

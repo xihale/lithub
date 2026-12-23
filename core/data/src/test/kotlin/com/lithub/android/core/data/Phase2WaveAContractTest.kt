@@ -5,6 +5,7 @@ import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
@@ -25,6 +26,7 @@ import com.lithub.android.core.network.GraphQlRequestDto
 import com.lithub.android.core.network.LockIssueRequestDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -50,6 +52,8 @@ class Phase2WaveAContractTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.map { it.toSummaryProjection() } }
         override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -66,9 +70,14 @@ class Phase2WaveAContractTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit
+        override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
         override suspend fun markRead(id: String) = Unit
         override suspend fun markUnread(id: String) = Unit
+        override suspend fun markDoneIds(ids: List<String>) = Unit
+        override suspend fun markReadIds(ids: List<String>) = Unit
+        override suspend fun markUnreadIds(ids: List<String>) = Unit
+        override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() { state.value = emptyList() }
@@ -191,7 +200,7 @@ class Phase2WaveAContractTest {
 
         val api = fakeApi { method, _ ->
             when (method) {
-                "getIssueTimeline" -> timelineJson
+                "getIssueTimeline" -> responseWithLink(timelineJson)
                 "getPullRequestReviews" -> listOf(
                     GitHubPullRequestReviewDto(
                         id = 77L,
@@ -238,6 +247,87 @@ class Phase2WaveAContractTest {
         assertEquals("reviewer1", reviews[0].reviewerLogin)
         assertEquals("CHANGES_REQUESTED", reviews[0].state)
         assertEquals("Please add tests", reviews[0].body)
+    }
+
+    @Test
+    fun `getIssueTimelinePaged fetches single page on 500-event thread and preserves page offsets`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val api = fakeApi { method, args ->
+            when (method) {
+                "getIssueTimeline" -> {
+                    val callArgs = requireNotNull(args)
+                    val perPage = callArgs[3] as Int
+                    val page = callArgs[4] as Int
+                    requestedPages += page
+                    val items = (0 until perPage).map { idx ->
+                        val globalIndex = (page - 1) * perPage + idx
+                        // Include an event without explicit id to verify stable (safePage - 1) * perPage + index offset
+                        if (idx == 0) {
+                            Json.parseToJsonElement(
+                                """
+                                {
+                                  "event": "labeled",
+                                  "actor": { "login": "bot" },
+                                  "created_at": "2026-01-01T00:00:00Z",
+                                  "label": { "name": "triage-$globalIndex", "color": "ededed" }
+                                }
+                                """.trimIndent(),
+                            ) as JsonObject
+                        } else {
+                            Json.parseToJsonElement(
+                                """
+                                {
+                                  "id": ${1000 + globalIndex},
+                                  "event": "commented",
+                                  "actor": { "login": "user$globalIndex" },
+                                  "body": "Comment #$globalIndex",
+                                  "created_at": "2026-01-01T00:00:00Z"
+                                }
+                                """.trimIndent(),
+                            ) as JsonObject
+                        }
+                    }
+                    val linkHeader = when (page) {
+                        1 -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=2>; rel="next", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=5>; rel="last""""
+                        5 -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=1>; rel="first", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=4>; rel="prev""""
+                        else -> """<https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=${page + 1}>; rel="next", <https://api.github.com/repos/octocat/hello/issues/42/timeline?per_page=100&page=5>; rel="last""""
+                    }
+                    responseWithLink(items, linkHeader = linkHeader)
+                }
+                else -> error("Unexpected API call: $method")
+            }
+        }
+        val repo = newRepo(api)
+
+        val page1 = repo.getIssueTimelinePaged("octocat", "hello", 42, page = 1).getOrThrow()
+        assertEquals(listOf(1), requestedPages)
+        assertEquals(100, page1.items.size)
+        assertEquals(1, page1.page)
+        assertTrue(page1.hasNextPage)
+        assertEquals(5, page1.lastPage)
+        assertEquals("labeled-0", page1.items[0].id)
+
+        // Legacy getIssueTimeline(page = 1) must also execute a single HTTP call
+        requestedPages.clear()
+        val legacyPage1 = repo.getIssueTimeline("octocat", "hello", 42, page = 1).getOrThrow()
+        assertEquals(listOf(1), requestedPages)
+        assertEquals(100, legacyPage1.size)
+
+        // Page 2 preserves stable ID offset = (2 - 1) * 100 + 0 = 100
+        requestedPages.clear()
+        val page2 = repo.getIssueTimelinePaged("octocat", "hello", 42, page = 2).getOrThrow()
+        assertEquals(listOf(2), requestedPages)
+        assertEquals("labeled-100", page2.items[0].id)
+        assertTrue(page2.hasNextPage)
+        assertEquals(5, page2.lastPage)
+
+        // Final page reports hasNextPage = false and lastPage = 5
+        requestedPages.clear()
+        val page5 = repo.getIssueTimelinePaged("octocat", "hello", 42, page = 5).getOrThrow()
+        assertEquals(listOf(5), requestedPages)
+        assertEquals("labeled-400", page5.items[0].id)
+        assertFalse(page5.hasNextPage)
+        assertEquals(5, page5.lastPage)
     }
 
     @Test

@@ -2,45 +2,52 @@ package com.lithub.android.core.network
 
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.TokenProvider
-import com.lithub.android.core.model.TokenRefreshResult
-import com.lithub.android.core.model.TokenRefresher
-import dagger.Lazy
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.util.Locale
-import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal object CredentialProbeTag
+
+internal fun isAllowedGitHubAuthTarget(
+    endpointProvider: GitHubEndpointProvider,
+    scheme: String,
+    host: String,
+): Boolean {
+    if (!scheme.equals("https", ignoreCase = true)) return false
+    val normalizedHost = host.lowercase(Locale.ROOT)
+    val configuredHttpsHost = GitHubEndpointProvider.extractAllowedHttpsHost(endpointProvider.apiBaseUrl)
+        ?.takeIf { it == endpointProvider.allowedApiHost.trim().lowercase(Locale.ROOT) }
+    return normalizedHost in GitHubAuthInterceptor.ALLOWED_AUTH_HOSTS ||
+        (configuredHttpsHost != null && normalizedHost == configuredHttpsHost)
+}
+
+internal fun sanitizeBearerToken(rawToken: String?): String? {
+    if (rawToken == null) return null
+    return rawToken.trim().takeIf { candidate ->
+        candidate.isNotEmpty() && candidate.all { it in '\u0021'..'\u007e' }
+    }
+}
+
+internal fun formatBearerHeader(rawToken: String?): String? =
+    sanitizeBearerToken(rawToken)?.let { "Bearer $it" }
 
 @Singleton
 class GitHubAuthInterceptor @Inject constructor(
     private val tokenProvider: TokenProvider,
-    private val unauthorizedEventBus: UnauthorizedEventBus,
     private val endpointProvider: GitHubEndpointProvider,
-    private val tokenRefresherProvider: Lazy<Optional<TokenRefresher>>,
 ) : Interceptor {
 
     constructor(
         tokenProvider: TokenProvider,
-        unauthorizedEventBus: UnauthorizedEventBus,
-        endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
-        tokenRefresher: TokenRefresher? = null,
     ) : this(
         tokenProvider = tokenProvider,
-        unauthorizedEventBus = unauthorizedEventBus,
-        endpointProvider = endpointProvider,
-        tokenRefresherProvider = Lazy { Optional.ofNullable(tokenRefresher) },
-    )
-
-    constructor(
-        tokenProvider: TokenProvider,
-        unauthorizedEventBus: UnauthorizedEventBus,
-    ) : this(
-        tokenProvider = tokenProvider,
-        unauthorizedEventBus = unauthorizedEventBus,
         endpointProvider = GitHubEndpointProvider.Default,
-        tokenRefresher = null,
     )
 
     private class CachedAuthHeader(val rawToken: String, val headerValue: String?)
@@ -54,7 +61,7 @@ class GitHubAuthInterceptor @Inject constructor(
     @Volatile
     private var hasCachedToken: Boolean = false
 
-    private val tokenResolutionLock = Any()
+    private val inFlightTokenLoad = AtomicReference<CompletableFuture<String?>?>(null)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
@@ -62,6 +69,7 @@ class GitHubAuthInterceptor @Inject constructor(
         if (isCredentialProbe) {
             val probeBuilder = originalRequest.newBuilder()
                 .removeHeader(HEADER_CREDENTIAL_PROBE)
+                .tag(CredentialProbeTag::class.java, CredentialProbeTag)
                 .header("User-Agent", "LitHub-Android/1.0")
                 .header("X-GitHub-Api-Version", "2022-11-28")
             if (originalRequest.header("Accept") == null) {
@@ -73,7 +81,8 @@ class GitHubAuthInterceptor @Inject constructor(
             return chain.proceed(probeBuilder.build())
         }
 
-        val isAllowedAuthTarget = isAllowedAuthTarget(
+        val isAllowedAuthTarget = isAllowedGitHubAuthTarget(
+            endpointProvider = endpointProvider,
             scheme = originalRequest.url.scheme,
             host = originalRequest.url.host,
         )
@@ -81,14 +90,12 @@ class GitHubAuthInterceptor @Inject constructor(
         val requestBuilder = originalRequest.newBuilder()
             .header("User-Agent", "LitHub-Android/1.0")
 
-        var usedToken: String? = null
         val authHeader = if (isAllowedAuthTarget) {
             requestBuilder.header("X-GitHub-Api-Version", "2022-11-28")
             if (originalRequest.header("Accept") == null) {
                 requestBuilder.header("Accept", "application/vnd.github+json")
             }
             val token = resolveToken()
-            usedToken = token
             resolveAuthHeader(token)
         } else {
             requestBuilder.removeHeader("Authorization")
@@ -97,57 +104,7 @@ class GitHubAuthInterceptor @Inject constructor(
         if (authHeader != null) {
             requestBuilder.header("Authorization", authHeader)
         }
-        val request = requestBuilder.build()
-        val hadAuthorization = isAllowedAuthTarget &&
-            (authHeader != null || !originalRequest.header("Authorization").isNullOrBlank())
-        val response = chain.proceed(request)
-        val finalUrl = response.request.url
-        val isFinalResponseFromAuthTarget = isAllowedAuthTarget(
-            scheme = finalUrl.scheme,
-            host = finalUrl.host,
-        )
-        if (hadAuthorization && response.code == 401 && isFinalResponseFromAuthTarget) {
-            val refresher = tokenRefresherProvider.get().orElse(null)
-            if (refresher == null) {
-                unauthorizedEventBus.notifyUnauthorized()
-                return response
-            }
-            val failedToken = usedToken ?: extractBearerToken(originalRequest.header("Authorization"))
-            val outcome = runBlocking { refresher.refreshOnUnauthorized(failedToken) }
-            if (outcome == TokenRefreshResult.Refreshed && request.body?.isOneShot() != true) {
-                val refreshedToken = resolveToken()
-                val refreshedHeader = resolveAuthHeader(refreshedToken)
-                if (refreshedHeader != null &&
-                    (failedToken == null || refreshedToken != failedToken)
-                ) {
-                    response.close()
-                    val retriedRequest = request.newBuilder()
-                        .header("Authorization", refreshedHeader)
-                        .build()
-                    return chain.proceed(retriedRequest)
-                }
-            }
-        }
-        return response
-    }
-
-    private fun extractBearerToken(header: String?): String? {
-        if (header.isNullOrBlank()) return null
-        val trimmed = header.trim()
-        return when {
-            trimmed.startsWith("Bearer ", ignoreCase = true) -> trimmed.substring(7).trim().takeIf { it.isNotEmpty() }
-            trimmed.startsWith("token ", ignoreCase = true) -> trimmed.substring(6).trim().takeIf { it.isNotEmpty() }
-            else -> null
-        }
-    }
-
-    private fun isAllowedAuthTarget(scheme: String, host: String): Boolean {
-        if (!scheme.equals("https", ignoreCase = true)) return false
-        val normalizedHost = host.lowercase(Locale.ROOT)
-        val configuredHttpsHost = GitHubEndpointProvider.extractAllowedHttpsHost(endpointProvider.apiBaseUrl)
-            ?.takeIf { it == endpointProvider.allowedApiHost.trim().lowercase(Locale.ROOT) }
-        return normalizedHost in ALLOWED_AUTH_HOSTS ||
-            (configuredHttpsHost != null && normalizedHost == configuredHttpsHost)
+        return chain.proceed(requestBuilder.build())
     }
 
     private fun resolveToken(): String? {
@@ -165,22 +122,36 @@ class GitHubAuthInterceptor @Inject constructor(
             hasCachedToken = true
             return token
         }
-        synchronized(tokenResolutionLock) {
-            if (tokenProvider.isTokenCacheReady()) {
-                return tokenProvider.getCachedAccessToken().also {
-                    cachedToken = it
-                    hasCachedToken = true
+        while (true) {
+            val existing = inFlightTokenLoad.get()
+            if (existing != null) {
+                return try {
+                    existing.get()
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
                 }
             }
-            if (hasCachedToken) {
-                return cachedToken
+            val candidate = CompletableFuture<String?>()
+            if (inFlightTokenLoad.compareAndSet(null, candidate)) {
+                return try {
+                    val resolved = if (tokenProvider.isTokenCacheReady()) {
+                        tokenProvider.getCachedAccessToken()
+                    } else {
+                        runBlocking { tokenProvider.getAccessToken() }
+                    }
+                    if (resolved != null || tokenProvider.isTokenCacheReady()) {
+                        cachedToken = resolved
+                        hasCachedToken = true
+                    }
+                    candidate.complete(resolved)
+                    resolved
+                } catch (t: Throwable) {
+                    candidate.completeExceptionally(t)
+                    throw t
+                } finally {
+                    inFlightTokenLoad.compareAndSet(candidate, null)
+                }
             }
-            val resolved = runBlocking { tokenProvider.getAccessToken() }
-            if (resolved != null) {
-                cachedToken = resolved
-                hasCachedToken = true
-            }
-            return resolved
         }
     }
 
@@ -190,10 +161,7 @@ class GitHubAuthInterceptor @Inject constructor(
         if (cached != null && cached.rawToken == rawToken) {
             return cached.headerValue
         }
-        val sanitized = rawToken.trim().takeIf { candidate ->
-            candidate.isNotEmpty() && candidate.all { it in '\u0021'..'\u007e' }
-        }
-        val header = sanitized?.let { "Bearer $it" }
+        val header = formatBearerHeader(rawToken)
         cachedHeader = CachedAuthHeader(rawToken = rawToken, headerValue = header)
         return header
     }

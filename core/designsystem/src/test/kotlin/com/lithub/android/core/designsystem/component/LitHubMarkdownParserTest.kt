@@ -1183,4 +1183,153 @@ class LitHubMarkdownParserTest {
         assertTrue("Expected compact header badge height <= 44dp, got ${wideHeaderBadge.height}", wideHeaderBadge.height <= 44f)
         assertTrue("Expected wide badge width <= 290dp, got ${wideHeaderBadge.width}", wideHeaderBadge.width <= 290f)
     }
+
+    @Test
+    fun `computeCodeBlockPreviewInfo and selectCodeBlockSliceForHighlighting handle empty short exact and long blocks`() {
+        val emptyInfo = computeCodeBlockPreviewInfo("")
+        assertEquals(CodeBlockPreviewInfo(totalLineCount = 0, previewEndOffset = -1, isTruncatable = false), emptyInfo)
+        assertEquals("", selectCodeBlockSliceForHighlighting("", emptyInfo, showAllLines = false))
+
+        val singleLine = "val answer = 42"
+        val singleInfo = computeCodeBlockPreviewInfo(singleLine)
+        assertEquals(CodeBlockPreviewInfo(totalLineCount = 1, previewEndOffset = -1, isTruncatable = false), singleInfo)
+        assertEquals(singleLine, selectCodeBlockSliceForHighlighting(singleLine, singleInfo, showAllLines = false))
+
+        val exact120 = (1..CODE_BLOCK_INITIAL_MAX_LINES).joinToString("\n") { "val line$it = $it" }
+        val exactInfo = computeCodeBlockPreviewInfo(exact120)
+        assertEquals(CODE_BLOCK_INITIAL_MAX_LINES, exactInfo.totalLineCount)
+        assertEquals(-1, exactInfo.previewEndOffset)
+        assertFalse(exactInfo.isTruncatable)
+        val exactSlice = selectCodeBlockSliceForHighlighting(exact120, exactInfo, showAllLines = false)
+        assertEquals(exact120, exactSlice)
+        assertEquals(
+            LitHubSyntaxHighlighter.highlightCode(exact120, "kotlin", isDark = true),
+            LitHubSyntaxHighlighter.highlightCode(exactSlice, "kotlin", isDark = true),
+        )
+
+        val lines121 = (1..(CODE_BLOCK_INITIAL_MAX_LINES + 1)).joinToString("\n") { "val line$it = $it" }
+        val info121 = computeCodeBlockPreviewInfo(lines121)
+        assertEquals(CODE_BLOCK_INITIAL_MAX_LINES + 1, info121.totalLineCount)
+        assertTrue(info121.isTruncatable)
+        assertEquals('\n', lines121[info121.previewEndOffset])
+        val collapsed121 = selectCodeBlockSliceForHighlighting(lines121, info121, showAllLines = false)
+        assertEquals(CODE_BLOCK_INITIAL_MAX_LINES, collapsed121.lines().size)
+        assertFalse(collapsed121.contains("val line121 = 121"))
+        assertEquals(lines121, selectCodeBlockSliceForHighlighting(lines121, info121, showAllLines = true))
+    }
+
+    @Test
+    fun `collapsed oversized code block slices before highlighting and hits syntax highlighter LRU cache`() {
+        val fullCode = buildString {
+            for (i in 1..1000) {
+                if (i > 1) append('\n')
+                append("fun computeMetric$i(input: Int): String = \"metric_\$input\" // line $i")
+            }
+        }
+        assertTrue("Expected full code > 24,000 chars, got ${fullCode.length}", fullCode.length > 24_000)
+
+        val previewInfo = computeCodeBlockPreviewInfo(fullCode)
+        assertEquals(1000, previewInfo.totalLineCount)
+        assertTrue(previewInfo.isTruncatable)
+
+        val collapsedSlice = selectCodeBlockSliceForHighlighting(
+            code = fullCode,
+            previewInfo = previewInfo,
+            showAllLines = false,
+        )
+        // Regression check: collapsed highlighting must never receive the full parsed.code string.
+        assertFalse(
+            "Collapsed highlight input must not equal full parsed.code",
+            collapsedSlice == fullCode,
+        )
+        assertEquals(CODE_BLOCK_INITIAL_MAX_LINES, collapsedSlice.lines().size)
+        assertFalse(collapsedSlice.contains("computeMetric121"))
+        assertTrue(
+            "Expected 120-line preview <= 24,000 chars for LRU cache eligibility, got ${collapsedSlice.length}",
+            collapsedSlice.length <= 24_000,
+        )
+
+        val highlightedPreview = LitHubSyntaxHighlighter.highlightCode(
+            code = collapsedSlice,
+            language = "kotlin",
+            isDark = true,
+        )
+        assertEquals(collapsedSlice, highlightedPreview.text)
+
+        val cachedPreview = LitHubSyntaxHighlighter.getCachedHighlightedCode(
+            code = collapsedSlice,
+            language = "kotlin",
+            isDark = true,
+        )
+        assertNotNull("Expected 120-line collapsed preview to hit LRU cache", cachedPreview)
+        assertEquals(highlightedPreview, cachedPreview)
+
+        // Full >24,000-char code bypasses the LRU cache, confirming why slicing before highlighting is required.
+        assertNull(
+            LitHubSyntaxHighlighter.getCachedHighlightedCode(
+                code = fullCode,
+                language = "kotlin",
+                isDark = true,
+            ),
+        )
+
+        val expandedSlice = selectCodeBlockSliceForHighlighting(
+            code = fullCode,
+            previewInfo = previewInfo,
+            showAllLines = true,
+        )
+        assertEquals(fullCode, expandedSlice)
+    }
+
+    @Test
+    fun `collapsed 120-line highlighting is significantly faster than full 1000-line highlighting`() {
+        fun buildKotlinBlock(seed: Int, lineCount: Int): String = buildString {
+            for (i in 1..lineCount) {
+                if (i > 1) append('\n')
+                append("val item_${seed}_$i: Int = $i + ${i * 2} // sample comment for line $i")
+            }
+        }
+
+        // Warm up JVM and syntax highlighter before measuring.
+        val warmup = buildKotlinBlock(seed = 0, lineCount = 200)
+        LitHubSyntaxHighlighter.highlightCode(warmup, "kotlin", isDark = true)
+
+        val fullDurationsNs = mutableListOf<Long>()
+        val collapsedDurationsNs = mutableListOf<Long>()
+
+        for (iteration in 1..5) {
+            val fullCode = buildKotlinBlock(seed = 100 + iteration, lineCount = 1000)
+            assertTrue("Expected >30,000-char Kotlin block, got ${fullCode.length}", fullCode.length > 30_000)
+            val previewInfo = computeCodeBlockPreviewInfo(fullCode)
+            val collapsedSlice = selectCodeBlockSliceForHighlighting(
+                code = fullCode,
+                previewInfo = previewInfo,
+                showAllLines = false,
+            )
+
+            val fullStart = System.nanoTime()
+            LitHubSyntaxHighlighter.highlightCode(fullCode, "kotlin", isDark = true)
+            fullDurationsNs += (System.nanoTime() - fullStart)
+
+            val collapsedStart = System.nanoTime()
+            LitHubSyntaxHighlighter.highlightCode(collapsedSlice, "kotlin", isDark = true)
+            collapsedDurationsNs += (System.nanoTime() - collapsedStart)
+
+            assertNotNull(
+                LitHubSyntaxHighlighter.getCachedHighlightedCode(collapsedSlice, "kotlin", isDark = true),
+            )
+        }
+
+        val fullMedianNs = fullDurationsNs.sorted()[fullDurationsNs.size / 2]
+        val collapsedMedianNs = collapsedDurationsNs.sorted()[collapsedDurationsNs.size / 2]
+        println(
+            "Code block highlight benchmark (1000 lines vs 120-line collapsed slice): " +
+                "fullMedian=${fullMedianNs / 1_000_000.0}ms, collapsedMedian=${collapsedMedianNs / 1_000_000.0}ms",
+        )
+        assertTrue(
+            "Expected collapsed 120-line highlighting (${collapsedMedianNs / 1_000_000.0}ms) to be at least 2x faster " +
+                "than full 1000-line highlighting (${fullMedianNs / 1_000_000.0}ms)",
+            collapsedMedianNs * 2 < fullMedianNs,
+        )
+    }
 }

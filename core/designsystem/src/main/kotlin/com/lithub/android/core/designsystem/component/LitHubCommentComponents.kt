@@ -1,8 +1,10 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -273,12 +276,13 @@ fun LitHubCommentComposerBar(
         isPreview = false
     }
 
+    val reducedMotion = LitHubTheme.reducedMotion
     val sendColor by animateColorAsState(
         targetValue = when {
             canSubmit || isPosting -> MaterialTheme.colorScheme.primary
             else -> extended.textTertiary
         },
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
         label = "comment_send_fg",
     )
 
@@ -338,12 +342,11 @@ fun LitHubCommentComposerBar(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                 ) {
-                    LitHubInlineAction(
+                    LitHubTouchTarget(
                         onClick = { isPreview = false },
                         role = Role.Tab,
-                        contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         Text(
                             text = "Write",
@@ -351,12 +354,12 @@ fun LitHubCommentComposerBar(
                                 fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
                             color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
-                    LitHubInlineAction(
+                    LitHubTouchTarget(
                         onClick = { isPreview = true },
                         role = Role.Tab,
-                        contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         Text(
                             text = "Preview",
@@ -364,6 +367,7 @@ fun LitHubCommentComposerBar(
                                 fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
                             ),
                             color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }
@@ -434,18 +438,21 @@ fun LitHubCommentComposerBar(
                 }
 
                 if (onExpand != null) {
-                    LitHubIconActionButton(
-                        imageVector = LitHubIcons.OpenInFull,
-                        contentDescription = "Expand comment editor",
+                    LitHubIconButton(
                         onClick = onExpand,
                         enabled = !isPosting,
-                        iconSize = 18.dp,
-                        tint = extended.textTertiary,
                         onClickLabel = "Expand comment editor",
-                    )
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.OpenInFull,
+                            contentDescription = "Expand comment editor",
+                            tint = extended.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
-                LitHubInlineAction(
+                LitHubTouchTarget(
                     onClick = {
                         haptics.confirm()
                         isPreview = false
@@ -454,7 +461,6 @@ fun LitHubCommentComposerBar(
                     enabled = canSubmit,
                     role = Role.Button,
                     onClickLabel = submitContentDescription,
-                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
                 ) {
                     if (isPosting) {
                         CircularProgressIndicator(
@@ -467,6 +473,7 @@ fun LitHubCommentComposerBar(
                             text = "Send",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = sendColor,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }
@@ -494,20 +501,24 @@ fun LitHubCommentTextArea(
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LitHubTheme.reducedMotion
     val borderColor by animateColorAsState(
         targetValue = when {
             isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
             contrast != ThemeContrast.STANDARD -> extended.cardBorder
             else -> Color.Transparent
         },
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
         label = "comment_textarea_border",
     )
+
+    val borderWidth = if (isFocused || contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.codeWell),
+            .background(extended.codeWell)
+            .border(width = borderWidth, color = borderColor, shape = RectangleShape),
     ) {
         val fieldModifier = Modifier
             .fillMaxWidth()

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -83,9 +84,15 @@ fun LitHubFreePanCodeSurface(
     wrapLines: Boolean,
     modifier: Modifier = Modifier,
     showLineNumbers: Boolean = true,
+    lineNumbers: List<Int>? = null,
     lineBackgrounds: List<Color>? = null,
     selectedLineRange: IntRange? = null,
     onLineClick: ((Int) -> Unit)? = null,
+    onRowClick: ((Int) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    scrollToLineIndex: Int? = null,
+    scrollToLineRequestId: Int = 0,
+    resetScrollOnLinesChange: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
 ) {
     if (lines.isEmpty()) {
@@ -97,9 +104,15 @@ fun LitHubFreePanCodeSurface(
         WrappedCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
+            lineNumbers = lineNumbers,
             lineBackgrounds = lineBackgrounds,
             selectedLineRange = selectedLineRange,
             onLineClick = onLineClick,
+            onRowClick = onRowClick,
+            listState = listState,
+            scrollToLineIndex = scrollToLineIndex,
+            scrollToLineRequestId = scrollToLineRequestId,
+            resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -107,9 +120,15 @@ fun LitHubFreePanCodeSurface(
         FreePan2DCodeSurface(
             lines = lines,
             showLineNumbers = showLineNumbers,
+            lineNumbers = lineNumbers,
             lineBackgrounds = lineBackgrounds,
             selectedLineRange = selectedLineRange,
             onLineClick = onLineClick,
+            onRowClick = onRowClick,
+            listState = listState,
+            scrollToLineIndex = scrollToLineIndex,
+            scrollToLineRequestId = scrollToLineRequestId,
+            resetScrollOnLinesChange = resetScrollOnLinesChange,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -120,9 +139,15 @@ fun LitHubFreePanCodeSurface(
 private fun WrappedCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
+    lineNumbers: List<Int>?,
     lineBackgrounds: List<Color>?,
     selectedLineRange: IntRange?,
     onLineClick: ((Int) -> Unit)?,
+    onRowClick: ((Int) -> Unit)?,
+    listState: LazyListState,
+    scrollToLineIndex: Int?,
+    scrollToLineRequestId: Int,
+    resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -132,8 +157,10 @@ private fun WrappedCodeSurface(
     val selectedAccent = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val listState = rememberLazyListState()
-    val gutterDigits = remember(lines.size) { max(2, lines.size.toString().length) }
+    val maxLineNumber = remember(lines.size, lineNumbers) {
+        max(lines.size, lineNumbers?.maxOrNull() ?: 0)
+    }
+    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
     val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
         val digitsWidthPx = textMeasurer.measure(
             text = "9".repeat(gutterDigits),
@@ -144,8 +171,17 @@ private fun WrappedCodeSurface(
         with(density) { digitsWidthPx.toDp() } + 18.dp
     }
 
-    LaunchedEffect(lines) {
-        listState.scrollToItem(0)
+    LaunchedEffect(lines, resetScrollOnLinesChange) {
+        if (resetScrollOnLinesChange) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(scrollToLineIndex, scrollToLineRequestId, lines.size) {
+        val target = scrollToLineIndex ?: return@LaunchedEffect
+        if (target in lines.indices) {
+            listState.scrollToItem((target - 2).coerceAtLeast(0))
+        }
     }
 
     OptionalSelectionContainer(
@@ -163,6 +199,7 @@ private fun WrappedCodeSurface(
                 contentType = { _, _ -> "code_line" },
             ) { index, line ->
                 val isSelected = selectedLineRange != null && index in selectedLineRange
+                val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
                 val bgColor = when {
                     isSelected -> selectedLineBg
                     else -> lineBackgrounds?.getOrNull(index) ?: Color.Transparent
@@ -171,6 +208,13 @@ private fun WrappedCodeSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(bgColor)
+                        .then(
+                            if (onRowClick != null) {
+                                Modifier.clickable { onRowClick(index) }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .drawBehind {
                             if (isSelected) {
                                 drawRect(
@@ -186,7 +230,7 @@ private fun WrappedCodeSurface(
                     if (showLineNumbers) {
                         DisableSelection {
                             Text(
-                                text = (index + 1).toString(),
+                                text = displayLineNumber.toString(),
                                 style = if (isSelected) {
                                     LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
                                 } else {
@@ -228,9 +272,15 @@ private fun WrappedCodeSurface(
 private fun FreePan2DCodeSurface(
     lines: List<AnnotatedString>,
     showLineNumbers: Boolean,
+    lineNumbers: List<Int>?,
     lineBackgrounds: List<Color>?,
     selectedLineRange: IntRange?,
     onLineClick: ((Int) -> Unit)?,
+    onRowClick: ((Int) -> Unit)?,
+    listState: LazyListState,
+    scrollToLineIndex: Int?,
+    scrollToLineRequestId: Int,
+    resetScrollOnLinesChange: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -243,7 +293,10 @@ private fun FreePan2DCodeSurface(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    val gutterDigits = remember(lines.size) { max(2, lines.size.toString().length) }
+    val maxLineNumber = remember(lines.size, lineNumbers) {
+        max(lines.size, lineNumbers?.maxOrNull() ?: 0)
+    }
+    val gutterDigits = remember(maxLineNumber) { max(2, maxLineNumber.toString().length) }
     val gutterWidthDp = remember(gutterDigits, textMeasurer, density) {
         val digitsWidthPx = textMeasurer.measure(
             text = "9".repeat(gutterDigits),
@@ -285,8 +338,10 @@ private fun FreePan2DCodeSurface(
         measured + horizontalPaddingPx
     }
 
-    val listState = rememberLazyListState()
-    val gutterListState = rememberLazyListState()
+    val gutterListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = listState.firstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+    )
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }
     val coroutineScope = rememberCoroutineScope()
@@ -303,12 +358,26 @@ private fun FreePan2DCodeSurface(
         return if (raw.isFinite() && raw > 0f) raw else 0f
     }
 
-    LaunchedEffect(lines) {
-        flingJobs.cancelAll()
-        scrollXState.floatValue = 0f
-        listState.scrollToItem(0)
-        if (showLineNumbers) {
-            gutterListState.scrollToItem(0)
+    LaunchedEffect(lines, resetScrollOnLinesChange) {
+        if (resetScrollOnLinesChange) {
+            flingJobs.cancelAll()
+            scrollXState.floatValue = 0f
+            listState.scrollToItem(0)
+            if (showLineNumbers) {
+                gutterListState.scrollToItem(0)
+            }
+        }
+    }
+
+    LaunchedEffect(scrollToLineIndex, scrollToLineRequestId, lines.size) {
+        val target = scrollToLineIndex ?: return@LaunchedEffect
+        if (target in lines.indices) {
+            flingJobs.cancelAll()
+            val clampedTarget = (target - 2).coerceAtLeast(0)
+            listState.scrollToItem(clampedTarget)
+            if (showLineNumbers) {
+                gutterListState.scrollToItem(clampedTarget)
+            }
         }
     }
 
@@ -532,9 +601,17 @@ private fun FreePan2DCodeSurface(
                             items = lines,
                             key = { index, _ -> index },
                             contentType = { _, _ -> "code_line" },
-                        ) { _, line ->
+                        ) { index, line ->
                             Box(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (onRowClick != null) {
+                                            Modifier.clickable { onRowClick(index) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Text(
@@ -579,9 +656,10 @@ private fun FreePan2DCodeSurface(
                                 contentType = { _, _ -> "code_gutter" },
                             ) { index, _ ->
                                 val isSelected = selectedLineRange != null && index in selectedLineRange
+                                val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
                                 DisableSelection {
                                     Text(
-                                        text = (index + 1).toString(),
+                                        text = displayLineNumber.toString(),
                                         style = if (isSelected) {
                                             LitHubCodeTextStyle.copy(fontWeight = FontWeight.SemiBold)
                                         } else {

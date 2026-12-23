@@ -69,14 +69,23 @@ class UserProfileTouchTargetTest {
 
         val entries = UserRepoSort.entries
         val nodes = entries.map { composeRule.onNodeWithText(it.label) }
-        nodes.forEach { node ->
-            node.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val touchBounds = nodes.map { it.fetchSemanticsNode().touchBoundsInRoot }
+        with(composeRule.density) {
+            touchBounds.forEachIndexed { idx, bounds ->
+                org.junit.Assert.assertTrue(
+                    "Sort chip ${entries[idx].label} touch width (${bounds.width.toDp()}) must be >= 48dp",
+                    bounds.width.toDp() >= 48.dp,
+                )
+                org.junit.Assert.assertTrue(
+                    "Sort chip ${entries[idx].label} touch height (${bounds.height.toDp()}) must be >= 48dp",
+                    bounds.height.toDp() >= 48.dp,
+                )
+            }
         }
-        for (i in 0 until nodes.lastIndex) {
+        for (i in 0 until touchBounds.lastIndex) {
             assertFalse(
                 "Adjacent repo sort chips must not overlap",
-                nodes[i].fetchSemanticsNode().touchBoundsInRoot
-                    .overlaps(nodes[i + 1].fetchSemanticsNode().touchBoundsInRoot),
+                touchBounds[i].overlaps(touchBounds[i + 1]),
             )
         }
 

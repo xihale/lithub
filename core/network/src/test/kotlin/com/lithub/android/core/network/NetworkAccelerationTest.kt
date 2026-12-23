@@ -73,6 +73,47 @@ class NetworkAccelerationTest {
     }
 
     @Test
+    fun `policy rejects CGNAT and bogon IPv4 and IPv6 literals in isPublicIpv4Literal`() {
+        // CGNAT 100.64.0.0/10 boundaries
+        assertFalse(GitHubAccelerationPolicy.isBogonIpv4("100.63.255.255"))
+        assertTrue(GitHubAccelerationPolicy.isBogonIpv4("100.64.0.0"))
+        assertTrue(GitHubAccelerationPolicy.isBogonIpv4("100.64.0.1"))
+        assertTrue(GitHubAccelerationPolicy.isBogonIpv4("100.127.255.255"))
+        assertFalse(GitHubAccelerationPolicy.isBogonIpv4("100.128.0.0"))
+
+        // Valid public IPv4 literals
+        assertTrue(GitHubAccelerationPolicy.isPublicIpv4Literal("20.205.243.166"))
+        assertTrue(GitHubAccelerationPolicy.isPublicIpv4Literal("140.82.121.4"))
+        assertTrue(GitHubAccelerationPolicy.isPublicIpv4Literal("185.199.108.133"))
+        assertTrue(GitHubAccelerationPolicy.isPublicIpv4Literal("100.63.255.255"))
+        assertTrue(GitHubAccelerationPolicy.isPublicIpv4Literal("100.128.0.0"))
+
+        // Rejected bogon, private, loopback, link-local, CGNAT, multicast, reserved, IPv6, and non-IPs
+        val rejected = listOf(
+            "0.0.0.0",
+            "10.0.0.1",
+            "100.64.0.1",
+            "100.127.255.255",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "224.0.0.1",
+            "243.185.187.39",
+            "255.255.255.255",
+            "::1",
+            "fe80::1",
+            "2606:50c0::1",
+            "github.com",
+            "",
+        )
+        rejected.forEach { ip ->
+            assertFalse("Expected $ip to be rejected", GitHubAccelerationPolicy.isPublicIpv4Literal(ip))
+        }
+    }
+
+    @Test
     fun `doh resolver parses AliDNS JSON, caches by TTL, and falls back across providers`() {
         var nowMs = 1_000_000L
         val requestedUrls = mutableListOf<String>()

@@ -24,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -49,6 +54,34 @@ fun AccountSwitcherSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
+    var pendingRemovalAccount by remember { mutableStateOf<StoredAccount?>(null) }
+
+    val targetRemovalAccount = pendingRemovalAccount
+    if (targetRemovalAccount != null) {
+        val isTargetActive = if (!activeAccountKey.isNullOrBlank()) {
+            targetRemovalAccount.accountKey == activeAccountKey
+        } else {
+            targetRemovalAccount.login.equals(activeAccountLogin, ignoreCase = true)
+        }
+        val copy = accountRemovalConfirmationContent(
+            login = targetRemovalAccount.login,
+            isActive = isTargetActive,
+            totalAccountCount = accounts.size,
+        )
+        LitHubDestructiveConfirmDialog(
+            title = copy.title,
+            message = copy.message,
+            confirmLabel = copy.confirmLabel,
+            onConfirm = {
+                pendingRemovalAccount = null
+                if (accounts.size <= 1) {
+                    onDismiss()
+                }
+                onRemoveAccount(targetRemovalAccount.login, targetRemovalAccount.host)
+            },
+            onDismiss = { pendingRemovalAccount = null },
+        )
+    }
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -163,12 +196,7 @@ fun AccountSwitcherSheet(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            if (accounts.size <= 1) {
-                                onDismiss()
-                            }
-                            onRemoveAccount(account.login, account.host)
-                        },
+                        onClick = { pendingRemovalAccount = account },
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Logout,

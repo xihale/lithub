@@ -1,5 +1,11 @@
 import java.io.StringReader
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.android.application)
@@ -8,6 +14,47 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+abstract class VerifyReleaseSigningTask : DefaultTask() {
+    @get:Input
+    abstract val releaseSigningConfigured: Property<Boolean>
+
+    @get:Input
+    abstract val debugReleaseSigningAllowed: Property<Boolean>
+
+    @get:Input
+    abstract val missingCredentials: ListProperty<String>
+
+    @get:Input
+    abstract val unreadableStoreFile: Property<Boolean>
+
+    @TaskAction
+    fun verify() {
+        if (!releaseSigningConfigured.get() && !debugReleaseSigningAllowed.get()) {
+            val details = buildList {
+                val missing = missingCredentials.get()
+                if (missing.isNotEmpty()) {
+                    add("Missing properties: ${missing.joinToString(", ")}")
+                }
+                if (unreadableStoreFile.get()) {
+                    add(
+                        "Configured keystore file (lithub.release.storeFile / LITHUB_RELEASE_STORE_FILE) " +
+                            "does not exist or is not readable"
+                    )
+                }
+            }.joinToString(". ")
+
+            throw GradleException(
+                "Release signing credentials are not configured. $details. " +
+                    "Configure LITHUB_RELEASE_STORE_FILE (lithub.release.storeFile), " +
+                    "LITHUB_RELEASE_STORE_PASSWORD (lithub.release.storePassword), " +
+                    "LITHUB_RELEASE_KEY_ALIAS (lithub.release.keyAlias), and " +
+                    "LITHUB_RELEASE_KEY_PASSWORD (lithub.release.keyPassword), " +
+                    "or pass -Plithub.allowDebugReleaseSigning=true for local debug-signed release testing."
+            )
+        }
+    }
 }
 
 val localPropertiesText = providers
@@ -23,6 +70,7 @@ val localProperties = Properties().apply {
 
 fun resolveConfigProperty(localKey: String, envKey: String): String =
     localProperties.getProperty(localKey)
+        ?: providers.gradleProperty(localKey).orNull
         ?: providers.environmentVariable(envKey).orNull
         ?: ""
 
@@ -30,6 +78,31 @@ val githubClientId = resolveConfigProperty("lithub.github.clientId", "LITHUB_GIT
     .trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+
+val releaseStoreFilePath = resolveConfigProperty("lithub.release.storeFile", "LITHUB_RELEASE_STORE_FILE").trim()
+val releaseStorePassword = resolveConfigProperty("lithub.release.storePassword", "LITHUB_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = resolveConfigProperty("lithub.release.keyAlias", "LITHUB_RELEASE_KEY_ALIAS").trim()
+val releaseKeyPassword = resolveConfigProperty("lithub.release.keyPassword", "LITHUB_RELEASE_KEY_PASSWORD")
+
+val releaseStoreFile = releaseStoreFilePath
+    .takeIf { it.isNotEmpty() }
+    ?.let { layout.projectDirectory.file(it).asFile }
+val isReleaseStoreFileReadable = releaseStoreFile != null &&
+    releaseStoreFile.isFile &&
+    releaseStoreFile.canRead()
+
+val missingReleaseSigningCredentials = buildList {
+    if (releaseStoreFilePath.isEmpty()) add("LITHUB_RELEASE_STORE_FILE (lithub.release.storeFile)")
+    if (releaseStorePassword.isEmpty()) add("LITHUB_RELEASE_STORE_PASSWORD (lithub.release.storePassword)")
+    if (releaseKeyAlias.isEmpty()) add("LITHUB_RELEASE_KEY_ALIAS (lithub.release.keyAlias)")
+    if (releaseKeyPassword.isEmpty()) add("LITHUB_RELEASE_KEY_PASSWORD (lithub.release.keyPassword)")
+}
+val isReleaseStoreFileUnreadable = releaseStoreFilePath.isNotEmpty() && !isReleaseStoreFileReadable
+val hasReleaseSigningConfig = missingReleaseSigningCredentials.isEmpty() && isReleaseStoreFileReadable
+val allowDebugReleaseSigning = providers
+    .gradleProperty("lithub.allowDebugReleaseSigning")
+    .map { it.equals("true", ignoreCase = true) }
+    .getOrElse(false)
 
 android {
     namespace = "com.lithub.android"
@@ -53,20 +126,10 @@ android {
         localeFilters += listOf("en", "zh")
     }
 
-    val releaseStoreFilePath = resolveConfigProperty("lithub.release.storeFile", "LITHUB_RELEASE_STORE_FILE").trim()
-    val releaseStorePassword = resolveConfigProperty("lithub.release.storePassword", "LITHUB_RELEASE_STORE_PASSWORD")
-    val releaseKeyAlias = resolveConfigProperty("lithub.release.keyAlias", "LITHUB_RELEASE_KEY_ALIAS").trim()
-    val releaseKeyPassword = resolveConfigProperty("lithub.release.keyPassword", "LITHUB_RELEASE_KEY_PASSWORD")
-    val hasReleaseSigningConfig = releaseStoreFilePath.isNotEmpty() &&
-        releaseStorePassword.isNotEmpty() &&
-        releaseKeyAlias.isNotEmpty() &&
-        releaseKeyPassword.isNotEmpty() &&
-        providers.fileContents(layout.projectDirectory.file(releaseStoreFilePath)).asBytes.orNull != null
-
     if (hasReleaseSigningConfig) {
         signingConfigs {
             create("release") {
-                storeFile = file(releaseStoreFilePath)
+                storeFile = releaseStoreFile
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -82,10 +145,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (hasReleaseSigningConfig) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigningConfig -> signingConfigs.getByName("release")
+                allowDebugReleaseSigning -> signingConfigs.getByName("debug")
+                else -> null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -120,6 +183,26 @@ android {
                 "DebugProbesKt.bin",
             )
         }
+    }
+}
+
+val verifyReleaseSigning = tasks.register<VerifyReleaseSigningTask>("verifyReleaseSigning") {
+    releaseSigningConfigured.set(hasReleaseSigningConfig)
+    debugReleaseSigningAllowed.set(allowDebugReleaseSigning)
+    missingCredentials.set(missingReleaseSigningCredentials)
+    unreadableStoreFile.set(isReleaseStoreFileUnreadable)
+}
+
+val releasePackagingTasks = setOf(
+    "assembleRelease",
+    "bundleRelease",
+    "packageRelease",
+    "packageReleaseBundle",
+)
+
+tasks.configureEach {
+    if (name in releasePackagingTasks) {
+        dependsOn(verifyReleaseSigning)
     }
 }
 

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.model.PrState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -25,37 +24,21 @@ class PrTouchTargetTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun prDetailTopBar_pinButtonIs48dpAndDoesNotOverlapOverflow() {
+    fun threadDetailTopBar_pinButtonIs48dpAndDoesNotOverlapOverflow() {
         var pinClicks = 0
 
         composeRule.setContent {
             LitHubTheme {
-                PrDetailTopBar(
+                ThreadDetailTopBar(
                     repoFullName = "xihale/lithub",
-                    prNumber = 128,
-                    effectiveState = PrState.OPEN,
-                    hasChecks = true,
-                    viewerCanMerge = true,
-                    viewerCanClose = true,
-                    canToggleDraft = false,
-                    isDraft = false,
-                    canLock = false,
-                    isLocked = false,
-                    isUpdatingState = false,
-                    isUpdatingDraft = false,
-                    isUpdatingLock = false,
+                    number = 128,
+                    hasEntity = true,
+                    entityLabel = "pull request",
                     isTracked = false,
                     showImmersiveToggle = true,
                     onBack = {},
+                    onRepoClick = {},
                     onToggleTracked = { pinClicks++ },
-                    onOpenDiff = {},
-                    onOpenCommits = {},
-                    onOpenMerge = {},
-                    onToggleDraft = {},
-                    onTogglePrState = {},
-                    onLockClick = {},
-                    onUnlockClick = {},
-                    onToggleChecks = {},
                 )
             }
         }

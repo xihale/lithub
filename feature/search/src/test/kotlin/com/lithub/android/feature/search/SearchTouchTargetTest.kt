@@ -2,6 +2,7 @@ package com.lithub.android.feature.search
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
@@ -73,21 +75,21 @@ class SearchTouchTargetTest {
     }
 
     @Test
-    fun filterOptionPills_areAtLeast48dpAndNonOverlapping() {
+    fun filterChips_areAtLeast48dpAndNonOverlapping() {
         val clicked = mutableListOf<String>()
 
         composeRule.setContent {
             LitHubTheme {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterOptionPill(
-                        label = "Kotlin",
+                    LitHubFilterChip(
                         selected = true,
                         onClick = { clicked += "Kotlin" },
+                        label = { Text("Kotlin") },
                     )
-                    FilterOptionPill(
-                        label = "Rust",
+                    LitHubFilterChip(
                         selected = false,
                         onClick = { clicked += "Rust" },
+                        label = { Text("Rust") },
                     )
                 }
             }
@@ -96,13 +98,31 @@ class SearchTouchTargetTest {
         val kotlinPill = composeRule.onNodeWithText("Kotlin")
         val rustPill = composeRule.onNodeWithText("Rust")
 
-        kotlinPill.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-        rustPill.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val kotlinTouchBounds = kotlinPill.fetchSemanticsNode().touchBoundsInRoot
+        val rustTouchBounds = rustPill.fetchSemanticsNode().touchBoundsInRoot
+
+        with(composeRule.density) {
+            org.junit.Assert.assertTrue(
+                "Kotlin chip touch width (${kotlinTouchBounds.width.toDp()}) must be >= 48dp",
+                kotlinTouchBounds.width.toDp() >= 48.dp,
+            )
+            org.junit.Assert.assertTrue(
+                "Kotlin chip touch height (${kotlinTouchBounds.height.toDp()}) must be >= 48dp",
+                kotlinTouchBounds.height.toDp() >= 48.dp,
+            )
+            org.junit.Assert.assertTrue(
+                "Rust chip touch width (${rustTouchBounds.width.toDp()}) must be >= 48dp",
+                rustTouchBounds.width.toDp() >= 48.dp,
+            )
+            org.junit.Assert.assertTrue(
+                "Rust chip touch height (${rustTouchBounds.height.toDp()}) must be >= 48dp",
+                rustTouchBounds.height.toDp() >= 48.dp,
+            )
+        }
 
         assertFalse(
-            "Adjacent FilterOptionPills must not overlap",
-            kotlinPill.fetchSemanticsNode().touchBoundsInRoot
-                .overlaps(rustPill.fetchSemanticsNode().touchBoundsInRoot),
+            "Adjacent LitHubFilterChips must not overlap",
+            kotlinTouchBounds.overlaps(rustTouchBounds),
         )
 
         kotlinPill.performClick()
