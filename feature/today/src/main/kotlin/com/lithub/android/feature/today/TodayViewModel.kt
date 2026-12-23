@@ -25,11 +25,14 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -241,9 +245,18 @@ private data class TodayFeedLocalState(
 )
 
 @HiltViewModel
-class TodayViewModel @Inject constructor(
+class TodayViewModel internal constructor(
     private val repository: LitHubRepository,
-) : ViewModel() {
+    scope: CoroutineScope,
+) : ViewModel(scope) {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+    ) : this(
+        repository = repository,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    )
 
     private val feedLocalState = MutableStateFlow(TodayFeedLocalState())
     private val trackedLocalState = MutableStateFlow(TrackedLocalState())
@@ -252,7 +265,8 @@ class TodayViewModel @Inject constructor(
     private var maintainedReposFetchJob: Job? = null
     private var currentTrackedFilter: TrackedFilter = TrackedFilter.ASSIGNED
     private var currentTrackedKind: TrackedItemKind = TrackedItemKind.ALL
-    private var currentTrackedWatchedRepos: List<String> = emptyList()
+    internal var currentTrackedWatchedRepos: List<String> = emptyList()
+        private set
     private var watchedReposMutationVersion: Long = 0L
     private var hasStartedInitialTrackedLoad: Boolean = false
     private val _sheetState = MutableStateFlow(TodaySheetState())
@@ -275,8 +289,16 @@ class TodayViewModel @Inject constructor(
         repository.observeFollowingFeedPreferences(),
     ) { activity, following, prefs -> Triple(activity, following, prefs) }
 
+    private val trackedWatchedReposSharedFlow: SharedFlow<List<String>> =
+        repository.observeTrackedWatchedRepos()
+            .shareIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                replay = 1,
+            )
+
     private val effectiveWatchedReposFlow = combine(
-        repository.observeTrackedWatchedRepos(),
+        trackedWatchedReposSharedFlow,
         localWatchedReposOverride,
     ) { persisted, override ->
         override ?: persisted
@@ -396,7 +418,7 @@ class TodayViewModel @Inject constructor(
         // never competes with first-frame composition or local DB cache emission.
         loadFollowingEventsDeferred()
         viewModelScope.launch {
-            repository.observeTrackedWatchedRepos().collect { watchedRepos ->
+            trackedWatchedReposSharedFlow.collect { watchedRepos ->
                 if (localWatchedReposOverride.value == null) {
                     currentTrackedWatchedRepos = watchedRepos
                 }

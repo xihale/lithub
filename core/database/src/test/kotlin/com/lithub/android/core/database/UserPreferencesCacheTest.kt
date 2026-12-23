@@ -2,19 +2,27 @@ package com.lithub.android.core.database
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,8 +32,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlin.system.measureNanoTime
 
 class UserPreferencesCacheTest {
 
@@ -79,14 +91,18 @@ class UserPreferencesCacheTest {
             weeks = listOf(listOf(ContributionDay("2026-12-20", count = total, level = 2))),
         )
 
-    private fun withStore(name: String, block: suspend (UserPreferencesDataStore, androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>) -> Unit) = runBlocking {
+    private fun withStore(
+        name: String,
+        decodeObservers: DecodeObservers = DecodeObservers(),
+        block: suspend CoroutineScope.(UserPreferencesDataStore, androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>) -> Unit,
+    ) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val dataStore = PreferenceDataStoreFactory.create(
                 scope = scope,
                 produceFile = { File(tempFolder.root, "$name.preferences_pb") },
             )
-            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()), decodeObservers)
             block(store, dataStore)
         } finally {
             scope.cancel()
@@ -281,5 +297,350 @@ class UserPreferencesCacheTest {
         assertNull(ContributionCalendarCacheCodec.decodeEntry(legacy, "github.com/octocat"))
         // Legacy decode() still reads v2 by login for backwards compatibility
         assertEquals(cal, ContributionCalendarCacheCodec.decode(encoded, "OctoCat"))
+    }
+
+    @Test
+    fun `unrelated preference writes do not re-decode or re-emit cached json flows`() {
+        val trackedItemsDecodes = AtomicInteger(0)
+        val manualTrackedDecodes = AtomicInteger(0)
+        val watchedReposDecodes = AtomicInteger(0)
+        val calendarDecodes = AtomicInteger(0)
+        val observers = DecodeObservers(
+            onDecodeTrackedItemsMap = { trackedItemsDecodes.incrementAndGet() },
+            onDecodeManualTrackedItems = { manualTrackedDecodes.incrementAndGet() },
+            onDecodeWatchedRepos = { watchedReposDecodes.incrementAndGet() },
+            onDecodeContributionCalendar = { calendarDecodes.incrementAndGet() },
+        )
+
+        withStore("unrelated_pref_dedupe", observers) { store, _ ->
+            val acct = "github.com/octocat"
+            store.saveCachedTrackedItems(
+                filter = TrackedFilter.ASSIGNED,
+                kind = TrackedItemKind.ALL,
+                perPage = 20,
+                items = listOf(sampleItem(1, "Tracked PR")),
+                accountKey = acct,
+                updatedAtEpochMs = 1_000L,
+            )
+            store.setManualTrackedItems(listOf(TrackedItemKey("xihale", "lithub", 42, isPullRequest = false)))
+            store.saveTrackedWatchedRepos(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"))
+            store.saveCachedContributionCalendarEntry(acct, sampleCalendar(33))
+
+            val cachedListEmissions = AtomicInteger(0)
+            val cachedEntryEmissions = AtomicInteger(0)
+            val manualEmissions = AtomicInteger(0)
+            val watchedEmissions = AtomicInteger(0)
+            val calEmissions = AtomicInteger(0)
+            val calEntryEmissions = AtomicInteger(0)
+
+            val initialSignals = List(6) { CompletableDeferred<Unit>() }
+            val jobs = listOf(
+                launch {
+                    store.observeCachedTrackedItems().collect {
+                        cachedListEmissions.incrementAndGet()
+                        initialSignals[0].complete(Unit)
+                    }
+                },
+                launch {
+                    store.observeCachedTrackedItemsEntry(
+                        filter = TrackedFilter.ASSIGNED,
+                        kind = TrackedItemKind.ALL,
+                        perPage = 20,
+                        accountKey = acct,
+                    ).collect {
+                        cachedEntryEmissions.incrementAndGet()
+                        initialSignals[1].complete(Unit)
+                    }
+                },
+                launch {
+                    store.observeManualTrackedItems().collect {
+                        manualEmissions.incrementAndGet()
+                        initialSignals[2].complete(Unit)
+                    }
+                },
+                launch {
+                    store.trackedWatchedReposFlow.collect {
+                        watchedEmissions.incrementAndGet()
+                        initialSignals[3].complete(Unit)
+                    }
+                },
+                launch {
+                    store.observeCachedContributionCalendar("octocat").collect {
+                        calEmissions.incrementAndGet()
+                        initialSignals[4].complete(Unit)
+                    }
+                },
+                launch {
+                    store.observeCachedContributionCalendarEntry(acct).collect {
+                        calEntryEmissions.incrementAndGet()
+                        initialSignals[5].complete(Unit)
+                    }
+                },
+            )
+
+            try {
+                withTimeout(5_000L) {
+                    initialSignals.forEach { it.await() }
+                }
+
+                val trackedDecodesBefore = trackedItemsDecodes.get()
+                val manualDecodesBefore = manualTrackedDecodes.get()
+                val watchedDecodesBefore = watchedReposDecodes.get()
+                val calendarDecodesBefore = calendarDecodes.get()
+
+                // Mutate multiple unrelated preference keys.
+                store.setThemeMode(ThemeMode.DARK)
+                store.setDynamicColor(false)
+                store.setHapticFeedbackEnabled(false)
+                store.setThemeMode(ThemeMode.LIGHT)
+                store.setDynamicColor(true)
+                store.setHapticFeedbackEnabled(true)
+
+                // Wait until DataStore has flushed the last unrelated write.
+                withTimeout(5_000L) {
+                    store.themeMode.first { it == ThemeMode.LIGHT }
+                    store.hapticFeedbackEnabled.first { it }
+                }
+
+                assertEquals(trackedDecodesBefore, trackedItemsDecodes.get())
+                assertEquals(manualDecodesBefore, manualTrackedDecodes.get())
+                assertEquals(watchedDecodesBefore, watchedReposDecodes.get())
+                assertEquals(calendarDecodesBefore, calendarDecodes.get())
+
+                assertEquals(1, cachedListEmissions.get())
+                assertEquals(1, cachedEntryEmissions.get())
+                assertEquals(1, manualEmissions.get())
+                assertEquals(1, watchedEmissions.get())
+                assertEquals(1, calEmissions.get())
+                assertEquals(1, calEntryEmissions.get())
+            } finally {
+                jobs.forEach { it.cancel() }
+            }
+        }
+    }
+
+    @Test
+    fun `json decoding flows execute on Dispatchers Default rather than collector thread`() {
+        val manualDecodeThreads = Collections.synchronizedList(mutableListOf<String>())
+        val watchedDecodeThreads = Collections.synchronizedList(mutableListOf<String>())
+        val cachedEntryDecodeThreads = Collections.synchronizedList(mutableListOf<String>())
+        val observers = DecodeObservers(
+            onDecodeManualTrackedItems = { manualDecodeThreads.add(Thread.currentThread().name) },
+            onDecodeWatchedRepos = { watchedDecodeThreads.add(Thread.currentThread().name) },
+            onDecodeTrackedItemsMap = { cachedEntryDecodeThreads.add(Thread.currentThread().name) },
+        )
+
+        val collectorThreadName = "test-main-collector"
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, collectorThreadName)
+        }
+        val mainTestDispatcher = executor.asCoroutineDispatcher()
+        try {
+            withStore("dispatcher_check", observers) { store, _ ->
+                val acct = "github.com/octocat"
+                store.setManualTrackedItems(listOf(TrackedItemKey("xihale", "lithub", 9, isPullRequest = true)))
+                store.saveTrackedWatchedRepos(listOf("xihale/lithub"))
+                store.saveCachedTrackedItems(
+                    filter = TrackedFilter.ASSIGNED,
+                    kind = TrackedItemKind.ALL,
+                    perPage = 20,
+                    items = listOf(sampleItem(1)),
+                    accountKey = acct,
+                    updatedAtEpochMs = 2_000L,
+                )
+
+                val collectorThreads = Collections.synchronizedList(mutableListOf<String>())
+                val done = List(3) { CompletableDeferred<Unit>() }
+                val jobs = listOf(
+                    launch(mainTestDispatcher) {
+                        store.observeManualTrackedItems().collect {
+                            collectorThreads.add(Thread.currentThread().name)
+                            done[0].complete(Unit)
+                        }
+                    },
+                    launch(mainTestDispatcher) {
+                        store.trackedWatchedReposFlow.collect {
+                            collectorThreads.add(Thread.currentThread().name)
+                            done[1].complete(Unit)
+                        }
+                    },
+                    launch(mainTestDispatcher) {
+                        store.observeCachedTrackedItemsEntry(
+                            filter = TrackedFilter.ASSIGNED,
+                            kind = TrackedItemKind.ALL,
+                            perPage = 20,
+                            accountKey = acct,
+                        ).collect {
+                            collectorThreads.add(Thread.currentThread().name)
+                            done[2].complete(Unit)
+                        }
+                    },
+                )
+
+                try {
+                    withTimeout(5_000L) {
+                        done.forEach { it.await() }
+                    }
+                    assertTrue(
+                        "Expected collector threads to start with $collectorThreadName, got $collectorThreads",
+                        collectorThreads.all { it.startsWith(collectorThreadName) },
+                    )
+                    assertTrue(manualDecodeThreads.isNotEmpty())
+                    assertTrue(watchedDecodeThreads.isNotEmpty())
+                    assertTrue(cachedEntryDecodeThreads.isNotEmpty())
+                    manualDecodeThreads.forEach { thread ->
+                        assertFalse("Decode ran on collector thread: $thread", thread.startsWith(collectorThreadName))
+                        assertTrue("Expected DefaultDispatcher thread, got $thread", thread.contains("DefaultDispatcher"))
+                    }
+                    watchedDecodeThreads.forEach { thread ->
+                        assertFalse("Decode ran on collector thread: $thread", thread.startsWith(collectorThreadName))
+                        assertTrue("Expected DefaultDispatcher thread, got $thread", thread.contains("DefaultDispatcher"))
+                    }
+                    cachedEntryDecodeThreads.forEach { thread ->
+                        assertFalse("Decode ran on collector thread: $thread", thread.startsWith(collectorThreadName))
+                        assertTrue("Expected DefaultDispatcher thread, got $thread", thread.contains("DefaultDispatcher"))
+                    }
+                } finally {
+                    jobs.forEach { it.cancel() }
+                }
+            }
+        } finally {
+            mainTestDispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `corrupt json strings fall back safely to empty or null`() = withStore("corrupt_json_fallback") { store, dataStore ->
+        dataStore.edit { prefs ->
+            prefs[UserPreferencesDataStore.Keys.MANUAL_TRACKED_ITEMS_JSON] = "{not-valid-json"
+            prefs[UserPreferencesDataStore.Keys.TRACKED_WATCHED_REPOS_JSON] = "[broken"
+            prefs[UserPreferencesDataStore.Keys.CACHED_TRACKED_ITEMS_JSON] = "{{corrupt"
+            prefs[UserPreferencesDataStore.Keys.WIDGET_CONTRIBUTION_CACHE] = "bad-json"
+        }
+
+        assertEquals(emptyList<TrackedItemKey>(), store.observeManualTrackedItems().first())
+        assertEquals(emptyList<String>(), store.trackedWatchedReposFlow.first())
+        assertEquals(emptyList<TrackedItemSummary>(), store.observeCachedTrackedItems().first())
+        assertNull(
+            store.observeCachedTrackedItemsEntry(
+                filter = TrackedFilter.ASSIGNED,
+                kind = TrackedItemKind.ALL,
+                perPage = 20,
+                accountKey = "github.com/octocat",
+            ).first(),
+        )
+        assertNull(store.observeCachedContributionCalendar("octocat").first())
+        assertNull(store.observeCachedContributionCalendarEntry("github.com/octocat").first())
+    }
+
+    @Test
+    fun `benchmark 16 cached entries 800 items across 100 unrelated preference edits`() {
+        val afterDecodeCount = AtomicInteger(0)
+        val observers = DecodeObservers(
+            onDecodeTrackedItemsMap = { afterDecodeCount.incrementAndGet() },
+        )
+
+        withStore("benchmark_800_items", observers) { store, dataStore ->
+            val acct = "github.com/bench"
+            for (entryIndex in 1..TrackedItemsCacheEntry.MAX_PERSISTED_ENTRIES) {
+                val items = (1..50).map { itemIdx ->
+                    sampleItem(entryIndex * 100 + itemIdx, "Entry $entryIndex Item $itemIdx")
+                }
+                store.saveCachedTrackedItems(
+                    filter = TrackedFilter.MAINTAINED,
+                    kind = TrackedItemKind.ALL,
+                    watchedRepos = listOf("org/repo-$entryIndex"),
+                    perPage = 50,
+                    items = items,
+                    accountKey = acct,
+                    updatedAtEpochMs = 10_000L + entryIndex,
+                )
+            }
+
+            val targetWatched = listOf("org/repo-16")
+            val targetKey = CacheKeyBuilders.trackedItemsKey(
+                accountKey = acct,
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.ALL,
+                watchedRepos = targetWatched,
+                perPage = 50,
+            )
+
+            // Warm-up JVM JSON decoder once.
+            val warmEntry = store.getCachedTrackedItems(
+                filter = TrackedFilter.MAINTAINED,
+                kind = TrackedItemKind.ALL,
+                watchedRepos = targetWatched,
+                perPage = 50,
+                accountKey = acct,
+            )
+            assertEquals(50, warmEntry?.items?.size)
+
+            // Measure BEFORE pattern: decode on every DataStore emission before distinctUntilChanged.
+            val unrelatedCounterKey = intPreferencesKey("bench_unrelated_counter")
+            val beforeDecodeCount = AtomicInteger(0)
+            val beforeInitial = CompletableDeferred<Unit>()
+            val beforeDone = CompletableDeferred<Unit>()
+            val beforeJob = launch(Dispatchers.Default) {
+                dataStore.data.map { prefs ->
+                    val raw = prefs[UserPreferencesDataStore.Keys.CACHED_TRACKED_ITEMS_JSON]
+                    val current = beforeDecodeCount.incrementAndGet()
+                    val decoded = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)[targetKey]
+                    if (current == 1) beforeInitial.complete(Unit)
+                    if (prefs[unrelatedCounterKey] == 100) {
+                        beforeDone.complete(Unit)
+                    }
+                    decoded
+                }.distinctUntilChanged().collect { }
+            }
+            withTimeout(10_000L) { beforeInitial.await() }
+            val beforeNs = measureNanoTime {
+                for (i in 1..100) {
+                    dataStore.edit { prefs ->
+                        prefs[unrelatedCounterKey] = i
+                    }
+                }
+                withTimeout(30_000L) { beforeDone.await() }
+            }
+            beforeJob.cancel()
+
+            // Measure AFTER pattern: observeCachedTrackedItemsEntry with pre-decode distinctUntilChanged + flowOn(Default).
+            afterDecodeCount.set(0)
+            val afterInitial = CompletableDeferred<Unit>()
+            val afterJob = launch {
+                store.observeCachedTrackedItemsEntry(
+                    filter = TrackedFilter.MAINTAINED,
+                    kind = TrackedItemKind.ALL,
+                    watchedRepos = targetWatched,
+                    perPage = 50,
+                    accountKey = acct,
+                ).collect {
+                    afterInitial.complete(Unit)
+                }
+            }
+            withTimeout(10_000L) { afterInitial.await() }
+            val afterNs = measureNanoTime {
+                for (i in 101..200) {
+                    dataStore.edit { prefs ->
+                        prefs[unrelatedCounterKey] = i
+                    }
+                }
+                withTimeout(10_000L) {
+                    dataStore.data.map { it[unrelatedCounterKey] }.first { it == 200 }
+                }
+            }
+            afterJob.cancel()
+
+            val beforeMs = beforeNs / 1_000_000.0
+            val afterMs = afterNs / 1_000_000.0
+            println(
+                "BENCHMARK_RESULT: beforeDecodes=${beforeDecodeCount.get()}, beforeMs=${"%.2f".format(beforeMs)}, " +
+                    "afterDecodes=${afterDecodeCount.get()}, afterMs=${"%.2f".format(afterMs)}",
+            )
+
+            assertTrue("Expected baseline to decode on every edit, got ${beforeDecodeCount.get()}", beforeDecodeCount.get() >= 50)
+            assertEquals("Expected only 1 initial decode after deduplication", 1, afterDecodeCount.get())
+        }
     }
 }

@@ -28,6 +28,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -170,9 +172,12 @@ class IssueDetailViewModel @Inject constructor(
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         viewModelScope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
-            repository.observeManualTrackedItems().collect { tracked ->
-                _uiState.update { it.copy(isTracked = tracked.any { item -> item.stableKey == targetKey }) }
-            }
+            repository.observeManualTrackedItems()
+                .map { tracked -> tracked.any { item -> item.stableKey == targetKey } }
+                .distinctUntilChanged()
+                .collect { isTracked ->
+                    _uiState.update { it.copy(isTracked = isTracked) }
+                }
         }
     }
 
