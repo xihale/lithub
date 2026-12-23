@@ -106,4 +106,14 @@ class GitHubErrorFormatterTest {
         )
         assertFalse(GitHubErrorFormatter.isOAuthAppRestrictionError(RuntimeException("Network timeout")))
     }
+
+    @Test
+    fun `detects HTTP 404 not found errors cleanly`() {
+        assertEquals(true, GitHubErrorFormatter.isNotFoundError(httpException(404)))
+        assertEquals(true, GitHubErrorFormatter.isNotFoundError(RuntimeException("HTTP 404 Not Found")))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(httpException(403)))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(httpException(500)))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(UnknownHostException("api.github.com")))
+        assertFalse(GitHubErrorFormatter.isNotFoundError(null))
+    }
 }

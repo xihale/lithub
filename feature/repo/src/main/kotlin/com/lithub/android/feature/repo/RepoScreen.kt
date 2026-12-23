@@ -202,6 +202,13 @@ fun RepoOverviewScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(uiState.transientNotice) {
+        val notice = uiState.transientNotice ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(notice)
+        viewModel.consumeTransientNotice()
+    }
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -344,6 +351,8 @@ fun RepoOverviewScreen(
         (uiState.releasesSheet.selectedRelease == null ||
             (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()))
     val activeSubpage = when {
+        uiState.activeSubpage == RepoActiveSubpage.COMMITS &&
+            uiState.commitsSheet.selectedCommitSha != null -> RepoActiveSubpage.COMMITS
         isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
         isDirectCommitDetail -> RepoActiveSubpage.COMMITS
         isDirectActions -> RepoActiveSubpage.ACTIONS
@@ -745,6 +754,7 @@ fun RepoOverviewScreen(
                                 directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
                             },
                             browserState = uiState.codeBrowser,
+                            canEditCode = uiState.canManageActions,
                             initialFilePath = directCodeViewer?.path,
                             onNavigateUp = {
                                 if (isAtCodeExit) {
@@ -753,8 +763,15 @@ fun RepoOverviewScreen(
                                     viewModel.navigateUpInCodeBrowser()
                                 }
                             },
-                            onNavigateToPath = viewModel::loadDirectory,
+                            onNavigateToPath = { path -> viewModel.loadDirectory(path) },
                             onOpenItem = viewModel::openContentItem,
+                            onOpenBranchSwitcher = viewModel::openBranchSheet,
+                            onOpenCommit = { sha ->
+                                viewModel.openCommitDetail(
+                                    sha = sha,
+                                    returnSubpage = RepoActiveSubpage.CODE,
+                                )
+                            },
                             onRetry = {
                                 if (directCodeViewer != null && uiState.codeBrowser.selectedFile == null) {
                                     viewModel.openCodeFile(
@@ -887,9 +904,11 @@ fun RepoOverviewScreen(
                                 RepoCommitsScreen(
                                     activeBranch = uiState.activeBranch,
                                     state = uiState.commitsSheet,
+                                    owner = resolvedOwner,
+                                    repoName = resolvedName,
                                     onRetryCommits = { viewModel.loadCommits() },
                                     onLoadMore = viewModel::loadMoreCommits,
-                                    onSelectCommit = viewModel::openCommitDetail,
+                                    onSelectCommit = { sha -> viewModel.openCommitDetail(sha) },
                                     onCloseCommitDetail = {
                                         if (isDirectCommitDetail) {
                                             onBack()
@@ -899,7 +918,12 @@ fun RepoOverviewScreen(
                                     },
                                     isDirectCommitDetail = isDirectCommitDetail,
                                     onRetryCommitDetail = {
-                                        uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
+                                        uiState.commitsSheet.selectedCommitSha?.let { sha ->
+                                            viewModel.openCommitDetail(
+                                                sha = sha,
+                                                returnSubpage = uiState.commitsSheet.returnSubpage,
+                                            )
+                                        }
                                     },
                                     onCopySha = { sha ->
                                         clipboardManager.setText(AnnotatedString(sha))
@@ -907,6 +931,8 @@ fun RepoOverviewScreen(
                                             snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
                                         }
                                     },
+                                    onOpenCommitInBrowser = openExternalUrl,
+                                    onOpenBranchSwitcher = viewModel::openBranchSheet,
                                     onUserClick = { login ->
                                         if (!isDirectCommitDetail) {
                                             viewModel.dismissCommitsSheet()
@@ -1349,11 +1375,11 @@ fun RepoOverviewScreen(
             )
         }
 
-        if (uiState.branchSheet.isOpen && repo != null) {
+        if (uiState.branchSheet.isOpen) {
             BranchTagSwitcherSheet(
                 state = uiState.branchSheet,
                 activeBranch = uiState.activeBranch,
-                defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
                 canManageBranches = uiState.canManageActions,
                 onSelectTab = viewModel::selectBranchSheetTab,
                 onSelectRef = { ref ->
