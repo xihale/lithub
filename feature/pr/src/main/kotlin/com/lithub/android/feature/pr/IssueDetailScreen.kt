@@ -91,6 +91,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -133,7 +134,7 @@ fun IssueDetailScreen(
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val copyToClipboard: (label: String, text: String, feedback: String) -> Unit = { label, text, feedback ->
@@ -142,7 +143,7 @@ fun IssueDetailScreen(
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         }.isSuccess
         if (copied) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.confirm()
             coroutineScope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(feedback)

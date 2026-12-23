@@ -68,12 +68,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -1425,7 +1423,7 @@ private fun LitHubMarkdownCodeBlock(
     val extended = LitHubTheme.extendedColors
     val codeTheme = LocalCodeTheme.current
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     var copied by remember(parsed.code) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -1516,7 +1514,7 @@ private fun LitHubMarkdownCodeBlock(
                 .clip(CopyButtonShape)
                 .clickable(enabled = parsed.code.isNotEmpty()) {
                     if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.confirm()
                         copied = true
                     }
                 }

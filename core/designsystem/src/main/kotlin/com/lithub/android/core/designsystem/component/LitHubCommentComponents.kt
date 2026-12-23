@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -508,10 +510,13 @@ fun LitHubCommentTextArea(
         label = "comment_textarea_border",
     )
 
+    val borderWidth = if (isFocused || contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(extended.codeWell),
+            .background(extended.codeWell)
+            .border(width = borderWidth, color = borderColor, shape = RectangleShape),
     ) {
         val fieldModifier = Modifier
             .fillMaxWidth()

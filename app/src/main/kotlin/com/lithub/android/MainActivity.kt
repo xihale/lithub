@@ -530,14 +530,10 @@ class MainActivity : AppCompatActivity() {
                             hasLoadedLockConfig = appLockState !is AppLockState.Loading,
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                         )
-                        SnackbarHost(
+                        LitHubSnackbarHost(
                             hostState = rootSnackbarHostState,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding(),
-                        ) { data ->
-                            LitHubSnackbar(snackbarData = data)
-                        }
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                         AppLockOverlayHost(
                             lockState = appLockState,
                             activity = this@MainActivity,
@@ -1297,10 +1293,11 @@ private fun LitHubAppShell(
                 }
             },
             bottomBar = {
+            val bottomBarReducedMotion = LitHubTheme.reducedMotion
             AnimatedVisibility(
                 visible = showBottomBar,
-                enter = LitHubMotion.bottomBarEnter(reducedMotion = reducedMotion),
-                exit = LitHubMotion.bottomBarExit(reducedMotion = reducedMotion),
+                enter = LitHubMotion.bottomBarEnter(reducedMotion = bottomBarReducedMotion),
+                exit = LitHubMotion.bottomBarExit(reducedMotion = bottomBarReducedMotion),
             ) {
                 Surface(
                     color = extended.cardSurface,

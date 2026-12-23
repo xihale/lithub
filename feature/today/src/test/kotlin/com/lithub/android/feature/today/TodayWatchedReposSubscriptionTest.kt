@@ -53,6 +53,7 @@ class TodayWatchedReposSubscriptionTest {
                 "observeActivePullRequests" -> emptyPrs
                 "observePinnedRepos" -> emptyRepos
                 "observeAllRepos" -> emptyRepos
+                "observePinnedRepoIds" -> flowOf(emptyList<String>())
                 "observeActivityEvents" -> emptyActivity
                 "observeFollowingEvents" -> emptyFollowing
                 "observeFollowingFeedPreferences" -> defaultFeedPrefs

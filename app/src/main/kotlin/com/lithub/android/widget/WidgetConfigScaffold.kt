@@ -102,6 +102,10 @@ internal fun ComponentActivity.setWidgetConfigContent(
             .collectAsStateWithLifecycle(initialValue = false)
         val themeContrast by userPreferencesDataStore.themeContrast
             .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
+        val reducedMotionEnabled by userPreferencesDataStore.reducedMotionEnabled
+            .collectAsStateWithLifecycle(initialValue = false)
+        val hapticFeedbackEnabled by userPreferencesDataStore.hapticFeedbackEnabled
+            .collectAsStateWithLifecycle(initialValue = true)
 
         val darkTheme = when (themeMode) {
             ThemeMode.DARK -> true
@@ -114,6 +118,8 @@ internal fun ComponentActivity.setWidgetConfigContent(
             dynamicColor = dynamicColor,
             pureBlackDarkMode = pureBlackDarkMode,
             themeContrast = ThemeContrast.fromStorageValue(themeContrast),
+            reducedMotion = reducedMotionEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
         ) {
             content(appWidgetId, darkTheme)
         }
