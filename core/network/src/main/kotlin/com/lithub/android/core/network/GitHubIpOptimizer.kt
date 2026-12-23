@@ -117,11 +117,7 @@ class GitHubIpOptimizer @Inject constructor(
                 MANAGED_HOSTS.map { spec ->
                     async {
                         spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
-                            .filter {
-                                GitHubAccelerationPolicy.isIpLiteral(it) &&
-                                    !it.contains(':') &&
-                                    !GitHubAccelerationPolicy.isBogonIpv4(it)
-                            }
+                            .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
                     }
                 }.awaitAll().toMap()
             }
@@ -165,13 +161,16 @@ class GitHubIpOptimizer @Inject constructor(
             // 3. Build deduplicated candidate lists per host (DoH first, then GitHub520, then Meta /32s).
             val fastlyPool = LinkedHashSet<String>().apply {
                 MANAGED_HOSTS.filter { it.group == DnsNodeGroup.FASTLY_CDN }.forEach { spec ->
-                    addAll(dohByHost[spec.host].orEmpty())
-                    hosts520[spec.host]?.let { add(it) }
+                    dohByHost[spec.host].orEmpty()
+                        .filterTo(this, GitHubAccelerationPolicy::isPublicIpv4Literal)
+                    hosts520[spec.host]
+                        ?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                        ?.let { add(it) }
                 }
                 if (isEmpty()) {
                     addAll(FALLBACK_FASTLY_IPS)
                 }
-            }.take(MAX_FASTLY_CANDIDATES)
+            }.filter(GitHubAccelerationPolicy::isPublicIpv4Literal).take(MAX_FASTLY_CANDIDATES)
 
             // Probe shared Fastly pool once using avatars.githubusercontent.com for L7 verification.
             val fastlyResults = probeCandidateSet(
@@ -280,11 +279,9 @@ class GitHubIpOptimizer @Inject constructor(
             merged.addAll(prioritized)
             merged.addAll(metaList)
         }
-        return merged.filter {
-            GitHubAccelerationPolicy.isIpLiteral(it) &&
-                !it.contains(':') &&
-                !GitHubAccelerationPolicy.isBogonIpv4(it)
-        }.take(MAX_CORE_CANDIDATES)
+        return merged
+            .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+            .take(MAX_CORE_CANDIDATES)
     }
 
     private suspend fun probeCandidateSet(
@@ -381,7 +378,8 @@ class GitHubIpOptimizer @Inject constructor(
         )
     }
 
-    private fun tcpMedianProbeMs(ip: String): Long? {
+    internal fun tcpMedianProbeMs(ip: String): Long? {
+        if (!GitHubAccelerationPolicy.isPublicIpv4Literal(ip)) return null
         val samples = ArrayList<Long>(TCP_PROBE_ROUNDS)
         val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return null
         repeat(TCP_PROBE_ROUNDS) {
@@ -401,7 +399,8 @@ class GitHubIpOptimizer @Inject constructor(
         return samples[samples.size / 2]
     }
 
-    private fun httpHeadProbeMs(host: String, ip: String, path: String): Long? {
+    internal fun httpHeadProbeMs(host: String, ip: String, path: String): Long? {
+        if (!GitHubAccelerationPolicy.isPublicIpv4Literal(ip)) return null
         val inet = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return null
         val client = probeBaseClient.newBuilder()
             .dns(Dns { listOf(inet) })
@@ -446,7 +445,7 @@ class GitHubIpOptimizer @Inject constructor(
             val host = runCatching {
                 GitHubAccelerationPolicy.normalizeHost(pair[1].jsonPrimitive.content)
             }.getOrNull() ?: continue
-            if (GitHubAccelerationPolicy.isIpLiteral(ip) && !ip.contains(':')) {
+            if (GitHubAccelerationPolicy.isPublicIpv4Literal(ip)) {
                 result[host] = ip
             }
         }
@@ -474,7 +473,7 @@ class GitHubIpOptimizer @Inject constructor(
                 val cidr = runCatching { elem.jsonPrimitive.content.trim() }.getOrNull() ?: return@mapNotNull null
                 if (!cidr.endsWith("/32") || cidr.contains(':')) return@mapNotNull null
                 val ip = cidr.removeSuffix("/32")
-                if (GitHubAccelerationPolicy.isIpLiteral(ip)) ip else null
+                if (GitHubAccelerationPolicy.isPublicIpv4Literal(ip)) ip else null
             }.distinct()
         }
         return mapOf(

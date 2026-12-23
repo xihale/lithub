@@ -136,8 +136,16 @@ class UserPreferencesZenModeTest {
         assertTrue(NotificationReason.REVIEW_REQUESTED.isHighSignalFocus)
         assertTrue(NotificationReason.ASSIGN.isHighSignalFocus)
         assertTrue(NotificationReason.MENTION.isHighSignalFocus)
+        assertTrue(NotificationReason.TEAM_MENTION.isHighSignalFocus)
+        assertTrue(NotificationReason.SECURITY_ALERT.isHighSignalFocus)
+        assertTrue(NotificationReason.APPROVAL_REQUESTED.isHighSignalFocus)
         assertFalse(NotificationReason.COMMENT.isHighSignalFocus)
         assertFalse(NotificationReason.CI_ACTIVITY.isHighSignalFocus)
         assertFalse(NotificationReason.STATE_CHANGE.isHighSignalFocus)
+        assertFalse(NotificationReason.SUBSCRIBED.isHighSignalFocus)
+        assertFalse(NotificationReason.AUTHOR.isHighSignalFocus)
+        assertFalse(NotificationReason.MANUAL.isHighSignalFocus)
+        assertFalse(NotificationReason.INVITATION.isHighSignalFocus)
+        assertFalse(NotificationReason.OTHER.isHighSignalFocus)
     }
 }

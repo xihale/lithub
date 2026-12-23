@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
@@ -125,13 +126,12 @@ class AndroidFileDownloadController @Inject constructor(
     ): DownloadEnqueueResult {
         recoveryReady.await()
 
-        val trimmedUrl = url.trim()
-        if (trimmedUrl.isBlank() ||
-            (!trimmedUrl.startsWith("https://", ignoreCase = true) &&
-                !trimmedUrl.startsWith("http://", ignoreCase = true))
-        ) {
+        val rawUrl = url.trim()
+        if (rawUrl.isBlank()) {
             return DownloadEnqueueResult.Failed("Download URL is unavailable.")
         }
+        val trimmedUrl = validateHttpsDownloadUrl(rawUrl)
+            ?: return DownloadEnqueueResult.Failed("Only HTTPS download URLs are supported.")
 
         val normalizedSha256 = DownloadDigestParser.normalizeSha256(expectedSha256)
         val sanitizedName = DownloadFileNameSanitizer.sanitize(fileName)
@@ -557,7 +557,15 @@ class AndroidFileDownloadController @Inject constructor(
         )
     }
 
-    private companion object {
+    companion object {
         private const val STAGING_DIR_NAME = "downloads_staging"
+
+        internal fun validateHttpsDownloadUrl(rawUrl: String): String? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank()) return null
+            val parsed = trimmed.toHttpUrlOrNull() ?: return null
+            if (!parsed.isHttps) return null
+            return trimmed
+        }
     }
 }

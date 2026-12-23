@@ -1,0 +1,185 @@
+package com.lithub.android.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+
+/**
+ * Quiet, flat 0dp full-width inline status bar shown above cached content when a
+ * background or manual refresh fails. Preserves cached content while offering a
+ * 48dp minimum touch target Retry action.
+ */
+@Composable
+fun LitHubInlineStatusPill(
+    message: String,
+    onRetry: (() -> Unit)? = null,
+    retryLabel: String = "Retry",
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val containerColor = extended.coralContainer.copy(alpha = if (extended.isDark) 0.72f else 0.75f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RectangleShape,
+        color = containerColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.ErrorOutline,
+                    contentDescription = null,
+                    tint = extended.coral,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 8.dp),
+                )
+                if (onRetry != null) {
+                    TextButton(
+                        onClick = onRetry,
+                        shape = RectangleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Text(
+                            text = retryLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        }
+    }
+}
+
+/**
+ * Compact, flat 0dp hairline-separated section error row for failed sections that
+ * have no cached data. Displays a clear failure reason and a 48dp minimum touch
+ * target Retry action directly inline on the canvas.
+ */
+@Composable
+fun LitHubSectionErrorRow(
+    title: String,
+    message: String,
+    onRetry: (() -> Unit)? = null,
+    retryLabel: String = "Retry",
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.ErrorOutline,
+                    contentDescription = null,
+                    tint = extended.coral,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onRetry != null) {
+                TextButton(
+                    onClick = onRetry,
+                    shape = RectangleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Text(
+                        text = retryLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+    }
+}

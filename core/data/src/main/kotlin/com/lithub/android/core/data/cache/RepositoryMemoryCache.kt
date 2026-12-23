@@ -13,7 +13,6 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.OrgTeamSummary
-import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -99,7 +98,6 @@ class RepositoryMemoryCache internal constructor(
     val repoWatchers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoForks = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoIssues = TtlLruCache<String, List<IssueSummary>>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
-    val repoPullRequests = TtlLruCache<String, List<PullRequestDetail>>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
     val issueDetails = TtlLruCache<String, IssueDetail>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
 
     val userProfiles = TtlLruCache<String, UserProfileDetail>(maxSize = 50, ttlMs = 3 * MINUTE_MS, clock = clock)
@@ -145,7 +143,6 @@ class RepositoryMemoryCache internal constructor(
         repoWatchers,
         repoForks,
         repoIssues,
-        repoPullRequests,
         issueDetails,
         userProfiles,
         userRepos,
@@ -263,19 +260,11 @@ class RepositoryMemoryCache internal constructor(
         val matcher: (String) -> Boolean = { it == prefix || it.startsWith("$prefix:") || it.startsWith("$prefix#") }
         repoOverviews.invalidateIf(matcher)
         repoIssues.invalidateIf(matcher)
-        repoPullRequests.invalidateIf(matcher)
         repoWorkflowRuns.invalidateIf(matcher)
         repoStargazers.invalidateIf(matcher)
         repoWatchers.invalidateIf(matcher)
         repoForks.invalidateIf(matcher)
         repoDiscussions.invalidateIf(matcher)
-    }
-
-    fun invalidateIssue(owner: String, name: String, number: Int) {
-        val repoPrefix = "${owner.lowercase()}/${name.lowercase()}"
-        issueDetails.invalidate("$repoPrefix#$number")
-        repoIssues.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
-        repoPullRequests.invalidateIf { it == repoPrefix || it.startsWith("$repoPrefix:") }
     }
 
     fun invalidateUser(username: String) {
@@ -301,7 +290,6 @@ class RepositoryMemoryCache internal constructor(
                 commitDetails.clear()
                 repoDirectories.clear()
                 issueDetails.clear()
-                repoPullRequests.clear()
                 searchCode.clear()
                 allCaches.forEach { it.trimToRatio(0.25) }
             }

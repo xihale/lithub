@@ -104,6 +104,31 @@ class LitHubDatabaseMigrationAndPrefsTest {
     }
 
     @Test
+    fun `UserPreferencesDataStore inbox notification prompt dismissal persists without altering sync or biometric prefs`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(tempFolder.root, "inbox_prompt_prefs.preferences_pb") },
+            )
+            val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+            assertFalse(store.getInboxNotificationPromptDismissed())
+            assertTrue(store.getBackgroundSyncEnabled())
+            assertFalse(store.biometricLockEnabled.first())
+
+            store.setInboxNotificationPromptDismissed(true)
+
+            assertTrue(store.inboxNotificationPromptDismissed.first())
+            assertTrue(store.getInboxNotificationPromptDismissed())
+            assertTrue(store.getBackgroundSyncEnabled())
+            assertFalse(store.biometricLockEnabled.first())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `MIGRATION_4_5 creates saved_replies and offline_pending_actions tables and index`() {
         assertEquals(4, LitHubDatabase.MIGRATION_4_5.startVersion)
         assertEquals(5, LitHubDatabase.MIGRATION_4_5.endVersion)

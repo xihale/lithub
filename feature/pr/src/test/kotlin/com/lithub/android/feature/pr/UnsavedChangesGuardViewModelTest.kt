@@ -46,14 +46,15 @@ class UnsavedChangesGuardViewModelTest {
         val repo = FakePrRepository(diffFiles = sampleDiffFiles())
         val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
+        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
         try {
             vm.bind("octocat/hello", 42)
             assertEquals(2, vm.uiState.value.files.size)
 
             // Unmodified "@alice " prefix should NOT be considered dirty
             vm.openLineComposer(lineNumber = 10, replyTo = "alice")
-            assertEquals("@alice ", vm.uiState.value.composerDraft)
-            assertFalse(vm.uiState.value.hasUnsavedDraft)
+            assertEquals("@alice ", vm.composerDraft.value)
+            assertFalse(vm.hasUnsavedDraft.value)
 
             // Clean dismiss closes immediately
             vm.dismissLineComposer()
@@ -63,14 +64,15 @@ class UnsavedChangesGuardViewModelTest {
             // Reopen with prefix and add user text -> dirty
             vm.openLineComposer(lineNumber = 10, replyTo = "alice")
             vm.updateComposerDraft("@alice looks good")
-            assertTrue(vm.uiState.value.hasUnsavedDraft)
+            assertTrue(vm.hasUnsavedDraft.value)
 
             // Reverting back to "@alice " -> clean again
             vm.updateComposerDraft("@alice ")
-            assertFalse(vm.uiState.value.hasUnsavedDraft)
+            assertFalse(vm.hasUnsavedDraft.value)
             assertTrue(vm.requestNavigateBack())
             assertFalse(vm.uiState.value.showDiscardDialog)
         } finally {
+            dirtyCollector.cancel()
             collector.cancel()
             scope.cancel()
         }
@@ -82,13 +84,14 @@ class UnsavedChangesGuardViewModelTest {
         val repo = FakePrRepository(diffFiles = sampleDiffFiles())
         val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
+        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
         try {
             vm.bind("octocat/hello", 42)
 
             // 1. Dirty composer + nextFile -> intercepts, keep editing preserves draft, discard switches file
             vm.onDiffLineClicked(lineNumber = 5, side = "RIGHT")
             vm.updateComposerDraft("Nit: rename variable")
-            assertTrue(vm.uiState.value.hasUnsavedDraft)
+            assertTrue(vm.hasUnsavedDraft.value)
 
             vm.nextFile()
             assertTrue(vm.uiState.value.showDiscardDialog)
@@ -96,13 +99,13 @@ class UnsavedChangesGuardViewModelTest {
 
             vm.cancelDiscardDialog()
             assertFalse(vm.uiState.value.showDiscardDialog)
-            assertEquals("Nit: rename variable", vm.uiState.value.composerDraft)
+            assertEquals("Nit: rename variable", vm.composerDraft.value)
 
             vm.nextFile()
             assertTrue(vm.uiState.value.showDiscardDialog)
             vm.confirmDiscardAction()
             assertEquals(1, vm.uiState.value.selectedFileIndex)
-            assertEquals("", vm.uiState.value.composerDraft)
+            assertEquals("", vm.composerDraft.value)
             assertNull(vm.uiState.value.activeComposerLine)
             assertFalse(vm.uiState.value.showDiscardDialog)
 
@@ -124,7 +127,7 @@ class UnsavedChangesGuardViewModelTest {
             vm.confirmDiscardAction()
             assertEquals(20, vm.uiState.value.activeComposerLine)
             assertEquals("LEFT", vm.uiState.value.composerSide)
-            assertEquals("", vm.uiState.value.composerDraft)
+            assertEquals("", vm.composerDraft.value)
 
             // 4. Dirty composer + dismissLineComposer -> closes on discard
             vm.updateComposerDraft("Closing note")
@@ -137,7 +140,7 @@ class UnsavedChangesGuardViewModelTest {
             // 5. Dirty reply + selectFile & dismissThreadReply & navigateBack
             vm.openThreadReply("thread-1")
             vm.updateReplyDraft("Thanks, updated!")
-            assertTrue(vm.uiState.value.hasUnsavedDraft)
+            assertTrue(vm.hasUnsavedDraft.value)
 
             vm.selectFile(1)
             assertTrue(vm.uiState.value.showDiscardDialog)
@@ -153,8 +156,9 @@ class UnsavedChangesGuardViewModelTest {
             assertTrue(vm.uiState.value.showDiscardDialog)
             vm.confirmDiscardAction(onNavigateBack = { navigatedBack = true })
             assertTrue(navigatedBack)
-            assertFalse(vm.uiState.value.hasUnsavedDraft)
+            assertFalse(vm.hasUnsavedDraft.value)
         } finally {
+            dirtyCollector.cancel()
             collector.cancel()
             scope.cancel()
         }
@@ -172,6 +176,7 @@ class UnsavedChangesGuardViewModelTest {
         )
         val vm = DiffReviewViewModel(repo, customScope = scope, computeDispatcher = Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
+        val dirtyCollector = scope.launch { vm.hasUnsavedDraft.collect {} }
         try {
             vm.bind("octocat/hello", 42)
 
@@ -194,7 +199,7 @@ class UnsavedChangesGuardViewModelTest {
                 ),
             )
             assertFalse(vm.uiState.value.isSubmittingInlineComment)
-            assertFalse(vm.uiState.value.hasUnsavedDraft)
+            assertFalse(vm.hasUnsavedDraft.value)
             assertFalse(vm.uiState.value.showDiscardDialog)
             assertTrue(vm.requestNavigateBack())
 
@@ -212,9 +217,10 @@ class UnsavedChangesGuardViewModelTest {
                 ),
             )
             assertFalse(vm.uiState.value.isSubmittingReply)
-            assertFalse(vm.uiState.value.hasUnsavedDraft)
+            assertFalse(vm.hasUnsavedDraft.value)
             assertNull(vm.uiState.value.activeReplyThreadId)
         } finally {
+            dirtyCollector.cancel()
             collector.cancel()
             scope.cancel()
         }
@@ -251,7 +257,7 @@ class UnsavedChangesGuardViewModelTest {
             updateIssueDeferred = updateIssueGate,
             updateCommentDeferred = updateCommentGate,
         )
-        val vm = IssueDetailViewModel(repo, FakeAuthRepository("alice"), customScope = scope)
+        val vm = IssueDetailViewModel(repo, FakeAuthRepository("alice"), externalScope = scope)
         try {
             vm.bind("octocat", "hello", 7)
 
@@ -358,7 +364,7 @@ class UnsavedChangesGuardViewModelTest {
         val vm = PrDetailViewModel(
             repository = repo,
             authRepository = FakeAuthRepository("alice"),
-            customScope = scope,
+            externalScope = scope,
             computeDispatcher = Dispatchers.Unconfined,
         )
         val collector = scope.launch { vm.uiState.collect {} }

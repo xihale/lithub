@@ -461,6 +461,7 @@ fun LitHubModalBottomSheet(
     dragHandle: (@Composable () -> Unit)? = { LitHubSheetDragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
+    dismissEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Work around a Material 3 1.5.0-alpha10 ModalBottomSheet bug where
@@ -478,11 +479,14 @@ fun LitHubModalBottomSheet(
     var isDismissing by remember { mutableStateOf(false) }
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val currentSheetState by rememberUpdatedState(sheetState)
+    val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
 
     fun settleSheet(velocityY: Float) {
         if (isDismissing) return
-        val shouldDismiss = dragOffsetY.value > dismissDistancePx ||
-            (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+        val shouldDismiss = currentDismissEnabled && (
+            dragOffsetY.value > dismissDistancePx ||
+                (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+            )
         if (shouldDismiss) {
             isDismissing = true
             coroutineScope.launch {
@@ -506,7 +510,7 @@ fun LitHubModalBottomSheet(
     }
 
     val sheetDraggableState = rememberDraggableState { delta ->
-        if (isDismissing) return@rememberDraggableState
+        if (isDismissing || !currentDismissEnabled) return@rememberDraggableState
         val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
         if (target != dragOffsetY.value) {
             coroutineScope.launch { dragOffsetY.snapTo(target) }
@@ -516,7 +520,7 @@ fun LitHubModalBottomSheet(
     val downwardDismissNestedScroll = remember(dismissDistancePx, dismissVelocityPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || isDismissing) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || isDismissing || !currentDismissEnabled) return Offset.Zero
                 val current = dragOffsetY.value
                 if (current > 0f && available.y < 0f) {
                     val newOffset = (current + available.y).coerceAtLeast(0f)
@@ -532,7 +536,7 @@ fun LitHubModalBottomSheet(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (source != NestedScrollSource.UserInput || isDismissing) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || isDismissing || !currentDismissEnabled) return Offset.Zero
                 if (available.y > 0f) {
                     val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
                     val consumedY = newOffset - dragOffsetY.value
@@ -558,7 +562,7 @@ fun LitHubModalBottomSheet(
                     settleSheet(available.y)
                     return available
                 }
-                if (available.y > dismissVelocityPx && !isDismissing) {
+                if (available.y > dismissVelocityPx && !isDismissing && currentDismissEnabled) {
                     isDismissing = true
                     coroutineScope.launch {
                         try {
@@ -575,12 +579,13 @@ fun LitHubModalBottomSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (currentDismissEnabled) currentOnDismissRequest() },
         modifier = modifier
             .graphicsLayer { translationY = dragOffsetY.value }
             .draggable(
                 state = sheetDraggableState,
                 orientation = Orientation.Vertical,
+                enabled = dismissEnabled,
                 onDragStopped = { velocity -> settleSheet(velocity) },
             ),
         sheetState = sheetState,
@@ -593,7 +598,11 @@ fun LitHubModalBottomSheet(
         scrimColor = scrimColor,
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
-        properties = properties,
+        properties = if (dismissEnabled) {
+            properties
+        } else {
+            ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+        },
     ) {
         SyncOverlayZenStatusBar()
         Column(
@@ -757,6 +766,107 @@ fun LitHubUnsavedChangesDialog(
                 ),
             ) {
                 Text(discardLabel)
+            }
+        },
+    )
+}
+
+/**
+ * Shared destructive confirmation dialog built on [LitHubAlertDialog].
+ * Uses `LitHubTheme.extendedColors.coral` for the confirm button, `"Cancel"` for
+ * the dismiss button, and triggers [LitHubHaptics.segmentTick] on confirmation.
+ */
+@Composable
+fun LitHubDestructiveConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissLabel: String = "Cancel",
+) {
+    val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
+
+    LitHubAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    haptics.segmentTick()
+                    onConfirm()
+                },
+            ) {
+                Text(confirmLabel, color = extended.coral)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissLabel)
+            }
+        },
+    )
+}
+
+/**
+ * Shared confirmation dialog built on [LitHubAlertDialog] with uniform `0.dp` button geometry,
+ * optional destructive error styling ([isDestructive]), and inline loading state ([isLoading]).
+ */
+@Composable
+fun LitHubConfirmationDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissLabel: String = "Cancel",
+    isDestructive: Boolean = false,
+    isLoading: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val confirmContainerColor = if (isDestructive) colorScheme.error else colorScheme.primary
+    val confirmContentColor = if (isDestructive) colorScheme.onError else colorScheme.onPrimary
+
+    LitHubAlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        modifier = modifier,
+        icon = icon,
+        title = { Text(text = title) },
+        text = { Text(text = message) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isLoading,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = confirmContainerColor,
+                    contentColor = confirmContentColor,
+                ),
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = confirmContentColor,
+                    )
+                } else {
+                    Text(text = confirmLabel)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isLoading,
+                shape = LitHubControlShape,
+            ) {
+                Text(text = dismissLabel)
             }
         },
     )

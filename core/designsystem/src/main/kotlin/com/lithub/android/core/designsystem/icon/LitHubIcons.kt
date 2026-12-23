@@ -380,7 +380,6 @@ object LitHubIcons {
                 }
             }.also { _addComment = it }
         }
-
     private var _addReaction: ImageVector? = null
     val AddReaction: ImageVector
         get() {
