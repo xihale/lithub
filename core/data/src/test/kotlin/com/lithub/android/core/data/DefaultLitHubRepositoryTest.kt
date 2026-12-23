@@ -19,6 +19,8 @@ import com.lithub.android.core.network.GitHubEventRepoDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
 import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubLabelDto
+import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
+import com.lithub.android.core.network.GitHubMergePullRequestResponseDto
 import com.lithub.android.core.network.GitHubMilestoneDto
 import com.lithub.android.core.network.GitHubNotificationDto
 import com.lithub.android.core.network.GitHubNotificationSubjectDto
@@ -1078,6 +1080,76 @@ class DefaultLitHubRepositoryTest {
         assertEquals(
             listOf("rerunWorkflowRun", "rerunWorkflowFailedJobs", "cancelWorkflowRun", "dispatchWorkflow"),
             calledActions,
+        )
+    }
+
+    @Test
+    fun `mergePullRequest forwards commit title and message and omits them for blanks or rebase`() = runBlocking {
+        val capturedRequests = mutableListOf<GitHubMergePullRequestRequestDto>()
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "mergePullRequest" -> {
+                    capturedRequests += args?.get(3) as GitHubMergePullRequestRequestDto
+                    GitHubMergePullRequestResponseDto(sha = "abc123", merged = true, message = "Merged")
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        repository.mergePullRequest(
+            repoFullName = "xihale/lithub",
+            prNumber = 42,
+            mergeMethod = "squash",
+            commitTitle = "  feat: add merge fields (#42)  ",
+            commitMessage = "  Extended changelog body  ",
+        ).getOrThrow()
+
+        repository.mergePullRequest(
+            repoFullName = "xihale/lithub",
+            prNumber = 43,
+            mergeMethod = "merge",
+            commitTitle = "   ",
+            commitMessage = "",
+        ).getOrThrow()
+
+        repository.mergePullRequest(
+            repoFullName = "xihale/lithub",
+            prNumber = 44,
+            mergeMethod = "rebase",
+            commitTitle = "Should be omitted",
+            commitMessage = "Should also be omitted",
+        ).getOrThrow()
+
+        assertEquals(3, capturedRequests.size)
+        assertEquals(
+            GitHubMergePullRequestRequestDto(
+                mergeMethod = "squash",
+                commitTitle = "feat: add merge fields (#42)",
+                commitMessage = "Extended changelog body",
+            ),
+            capturedRequests[0],
+        )
+        assertEquals(
+            GitHubMergePullRequestRequestDto(
+                mergeMethod = "merge",
+                commitTitle = null,
+                commitMessage = null,
+            ),
+            capturedRequests[1],
+        )
+        assertEquals(
+            GitHubMergePullRequestRequestDto(
+                mergeMethod = "rebase",
+                commitTitle = null,
+                commitMessage = null,
+            ),
+            capturedRequests[2],
         )
     }
 }

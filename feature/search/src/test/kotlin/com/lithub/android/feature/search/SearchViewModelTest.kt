@@ -887,7 +887,13 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String) {}
     override suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment> = TODO()
     override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> = TODO()
-    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String): Result<Unit> = TODO()
+    override suspend fun mergePullRequest(
+        repoFullName: String,
+        prNumber: Int,
+        mergeMethod: String,
+        commitTitle: String?,
+        commitMessage: String?,
+    ): Result<Unit> = TODO()
     override suspend fun createIssue(owner: String, repo: String, title: String, body: String): Result<CreatedIssue> = TODO()
     override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
     override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()

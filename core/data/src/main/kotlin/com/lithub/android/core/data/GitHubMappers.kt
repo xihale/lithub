@@ -437,6 +437,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         mergedAt = mergedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
         closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
         autoMergeEnabled = autoMerge != null,
+        headRepoFullName = head.repo?.fullName?.trim()?.takeIf { it.isNotBlank() },
+        viewerCanWrite = hasWriteAccess,
     )
 }
 

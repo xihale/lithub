@@ -1518,17 +1518,27 @@ class DefaultLitHubRepository private constructor(
         repoFullName: String,
         prNumber: Int,
         mergeMethod: String,
+        commitTitle: String?,
+        commitMessage: String?,
     ): Result<Unit> = runCatching {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: error("Invalid repository name: $repoFullName")
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to merge pull requests" }
 
+        val isRebase = mergeMethod.equals("rebase", ignoreCase = true)
+        val normalizedCommitTitle = if (isRebase) null else commitTitle?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedCommitMessage = if (isRebase) null else commitMessage?.trim()?.takeIf { it.isNotEmpty() }
+
         val response = apiService.mergePullRequest(
             owner = owner,
             repo = repo,
             pullNumber = prNumber,
-            request = GitHubMergePullRequestRequestDto(mergeMethod = mergeMethod),
+            request = GitHubMergePullRequestRequestDto(
+                mergeMethod = mergeMethod,
+                commitTitle = normalizedCommitTitle,
+                commitMessage = normalizedCommitMessage,
+            ),
         )
         if (!response.merged) {
             error(response.message.ifBlank { "Pull request could not be merged" })

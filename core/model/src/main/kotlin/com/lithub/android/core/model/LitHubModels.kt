@@ -284,6 +284,8 @@ data class PullRequestDetail(
     val mergedAt: String? = null,
     val closedAt: String? = null,
     val autoMergeEnabled: Boolean = false,
+    val headRepoFullName: String? = null,
+    val viewerCanWrite: Boolean = false,
 ) {
     val pullRequestNodeId: String? get() = nodeId.takeIf { it.isNotBlank() }
 }
