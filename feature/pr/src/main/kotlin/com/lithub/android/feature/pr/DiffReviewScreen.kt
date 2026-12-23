@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,9 +132,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -456,19 +462,19 @@ fun DiffReviewScreen(
                                 DiffHunkCard(
                                     fileName = targetFile.path,
                                     hunk = hunk,
-                                    hunkThreads = hunkThreadsMap[idx].orEmpty(),
+                                    hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
                                     sharedHorizontalScroll = sharedHorizontalScroll,
                                     activeComposerLine = uiState.activeComposerLine,
                                     composerStartLine = uiState.composerStartLine,
                                     composerSide = uiState.composerSide,
-                                    composerDraft = uiState.composerDraft,
+                                    composerDraftFlow = viewModel.composerDraft,
                                     isSubmittingInlineComment = uiState.isSubmittingInlineComment,
                                     rangeAnchorLine = uiState.rangeAnchorLine,
                                     rangeAnchorSide = uiState.rangeAnchorSide,
                                     activeReplyThreadId = uiState.activeReplyThreadId,
-                                    replyDraft = uiState.replyDraft,
+                                    replyDraftFlow = viewModel.replyDraft,
                                     isSubmittingReply = uiState.isSubmittingReply,
                                     resolvingThreadIds = uiState.resolvingThreadIds,
                                     baseRawImageUrl = baseRawImageUrl,
@@ -512,7 +518,7 @@ fun DiffReviewScreen(
                                     ReviewThreadCard(
                                         thread = thread,
                                         isReplyOpen = uiState.activeReplyThreadId == thread.threadId,
-                                        replyDraft = uiState.replyDraft,
+                                        replyDraftFlow = viewModel.replyDraft,
                                         isSubmittingReply = uiState.isSubmittingReply,
                                         isResolving = thread.threadId in uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
@@ -614,7 +620,7 @@ fun DiffReviewScreen(
             viewedCount = uiState.viewedCount,
             totalFiles = uiState.totalFiles,
             selectedOption = uiState.selectedReviewOption,
-            summaryDraft = uiState.reviewSummaryDraft,
+            summaryDraftFlow = viewModel.reviewSummaryDraft,
             onSelectOption = viewModel::setReviewOption,
             onSummaryChange = viewModel::updateReviewSummaryDraft,
             onDismiss = viewModel::dismissReviewSheet,
@@ -961,8 +967,8 @@ private fun threadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLin
 private fun partitionThreadsForFile(
     hunks: List<DiffHunk>,
     threads: List<PullRequestReviewThread>,
-): Pair<Map<Int, List<PullRequestReviewThread>>, List<PullRequestReviewThread>> {
-    if (threads.isEmpty()) return emptyMap<Int, List<PullRequestReviewThread>>() to emptyList()
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> {
+    if (threads.isEmpty()) return emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
     val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
     val unmatched = mutableListOf<PullRequestReviewThread>()
     threads.forEach { thread ->
@@ -975,7 +981,7 @@ private fun partitionThreadsForFile(
             unmatched.add(thread)
         }
     }
-    return byHunk to unmatched
+    return byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
 }
 
 private fun isDiffLineHighlighted(
@@ -996,9 +1002,13 @@ private fun isDiffLineHighlighted(
     return false
 }
 
+@Immutable
 private sealed interface HunkSegment {
-    data class CodeRun(val lines: List<DiffLine>, val startIndex: Int) : HunkSegment
-    data class ReviewThreads(val threads: List<PullRequestReviewThread>) : HunkSegment
+    @Immutable
+    data class CodeRun(val lines: ImmutableList<DiffLine>, val startIndex: Int) : HunkSegment
+    @Immutable
+    data class ReviewThreads(val threads: ImmutableList<PullRequestReviewThread>) : HunkSegment
+    @Immutable
     data class Composer(val startLine: Int?, val endLine: Int, val side: String) : HunkSegment
 }
 
@@ -1007,21 +1017,21 @@ private sealed interface HunkSegment {
 private fun DiffHunkCard(
     fileName: String,
     hunk: DiffHunk,
-    hunkThreads: List<PullRequestReviewThread>,
+    hunkThreads: ImmutableList<PullRequestReviewThread>,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
     sharedHorizontalScroll: ScrollState,
     activeComposerLine: Int?,
     composerStartLine: Int?,
     composerSide: String,
-    composerDraft: String,
+    composerDraftFlow: StateFlow<String>,
     isSubmittingInlineComment: Boolean,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     activeReplyThreadId: String?,
-    replyDraft: String,
+    replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
-    resolvingThreadIds: Set<String>,
+    resolvingThreadIds: ImmutableSet<String>,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     onLineClick: (Int, String) -> Unit,
@@ -1098,7 +1108,7 @@ private fun DiffHunkCard(
 
     val selectedDiffLines = remember(hunk.lines, composerRange, composerSide) {
         if (composerRange == null) {
-            emptyList()
+            persistentListOf()
         } else {
             hunk.lines
                 .filter { line ->
@@ -1106,6 +1116,7 @@ private fun DiffHunkCard(
                     number != null && number in composerRange && side.equals(composerSide, ignoreCase = true)
                 }
                 .map { it.content }
+                .toImmutableList()
         }
     }
 
@@ -1152,7 +1163,7 @@ private fun DiffHunkCard(
 
             fun flushRun() {
                 if (currentRun.isNotEmpty()) {
-                    add(HunkSegment.CodeRun(currentRun.toList(), currentRunStart))
+                    add(HunkSegment.CodeRun(currentRun.toImmutableList(), currentRunStart))
                     currentRun.clear()
                 }
             }
@@ -1187,7 +1198,7 @@ private fun DiffHunkCard(
                     flushRun()
                     if (threadsHere.isNotEmpty()) {
                         threadsHere.forEach { placedThreadIds.add(it.threadId) }
-                        add(HunkSegment.ReviewThreads(threadsHere))
+                        add(HunkSegment.ReviewThreads(threadsHere.toImmutableList()))
                     }
                     if (hasComposerHere) {
                         composerPlaced = true
@@ -1235,7 +1246,7 @@ private fun DiffHunkCard(
                             highlightedHunkLines.getOrElse(idx) {
                                 plainLines.getOrElse(idx) { AnnotatedString(segment.lines[offset].content) }
                             }
-                        }
+                        }.toImmutableList()
                     }
                     if (diffMode == DiffViewMode.UNIFIED) {
                         UnifiedCodeRun(
@@ -1272,7 +1283,7 @@ private fun DiffHunkCard(
                             ReviewThreadCard(
                                 thread = thread,
                                 isReplyOpen = activeReplyThreadId == thread.threadId,
-                                replyDraft = replyDraft,
+                                replyDraftFlow = replyDraftFlow,
                                 isSubmittingReply = isSubmittingReply,
                                 isResolving = thread.threadId in resolvingThreadIds,
                                 baseRawImageUrl = baseRawImageUrl,
@@ -1293,7 +1304,7 @@ private fun DiffHunkCard(
                     InlineCommentComposerCard(
                         startLine = segment.startLine,
                         endLine = segment.endLine,
-                        draft = composerDraft,
+                        draftFlow = composerDraftFlow,
                         selectedDiffLines = selectedDiffLines,
                         isSubmitting = isSubmittingInlineComment,
                         onDraftChange = onComposerDraftChange,
@@ -1327,8 +1338,8 @@ private fun DiffHunkCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UnifiedCodeRun(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
+    lines: ImmutableList<DiffLine>,
+    highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
     composerRange: IntRange?,
@@ -1457,8 +1468,8 @@ private data class SplitRow(
 
 @Composable
 private fun SplitCodeRun(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
+    lines: ImmutableList<DiffLine>,
+    highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
     composerRange: IntRange?,
@@ -1659,7 +1670,7 @@ private fun pairLinesForSplitView(
 private fun ReviewThreadCard(
     thread: PullRequestReviewThread,
     isReplyOpen: Boolean,
-    replyDraft: String,
+    replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
     isResolving: Boolean,
     baseRawImageUrl: String?,
@@ -1740,55 +1751,13 @@ private fun ReviewThreadCard(
 
         // Inline reply composer inside thread
         if (isReplyOpen) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LitHubCommentTextArea(
-                    value = replyDraft,
-                    onValueChange = onReplyDraftChange,
-                    placeholder = "Write a reply…",
-                    minLines = 2,
-                    maxLines = 5,
-                    enabled = !isSubmittingReply,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = onDismissReply,
-                        enabled = !isSubmittingReply,
-                    ) {
-                        Text("Cancel")
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Button(
-                        onClick = onSubmitReply,
-                        enabled = replyDraft.isNotBlank() && !isSubmittingReply,
-                        shape = LitHubControlShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                            disabledContentColor = extended.textTertiary,
-                        ),
-                    ) {
-                        if (isSubmittingReply) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Text("Reply")
-                    }
-                }
-            }
+            ReviewThreadReplyComposer(
+                replyDraftFlow = replyDraftFlow,
+                isSubmittingReply = isSubmittingReply,
+                onReplyDraftChange = onReplyDraftChange,
+                onDismissReply = onDismissReply,
+                onSubmitReply = onSubmitReply,
+            )
         }
 
         // Thread action footer (Reply / Resolve)
@@ -1842,6 +1811,68 @@ private fun ReviewThreadCard(
                         extended.textTertiary
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewThreadReplyComposer(
+    replyDraftFlow: StateFlow<String>,
+    isSubmittingReply: Boolean,
+    onReplyDraftChange: (String) -> Unit,
+    onDismissReply: () -> Unit,
+    onSubmitReply: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val replyDraft by replyDraftFlow.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LitHubCommentTextArea(
+            value = replyDraft,
+            onValueChange = onReplyDraftChange,
+            placeholder = "Write a reply…",
+            minLines = 2,
+            maxLines = 5,
+            enabled = !isSubmittingReply,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onDismissReply,
+                enabled = !isSubmittingReply,
+            ) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = onSubmitReply,
+                enabled = replyDraft.isNotBlank() && !isSubmittingReply,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    disabledContentColor = extended.textTertiary,
+                ),
+            ) {
+                if (isSubmittingReply) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("Reply")
             }
         }
     }
@@ -1915,8 +1946,8 @@ private fun ReviewThreadCommentRow(
 private fun InlineCommentComposerCard(
     startLine: Int?,
     endLine: Int,
-    draft: String,
-    selectedDiffLines: List<String>,
+    draftFlow: StateFlow<String>,
+    selectedDiffLines: ImmutableList<String>,
     isSubmitting: Boolean,
     onDraftChange: (String) -> Unit,
     onInsertSuggestion: () -> Unit,
@@ -1925,6 +1956,7 @@ private fun InlineCommentComposerCard(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val draft by draftFlow.collectAsStateWithLifecycle()
     val isMultiLine = startLine != null && startLine != endLine
     val headerTitle = if (startLine != null && startLine != endLine) {
         "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
@@ -2425,13 +2457,14 @@ private fun SubmitReviewBottomSheet(
     viewedCount: Int,
     totalFiles: Int,
     selectedOption: DiffReviewSubmitOption,
-    summaryDraft: String,
+    summaryDraftFlow: StateFlow<String>,
     onSelectOption: (DiffReviewSubmitOption) -> Unit,
     onSummaryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val summaryDraft by summaryDraftFlow.collectAsStateWithLifecycle()
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val submitContainerColor by animateColorAsState(
