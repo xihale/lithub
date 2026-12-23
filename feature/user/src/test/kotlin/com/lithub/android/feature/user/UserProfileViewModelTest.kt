@@ -1,0 +1,341 @@
+package com.lithub.android.feature.user
+
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.OrgTeamSummary
+import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserSummary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.lang.reflect.Proxy
+
+class UserProfileViewModelTest {
+
+    private fun createScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @Test
+    fun loadMoreRepos_failureSetsError_manualRetryRecovers_andSortOrRefreshClearsError() {
+        val repo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "octocat", type = "User"),
+            reposPages = mapOf(
+                1 to Result.success(
+                    PagedResult(
+                        items = listOf(sampleRepo(id = "1", owner = "octocat", name = "alpha")),
+                        page = 1,
+                        hasNextPage = true,
+                    ),
+                ),
+                2 to Result.success(
+                    PagedResult(
+                        items = listOf(sampleRepo(id = "2", owner = "octocat", name = "beta")),
+                        page = 2,
+                        hasNextPage = true,
+                    ),
+                ),
+                3 to Result.success(
+                    PagedResult(
+                        items = listOf(sampleRepo(id = "3", owner = "octocat", name = "gamma")),
+                        page = 3,
+                        hasNextPage = false,
+                    ),
+                ),
+            ),
+        )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("octocat", initialTab = UserProfileTab.REPOSITORIES)
+
+            assertEquals(1, vm.uiState.value.repos.size)
+            assertTrue(vm.uiState.value.hasMoreRepos)
+            assertNull(vm.uiState.value.reposLoadMoreError)
+
+            // Page 2 fails -> records reposLoadMoreError, preserves page 1 items and hasMoreRepos
+            repo.failNextReposPage = true
+            vm.loadMoreRepos()
+
+            val failedState = vm.uiState.value
+            assertFalse(failedState.isLoadingMoreRepos)
+            assertTrue(failedState.hasMoreRepos)
+            assertNotNull(failedState.reposLoadMoreError)
+            assertEquals(failedState.reposLoadMoreError, failedState.snackbarMessage)
+            assertEquals(1, failedState.repos.size)
+
+            // Manual retry succeeds -> clears error and appends page 2
+            vm.loadMoreRepos()
+
+            val recoveredState = vm.uiState.value
+            assertFalse(recoveredState.isLoadingMoreRepos)
+            assertNull(recoveredState.reposLoadMoreError)
+            assertEquals(2, recoveredState.reposPage)
+            assertEquals(listOf("1", "2"), recoveredState.repos.map { it.id })
+
+            // Page 3 fails, then changing sort order clears reposLoadMoreError
+            repo.failNextReposPage = true
+            vm.loadMoreRepos()
+            assertNotNull(vm.uiState.value.reposLoadMoreError)
+
+            vm.selectRepoSort(UserRepoSort.NAME)
+            assertNull(vm.uiState.value.reposLoadMoreError)
+
+            // Page 3 fails again, then pull-to-refresh clears reposLoadMoreError
+            repo.failNextReposPage = true
+            vm.loadMoreRepos()
+            assertNotNull(vm.uiState.value.reposLoadMoreError)
+
+            vm.refresh()
+            assertNull(vm.uiState.value.reposLoadMoreError)
+            assertEquals(1, vm.uiState.value.reposPage)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun loadMoreOrgMembers_failureSetsError_manualRetryRecovers_andRefreshClearsError() {
+        val repo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "acme", type = "Organization"),
+            orgMembersPages = mapOf(
+                1 to Result.success(
+                    PagedResult(
+                        items = listOf(UserSummary(login = "alice", name = "Alice")),
+                        page = 1,
+                        hasNextPage = true,
+                    ),
+                ),
+                2 to Result.success(
+                    PagedResult(
+                        items = listOf(UserSummary(login = "bob", name = "Bob")),
+                        page = 2,
+                        hasNextPage = true,
+                    ),
+                ),
+            ),
+        )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("acme", initialTab = UserProfileTab.MEMBERS)
+
+            assertEquals(listOf("alice"), vm.uiState.value.orgMembers.map { it.login })
+            assertTrue(vm.uiState.value.hasMoreOrgMembers)
+            assertNull(vm.uiState.value.orgMembersLoadMoreError)
+
+            // Page 2 fails -> sets orgMembersLoadMoreError and preserves loaded members
+            repo.failNextOrgMembersPage = true
+            vm.loadMoreOrgMembers()
+
+            val failedState = vm.uiState.value
+            assertFalse(failedState.isLoadingMoreOrgMembers)
+            assertTrue(failedState.hasMoreOrgMembers)
+            assertNotNull(failedState.orgMembersLoadMoreError)
+            assertEquals(failedState.orgMembersLoadMoreError, failedState.snackbarMessage)
+            assertEquals(listOf("alice"), failedState.orgMembers.map { it.login })
+
+            // Manual retry succeeds -> clears error and appends page 2
+            vm.loadMoreOrgMembers()
+
+            val recoveredState = vm.uiState.value
+            assertFalse(recoveredState.isLoadingMoreOrgMembers)
+            assertNull(recoveredState.orgMembersLoadMoreError)
+            assertEquals(2, recoveredState.orgMembersPage)
+            assertEquals(listOf("alice", "bob"), recoveredState.orgMembers.map { it.login })
+
+            // Page 3 fails, then refresh clears orgMembersLoadMoreError
+            repo.failNextOrgMembersPage = true
+            vm.loadMoreOrgMembers()
+            assertNotNull(vm.uiState.value.orgMembersLoadMoreError)
+
+            vm.refresh()
+            assertNull(vm.uiState.value.orgMembersLoadMoreError)
+            assertEquals(1, vm.uiState.value.orgMembersPage)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun toggleFollow_isNoOpForOrganization_andWorksForUser() {
+        val orgRepo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "acme", type = "Organization", followers = 42, isFollowing = false),
+        )
+        val orgScope = createScope()
+        try {
+            val orgVm = UserProfileViewModel(orgRepo, orgScope)
+            orgVm.load("acme", initialTab = UserProfileTab.REPOSITORIES)
+
+            orgVm.toggleFollow()
+
+            val state = orgVm.uiState.value
+            val profile = state.profile!!
+            assertFalse(state.isFollowPending)
+            assertFalse(profile.isFollowing)
+            assertEquals(42, profile.followers)
+            assertTrue(orgRepo.followCalls.isEmpty())
+            assertTrue(orgRepo.unfollowCalls.isEmpty())
+        } finally {
+            orgScope.cancel()
+        }
+
+        val userRepo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "octocat", type = "User", followers = 10, isFollowing = false),
+        )
+        val userScope = createScope()
+        try {
+            val userVm = UserProfileViewModel(userRepo, userScope)
+            userVm.load("octocat", initialTab = UserProfileTab.REPOSITORIES)
+
+            userVm.toggleFollow()
+
+            val state = userVm.uiState.value
+            val profile = state.profile!!
+            assertFalse(state.isFollowPending)
+            assertTrue(profile.isFollowing)
+            assertEquals(11, profile.followers)
+            assertEquals(listOf("octocat"), userRepo.followCalls)
+        } finally {
+            userScope.cancel()
+        }
+    }
+
+    @Test
+    fun fetchOrgTeams_permissionErrorShowsPlainLanguage_andTransientErrorKeepsRetryableState() {
+        val forbiddenRepo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "acme", type = "Organization"),
+            orgTeamsResult = Result.failure(IllegalStateException("HTTP 403 Forbidden")),
+        )
+        val forbiddenScope = createScope()
+        try {
+            val vm = UserProfileViewModel(forbiddenRepo, forbiddenScope)
+            vm.load("acme", initialTab = UserProfileTab.TEAMS)
+
+            val state = vm.uiState.value
+            assertTrue(state.orgTeamsScopeMissing)
+            val message = state.orgTeamsError.orEmpty()
+            assertTrue(message.contains("member", ignoreCase = true))
+            assertTrue(message.contains("sign out", ignoreCase = true))
+            assertTrue(message.contains("sign back in", ignoreCase = true))
+            assertFalse(message.contains("read:org", ignoreCase = true))
+            assertFalse(message.contains("OAuth", ignoreCase = true))
+        } finally {
+            forbiddenScope.cancel()
+        }
+
+        val transientRepo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "acme", type = "Organization"),
+            orgTeamsResult = Result.failure(IOException("Network timeout")),
+        )
+        val transientScope = createScope()
+        try {
+            val vm = UserProfileViewModel(transientRepo, transientScope)
+            vm.load("acme", initialTab = UserProfileTab.TEAMS)
+
+            val state = vm.uiState.value
+            assertFalse(state.orgTeamsScopeMissing)
+            assertNotNull(state.orgTeamsError)
+        } finally {
+            transientScope.cancel()
+        }
+    }
+
+    private fun sampleUserProfile(
+        login: String,
+        type: String,
+        followers: Int = 5,
+        isFollowing: Boolean = false,
+    ): UserProfileDetail = UserProfileDetail(
+        login = login,
+        name = login,
+        avatarUrl = "",
+        type = type,
+        followers = followers,
+        isFollowing = isFollowing,
+    )
+
+    private fun sampleRepo(id: String, owner: String, name: String): RepoSummary = RepoSummary(
+        id = id,
+        owner = owner,
+        name = name,
+        description = "",
+        primaryLanguage = "Kotlin",
+        languageColorHex = 0xFF7F52FF,
+        starsCount = 1,
+        forksCount = 0,
+        openIssuesCount = 0,
+        openPrsCount = 0,
+    )
+
+    private class FakeUserProfileRepository(
+        private val profile: UserProfileDetail,
+        private val reposPages: Map<Int, Result<PagedResult<RepoSummary>>> = emptyMap(),
+        private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
+        private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
+    ) : LitHubRepository by unimplementedRepo {
+
+        var failNextReposPage: Boolean = false
+        var failNextOrgMembersPage: Boolean = false
+        val followCalls = mutableListOf<String>()
+        val unfollowCalls = mutableListOf<String>()
+
+        override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
+
+        override suspend fun getUserProfile(username: String): Result<UserProfileDetail> =
+            Result.success(profile)
+
+        override suspend fun getUserReposPaged(
+            username: String,
+            sort: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<RepoSummary>> {
+            if (failNextReposPage) {
+                failNextReposPage = false
+                return Result.failure(IOException("Failed to load more repos"))
+            }
+            return reposPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+        }
+
+        override suspend fun getOrgMembersPaged(
+            org: String,
+            page: Int,
+        ): Result<PagedResult<UserSummary>> {
+            if (failNextOrgMembersPage) {
+                failNextOrgMembersPage = false
+                return Result.failure(IOException("Failed to load more members"))
+            }
+            return orgMembersPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+        }
+
+        override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> = orgTeamsResult
+
+        override suspend fun followUser(username: String): Result<Unit> {
+            followCalls += username
+            return Result.success(Unit)
+        }
+
+        override suspend fun unfollowUser(username: String): Result<Unit> {
+            unfollowCalls += username
+            return Result.success(Unit)
+        }
+    }
+
+    companion object {
+        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
+            LitHubRepository::class.java.classLoader,
+            arrayOf(LitHubRepository::class.java),
+        ) { _, method, _ ->
+            error("Unexpected call to LitHubRepository.${method.name}")
+        } as LitHubRepository
+    }
+}

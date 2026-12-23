@@ -133,12 +133,14 @@ fun UserProfileScreen(
         uiState.hasMoreRepos,
         uiState.isLoadingRepos,
         uiState.isLoadingMoreRepos,
+        uiState.reposLoadMoreError,
     ) {
         if (
             uiState.selectedTab != UserProfileTab.REPOSITORIES ||
             !uiState.hasMoreRepos ||
             uiState.isLoadingRepos ||
             uiState.isLoadingMoreRepos ||
+            uiState.reposLoadMoreError != null ||
             uiState.repos.isEmpty()
         ) {
             return@LaunchedEffect
@@ -164,12 +166,14 @@ fun UserProfileScreen(
         uiState.hasMoreOrgMembers,
         uiState.isLoadingOrgMembers,
         uiState.isLoadingMoreOrgMembers,
+        uiState.orgMembersLoadMoreError,
     ) {
         if (
             uiState.selectedTab != UserProfileTab.MEMBERS ||
             !uiState.hasMoreOrgMembers ||
             uiState.isLoadingOrgMembers ||
             uiState.isLoadingMoreOrgMembers ||
+            uiState.orgMembersLoadMoreError != null ||
             uiState.orgMembers.isEmpty()
         ) {
             return@LaunchedEffect
@@ -445,6 +449,7 @@ fun UserProfileScreen(
                                 onRepoClick = onRepoClick,
                                 hasMore = uiState.hasMoreRepos,
                                 isLoadingMore = uiState.isLoadingMoreRepos,
+                                loadMoreError = uiState.reposLoadMoreError,
                                 onLoadMore = viewModel::loadMoreRepos,
                             )
 
@@ -474,6 +479,7 @@ fun UserProfileScreen(
                                 errorMessage = uiState.orgMembersError,
                                 hasMore = uiState.hasMoreOrgMembers,
                                 isLoadingMore = uiState.isLoadingMoreOrgMembers,
+                                loadMoreError = uiState.orgMembersLoadMoreError,
                                 onRetry = viewModel::retryOrgMembers,
                                 onLoadMore = viewModel::loadMoreOrgMembers,
                                 onUserClick = onUserClick,
