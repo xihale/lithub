@@ -4,6 +4,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,7 +29,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,21 +61,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -91,9 +102,30 @@ import kotlinx.coroutines.withContext
 
 // --- 6. Actions / Workflow Runs Sheet ---
 
-private const val LOG_VIEWER_INITIAL_MAX_LINES = 1000
-private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[;\\d]*[ -/]*[@-~]")
-private val LOG_TIMESTAMP_REGEX = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)(\\s+|$)")
+private val WORKFLOW_STATUS_FILTER_OPTIONS = listOf(
+    "failure" to "Failure",
+    "success" to "Success",
+    "in_progress" to "In progress",
+    "queued" to "Queued",
+    "cancelled" to "Cancelled",
+    "completed" to "Completed",
+    "skipped" to "Skipped",
+    "timed_out" to "Timed out",
+    "action_required" to "Action required",
+    "neutral" to "Neutral",
+    "waiting" to "Waiting",
+)
+
+private val WORKFLOW_EVENT_FILTER_OPTIONS = listOf(
+    "push" to "Push",
+    "pull_request" to "Pull request",
+    "workflow_dispatch" to "Manual dispatch",
+    "schedule" to "Schedule",
+    "release" to "Release",
+    "workflow_run" to "Workflow run",
+    "merge_group" to "Merge group",
+    "repository_dispatch" to "Repository dispatch",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +137,12 @@ internal fun RepoActionsScreen(
     state: RepoActionsSheetState,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit = {},
+    onWorkflowFilterChange: (Long?) -> Unit = {},
+    onBranchFilterChange: (String?) -> Unit = {},
+    onStatusFilterChange: (String?) -> Unit = {},
+    onEventFilterChange: (String?) -> Unit = {},
+    onActorFilterChange: (String?) -> Unit = {},
+    onClearFilters: () -> Unit = {},
     onOpenRun: (WorkflowRunItem) -> Unit,
     onOpenJobLogs: (WorkflowJobItem) -> Unit,
     onRetryJobs: () -> Unit,
@@ -507,6 +545,10 @@ internal fun RepoActionsScreen(
                                     ) { index, workflow ->
                                         WorkflowDefinitionRow(
                                             workflow = workflow,
+                                            onSelectWorkflow = {
+                                                onWorkflowFilterChange(workflow.id)
+                                                selectedActionsTab = 0
+                                            },
                                             onViewYaml = {
                                                 if (workflow.path.isNotBlank()) {
                                                     onViewWorkflowYaml(workflow.path)
@@ -521,6 +563,19 @@ internal fun RepoActionsScreen(
                             }
                         }
                     } else {
+                        WorkflowRunsFilterBar(
+                            state = state,
+                            defaultBranch = defaultBranch,
+                            activeBranch = activeBranch,
+                            onWorkflowFilterChange = onWorkflowFilterChange,
+                            onBranchFilterChange = onBranchFilterChange,
+                            onStatusFilterChange = onStatusFilterChange,
+                            onEventFilterChange = onEventFilterChange,
+                            onActorFilterChange = onActorFilterChange,
+                            onClearFilters = onClearFilters,
+                        )
+                        LitHubHairlineDivider()
+
                         when {
                             state.isLoading && state.runs.isEmpty() -> LitHubListSkeleton(itemCount = 7)
                             state.errorMessage != null && state.runs.isEmpty() -> Box(
@@ -538,11 +593,36 @@ internal fun RepoActionsScreen(
                                     .fillMaxWidth()
                                     .padding(16.dp),
                             ) {
-                                LitHubEmptyState(
-                                    title = "No workflow runs",
-                                    subtitle = "GitHub Actions workflow runs for this repository will appear here.",
-                                    icon = LitHubIcons.PlayCircle,
-                                )
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    LitHubEmptyState(
+                                        title = if (state.hasActiveFilters) {
+                                            "No matching workflow runs"
+                                        } else {
+                                            "No workflow runs"
+                                        },
+                                        subtitle = if (state.hasActiveFilters) {
+                                            "Try adjusting or clearing the active run filters."
+                                        } else {
+                                            "GitHub Actions workflow runs for this repository will appear here."
+                                        },
+                                        icon = LitHubIcons.PlayCircle,
+                                    )
+                                    if (state.hasActiveFilters) {
+                                        FilledTonalButton(
+                                            onClick = onClearFilters,
+                                            shape = LitHubControlShape,
+                                        ) {
+                                            Text(
+                                                text = "Clear filters",
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             else -> {
                                 val runsListState = rememberLazyListState()
@@ -1013,12 +1093,13 @@ private fun WorkflowArtifactsSection(
 @Composable
 private fun WorkflowDefinitionRow(
     workflow: WorkflowSummary,
+    onSelectWorkflow: () -> Unit,
     onViewYaml: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = workflow.path.isNotBlank(), onClick = onViewYaml)
+            .clickable(onClick = onSelectWorkflow)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1201,6 +1282,454 @@ private fun WorkflowStepRow(
 }
 
 @Composable
+private fun WorkflowRunsFilterBar(
+    state: RepoActionsSheetState,
+    defaultBranch: String,
+    activeBranch: String,
+    onWorkflowFilterChange: (Long?) -> Unit,
+    onBranchFilterChange: (String?) -> Unit,
+    onStatusFilterChange: (String?) -> Unit,
+    onEventFilterChange: (String?) -> Unit,
+    onActorFilterChange: (String?) -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    var showWorkflowMenu by remember { mutableStateOf(false) }
+    var showBranchMenu by remember { mutableStateOf(false) }
+    var showStatusMenu by remember { mutableStateOf(false) }
+    var showEventMenu by remember { mutableStateOf(false) }
+    var showActorDialog by remember { mutableStateOf(false) }
+
+    val selectedWorkflowName = remember(state.workflowIdFilter, state.workflows) {
+        state.workflowIdFilter?.let { id ->
+            state.workflows.firstOrNull { it.id == id }?.name?.ifBlank { "Workflow #$id" }
+                ?: "Workflow #$id"
+        }
+    }
+    val selectedStatusLabel = remember(state.statusFilter) {
+        state.statusFilter?.let { value ->
+            WORKFLOW_STATUS_FILTER_OPTIONS.firstOrNull { it.first == value }?.second ?: value
+        }
+    }
+    val selectedEventLabel = remember(state.eventFilter) {
+        state.eventFilter?.let { value ->
+            WORKFLOW_EVENT_FILTER_OPTIONS.firstOrNull { it.first == value }?.second ?: value
+        }
+    }
+    val branchOptions = remember(defaultBranch, activeBranch, state.dispatchBranches, state.runs) {
+        buildList {
+            if (activeBranch.isNotBlank()) add(activeBranch)
+            if (defaultBranch.isNotBlank()) add(defaultBranch)
+            state.dispatchBranches.forEach { if (it.name.isNotBlank()) add(it.name) }
+            state.runs.forEach { if (it.branch.isNotBlank()) add(it.branch) }
+        }.distinct()
+    }
+    val recentActors = remember(state.runs) {
+        state.runs.mapNotNull { it.actorLogin.trim().takeIf(String::isNotEmpty) }.distinct().take(8)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            LitHubFilterChip(
+                selected = state.workflowIdFilter != null,
+                onClick = { showWorkflowMenu = true },
+                label = {
+                    Text(
+                        text = selectedWorkflowName ?: "Workflow",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+            LitHubDropdownMenu(
+                expanded = showWorkflowMenu,
+                onDismissRequest = { showWorkflowMenu = false },
+            ) {
+                LitHubDropdownMenuItem(
+                    text = "All workflows",
+                    trailingIcon = if (state.workflowIdFilter == null) {
+                        {
+                            Icon(
+                                imageVector = LitHubIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        showWorkflowMenu = false
+                        onWorkflowFilterChange(null)
+                    },
+                )
+                state.workflows.forEach { workflow ->
+                    val selected = state.workflowIdFilter == workflow.id
+                    LitHubDropdownMenuItem(
+                        text = workflow.name.ifBlank { workflow.path.ifBlank { "Workflow #${workflow.id}" } },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            showWorkflowMenu = false
+                            onWorkflowFilterChange(workflow.id)
+                        },
+                    )
+                }
+            }
+        }
+
+        Box {
+            LitHubFilterChip(
+                selected = !state.branchFilter.isNullOrBlank(),
+                onClick = { showBranchMenu = true },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.AccountTree,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = state.branchFilter ?: "Branch",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+            LitHubDropdownMenu(
+                expanded = showBranchMenu,
+                onDismissRequest = { showBranchMenu = false },
+            ) {
+                LitHubDropdownMenuItem(
+                    text = "All branches",
+                    trailingIcon = if (state.branchFilter.isNullOrBlank()) {
+                        {
+                            Icon(
+                                imageVector = LitHubIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        showBranchMenu = false
+                        onBranchFilterChange(null)
+                    },
+                )
+                branchOptions.forEach { branchName ->
+                    val selected = state.branchFilter == branchName
+                    LitHubDropdownMenuItem(
+                        text = branchName,
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            showBranchMenu = false
+                            onBranchFilterChange(branchName)
+                        },
+                    )
+                }
+            }
+        }
+
+        Box {
+            LitHubFilterChip(
+                selected = !state.statusFilter.isNullOrBlank(),
+                onClick = { showStatusMenu = true },
+                label = {
+                    Text(
+                        text = selectedStatusLabel ?: "Status",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+            LitHubDropdownMenu(
+                expanded = showStatusMenu,
+                onDismissRequest = { showStatusMenu = false },
+            ) {
+                LitHubDropdownMenuItem(
+                    text = "All statuses",
+                    trailingIcon = if (state.statusFilter.isNullOrBlank()) {
+                        {
+                            Icon(
+                                imageVector = LitHubIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        showStatusMenu = false
+                        onStatusFilterChange(null)
+                    },
+                )
+                WORKFLOW_STATUS_FILTER_OPTIONS.forEach { (apiValue, label) ->
+                    val selected = state.statusFilter == apiValue
+                    LitHubDropdownMenuItem(
+                        text = label,
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            showStatusMenu = false
+                            onStatusFilterChange(apiValue)
+                        },
+                    )
+                }
+            }
+        }
+
+        Box {
+            LitHubFilterChip(
+                selected = !state.eventFilter.isNullOrBlank(),
+                onClick = { showEventMenu = true },
+                label = {
+                    Text(
+                        text = selectedEventLabel ?: "Event",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+            LitHubDropdownMenu(
+                expanded = showEventMenu,
+                onDismissRequest = { showEventMenu = false },
+            ) {
+                LitHubDropdownMenuItem(
+                    text = "All events",
+                    trailingIcon = if (state.eventFilter.isNullOrBlank()) {
+                        {
+                            Icon(
+                                imageVector = LitHubIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        showEventMenu = false
+                        onEventFilterChange(null)
+                    },
+                )
+                WORKFLOW_EVENT_FILTER_OPTIONS.forEach { (apiValue, label) ->
+                    val selected = state.eventFilter == apiValue
+                    LitHubDropdownMenuItem(
+                        text = label,
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            showEventMenu = false
+                            onEventFilterChange(apiValue)
+                        },
+                    )
+                }
+            }
+        }
+
+        LitHubFilterChip(
+            selected = !state.actorFilter.isNullOrBlank(),
+            onClick = { showActorDialog = true },
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = state.actorFilter?.let { "@$it" } ?: "Actor",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+
+        if (state.hasActiveFilters) {
+            Row(
+                modifier = Modifier
+                    .clip(LitHubControlShape)
+                    .clickable(onClick = onClearFilters)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = "Clear filters",
+                    tint = extended.coral,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = extended.coral,
+                )
+            }
+        }
+    }
+
+    if (showActorDialog) {
+        var draftActor by remember(state.actorFilter) { mutableStateOf(state.actorFilter.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showActorDialog = false },
+            title = {
+                Text(
+                    text = "Filter by actor",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LitHubOutlinedTextField(
+                        value = draftActor,
+                        onValueChange = { draftActor = it },
+                        placeholder = { Text("GitHub username") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                showActorDialog = false
+                                onActorFilterChange(draftActor)
+                            },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (recentActors.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            recentActors.forEach { login ->
+                                LitHubFilterChip(
+                                    selected = draftActor.trim().equals(login, ignoreCase = true),
+                                    onClick = { draftActor = login },
+                                    label = { Text("@$login", maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showActorDialog = false
+                        onActorFilterChange(draftActor)
+                    },
+                ) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!state.actorFilter.isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                showActorDialog = false
+                                onActorFilterChange(null)
+                            },
+                        ) {
+                            Text("Clear")
+                        }
+                    }
+                    TextButton(onClick = { showActorDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
 private fun WorkflowJobLogsViewer(
     logs: String,
     wrapLines: Boolean,
@@ -1208,26 +1737,87 @@ private fun WorkflowJobLogsViewer(
 ) {
     val extended = LitHubTheme.extendedColors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val allLines by produceState(
-        initialValue = emptyList<String>(),
+    val logListState = rememberLazyListState()
+
+    val parsedLog by produceState(
+        initialValue = ParsedJobLog.EMPTY,
         logs,
     ) {
         value = withContext(Dispatchers.Default) {
-            val raw = logs.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-            if (raw.size > 1 && raw.last().isEmpty()) raw.dropLast(1) else raw
+            parseJobLog(logs)
         }
     }
-    var showAllLines by remember(logs) { mutableStateOf(false) }
 
-    val totalLines = allLines.size
-    val hasMoreLines = !showAllLines && totalLines > LOG_VIEWER_INITIAL_MAX_LINES
-    val visibleLines = remember(allLines, showAllLines) {
-        if (showAllLines || totalLines <= LOG_VIEWER_INITIAL_MAX_LINES) {
-            allLines
+    var searchQuery by remember(logs) { mutableStateOf("") }
+    var activeMatchIndex by remember(logs) { mutableIntStateOf(0) }
+    var activeErrorIndex by remember(logs) { mutableIntStateOf(-1) }
+    var showAllLines by remember(logs) { mutableStateOf(false) }
+    var collapsedGroupIds by remember(logs) { mutableStateOf<Set<Int>>(emptySet()) }
+    var targetOriginalLine by remember(logs) { mutableStateOf<Int?>(null) }
+    var scrollRequestId by remember(logs) { mutableIntStateOf(0) }
+
+    val searchMatches by produceState(
+        initialValue = emptyList<Int>(),
+        parsedLog,
+        searchQuery,
+    ) {
+        value = if (searchQuery.isBlank() || parsedLog.lines.isEmpty()) {
+            emptyList()
         } else {
-            allLines.take(LOG_VIEWER_INITIAL_MAX_LINES)
+            withContext(Dispatchers.Default) {
+                findSearchMatchLineIndices(parsedLog, searchQuery)
+            }
         }
     }
+
+    fun jumpToOriginalLine(originalLineIndex: Int) {
+        if (originalLineIndex >= LOG_VIEWER_INITIAL_MAX_LINES && !showAllLines) {
+            showAllLines = true
+        }
+        val expanded = expandGroupsForLine(parsedLog, originalLineIndex, collapsedGroupIds)
+        if (expanded !== collapsedGroupIds) {
+            collapsedGroupIds = expanded
+        }
+        targetOriginalLine = originalLineIndex
+        scrollRequestId += 1
+    }
+
+    LaunchedEffect(searchMatches, searchQuery) {
+        if (searchQuery.isBlank()) {
+            activeMatchIndex = 0
+            if (activeErrorIndex < 0) {
+                targetOriginalLine = null
+            }
+        } else if (searchMatches.isNotEmpty()) {
+            activeMatchIndex = 0
+            activeErrorIndex = -1
+            jumpToOriginalLine(searchMatches[0])
+        } else {
+            activeMatchIndex = 0
+        }
+    }
+
+    val visibleRows by produceState(
+        initialValue = emptyList<VisibleLogRow>(),
+        parsedLog,
+        showAllLines,
+        collapsedGroupIds,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            buildVisibleLogRows(
+                parsedLog = parsedLog,
+                showAllLines = showAllLines,
+                collapsedGroupIds = collapsedGroupIds,
+                initialMaxLines = LOG_VIEWER_INITIAL_MAX_LINES,
+            )
+        }
+    }
+
+    val totalLines = parsedLog.totalLines
+    val hasMoreLines = !showAllLines && totalLines > LOG_VIEWER_INITIAL_MAX_LINES
+    val errorIndices = parsedLog.errorLineIndices
+    val allGroupsCollapsed = parsedLog.groups.isNotEmpty() &&
+        collapsedGroupIds.size >= parsedLog.groups.size
 
     val defaultColor = MaterialTheme.colorScheme.onSurface
     val timestampColor = extended.textTertiary
@@ -1236,11 +1826,17 @@ private fun WorkflowJobLogsViewer(
     val warningColor = extended.amber
     val warningBgColor = extended.amberContainer.copy(alpha = 0.4f)
     val groupColor = MaterialTheme.colorScheme.primary
+    val groupBgColor = extended.subtlePill.copy(alpha = if (extended.isDark) 0.55f else 0.7f)
+    val matchHighlightBg = extended.amberContainer
+    val matchHighlightFg = MaterialTheme.colorScheme.onSurface
+    val activeMatchHighlightBg = MaterialTheme.colorScheme.primary
+    val activeMatchHighlightFg = MaterialTheme.colorScheme.onPrimary
 
-    val plainLines = remember(visibleLines) { visibleLines.map(::AnnotatedString) }
     val styledState by produceState(
-        initialValue = plainLines to emptyList<Color>(),
-        visibleLines,
+        initialValue = StyledLogDisplayData.EMPTY,
+        visibleRows,
+        searchQuery,
+        targetOriginalLine,
         defaultColor,
         timestampColor,
         errorColor,
@@ -1248,15 +1844,27 @@ private fun WorkflowJobLogsViewer(
         warningColor,
         warningBgColor,
         groupColor,
+        groupBgColor,
+        matchHighlightBg,
+        matchHighlightFg,
+        activeMatchHighlightBg,
+        activeMatchHighlightFg,
     ) {
-        value = plainLines to emptyList()
-        if (visibleLines.isEmpty()) return@produceState
+        if (visibleRows.isEmpty()) {
+            value = StyledLogDisplayData.EMPTY
+            return@produceState
+        }
         value = withContext(Dispatchers.Default) {
-            val lines = ArrayList<AnnotatedString>(visibleLines.size)
-            val backgrounds = ArrayList<Color>(visibleLines.size)
-            visibleLines.forEach { rawLine ->
-                val (styled, bg) = styleLogLineWithBackground(
-                    rawLine = rawLine,
+            val trimmedQuery = searchQuery.trim()
+            val lines = ArrayList<AnnotatedString>(visibleRows.size)
+            val backgrounds = ArrayList<Color>(visibleRows.size)
+            val lineNumbers = ArrayList<Int>(visibleRows.size)
+            visibleRows.forEach { row ->
+                val isActiveTarget = targetOriginalLine == row.originalLineIndex
+                val (styled, bg) = styleVisibleLogRow(
+                    row = row,
+                    searchQuery = trimmedQuery,
+                    isActiveTarget = isActiveTarget,
                     defaultColor = defaultColor,
                     timestampColor = timestampColor,
                     errorColor = errorColor,
@@ -1264,55 +1872,268 @@ private fun WorkflowJobLogsViewer(
                     warningColor = warningColor,
                     warningBgColor = warningBgColor,
                     groupColor = groupColor,
+                    groupBgColor = groupBgColor,
+                    matchHighlightBg = matchHighlightBg,
+                    matchHighlightFg = matchHighlightFg,
+                    activeMatchHighlightBg = activeMatchHighlightBg,
+                    activeMatchHighlightFg = activeMatchHighlightFg,
                 )
                 lines.add(styled)
                 backgrounds.add(bg)
+                lineNumbers.add(row.displayLineNumber)
             }
-            lines to backgrounds
+            StyledLogDisplayData(
+                lines = lines,
+                backgrounds = backgrounds,
+                lineNumbers = lineNumbers,
+            )
         }
     }
-    val (styledLogLines, logLineBackgrounds) = styledState
+
+    val targetVisibleIndex = remember(visibleRows, targetOriginalLine) {
+        targetOriginalLine?.let { target ->
+            visibleRows.indexOfFirst { it.originalLineIndex == target }.takeIf { it >= 0 }
+        }
+    }
+    val readyScrollIndex = if (
+        targetVisibleIndex != null &&
+        styledState.lines.size == visibleRows.size &&
+        targetVisibleIndex in styledState.lines.indices
+    ) {
+        targetVisibleIndex
+    } else {
+        null
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(extended.codeWell),
     ) {
-        if (hasMoreLines) {
+        // Search bar row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(LitHubControlShape)
                     .background(extended.codeWell)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .border(0.5.dp, extended.hairline, LitHubControlShape)
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = "Showing first $LOG_VIEWER_INITIAL_MAX_LINES of $totalLines lines",
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    imageVector = LitHubIcons.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(
-                    onClick = { showAllLines = true },
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(
-                        text = "Show all $totalLines lines",
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search logs…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (searchMatches.isNotEmpty()) {
+                                    val next = (activeMatchIndex + 1) % searchMatches.size
+                                    activeMatchIndex = next
+                                    activeErrorIndex = -1
+                                    jumpToOriginalLine(searchMatches[next])
+                                }
+                            },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        text = if (searchMatches.isEmpty()) {
+                            "0 / 0"
+                        } else {
+                            "${activeMatchIndex + 1} / ${searchMatches.size}"
+                        },
+                        style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                        color = if (searchMatches.isEmpty()) {
+                            extended.coral
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Close,
+                            contentDescription = "Clear search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    if (searchMatches.isNotEmpty()) {
+                        val prev = (activeMatchIndex - 1 + searchMatches.size) % searchMatches.size
+                        activeMatchIndex = prev
+                        activeErrorIndex = -1
+                        jumpToOriginalLine(searchMatches[prev])
+                    }
+                },
+                enabled = searchMatches.isNotEmpty(),
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowUp,
+                    contentDescription = "Previous match",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (searchMatches.isNotEmpty()) {
+                        val next = (activeMatchIndex + 1) % searchMatches.size
+                        activeMatchIndex = next
+                        activeErrorIndex = -1
+                        jumpToOriginalLine(searchMatches[next])
+                    }
+                },
+                enabled = searchMatches.isNotEmpty(),
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowDown,
+                    contentDescription = "Next match",
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
 
+        // Toolbar row: Jump to error, group collapse/expand all, and initial cap banner
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubFilterChip(
+                selected = activeErrorIndex >= 0 && errorIndices.isNotEmpty(),
+                enabled = errorIndices.isNotEmpty(),
+                onClick = {
+                    if (errorIndices.isNotEmpty()) {
+                        val next = if (activeErrorIndex < 0) 0 else (activeErrorIndex + 1) % errorIndices.size
+                        activeErrorIndex = next
+                        jumpToOriginalLine(errorIndices[next])
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.ErrorOutline,
+                        contentDescription = null,
+                        tint = if (errorIndices.isNotEmpty()) extended.coral else extended.textTertiary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                },
+                label = {
+                    val labelText = when {
+                        errorIndices.isEmpty() -> "Jump to error"
+                        activeErrorIndex >= 0 -> "Jump to error (${activeErrorIndex + 1}/${errorIndices.size})"
+                        else -> "Jump to error (${errorIndices.size})"
+                    }
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                        maxLines = 1,
+                    )
+                },
+            )
+
+            if (parsedLog.groups.isNotEmpty()) {
+                LitHubFilterChip(
+                    selected = allGroupsCollapsed,
+                    onClick = {
+                        collapsedGroupIds = if (allGroupsCollapsed) {
+                            emptySet()
+                        } else {
+                            parsedLog.groups.keys.toSet()
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = if (allGroupsCollapsed) "Expand groups" else "Collapse groups",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
+
+            if (hasMoreLines) {
+                LitHubFilterChip(
+                    selected = false,
+                    onClick = { showAllLines = true },
+                    label = {
+                        Text(
+                            text = "Show all $totalLines lines",
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
+        }
+        LitHubHairlineDivider()
+
         LitHubFreePanCodeSurface(
-            lines = styledLogLines,
+            lines = styledState.lines,
             wrapLines = wrapLines,
-            lineBackgrounds = logLineBackgrounds,
+            lineNumbers = styledState.lineNumbers,
+            lineBackgrounds = styledState.backgrounds,
+            selectedLineRange = readyScrollIndex?.let { it..it },
+            listState = logListState,
+            scrollToLineIndex = readyScrollIndex,
+            scrollToLineRequestId = scrollRequestId,
+            resetScrollOnLinesChange = false,
+            onRowClick = { visibleIndex ->
+                val groupId = visibleRows.getOrNull(visibleIndex)?.line?.groupStartId ?: return@LitHubFreePanCodeSurface
+                collapsedGroupIds = if (groupId in collapsedGroupIds) {
+                    collapsedGroupIds - groupId
+                } else {
+                    collapsedGroupIds + groupId
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -1321,8 +2142,20 @@ private fun WorkflowJobLogsViewer(
     }
 }
 
-private fun styleLogLineWithBackground(
-    rawLine: String,
+private data class StyledLogDisplayData(
+    val lines: List<AnnotatedString>,
+    val backgrounds: List<Color>,
+    val lineNumbers: List<Int>,
+) {
+    companion object {
+        val EMPTY = StyledLogDisplayData(emptyList(), emptyList(), emptyList())
+    }
+}
+
+private fun styleVisibleLogRow(
+    row: VisibleLogRow,
+    searchQuery: String,
+    isActiveTarget: Boolean,
     defaultColor: Color,
     timestampColor: Color,
     errorColor: Color,
@@ -1330,61 +2163,70 @@ private fun styleLogLineWithBackground(
     warningColor: Color,
     warningBgColor: Color,
     groupColor: Color,
+    groupBgColor: Color,
+    matchHighlightBg: Color,
+    matchHighlightFg: Color,
+    activeMatchHighlightBg: Color,
+    activeMatchHighlightFg: Color,
 ): Pair<AnnotatedString, Color> {
-    val cleanLine = ANSI_ESCAPE_REGEX.replace(rawLine, "").replace("\t", "    ")
-    val tsMatch = LOG_TIMESTAMP_REGEX.find(cleanLine)
-    val content = if (tsMatch != null) {
-        cleanLine.substring(tsMatch.range.last + 1)
-    } else {
-        cleanLine
-    }
-
-    val isError = content.contains("##[error]", ignoreCase = true) ||
-        content.contains("Error:", ignoreCase = true) ||
-        content.contains("FAILED") ||
-        content.contains("FAILURE:", ignoreCase = true)
-    val isWarning = !isError && (
-        content.contains("##[warning]", ignoreCase = true) ||
-            content.contains("Warning:", ignoreCase = true) ||
-            content.contains("WARN:", ignoreCase = true)
-        )
-    val isGroup = !isError && !isWarning && (
-        content.startsWith("##[group]") || content.startsWith("##[endgroup]")
-        )
-
+    val parsed = row.line
+    val groupInfo = row.groupInfo
     val rowBackground = when {
-        isError -> errorBgColor
-        isWarning -> warningBgColor
+        parsed.isError -> errorBgColor
+        parsed.isWarning -> warningBgColor
+        groupInfo != null -> groupBgColor
         else -> Color.Transparent
     }
 
     val styled = buildAnnotatedString {
-        if (tsMatch != null) {
-            val tsEnd = tsMatch.range.last + 1
+        if (parsed.timestampEndIndex > 0) {
             pushStyle(SpanStyle(color = timestampColor))
-            append(cleanLine.substring(0, tsEnd))
+            append(parsed.cleanLine.substring(0, parsed.timestampEndIndex))
             pop()
         }
         when {
-            isError -> {
+            groupInfo != null -> {
+                val chevron = if (row.isGroupCollapsed) "▸ " else "▾ "
+                pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.SemiBold))
+                append(chevron)
+                append(groupInfo.title)
+                pop()
+                if (row.isGroupCollapsed && groupInfo.childLineCount > 0) {
+                    pushStyle(SpanStyle(color = timestampColor))
+                    append("  (${groupInfo.childLineCount} lines)")
+                    pop()
+                }
+            }
+            parsed.isError -> {
                 pushStyle(SpanStyle(color = errorColor))
-                append(content)
+                append(parsed.content)
                 pop()
             }
-            isWarning -> {
+            parsed.isWarning -> {
                 pushStyle(SpanStyle(color = warningColor))
-                append(content)
-                pop()
-            }
-            isGroup -> {
-                pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.Medium))
-                append(content)
+                append(parsed.content)
                 pop()
             }
             else -> {
                 pushStyle(SpanStyle(color = defaultColor))
-                append(content)
+                append(parsed.content)
                 pop()
+            }
+        }
+        val renderedText = toString()
+        if (searchQuery.isNotEmpty()) {
+            val highlightSpan = SpanStyle(
+                background = if (isActiveTarget) activeMatchHighlightBg else matchHighlightBg,
+                color = if (isActiveTarget) activeMatchHighlightFg else matchHighlightFg,
+                fontWeight = FontWeight.SemiBold,
+            )
+            var searchStart = 0
+            while (searchStart < renderedText.length) {
+                val found = renderedText.indexOf(searchQuery, startIndex = searchStart, ignoreCase = true)
+                if (found < 0) break
+                val end = found + searchQuery.length
+                addStyle(highlightSpan, start = found, end = end)
+                searchStart = end
             }
         }
     }

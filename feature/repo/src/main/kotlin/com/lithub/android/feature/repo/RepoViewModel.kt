@@ -114,7 +114,19 @@ data class RepoActionsSheetState(
     val isLoadingArtifacts: Boolean = false,
     val artifactsError: String? = null,
     val downloadingArtifactId: Long? = null,
-)
+    val workflowIdFilter: Long? = null,
+    val branchFilter: String? = null,
+    val statusFilter: String? = null,
+    val eventFilter: String? = null,
+    val actorFilter: String? = null,
+) {
+    val hasActiveFilters: Boolean
+        get() = workflowIdFilter != null ||
+            !branchFilter.isNullOrBlank() ||
+            !statusFilter.isNullOrBlank() ||
+            !eventFilter.isNullOrBlank() ||
+            !actorFilter.isNullOrBlank()
+}
 
 @Immutable
 data class RepoCodeBrowserState(
@@ -2705,10 +2717,19 @@ class RepoViewModel @Inject constructor(
 
     fun openActionsSheet() {
         val current = sheetStates.value.actionsSheet
+        val cachedBranches = sheetStates.value.branchSheet.branches
+        val initialBranches = if (current.dispatchBranches.isNotEmpty()) {
+            current.dispatchBranches
+        } else {
+            cachedBranches
+        }
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.ACTIONS,
-                actionsSheet = current.copy(errorMessage = null),
+                actionsSheet = current.copy(
+                    errorMessage = null,
+                    dispatchBranches = initialBranches,
+                ),
             )
         }
         if ((!current.hasLoaded || current.runs.isEmpty()) && !current.isLoading) {
@@ -2716,6 +2737,9 @@ class RepoViewModel @Inject constructor(
         }
         if (current.workflows.isEmpty() && !current.isLoadingWorkflows) {
             loadRepoWorkflows()
+        }
+        if (initialBranches.isEmpty() && !current.isLoadingDispatchBranches) {
+            loadDispatchBranches()
         }
     }
 
@@ -3007,8 +3031,116 @@ class RepoViewModel @Inject constructor(
         openWorkflowJobLogs(job)
     }
 
+    fun updateActionsWorkflowFilter(workflowId: Long?) {
+        val current = sheetStates.value.actionsSheet
+        if (current.workflowIdFilter == workflowId) return
+        applyActionsFilters(
+            workflowId = workflowId,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsBranchFilter(branch: String?) {
+        val normalized = branch?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.branchFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = normalized,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsStatusFilter(status: String?) {
+        val normalized = status?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.statusFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = normalized,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsEventFilter(event: String?) {
+        val normalized = event?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.eventFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = normalized,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsActorFilter(actor: String?) {
+        val normalized = actor?.trim()?.removePrefix("@")?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.actorFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = normalized,
+        )
+    }
+
+    fun clearActionsFilters() {
+        val current = sheetStates.value.actionsSheet
+        if (!current.hasActiveFilters) return
+        applyActionsFilters(
+            workflowId = null,
+            branch = null,
+            status = null,
+            event = null,
+            actor = null,
+        )
+    }
+
+    private fun applyActionsFilters(
+        workflowId: Long?,
+        branch: String?,
+        status: String?,
+        event: String?,
+        actor: String?,
+    ) {
+        sheetStates.update {
+            it.copy(
+                actionsSheet = it.actionsSheet.copy(
+                    workflowIdFilter = workflowId,
+                    branchFilter = branch,
+                    statusFilter = status,
+                    eventFilter = event,
+                    actorFilter = actor,
+                    runs = persistentListOf(),
+                    page = 1,
+                    hasMore = false,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+        loadWorkflowRuns()
+    }
+
     fun loadWorkflowRuns() {
         val key = repoKey.value ?: return
+        val snapshot = sheetStates.value.actionsSheet
+        val filterWorkflowId = snapshot.workflowIdFilter
+        val filterBranch = snapshot.branchFilter
+        val filterStatus = snapshot.statusFilter
+        val filterEvent = snapshot.eventFilter
+        val filterActor = snapshot.actorFilter
         launchLatest("workflowRuns") {
             sheetStates.update {
                 it.copy(
@@ -3019,9 +3151,27 @@ class RepoViewModel @Inject constructor(
                     ),
                 )
             }
-            repository.getRepoWorkflowRunsPaged(key.owner, key.name, page = 1)
+            repository.getRepoWorkflowRunsPaged(
+                owner = key.owner,
+                repo = key.name,
+                page = 1,
+                workflowId = filterWorkflowId,
+                branch = filterBranch,
+                status = filterStatus,
+                event = filterEvent,
+                actor = filterActor,
+            )
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onSuccess
+                    }
                     sheetStates.update {
                         val deduped = paged.items.distinctBy { run -> run.id }.toImmutableList()
                         val updatedSelectedRun = it.actionsSheet.selectedRun?.let { current ->
@@ -3043,6 +3193,15 @@ class RepoViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key) return@onFailure
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
@@ -3062,13 +3221,36 @@ class RepoViewModel @Inject constructor(
         val current = sheetStates.value.actionsSheet
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val nextPage = current.page + 1
-        viewModelScope.launch {
+        val filterWorkflowId = current.workflowIdFilter
+        val filterBranch = current.branchFilter
+        val filterStatus = current.statusFilter
+        val filterEvent = current.eventFilter
+        val filterActor = current.actorFilter
+        launchLatest("workflowRunsMore") {
             sheetStates.update {
                 it.copy(actionsSheet = it.actionsSheet.copy(isLoadingMore = true))
             }
-            repository.getRepoWorkflowRunsPaged(key.owner, key.name, page = nextPage)
+            repository.getRepoWorkflowRunsPaged(
+                owner = key.owner,
+                repo = key.name,
+                page = nextPage,
+                workflowId = filterWorkflowId,
+                branch = filterBranch,
+                status = filterStatus,
+                event = filterEvent,
+                actor = filterActor,
+            )
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onSuccess
+                    }
                     sheetStates.update { sheet ->
                         val existingIds = sheet.actionsSheet.runs.mapTo(HashSet()) { it.id }
                         val appended = paged.items.filterNot { it.id in existingIds }

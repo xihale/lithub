@@ -3850,14 +3850,41 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         page: Int,
         perPage: Int,
+        workflowId: Long?,
+        branch: String?,
+        status: String?,
+        event: String?,
+        actor: String?,
     ): Result<PagedResult<WorkflowRunItem>> = runCatching {
         val safePage = page.coerceAtLeast(1)
-        val response = apiService.getRepoWorkflowRunsPaged(
-            owner = owner,
-            repo = repo,
-            perPage = perPage,
-            page = safePage,
-        )
+        val cleanActor = actor?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanBranch = branch?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanEvent = event?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStatus = status?.trim()?.takeIf { it.isNotEmpty() }
+        val response = if (workflowId != null) {
+            apiService.getWorkflowRunsByWorkflowPaged(
+                owner = owner,
+                repo = repo,
+                workflowId = workflowId,
+                perPage = perPage,
+                page = safePage,
+                actor = cleanActor,
+                branch = cleanBranch,
+                event = cleanEvent,
+                status = cleanStatus,
+            )
+        } else {
+            apiService.getRepoWorkflowRunsPaged(
+                owner = owner,
+                repo = repo,
+                perPage = perPage,
+                page = safePage,
+                actor = cleanActor,
+                branch = cleanBranch,
+                event = cleanEvent,
+                status = cleanStatus,
+            )
+        }
         val body = response.requireBody()
         val items = body.workflowRuns.map { it.toWorkflowRunItem() }
         val hasNext = GitHubLinkHeaderParser.hasNextPage(
