@@ -102,7 +102,9 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -125,6 +127,7 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import androidx.compose.ui.input.pointer.pointerInput
@@ -252,10 +255,19 @@ fun DiffReviewScreen(
                 )
             }
 
+            val staleDiffState = uiState.loadState as? LoadState.StaleContent
+            if (staleDiffState != null) {
+                LitHubInlineStatusPill(
+                    message = "Showing cached diff · ${staleDiffState.errorMessage}",
+                    onRetry = viewModel::retry,
+                )
+            }
+
             val currentFile = uiState.currentFile
             val contentTargetKey = when {
                 currentFile != null -> "file:${currentFile.path}"
-                uiState.isLoading -> "loading"
+                uiState.loadState is LoadState.Loading -> "loading"
+                uiState.loadState is LoadState.Error -> "error"
                 else -> "empty"
             }
 
@@ -279,6 +291,22 @@ fun DiffReviewScreen(
                                 .fillMaxSize()
                                 .padding(top = 4.dp),
                         )
+                    }
+
+                    targetKey == "error" -> {
+                        val errorMessage = (uiState.loadState as? LoadState.Error)?.message
+                            ?: uiState.errorMessage.orEmpty()
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubErrorState(
+                                title = "Could not load diff",
+                                message = errorMessage,
+                                retryLabel = "Retry",
+                                onRetry = viewModel::retry,
+                            )
+                        }
                     }
 
                     targetKey == "empty" || currentFile == null -> {

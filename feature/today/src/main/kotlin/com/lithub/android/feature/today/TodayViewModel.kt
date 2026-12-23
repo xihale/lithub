@@ -1,5 +1,6 @@
 package com.lithub.android.feature.today
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.FollowingFeedProcessor
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
@@ -25,6 +27,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -111,10 +115,12 @@ data class TodayUiState(
     val isLoadingTracked: Boolean = false,
     val isRefreshingTracked: Boolean = false,
     val trackedErrorMessage: String? = null,
+    val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = LoadState.Loading,
     val quickFeedbackMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val feedLoadState: LoadState<Unit> = LoadState.Loading,
 ) {
     val openPrCount: Int get() = activePullRequests.size
 }
@@ -241,9 +247,25 @@ private data class TodayFeedLocalState(
 )
 
 @HiltViewModel
-class TodayViewModel @Inject constructor(
+class TodayViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope?,
+    private val ioDispatcher: CoroutineDispatcher,
+    computeDispatcher: CoroutineDispatcher,
+    private val initialTrackedDelayMs: Long = 350L,
+    private val initialFollowingDelayMs: Long = 450L,
 ) : ViewModel() {
+
+    @Inject
+    constructor(repository: LitHubRepository) : this(
+        repository = repository,
+        customScope = null,
+        ioDispatcher = Dispatchers.IO,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val feedLocalState = MutableStateFlow(TodayFeedLocalState())
     private val trackedLocalState = MutableStateFlow(TrackedLocalState())
@@ -349,6 +371,35 @@ class TodayViewModel @Inject constructor(
         val isLoading = !hasAnyContent &&
             (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
             local.errorMessage == null
+        val trackedImmutable = trackedItems.toImmutableList()
+        val trackedLoadState: LoadState<ImmutableList<TrackedItemSummary>> = when {
+            trackedLocal.isLoading && trackedImmutable.isEmpty() -> LoadState.Loading
+            trackedImmutable.isEmpty() && trackedLocal.errorMessage != null -> LoadState.Error(trackedLocal.errorMessage)
+            trackedImmutable.isEmpty() -> LoadState.Empty
+            trackedLocal.errorMessage != null -> LoadState.StaleContent(
+                data = trackedImmutable,
+                errorMessage = trackedLocal.errorMessage,
+                isRefreshing = trackedLocal.isRefreshing,
+            )
+            else -> LoadState.Content(
+                data = trackedImmutable,
+                isRefreshing = trackedLocal.isRefreshing,
+            )
+        }
+        val feedLoadState: LoadState<Unit> = when {
+            isLoading -> LoadState.Loading
+            !hasAnyContent && local.errorMessage != null -> LoadState.Error(local.errorMessage)
+            !hasAnyContent -> LoadState.Empty
+            local.errorMessage != null -> LoadState.StaleContent(
+                data = Unit,
+                errorMessage = local.errorMessage,
+                isRefreshing = local.isRefreshing,
+            )
+            else -> LoadState.Content(
+                data = Unit,
+                isRefreshing = local.isRefreshing,
+            )
+        }
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
             visiblePullRequests = visiblePrs.toImmutableList(),
@@ -363,7 +414,7 @@ class TodayViewModel @Inject constructor(
             followingFeedPreferences = feedPrefs,
             trackedFilter = trackedFilter,
             trackedKind = trackedKind,
-            trackedItems = trackedItems.toImmutableList(),
+            trackedItems = trackedImmutable,
             trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
             maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
             isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
@@ -371,22 +422,24 @@ class TodayViewModel @Inject constructor(
             isLoadingTracked = trackedLocal.isLoading,
             isRefreshingTracked = trackedLocal.isRefreshing,
             trackedErrorMessage = trackedLocal.errorMessage,
+            trackedLoadState = trackedLoadState,
             quickFeedbackMessage = local.quickFeedbackMessage,
             isLoading = isLoading,
             isRefreshing = local.isRefreshing,
             errorMessage = local.errorMessage,
+            feedLoadState = feedLoadState,
         )
     }
         .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = TodayUiState(),
         )
 
     init {
-        viewModelScope.launch {
+        scope.launch {
             repository.observeFollowingFeedPreferences().collect { prefs ->
                 followingFeedPrefsState.value = prefs
                 recomputeFollowingFeedEvents(prefs = prefs)
@@ -395,14 +448,14 @@ class TodayViewModel @Inject constructor(
         // Defer network fetch past cold-start first frame so OkHttp/Auth init
         // never competes with first-frame composition or local DB cache emission.
         loadFollowingEventsDeferred()
-        viewModelScope.launch {
+        scope.launch {
             repository.observeTrackedWatchedRepos().collect { watchedRepos ->
                 if (localWatchedReposOverride.value == null) {
                     currentTrackedWatchedRepos = watchedRepos
                 }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             combine(
                 repository.observeTrackedFilter(),
                 repository.observeTrackedKind(),
@@ -416,7 +469,7 @@ class TodayViewModel @Inject constructor(
                     loadTrackedItems(
                         filter = filter,
                         kind = kind,
-                        delayMs = if (isInitial) 350L else 0L,
+                        delayMs = if (isInitial) initialTrackedDelayMs else 0L,
                     )
                 }
         }
@@ -447,7 +500,7 @@ class TodayViewModel @Inject constructor(
             emptyList()
         }
         trackedFetchJob?.cancel()
-        trackedFetchJob = viewModelScope.launch(Dispatchers.IO) {
+        trackedFetchJob = scope.launch(ioDispatcher) {
             val snapshot = repository.getCachedTrackedItemsSnapshot(
                 filter = filter,
                 kind = kind,
@@ -508,6 +561,15 @@ class TodayViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    fun retryTrackedItems() {
+        loadTrackedItems(
+            filter = currentTrackedFilter,
+            kind = currentTrackedKind,
+            delayMs = 0L,
+            forceRefresh = true,
+        )
     }
 
     fun selectTrackedFilter(filter: TrackedFilter) {
@@ -663,8 +725,8 @@ class TodayViewModel @Inject constructor(
     }
 
     private fun loadFollowingEventsDeferred() {
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(450)
+        scope.launch(ioDispatcher) {
+            if (initialFollowingDelayMs > 0L) delay(initialFollowingDelayMs)
             repository.getReceivedEvents()
                 .onSuccess { events ->
                     feedLocalState.update { current ->
@@ -689,7 +751,7 @@ class TodayViewModel @Inject constructor(
 
     fun refresh() {
         if (feedLocalState.value.isRefreshing) return
-        viewModelScope.launch {
+        scope.launch {
             feedLocalState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val refreshResult = repository.refreshAll(force = true)
             loadTrackedItems(
@@ -720,7 +782,6 @@ class TodayViewModel @Inject constructor(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
                             errorMessage = message,
-                            quickFeedbackMessage = message,
                         )
                     }
                 }

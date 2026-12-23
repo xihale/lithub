@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.isHighSignalFocus
@@ -89,6 +90,7 @@ data class InboxUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val loadState: LoadState<Unit> = LoadState.Loading,
     val snackbarMessage: String? = null,
 ) {
     val isEmpty: Boolean
@@ -213,6 +215,22 @@ class InboxViewModel @VisibleForTesting internal constructor(
         val validSelectedIds = selection.selectedIds.filterTo(LinkedHashSet()) { it in visibleIds }
         val allSelectedRead = validSelectedIds.isNotEmpty() && newItems.none { it.id in validSelectedIds }
 
+        val isLoading = status.isRefreshing && visibleAll.isEmpty() && status.errorMessage == null
+        val loadState: LoadState<Unit> = when {
+            isLoading -> LoadState.Loading
+            visibleAll.isEmpty() && status.errorMessage != null -> LoadState.Error(status.errorMessage)
+            visibleAll.isEmpty() -> LoadState.Empty
+            status.errorMessage != null -> LoadState.StaleContent(
+                data = Unit,
+                errorMessage = status.errorMessage,
+                isRefreshing = status.isRefreshing,
+            )
+            else -> LoadState.Content(
+                data = Unit,
+                isRefreshing = status.isRefreshing,
+            )
+        }
+
         InboxUiState(
             selectedFilter = filters.filter,
             selectedRepo = filters.selectedRepo,
@@ -229,9 +247,10 @@ class InboxViewModel @VisibleForTesting internal constructor(
             allSelectedRead = allSelectedRead,
             isSelectionMode = selection.isSelectionMode || validSelectedIds.isNotEmpty(),
             isBatchActionInProgress = selection.isBatchActionInProgress,
-            isLoading = status.isRefreshing && visibleAll.isEmpty() && status.errorMessage == null,
+            isLoading = isLoading,
             isRefreshing = status.isRefreshing,
             errorMessage = status.errorMessage,
+            loadState = loadState,
             snackbarMessage = status.snackbarMessage,
         )
     }
@@ -258,7 +277,6 @@ class InboxViewModel @VisibleForTesting internal constructor(
                         it.copy(
                             isRefreshing = false,
                             errorMessage = message,
-                            snackbarMessage = message,
                         )
                     }
                 }

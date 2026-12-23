@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +21,9 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -80,6 +85,8 @@ data class DiffReviewUiState(
     val reviewSummaryDraft: String = "",
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
+    val errorMessage: String? = null,
+    val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
 ) {
@@ -162,6 +169,7 @@ private data class DiffLocalState(
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
+    val errorMessage: String? = null,
     val loadedFilesKey: DiffKey? = null,
     val loadedFiles: List<DiffFile> = emptyList(),
     val filesPage: Int = 1,
@@ -172,9 +180,21 @@ private data class DiffLocalState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class DiffReviewViewModel @Inject constructor(
+class DiffReviewViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope?,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    @Inject
+    constructor(repository: LitHubRepository) : this(
+        repository = repository,
+        customScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
@@ -281,7 +301,7 @@ class DiffReviewViewModel @Inject constructor(
             local = local,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
     val uiState: StateFlow<DiffReviewUiState> = combine(
@@ -291,6 +311,21 @@ class DiffReviewViewModel @Inject constructor(
         val local = domain.local
         val mergedFiles = domain.mergedFiles
         val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
+        val isLoading = local.isLoading && mergedFiles.isEmpty()
+        val loadState: LoadState<ImmutableList<DiffFile>> = when {
+            isLoading -> LoadState.Loading
+            mergedFiles.isEmpty() && local.errorMessage != null -> LoadState.Error(local.errorMessage)
+            mergedFiles.isEmpty() -> LoadState.Empty
+            local.errorMessage != null -> LoadState.StaleContent(
+                data = mergedFiles,
+                errorMessage = local.errorMessage,
+                isRefreshing = local.isLoading,
+            )
+            else -> LoadState.Content(
+                data = mergedFiles,
+                isRefreshing = local.isLoading,
+            )
+        }
         DiffReviewUiState(
             repoFullName = domain.key?.repoFullName.orEmpty(),
             prNumber = domain.key?.prNumber ?: 0,
@@ -319,14 +354,16 @@ class DiffReviewViewModel @Inject constructor(
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = drafts.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
-            isLoading = local.isLoading && mergedFiles.isEmpty(),
+            isLoading = isLoading,
+            errorMessage = local.errorMessage,
+            loadState = loadState,
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
         )
     }
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = DiffReviewUiState(),
         )
@@ -354,6 +391,7 @@ class DiffReviewViewModel @Inject constructor(
                 it.copy(
                     selectedFileIndex = 0,
                     isLoading = !hasCachedFiles,
+                    errorMessage = null,
                     loadedFilesKey = if (hasCachedFiles) next else null,
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
@@ -385,6 +423,7 @@ class DiffReviewViewModel @Inject constructor(
         localState.update {
             it.copy(
                 isLoading = true,
+                errorMessage = null,
                 filesPage = 1,
                 hasMoreFiles = false,
                 isLoadingMoreFiles = false,
@@ -412,7 +451,7 @@ class DiffReviewViewModel @Inject constructor(
     ) {
         val expectedKey = DiffKey(repoFullName, prNumber, baseSha, headSha)
         filesMetadataJob?.cancel()
-        filesMetadataJob = viewModelScope.launch {
+        filesMetadataJob = scope.launch {
             if (expectedKey.isCommitRange) {
                 repository.getCommitRangeDiffFiles(repoFullName, baseSha!!, headSha!!)
                     .onSuccess { rangeFiles ->
@@ -422,6 +461,7 @@ class DiffReviewViewModel @Inject constructor(
                                 loadedFilesKey = expectedKey,
                                 loadedFiles = rangeFiles,
                                 isLoading = false,
+                                errorMessage = null,
                                 filesPage = 1,
                                 hasMoreFiles = false,
                                 isLoadingMoreFiles = false,
@@ -445,7 +485,7 @@ class DiffReviewViewModel @Inject constructor(
             }
         }
         commitsMetadataJob?.cancel()
-        commitsMetadataJob = viewModelScope.launch {
+        commitsMetadataJob = scope.launch {
             repository.getPullRequestCommits(repoFullName, prNumber)
                 .onSuccess { commits ->
                     if (diffKey.value != expectedKey) return@launch
@@ -459,7 +499,7 @@ class DiffReviewViewModel @Inject constructor(
         val parts = repoFullName.split("/")
         threadsMetadataJob?.cancel()
         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            threadsMetadataJob = viewModelScope.launch {
+            threadsMetadataJob = scope.launch {
                 repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
                     .onSuccess { threads ->
                         if (diffKey.value != expectedKey) return@launch
@@ -510,6 +550,7 @@ class DiffReviewViewModel @Inject constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = paged.items,
                         isLoading = false,
+                        errorMessage = null,
                         filesPage = paged.page,
                         hasMoreFiles = paged.hasNextPage,
                         isLoadingMoreFiles = false,
@@ -517,8 +558,10 @@ class DiffReviewViewModel @Inject constructor(
                 }
                 rememberDiffSnapshot(expectedKey)
             }
-            .onFailure {
+            .onFailure { error ->
+                if (error is CancellationException) throw error
                 if (diffKey.value != expectedKey) return@coroutineScope
+                val formattedError = GitHubErrorFormatter.format(error)
                 val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
                 if (diffKey.value != expectedKey) return@coroutineScope
                 localState.update { state ->
@@ -528,6 +571,7 @@ class DiffReviewViewModel @Inject constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = resolvedFiles,
                         isLoading = false,
+                        errorMessage = formattedError,
                         filesPage = 1,
                         hasMoreFiles = false,
                         isLoadingMoreFiles = false,
