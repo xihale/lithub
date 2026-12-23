@@ -8,6 +8,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
@@ -21,6 +22,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -37,6 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -69,7 +73,6 @@ data class DiffReviewUiState(
     val activeComposerLine: Int? = null,
     val composerStartLine: Int? = null,
     val composerSide: String = "RIGHT",
-    val composerDraft: String = "",
     val isSubmittingInlineComment: Boolean = false,
     val isSelectingRange: Boolean = false,
     val rangeAnchorLine: Int? = null,
@@ -77,17 +80,17 @@ data class DiffReviewUiState(
     val threadsByFile: ImmutableMap<String, ImmutableList<PullRequestReviewThread>> = persistentMapOf(),
     val resolvingThreadIds: ImmutableSet<String> = persistentSetOf(),
     val activeReplyThreadId: String? = null,
-    val replyDraft: String = "",
     val isSubmittingReply: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
-    val reviewSummaryDraft: String = "",
     val pendingReview: PendingPullRequestReview? = null,
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
     val snackbarMessage: String? = null,
+    val errorMessage: String? = null,
     val isLoading: Boolean = true,
+    val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
 ) {
@@ -138,12 +141,6 @@ private data class DiffKey(
         get() = !baseSha.isNullOrBlank() && !headSha.isNullOrBlank()
 }
 
-private data class DiffDraftState(
-    val composerDraft: String = "",
-    val replyDraft: String = "",
-    val reviewSummaryDraft: String = "",
-)
-
 private data class DiffSnapshot(
     val files: List<DiffFile> = emptyList(),
     val threads: List<PullRequestReviewThread> = emptyList(),
@@ -185,6 +182,7 @@ private data class DiffLocalState(
     val headCommitSha: String? = null,
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
+    val errorMessage: String? = null,
     val isLoading: Boolean = true,
     val loadedFilesKey: DiffKey? = null,
     val loadedFiles: List<DiffFile> = emptyList(),
@@ -199,7 +197,7 @@ private data class DiffLocalState(
 class DiffReviewViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val customScope: CoroutineScope?,
-    computeDispatcher: CoroutineDispatcher,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     @Inject
@@ -214,7 +212,12 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
-    private val draftState = MutableStateFlow(DiffDraftState())
+    private val _composerDraft = MutableStateFlow("")
+    val composerDraft: StateFlow<String> = _composerDraft.asStateFlow()
+    private val _replyDraft = MutableStateFlow("")
+    val replyDraft: StateFlow<String> = _replyDraft.asStateFlow()
+    private val _reviewSummaryDraft = MutableStateFlow("")
+    val reviewSummaryDraft: StateFlow<String> = _reviewSummaryDraft.asStateFlow()
     private var filesMetadataJob: Job? = null
     private var commitsMetadataJob: Job? = null
     private var threadsMetadataJob: Job? = null
@@ -322,49 +325,61 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
-    val uiState: StateFlow<DiffReviewUiState> = combine(
-        mergedDomainState,
-        draftState,
-    ) { domain, drafts ->
-        val local = domain.local
-        val mergedFiles = domain.mergedFiles
-        val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
-        DiffReviewUiState(
-            repoFullName = domain.key?.repoFullName.orEmpty(),
-            prNumber = domain.key?.prNumber ?: 0,
-            baseSha = domain.key?.baseSha,
-            headSha = domain.key?.headSha,
-            isRangeFallback = local.isRangeFallback,
-            files = mergedFiles,
-            selectedFileIndex = clampedIndex,
-            diffMode = local.diffMode,
-            wrapLines = local.wrapLines,
-            activeComposerLine = local.activeComposerLine,
-            composerStartLine = local.composerStartLine,
-            composerSide = local.composerSide,
-            composerDraft = drafts.composerDraft,
-            isSubmittingInlineComment = local.isSubmittingInlineComment,
-            isSelectingRange = local.isSelectingRange,
-            rangeAnchorLine = local.rangeAnchorLine,
-            rangeAnchorSide = local.rangeAnchorSide,
-            threadsByFile = domain.threadsByFile,
-            resolvingThreadIds = local.resolvingThreadIds.toImmutableSet(),
-            activeReplyThreadId = local.activeReplyThreadId,
-            replyDraft = drafts.replyDraft,
-            isSubmittingReply = local.isSubmittingReply,
-            isFileTreeSheetOpen = local.isFileTreeSheetOpen,
-            isReviewSheetOpen = local.isReviewSheetOpen,
-            selectedReviewOption = local.selectedReviewOption,
-            reviewSummaryDraft = drafts.reviewSummaryDraft,
-            pendingReview = local.pendingReview,
-            isSubmittingReview = local.isSubmittingReview,
-            isDiscardingReview = local.isDiscardingReview,
-            snackbarMessage = local.snackbarMessage,
-            isLoading = local.isLoading && mergedFiles.isEmpty(),
-            hasMoreFiles = local.hasMoreFiles,
-            isLoadingMoreFiles = local.isLoadingMoreFiles,
-        )
-    }
+    val uiState: StateFlow<DiffReviewUiState> = mergedDomainState
+        .map { domain ->
+            val local = domain.local
+            val mergedFiles = domain.mergedFiles
+            val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
+            val isLoading = local.isLoading && mergedFiles.isEmpty()
+            val loadState: LoadState<ImmutableList<DiffFile>> = when {
+                isLoading -> LoadState.Loading
+                mergedFiles.isEmpty() && local.errorMessage != null -> LoadState.Error(local.errorMessage)
+                mergedFiles.isEmpty() -> LoadState.Empty
+                local.errorMessage != null -> LoadState.StaleContent(
+                    data = mergedFiles,
+                    errorMessage = local.errorMessage,
+                    isRefreshing = local.isLoading,
+                )
+                else -> LoadState.Content(
+                    data = mergedFiles,
+                    isRefreshing = local.isLoading,
+                )
+            }
+            DiffReviewUiState(
+                repoFullName = domain.key?.repoFullName.orEmpty(),
+                prNumber = domain.key?.prNumber ?: 0,
+                baseSha = domain.key?.baseSha,
+                headSha = domain.key?.headSha,
+                isRangeFallback = local.isRangeFallback,
+                files = mergedFiles,
+                selectedFileIndex = clampedIndex,
+                diffMode = local.diffMode,
+                wrapLines = local.wrapLines,
+                activeComposerLine = local.activeComposerLine,
+                composerStartLine = local.composerStartLine,
+                composerSide = local.composerSide,
+                isSubmittingInlineComment = local.isSubmittingInlineComment,
+                isSelectingRange = local.isSelectingRange,
+                rangeAnchorLine = local.rangeAnchorLine,
+                rangeAnchorSide = local.rangeAnchorSide,
+                threadsByFile = domain.threadsByFile,
+                resolvingThreadIds = local.resolvingThreadIds.toImmutableSet(),
+                activeReplyThreadId = local.activeReplyThreadId,
+                isSubmittingReply = local.isSubmittingReply,
+                isFileTreeSheetOpen = local.isFileTreeSheetOpen,
+                isReviewSheetOpen = local.isReviewSheetOpen,
+                selectedReviewOption = local.selectedReviewOption,
+                pendingReview = local.pendingReview,
+                isSubmittingReview = local.isSubmittingReview,
+                isDiscardingReview = local.isDiscardingReview,
+                snackbarMessage = local.snackbarMessage,
+                errorMessage = local.errorMessage,
+                isLoading = isLoading,
+                loadState = loadState,
+                hasMoreFiles = local.hasMoreFiles,
+                isLoadingMoreFiles = local.isLoadingMoreFiles,
+            )
+        }
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
@@ -392,11 +407,14 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             val seededThreads = snapshot?.threads.orEmpty()
             val hasCachedFiles = seededFiles.isNotEmpty()
             diffKey.value = next
-            draftState.value = DiffDraftState()
+            _composerDraft.value = ""
+            _replyDraft.value = ""
+            _reviewSummaryDraft.value = ""
             localState.update {
                 it.copy(
                     selectedFileIndex = 0,
                     isLoading = !hasCachedFiles,
+                    errorMessage = null,
                     loadedFilesKey = if (hasCachedFiles) next else null,
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
@@ -440,6 +458,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         localState.update {
             it.copy(
                 isLoading = true,
+                errorMessage = null,
                 filesPage = 1,
                 hasMoreFiles = false,
                 isLoadingMoreFiles = false,
@@ -478,6 +497,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                                 loadedFilesKey = expectedKey,
                                 loadedFiles = rangeFiles,
                                 isLoading = false,
+                                errorMessage = null,
                                 filesPage = 1,
                                 hasMoreFiles = false,
                                 isLoadingMoreFiles = false,
@@ -530,8 +550,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
                     .onSuccess { pending ->
                         if (diffKey.value != expectedKey) return@launch
-                        if (pending != null && pending.body.isNotBlank() && draftState.value.reviewSummaryDraft.isBlank()) {
-                            draftState.update { it.copy(reviewSummaryDraft = pending.body) }
+                        if (pending != null && pending.body.isNotBlank() && _reviewSummaryDraft.value.isBlank()) {
+                            _reviewSummaryDraft.value = pending.body
                         }
                         localState.update { state ->
                             state.copy(pendingReview = pending)
@@ -565,6 +585,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                             loadedFilesKey = expectedKey,
                             loadedFiles = cachedFiles,
                             isLoading = false,
+                            errorMessage = null,
                         )
                     }
                 }
@@ -580,6 +601,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = paged.items,
                         isLoading = false,
+                        errorMessage = null,
                         filesPage = paged.page,
                         hasMoreFiles = paged.hasNextPage,
                         isLoadingMoreFiles = false,
@@ -587,8 +609,10 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 }
                 rememberDiffSnapshot(expectedKey)
             }
-            .onFailure {
+            .onFailure { error ->
+                if (error is CancellationException) throw error
                 if (diffKey.value != expectedKey) return@coroutineScope
+                val formattedError = GitHubErrorFormatter.format(error)
                 val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
                 if (diffKey.value != expectedKey) return@coroutineScope
                 localState.update { state ->
@@ -598,6 +622,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = resolvedFiles,
                         isLoading = false,
+                        errorMessage = formattedError,
                         filesPage = 1,
                         hasMoreFiles = false,
                         isLoadingMoreFiles = false,
@@ -608,7 +633,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun selectFile(index: Int) {
-        draftState.update { it.copy(composerDraft = "", replyDraft = "") }
+        _composerDraft.value = ""
+        _replyDraft.value = ""
         localState.update {
             it.copy(
                 selectedFileIndex = index,
@@ -659,7 +685,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         current.selectedFileIndex
                     }
                     if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
-                        draftState.update { it.copy(composerDraft = "") }
+                        _composerDraft.value = ""
                     }
                     current.copy(
                         selectedFileIndex = nextSelectedIndex,
@@ -805,7 +831,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     )
                 }
             } else {
-                draftState.update { it.copy(composerDraft = "") }
+                _composerDraft.value = ""
                 state.copy(
                     activeComposerLine = lineNumber,
                     composerStartLine = null,
@@ -817,8 +843,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
-        val draft = if (replyTo != null) "@$replyTo " else ""
-        draftState.update { it.copy(composerDraft = draft) }
+        _composerDraft.value = if (replyTo != null) "@$replyTo " else ""
         localState.update { state ->
             state.copy(
                 activeComposerLine = lineNumber,
@@ -832,7 +857,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun dismissLineComposer() {
-        draftState.update { it.copy(composerDraft = "") }
+        _composerDraft.value = ""
         localState.update {
             it.copy(
                 activeComposerLine = null,
@@ -842,19 +867,17 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateComposerDraft(text: String) {
-        draftState.update { it.copy(composerDraft = text) }
+        _composerDraft.value = text
     }
 
     fun insertSuggestion(selectedLines: List<String>) {
         val block = buildSuggestionMarkdownBlock(selectedLines)
-        draftState.update { state ->
-            val current = state.composerDraft
-            val next = when {
+        _composerDraft.update { current ->
+            when {
                 current.isBlank() -> block
                 current.endsWith("\n") -> "$current$block"
                 else -> "$current\n$block"
             }
-            state.copy(composerDraft = next)
         }
     }
 
@@ -865,7 +888,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             }
             return
         }
-        draftState.update { it.copy(replyDraft = "") }
+        _replyDraft.value = ""
         localState.update {
             it.copy(
                 activeReplyThreadId = threadId,
@@ -876,7 +899,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun dismissThreadReply() {
-        draftState.update { it.copy(replyDraft = "") }
+        _replyDraft.value = ""
         localState.update {
             it.copy(
                 activeReplyThreadId = null,
@@ -885,11 +908,11 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun updateReplyDraft(text: String) {
-        draftState.update { it.copy(replyDraft = text) }
+        _replyDraft.value = text
     }
 
     fun submitThreadReply(threadId: String) {
-        val body = draftState.value.replyDraft.trim()
+        val body = _replyDraft.value.trim()
         if (body.isEmpty() || localState.value.isSubmittingReply) return
 
         scope.launch {
@@ -916,7 +939,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                             thread
                         }
                     }
-                    draftState.update { it.copy(replyDraft = "") }
+                    _replyDraft.value = ""
                     state.copy(
                         reviewThreads = updatedThreads,
                         activeReplyThreadId = null,
@@ -941,7 +964,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         val endLineRaw = localState.value.activeComposerLine ?: return
         val startLineRaw = localState.value.composerStartLine
         val side = localState.value.composerSide
-        val body = draftState.value.composerDraft.trim()
+        val body = _composerDraft.value.trim()
         if (body.isEmpty() || localState.value.isSubmittingInlineComment) return
 
         val effectiveStartLine = if (startLineRaw != null && startLineRaw != endLineRaw) {
@@ -994,7 +1017,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 activePending = startedReview
                 localState.update { it.copy(pendingReview = startedReview) }
             }
-
             repository.createPullRequestReviewThread(
                 owner = owner,
                 repo = repo,
@@ -1026,7 +1048,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     } else {
                         state.pendingReview
                     }
-                    draftState.update { it.copy(composerDraft = "") }
+                    _composerDraft.value = ""
                     state.copy(
                         isSubmittingInlineComment = false,
                         reviewThreads = filtered + normalizedThread,
@@ -1124,15 +1146,6 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun toggleResolveComment(commentId: String) {
-        val targetThread = uiState.value.threadsByFile.values
-            .asSequence()
-            .flatten()
-            .firstOrNull { thread -> thread.comments.any { it.id == commentId } }
-            ?: return
-        toggleResolveThread(targetThread.threadId)
-    }
-
     fun openFileTreeSheet() {
         localState.update { it.copy(isFileTreeSheetOpen = true) }
     }
@@ -1142,28 +1155,30 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
     }
 
     fun openReviewSheet() {
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(isReviewSheetOpen = true) }
     }
 
     fun dismissReviewSheet() {
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(isReviewSheetOpen = false) }
     }
 
     fun setReviewOption(option: DiffReviewSubmitOption) {
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
         localState.update { it.copy(selectedReviewOption = option) }
     }
 
     fun updateReviewSummaryDraft(text: String) {
-        draftState.update { it.copy(reviewSummaryDraft = text) }
+        if (localState.value.isSubmittingReview || localState.value.isDiscardingReview) return
+        _reviewSummaryDraft.value = text
     }
 
     fun submitReview() {
         val key = diffKey.value ?: return
         val currentLocal = localState.value
-        if (currentLocal.isSubmittingReview || currentLocal.isDiscardingReview) return
-
         val option = currentLocal.selectedReviewOption
-        val summary = draftState.value.reviewSummaryDraft.trim()
+        val summary = _reviewSummaryDraft.value.trim()
         val activePending = currentLocal.pendingReview
         val effectivePendingCount = if (activePending != null) {
             maxOf(
@@ -1184,13 +1199,23 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             return
         }
 
+        var acquired = false
+        localState.update { current ->
+            if (current.isSubmittingReview || current.isDiscardingReview) {
+                current
+            } else {
+                acquired = true
+                current.copy(isSubmittingReview = true)
+            }
+        }
+        if (!acquired) return
+
         val event = when (option) {
             DiffReviewSubmitOption.APPROVE -> "APPROVE"
             DiffReviewSubmitOption.COMMENT -> "COMMENT"
             DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
         }
 
-        localState.update { it.copy(isSubmittingReview = true) }
         scope.launch {
             val result = if (activePending != null) {
                 repository.submitPendingPullRequestReview(
@@ -1209,7 +1234,8 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 )
             }
             result.onSuccess {
-                draftState.update { it.copy(reviewSummaryDraft = "") }
+                if (diffKey.value != key) return@onSuccess
+                _reviewSummaryDraft.value = ""
                 localState.update { state ->
                     val settledThreads = state.reviewThreads.map { thread ->
                         if (thread.isPending) {
@@ -1232,6 +1258,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 rememberDiffSnapshot(key)
                 refreshReviewThreads(key)
             }.onFailure { error ->
+                if (diffKey.value != key) return@onFailure
                 if (activePending != null) {
                     val parts = key.repoFullName.split("/")
                     if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
@@ -1330,5 +1357,17 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
 
     fun clearSnackbar() {
         localState.update { it.copy(snackbarMessage = null) }
+    }
+
+    companion object {
+        internal fun createForTest(
+            repository: LitHubRepository,
+            scope: CoroutineScope,
+            computeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        ): DiffReviewViewModel = DiffReviewViewModel(
+            repository = repository,
+            customScope = scope,
+            computeDispatcher = computeDispatcher,
+        )
     }
 }

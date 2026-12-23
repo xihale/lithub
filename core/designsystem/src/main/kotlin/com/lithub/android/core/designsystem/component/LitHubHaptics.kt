@@ -7,14 +7,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
+import com.lithub.android.core.designsystem.theme.LocalHapticFeedbackEnabled
 
 /**
  * Semantic haptic feedback wrapper leveraging modern Android 11–14+
  * [HapticFeedbackConstants] (`CONFIRM`, `REJECT`, `TOGGLE_ON`, `TOGGLE_OFF`,
  * `SEGMENT_TICK`, `GESTURE_THRESHOLD_ACTIVATE`) with graceful fallbacks on older APIs.
+ *
+ * Respects [LocalHapticFeedbackEnabled] and becomes a no-op when haptic feedback is disabled.
  */
 @Immutable
-class LitHubHaptics(private val view: View) {
+class LitHubHaptics internal constructor(
+    private val enabled: Boolean,
+    private val performHaptic: (Int) -> Unit,
+) {
+    constructor(
+        view: View,
+        enabled: Boolean = true,
+    ) : this(
+        enabled = enabled,
+        performHaptic = { constant -> view.performHapticFeedback(constant) },
+    )
+
+    private fun perform(constant: Int) {
+        if (!enabled) return
+        performHaptic(constant)
+    }
 
     fun confirm() {
         val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -22,7 +40,7 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.VIRTUAL_KEY
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 
     fun reject() {
@@ -31,7 +49,7 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.LONG_PRESS
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 
     fun toggleOn() {
@@ -40,7 +58,7 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 
     fun toggleOff() {
@@ -49,7 +67,7 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 
     fun segmentTick() {
@@ -58,7 +76,7 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 
     fun gestureActivate() {
@@ -67,12 +85,13 @@ class LitHubHaptics(private val view: View) {
         } else {
             HapticFeedbackConstants.VIRTUAL_KEY
         }
-        view.performHapticFeedback(constant)
+        perform(constant)
     }
 }
 
 @Composable
 fun rememberLitHubHaptics(): LitHubHaptics {
     val view = LocalView.current
-    return remember(view) { LitHubHaptics(view) }
+    val enabled = LocalHapticFeedbackEnabled.current
+    return remember(view, enabled) { LitHubHaptics(view, enabled) }
 }

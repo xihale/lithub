@@ -27,7 +27,6 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -75,6 +74,14 @@ data class TrackedItemsCacheSnapshot(
     val isFresh: Boolean,
 )
 
+data class NotificationBatchResult(
+    val succeededIds: List<String> = emptyList(),
+    val failedCount: Int = 0,
+    val lastError: Throwable? = null,
+) {
+    val succeededCount: Int get() = succeededIds.size
+}
+
 interface LitHubRepository {
     fun observePinnedRepos(): Flow<List<RepoSummary>>
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
@@ -82,6 +89,8 @@ interface LitHubRepository {
     suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
     fun observeTrackedFilter(): Flow<TrackedFilter> = flowOf(TrackedFilter.ASSIGNED)
     suspend fun setTrackedFilter(filter: TrackedFilter) {}
+    fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = flowOf(false)
+    suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
     fun observeTrackedKind(): Flow<TrackedItemKind> = flowOf(TrackedItemKind.ALL)
     suspend fun setTrackedKind(kind: TrackedItemKind) {}
     fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
@@ -123,7 +132,6 @@ interface LitHubRepository {
     fun observeNotifications(): Flow<List<NotificationItem>>
     fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>>
     fun observeActivityEvents(): Flow<List<ActivityEvent>>
-    fun observeRecentActivity(): Flow<List<ActivityEvent>> = observeActivityEvents()
     fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = flowOf(emptyList())
     fun observeFollowingFeedPreferences(): Flow<com.lithub.android.core.model.FollowingFeedPreferences> =
         flowOf(com.lithub.android.core.model.FollowingFeedPreferences())
@@ -136,7 +144,6 @@ interface LitHubRepository {
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
     suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile>
-    fun observeThemeMode(): Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
     fun observeCodeTheme(): Flow<CodeTheme>
     suspend fun setCodeTheme(theme: CodeTheme)
@@ -165,8 +172,15 @@ interface LitHubRepository {
     ): Result<UserStarList> = Result.failure(UnsupportedOperationException("Creating star lists not supported"))
     suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
     suspend fun toggleNotificationSaved(notificationId: String)
+    suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
+        notificationIds.distinct().forEach { toggleNotificationSaved(it) }
+    }
     suspend fun markNotificationReadResult(notificationId: String): Result<Unit>
+    suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(notificationIds) { markNotificationReadResult(it) }
     suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = Result.success(Unit)
+    suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(notificationIds) { markNotificationUnreadResult(it) }
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
     suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment>
@@ -180,6 +194,8 @@ interface LitHubRepository {
         repoFullName: String,
         prNumber: Int,
         mergeMethod: String = "squash",
+        commitTitle: String? = null,
+        commitMessage: String? = null,
     ): Result<Unit>
     suspend fun createIssue(
         owner: String,
@@ -201,7 +217,6 @@ interface LitHubRepository {
     ): Result<CodeFile>
     suspend fun refreshAll(): Result<Unit>
     suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAll()
-    suspend fun syncWithGitHub(): Result<Unit>
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
     suspend fun clearLocalData()
     fun trimMemory(level: Int) {}
@@ -259,11 +274,6 @@ interface LitHubRepository {
         state: String = "open",
         includePullRequests: Boolean = false,
     ): Result<List<IssueSummary>>
-    suspend fun getRepoPullRequests(
-        owner: String,
-        repo: String,
-        state: String = "open",
-    ): Result<List<PullRequestDetail>>
 
     // --- Issues & PR Write Actions ---
     suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail>
@@ -279,7 +289,10 @@ interface LitHubRepository {
         milestone: Int? = null,
     ): Result<IssueDetail>
     suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment>
+    suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>>
     suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit>
+    suspend fun deleteIssueReaction(owner: String, repo: String, number: Int, reactionId: Long): Result<Unit>
+    suspend fun toggleIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Boolean>
     suspend fun updatePullRequest(
         repoFullName: String,
         prNumber: Int,
@@ -288,16 +301,9 @@ interface LitHubRepository {
         state: String? = null,
     ): Result<PullRequestDetail>
     suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>>
-    suspend fun createPullRequestInlineComment(
-        repoFullName: String,
-        prNumber: Int,
-        body: String,
-        commitId: String,
-        path: String,
-        line: Int,
-        side: String = "RIGHT",
-    ): Result<InlineReviewComment>
     suspend fun muteNotificationThread(threadId: String): Result<Unit>
+    suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { muteNotificationThread(it) }
 
     // --- Triage Metadata & PR Draft / Review Threads ---
     suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>>
@@ -341,12 +347,6 @@ interface LitHubRepository {
         repo: String,
         commentId: Long,
     ): Result<List<CommentReaction>>
-    suspend fun addIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        content: String,
-    ): Result<CommentReaction>
     suspend fun deleteIssueCommentReaction(
         owner: String,
         repo: String,
@@ -493,6 +493,11 @@ interface LitHubRepository {
         repo: String,
         page: Int = 1,
         perPage: Int = 25,
+        workflowId: Long? = null,
+        branch: String? = null,
+        status: String? = null,
+        event: String? = null,
+        actor: String? = null,
     ): Result<PagedResult<WorkflowRunItem>> =
         Result.failure(UnsupportedOperationException("Paged repo workflow runs not supported"))
 
@@ -551,11 +556,26 @@ interface LitHubRepository {
     suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> =
         markNotificationDoneResult(threadId)
 
+    suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { markNotificationDoneRemote(it) }
+
+    suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Unmark notification done not supported"))
+
     suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unsubscribe notification thread not supported"))
 
+    suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { unsubscribeNotificationThread(it) }
+
     suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
         Result.failure(UnsupportedOperationException("Background notification sync not supported"))
+
+    suspend fun loadMoreNotifications(
+        page: Int,
+        perPage: Int = 50,
+    ): Result<PagedResult<NotificationItem>> =
+        Result.success(PagedResult(items = emptyList(), page = page.coerceAtLeast(1), hasNextPage = false))
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
 
@@ -566,6 +586,22 @@ interface LitHubRepository {
         page: Int = 1,
     ): Result<List<PrTimelineEvent>> =
         Result.failure(UnsupportedOperationException("Issue timeline not supported"))
+
+    suspend fun getIssueTimelinePaged(
+        owner: String,
+        repo: String,
+        number: Int,
+        page: Int = 1,
+    ): Result<PagedResult<PrTimelineEvent>> =
+        getIssueTimeline(owner = owner, repo = repo, number = number, page = page).map { events ->
+            val safePage = page.coerceAtLeast(1)
+            PagedResult(
+                items = events,
+                page = safePage,
+                hasNextPage = false,
+                lastPage = safePage,
+            )
+        }
 
     suspend fun getPullRequestReviews(
         owner: String,
@@ -966,4 +1002,28 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Offline pending actions not supported"))
 
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
+}
+
+private suspend fun runFallbackNotificationBatch(
+    ids: List<String>,
+    action: suspend (String) -> Result<Unit>,
+): NotificationBatchResult {
+    val uniqueIds = ids.distinct()
+    if (uniqueIds.isEmpty()) return NotificationBatchResult()
+    val succeeded = ArrayList<String>(uniqueIds.size)
+    var failedCount = 0
+    var lastError: Throwable? = null
+    uniqueIds.forEach { id ->
+        action(id)
+            .onSuccess { succeeded += id }
+            .onFailure { error ->
+                failedCount++
+                lastError = error
+            }
+    }
+    return NotificationBatchResult(
+        succeededIds = succeeded,
+        failedCount = failedCount,
+        lastError = lastError,
+    )
 }

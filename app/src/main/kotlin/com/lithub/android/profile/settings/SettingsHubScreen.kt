@@ -1,6 +1,6 @@
 package com.lithub.android.profile.settings
 
-import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +50,11 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
 /**
@@ -71,6 +74,7 @@ fun SettingsHubScreen(
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     var activeWidgetCount by remember { mutableStateOf(queryTotalActiveWidgets(context)) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         activeWidgetCount = queryTotalActiveWidgets(context)
     }
@@ -120,6 +124,7 @@ fun SettingsHubScreen(
                         onOpenAccountSwitcher()
                     },
                 )
+                LitHubHairlineDivider()
             }
 
             SettingsGroup.entries.forEach { group ->
@@ -128,7 +133,7 @@ fun SettingsHubScreen(
                     SettingsGroupCard {
                         group.categories.forEachIndexed { index, category ->
                             if (index > 0) {
-                                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
                             }
                             val visual = categoryVisuals(category)
                             val rowTitle = if (category == SettingsCategory.WIDGETS) {
@@ -157,6 +162,46 @@ fun SettingsHubScreen(
                                 title = rowTitle,
                                 summary = rowSummary,
                                 badgeText = rowBadge,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    onOpenCategory(category)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings-advanced-disclosure") {
+                Spacer(modifier = Modifier.height(20.dp))
+                LitHubZenDisclosureRow(
+                    label = "Advanced & About",
+                    subtitle = "Connection acceleration, diagnostics, and app version",
+                    expanded = advancedExpanded,
+                    onToggle = {
+                        haptics.segmentTick()
+                        advancedExpanded = !advancedExpanded
+                    },
+                    pillContainer = true,
+                )
+                AnimatedVisibility(
+                    visible = advancedExpanded,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    SettingsGroupCard {
+                        ADVANCED_SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+                            if (index > 0) {
+                                LitHubHairlineDivider(startIndent = 68.dp, endIndent = 16.dp)
+                            }
+                            val visual = categoryVisuals(category)
+                            SettingsCategoryRow(
+                                icon = visual.icon,
+                                iconContainerColor = visual.containerColor,
+                                iconTint = visual.iconTint,
+                                title = category.title,
+                                summary = categorySummary(category, state),
+                                badgeText = categoryBadge(category, state),
                                 onClick = {
                                     haptics.segmentTick()
                                     onOpenCategory(category)
@@ -268,45 +313,35 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
             containerColor = scheme.primaryContainer,
             iconTint = scheme.primary,
         )
-        SettingsCategory.APPEARANCE -> CategoryVisual(
+        SettingsCategory.APPEARANCE_READING -> CategoryVisual(
             icon = LitHubIcons.WbSunny,
             containerColor = scheme.primary.copy(alpha = 0.14f),
             iconTint = scheme.primary,
         )
         SettingsCategory.WIDGETS -> CategoryVisual(
             icon = WidgetsGridIcon,
-            containerColor = extended.emeraldContainer,
-            iconTint = extended.emerald,
-        )
-        SettingsCategory.READING -> CategoryVisual(
-            icon = LitHubIcons.Code,
-            containerColor = scheme.tertiary.copy(alpha = 0.14f),
-            iconTint = scheme.tertiary,
-        )
-        SettingsCategory.SYNC -> CategoryVisual(
-            icon = LitHubIcons.Sync,
-            containerColor = extended.purpleContainer,
-            iconTint = extended.purple,
-        )
-        SettingsCategory.NETWORK -> CategoryVisual(
-            icon = LitHubIcons.Language,
             containerColor = extended.amberContainer,
             iconTint = extended.amber,
+        )
+        SettingsCategory.ACCOUNTS -> CategoryVisual(
+            icon = LitHubIcons.Person,
+            containerColor = scheme.secondaryContainer,
+            iconTint = scheme.onSecondaryContainer,
         )
         SettingsCategory.PRIVACY -> CategoryVisual(
             icon = LitHubIcons.Key,
             containerColor = extended.coralContainer,
             iconTint = extended.coral,
         )
-        SettingsCategory.STORAGE -> CategoryVisual(
-            icon = LitHubIcons.FolderOpen,
-            containerColor = extended.emeraldContainer,
-            iconTint = extended.emerald,
-        )
-        SettingsCategory.ACCOUNTS -> CategoryVisual(
-            icon = LitHubIcons.Person,
+        SettingsCategory.SYNC_STORAGE -> CategoryVisual(
+            icon = LitHubIcons.Sync,
             containerColor = scheme.primaryContainer,
-            iconTint = scheme.onPrimaryContainer,
+            iconTint = scheme.primary,
+        )
+        SettingsCategory.NETWORK -> CategoryVisual(
+            icon = LitHubIcons.Language,
+            containerColor = extended.amberContainer,
+            iconTint = extended.amber,
         )
         SettingsCategory.ABOUT -> CategoryVisual(
             icon = LitHubIcons.Settings,
@@ -321,45 +356,36 @@ private fun categorySummary(
     state: SettingsDisplayState,
 ): String = when (category) {
     SettingsCategory.ZEN -> SettingsFormatters.zenModeSummary(state.zenMode)
-    SettingsCategory.APPEARANCE -> SettingsFormatters.appearanceSummary(
+    SettingsCategory.APPEARANCE_READING -> SettingsFormatters.appearanceAndReadingSummary(
         themeMode = state.themeMode,
-        pureBlackDarkMode = state.pureBlackDarkMode,
-        dynamicColor = state.dynamicColor,
-        appLanguageTag = state.appLanguageTag,
-        hideStatusBar = state.hideStatusBar,
-    )
-    SettingsCategory.WIDGETS -> "5 widgets available"
-    SettingsCategory.READING -> SettingsFormatters.readingSummary(
         codeTheme = state.codeTheme,
         codeFontSizeSp = state.codeFontSizeSp,
-        svgAdaptationKey = state.svgDarkModeAdaptation,
-        codeWordWrapDefault = state.codeWordWrapDefault,
+        pureBlackDarkMode = state.pureBlackDarkMode,
+        appLanguageTag = state.appLanguageTag,
     )
-    SettingsCategory.SYNC -> SettingsFormatters.syncSummary(
-        backgroundSyncEnabled = state.backgroundSyncEnabled,
-        backgroundSyncIntervalMinutes = state.backgroundSyncIntervalMinutes,
-        pendingActionsCount = state.pendingActionsCount,
-    )
-    SettingsCategory.NETWORK -> SettingsFormatters.networkSummary(
-        dohEnabled = state.dohEnabled,
-        sniDisguiseEnabled = state.sniDisguiseEnabled,
-        activeHost = state.activeHost,
+    SettingsCategory.WIDGETS -> "5 widgets available"
+    SettingsCategory.ACCOUNTS -> SettingsFormatters.accountsSummary(
+        activeAccountLogin = state.activeAccountLogin,
+        accountCount = state.accountCount,
+        savedRepliesCount = state.savedRepliesCount,
     )
     SettingsCategory.PRIVACY -> SettingsFormatters.privacySummary(
         biometricLockEnabled = state.biometricLockEnabled,
         biometricLockTimeoutSeconds = state.biometricLockTimeoutSeconds,
         privacyScreenEnabled = state.privacyScreenEnabled,
     )
-    SettingsCategory.STORAGE -> SettingsFormatters.storageSummary(
+    SettingsCategory.SYNC_STORAGE -> SettingsFormatters.syncAndStorageSummary(
+        backgroundSyncEnabled = state.backgroundSyncEnabled,
+        backgroundSyncIntervalMinutes = state.backgroundSyncIntervalMinutes,
+        pendingActionsCount = state.pendingActionsCount,
         stats = state.cacheStorageStats,
-        cachedRepoCount = state.cachedRepoCount,
     )
-    SettingsCategory.ACCOUNTS -> SettingsFormatters.accountsSummary(
-        activeAccountLogin = state.activeAccountLogin,
-        accountCount = state.accountCount,
-        savedRepliesCount = state.savedRepliesCount,
+    SettingsCategory.NETWORK -> SettingsFormatters.networkSummary(
+        dohEnabled = state.dohEnabled,
+        sniDisguiseEnabled = state.sniDisguiseEnabled,
+        activeHost = state.activeHost,
     )
-    SettingsCategory.ABOUT -> "v${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE}"
+    SettingsCategory.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
 }
 
 private fun categoryBadge(
@@ -367,7 +393,7 @@ private fun categoryBadge(
     state: SettingsDisplayState,
 ): String? = when (category) {
     SettingsCategory.ZEN -> if (state.zenMode.enabled) "On" else null
-    SettingsCategory.SYNC -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
+    SettingsCategory.SYNC_STORAGE -> if (state.pendingActionsCount > 0) "${state.pendingActionsCount}" else null
     SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
     else -> null
 }

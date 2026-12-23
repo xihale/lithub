@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -79,17 +77,25 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSyncErrorBanner
 import com.lithub.android.core.designsystem.component.LitHubTodaySkeleton
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
@@ -97,6 +103,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -107,6 +114,8 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.TrackedFilter
@@ -130,6 +139,7 @@ fun TodayScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val followingFeedState by viewModel.followingFeedState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
+    val haptics = rememberLitHubHaptics()
     var otherPrsExpanded by rememberSaveable { mutableStateOf(false) }
     var followingExpanded by rememberSaveable { mutableStateOf(false) }
     val collapseFollowing = zenMode.isFocusFilteringActive || zenMode.isHideSocialMetricsActive
@@ -225,46 +235,20 @@ fun TodayScreen(
                     ),
                 ) {
 
-                if (uiState.errorMessage != null) {
-                    item(key = "today-error-banner", contentType = "banner") {
-                        LitHubGroupedCard(
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                            contentPadding = PaddingValues(16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Sync failed",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = extended.coral,
-                                    )
-                                    Text(
-                                        text = uiState.errorMessage.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                TextButton(onClick = viewModel::refresh) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
-                    }
+                val todaySectionState = when (uiState.feedLoadState) {
+                    is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                    is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                    LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                    is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                    is LoadState.Content -> LitHubLoadableSectionState.CONTENT
                 }
+                val feedErrorMessage = uiState.errorMessage
 
-                if (uiState.isLoading) {
-                    item(key = "today-loading-state", contentType = "loading") {
-                        LitHubTodaySkeleton(
+                if (feedErrorMessage != null && todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                    item(key = "today-error-banner", contentType = "banner") {
+                        LitHubInlineStatusPill(
+                            message = "Could not refresh · $feedErrorMessage",
+                            onRetry = viewModel::refresh,
                             modifier = Modifier.animateItem(
                                 fadeInSpec = null,
                                 placementSpec = LitHubMotion.ListItemPlacementSpec,
@@ -272,30 +256,64 @@ fun TodayScreen(
                             ),
                         )
                     }
-                } else if (
-                    uiState.activePullRequests.isEmpty() &&
-                    displayRepos.isEmpty() &&
-                    uiState.followingEvents.isEmpty() &&
-                    uiState.recentActivity.isEmpty()
-                ) {
-                    item(key = "today-empty-state", contentType = "empty") {
-                        LitHubEmptyState(
-                            title = "All clear",
-                            subtitle = "No open pull requests, repositories, or recent activity yet.",
-                            icon = LitHubIcons.WbSunny,
-                            actionLabel = "Refresh from GitHub",
-                            onAction = viewModel::refresh,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 12.dp)
-                                .animateItem(
+                }
+
+                when (todaySectionState) {
+                    LitHubLoadableSectionState.LOADING -> {
+                        item(key = "today-loading-state", contentType = "loading") {
+                            LitHubTodaySkeleton(
+                                modifier = Modifier.animateItem(
                                     fadeInSpec = null,
                                     placementSpec = LitHubMotion.ListItemPlacementSpec,
                                     fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                                 ),
-                        )
+                            )
+                        }
                     }
-                } else if (uiState.activePullRequests.isNotEmpty()) {
+
+                    LitHubLoadableSectionState.ERROR_EMPTY -> {
+                        item(key = "today-error-state", contentType = "error") {
+                            LitHubErrorState(
+                                title = "Could not load Today",
+                                message = (uiState.feedLoadState as? LoadState.Error)?.message ?: uiState.errorMessage.orEmpty(),
+                                retryLabel = "Retry",
+                                onRetry = viewModel::refresh,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 12.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                    }
+
+                    LitHubLoadableSectionState.EMPTY -> {
+                        item(key = "today-empty-state", contentType = "empty") {
+                            LitHubEmptyState(
+                                title = "All clear",
+                                subtitle = "No open pull requests, repositories, or recent activity yet.",
+                                icon = LitHubIcons.WbSunny,
+                                actionLabel = "Refresh from GitHub",
+                                onAction = viewModel::refresh,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 12.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                    }
+
+                    LitHubLoadableSectionState.CONTENT,
+                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                    -> {
+                    if (uiState.activePullRequests.isNotEmpty()) {
                     item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
                             title = "ACTIVE PRS",
@@ -444,6 +462,8 @@ fun TodayScreen(
                         }
                     }
                 }
+                }
+                }
 
                 // Tracked PRs & Issues (Assigned / Review / Created / Mentioned / Pinned)
                 // Hide while initial full-screen skeleton is shown so removing the tall skeleton
@@ -499,28 +519,21 @@ fun TodayScreen(
                             key = { it.storageKey },
                         ) { filter ->
                             val selected = filter == uiState.trackedFilter
-                            Surface(
-                                onClick = { viewModel.selectTrackedFilter(filter) },
-                                shape = RoundedCornerShape(0.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    extended.cardSurface
+                            LitHubFilterChip(
+                                selected = selected,
+                                onClick = {
+                                    haptics.segmentTick()
+                                    viewModel.selectTrackedFilter(filter)
                                 },
-                            ) {
-                                Text(
-                                    text = filter.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
+                                label = {
+                                    Text(
+                                        text = filter.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -543,28 +556,21 @@ fun TodayScreen(
                                 key = { "kind-${it.storageKey}" },
                             ) { kind ->
                                 val selected = kind == uiState.trackedKind
-                                Surface(
-                                    onClick = { viewModel.selectTrackedKind(kind) },
-                                    shape = RoundedCornerShape(0.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        extended.surfaceInset
+                                LitHubFilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                    haptics.segmentTick()
+                                    viewModel.selectTrackedKind(kind)
+                                },
+                                    label = {
+                                        Text(
+                                            text = kind.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
+                                        )
                                     },
-                                ) {
-                                    Text(
-                                        text = kind.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
-                                }
+                                )
                             }
                             item(key = "manage-maintained-repos") {
                                 val watchCount = uiState.trackedWatchedRepos.size
@@ -615,105 +621,149 @@ fun TodayScreen(
                         }
                     }
                 }
-                if (uiState.isLoadingTracked && uiState.trackedItems.isEmpty()) {
-                    item(key = "tracked-loading", contentType = "loading-row") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(vertical = 4.dp),
+                when (val trackedState = uiState.trackedLoadState) {
+                    LoadState.Loading -> {
+                        item(key = "tracked-loading", contentType = "loading-row") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                Text(
-                                    text = "Loading ${uiState.trackedFilter.label.lowercase()}…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Text(
+                                        text = "Loading ${uiState.trackedFilter.label.lowercase()}…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
-                } else if (uiState.trackedItems.isEmpty()) {
-                    item(key = "tracked-empty", contentType = "empty-section") {
-                        LitHubGroupedCard(
-                            modifier = Modifier.padding(top = 4.dp),
-                            contentPadding = PaddingValues(16.dp),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = when (uiState.trackedFilter) {
-                                        TrackedFilter.PINNED -> "No pinned PRs or issues yet. Tap Track on any PR or issue to keep it here."
-                                        TrackedFilter.MAINTAINED -> if (uiState.trackedWatchedRepos.isEmpty()) {
-                                            "No open items across your top maintained repos. Tap \"Manage repos\" to pick specific repos."
-                                        } else {
-                                            "No open items matching your watched repos."
+
+                    is LoadState.Error -> {
+                        item(key = "tracked-error", contentType = "error-section") {
+                            LitHubSectionErrorRow(
+                                title = "Could not load ${uiState.trackedFilter.label.lowercase()} items",
+                                message = trackedState.message,
+                                onRetry = viewModel::retryTrackedItems,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            )
+                        }
+                    }
+
+                    LoadState.Empty -> {
+                        item(key = "tracked-empty", contentType = "empty-section") {
+                            LitHubGroupedCard(
+                                modifier = Modifier.padding(top = 4.dp),
+                                contentPadding = PaddingValues(16.dp),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = when (uiState.trackedFilter) {
+                                            TrackedFilter.PINNED -> "No pinned PRs or issues yet. Tap Track on any PR or issue to keep it here."
+                                            TrackedFilter.MAINTAINED -> if (uiState.trackedWatchedRepos.isEmpty()) {
+                                                "No open items across your top maintained repos. Tap \"Manage repos\" to pick specific repos."
+                                            } else {
+                                                "No open items matching your watched repos."
+                                            }
+                                            else -> "No open items matching ${uiState.trackedFilter.label.lowercase()}."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
+                                        TextButton(
+                                            onClick = viewModel::openTrackedMaintainedReposSheet,
+                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                        ) {
+                                            Text(
+                                                text = "Manage repos",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
-                                        else -> "No open items matching ${uiState.trackedFilter.label.lowercase()}."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (uiState.trackedFilter == TrackedFilter.MAINTAINED) {
-                                    TextButton(
-                                        onClick = viewModel::openTrackedMaintainedReposSheet,
-                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-                                    ) {
-                                        Text(
-                                            text = "Manage repos",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    itemsIndexed(
-                        items = uiState.trackedItems,
-                        key = { _, item -> "tracked-${item.stableKey}" },
-                        contentType = { _, _ -> "tracked-row" },
-                    ) { index, item ->
-                        val onItemClick = remember(item, onOpenPr, onOpenIssue) {
-                            {
-                                if (item.isPullRequest) {
-                                    onOpenPr(item.repoFullName, item.number)
-                                } else {
-                                    onOpenIssue(item.owner, item.repo, item.number)
+
+                    is LoadState.Content,
+                    is LoadState.StaleContent,
+                    -> {
+                        if (trackedState is LoadState.StaleContent) {
+                            item(key = "tracked-stale-status", contentType = "status-pill") {
+                                LitHubInlineStatusPill(
+                                    message = "Showing cached items · ${trackedState.errorMessage}",
+                                    onRetry = viewModel::retryTrackedItems,
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+                        val trackedRows = trackedState.dataOrNull.orEmpty()
+                        itemsIndexed(
+                            items = trackedRows,
+                            key = { _, item -> "tracked-${item.stableKey}" },
+                            contentType = { _, _ -> "tracked-row" },
+                        ) { index, item ->
+                            val onItemClick = remember(item, onOpenPr, onOpenIssue) {
+                                {
+                                    if (item.isPullRequest) {
+                                        onOpenPr(item.repoFullName, item.number)
+                                    } else {
+                                        onOpenIssue(item.owner, item.repo, item.number)
+                                    }
                                 }
                             }
-                        }
-                        val onTogglePin = remember(item, viewModel) {
-                            { viewModel.togglePinTrackedItem(item) }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            TrackedItemRow(
-                                item = item,
-                                onClick = onItemClick,
-                                onTogglePin = onTogglePin,
-                            )
-                            if (index < uiState.trackedItems.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                            val onTogglePin = remember(item, viewModel, haptics) {
+                                {
+                                    if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
+                                    viewModel.togglePinTrackedItem(item)
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            ) {
+                                TrackedItemRow(
+                                    item = item,
+                                    onClick = onItemClick,
+                                    onTogglePin = onTogglePin,
+                                )
+                                if (index < trackedRows.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                             }
                         }
+                    }
                     }
                 }
                 }
@@ -1001,14 +1051,10 @@ fun TodayScreen(
         }
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
 
         LitHubPredictiveBackContainer(
             enabled = followingFeedState.isOpen,
@@ -1238,70 +1284,62 @@ private fun FollowingActivitySubpage(
                             }
                         }
                         item(key = "following-feed-footer", contentType = "pagination-footer") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                when {
-                                    state.isLoadingMore -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                            if (state.isLoadingMore) {
+                                LitHubPaginationLoadingFooter(
+                                    verticalPadding = 16.dp,
+                                    textStyle = MaterialTheme.typography.labelMedium,
+                                    textColor = extended.textTertiary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    when {
+                                        state.loadMoreError != null -> {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Text(
+                                                    text = state.loadMoreError,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                Surface(
+                                                    onClick = onLoadMore,
+                                                    shape = RoundedCornerShape(0.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    modifier = Modifier.height(28.dp),
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = "Retry",
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        !state.hasNextPage -> {
                                             Text(
-                                                text = "Loading more…",
+                                                text = "You're all caught up",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = extended.textTertiary,
                                             )
                                         }
-                                    }
-                                    state.loadMoreError != null -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Text(
-                                                text = state.loadMoreError,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.error,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Surface(
-                                                onClick = onLoadMore,
-                                                shape = RoundedCornerShape(0.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                modifier = Modifier.height(28.dp),
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        text = "Retry",
-                                                        style = MaterialTheme.typography.labelMedium.copy(
-                                                            fontWeight = FontWeight.SemiBold,
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    !state.hasNextPage -> {
-                                        Text(
-                                            text = "You're all caught up",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = extended.textTertiary,
-                                        )
                                     }
                                 }
                             }
@@ -1531,9 +1569,8 @@ private fun TrackedItemRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
+        LitHubIconButton(
             onClick = onTogglePin,
-            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = LitHubIcons.PushPin,
@@ -2262,9 +2299,13 @@ private fun CreateRepoSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val sheetHaptics = rememberLitHubHaptics()
                     Switch(
                         checked = isPrivate,
-                        onCheckedChange = onPrivateChange,
+                        onCheckedChange = { checked ->
+                            if (checked) sheetHaptics.toggleOn() else sheetHaptics.toggleOff()
+                            onPrivateChange(checked)
+                        },
                         enabled = !isCreating,
                     )
                 }
@@ -2286,9 +2327,13 @@ private fun CreateRepoSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val autoInitHaptics = rememberLitHubHaptics()
                     Switch(
                         checked = autoInit,
-                        onCheckedChange = onAutoInitChange,
+                        onCheckedChange = { checked ->
+                            if (checked) autoInitHaptics.toggleOn() else autoInitHaptics.toggleOff()
+                            onAutoInitChange(checked)
+                        },
                         enabled = !isCreating,
                     )
                 }
@@ -2305,8 +2350,12 @@ private fun CreateRepoSheetContent(
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
+                    val submitHaptics = rememberLitHubHaptics()
                     Button(
-                        onClick = onSubmit,
+                        onClick = {
+                            submitHaptics.confirm()
+                            onSubmit()
+                        },
                         enabled = !isCreating && name.isNotBlank(),
                         shape = RoundedCornerShape(0.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -2336,7 +2385,7 @@ private enum class MuteEntryKind(val label: String, val placeholder: String) {
     USER("User / Bot", "e.g. qwen-code-review-bot"),
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FollowingFeedFilterSheetContent(
     preferences: FollowingFeedPreferences,
@@ -2397,6 +2446,7 @@ private fun FollowingFeedFilterSheetContent(
                 }
             },
         ) { innerPadding ->
+            val filterHaptics = rememberLitHubHaptics()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2412,7 +2462,11 @@ private fun FollowingFeedFilterSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(0.dp))
-                        .clickable { onToggleHideStarForkNoise(!preferences.hideStarForkNoise) }
+                        .clickable {
+                            val next = !preferences.hideStarForkNoise
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleHideStarForkNoise(next)
+                        }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2430,7 +2484,10 @@ private fun FollowingFeedFilterSheetContent(
                     }
                     Switch(
                         checked = preferences.hideStarForkNoise,
-                        onCheckedChange = onToggleHideStarForkNoise,
+                        onCheckedChange = { checked ->
+                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleHideStarForkNoise(checked)
+                        },
                     )
                 }
 
@@ -2439,7 +2496,11 @@ private fun FollowingFeedFilterSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(0.dp))
-                        .clickable { onToggleCollapseRepeated(!preferences.collapseRepeatedEvents) }
+                        .clickable {
+                            val next = !preferences.collapseRepeatedEvents
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleCollapseRepeated(next)
+                        }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2457,7 +2518,10 @@ private fun FollowingFeedFilterSheetContent(
                     }
                     Switch(
                         checked = preferences.collapseRepeatedEvents,
-                        onCheckedChange = onToggleCollapseRepeated,
+                        onCheckedChange = { checked ->
+                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleCollapseRepeated(checked)
+                        },
                     )
                 }
 
@@ -2472,7 +2536,10 @@ private fun FollowingFeedFilterSheetContent(
                     MuteEntryKind.entries.forEach { kind ->
                         val selected = selectedKind == kind
                         Surface(
-                            onClick = { selectedKind = kind },
+                            onClick = {
+                                filterHaptics.segmentTick()
+                                selectedKind = kind
+                            },
                             shape = RoundedCornerShape(0.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {
@@ -2567,7 +2634,6 @@ private fun FollowingFeedFilterSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MutedChipGroup(
     label: String,
@@ -2820,38 +2886,40 @@ private fun PinnedReposSheetContent(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { onMoveUp(repo.id) },
-                            enabled = index > 0,
-                            modifier = Modifier.size(34.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                         ) {
-                            Icon(
-                                imageVector = LitHubIcons.KeyboardArrowUp,
-                                contentDescription = "Move up",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveDown(repo.id) },
-                            enabled = index < pinnedRepos.lastIndex,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                contentDescription = "Move down",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onUnpinRepo(repo.id) },
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Unpin",
-                                tint = extended.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            LitHubIconButton(
+                                onClick = { onMoveUp(repo.id) },
+                                enabled = index > 0,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.KeyboardArrowUp,
+                                    contentDescription = "Move up",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            LitHubIconButton(
+                                onClick = { onMoveDown(repo.id) },
+                                enabled = index < pinnedRepos.lastIndex,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.KeyboardArrowDown,
+                                    contentDescription = "Move down",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            LitHubIconButton(
+                                onClick = { onUnpinRepo(repo.id) },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Close,
+                                    contentDescription = "Unpin",
+                                    tint = extended.textTertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                     if (index < pinnedRepos.lastIndex) {
@@ -3078,10 +3146,9 @@ private fun TrackedMaintainedReposSheet(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                IconButton(
+                LitHubIconButton(
                     onClick = { onLoadMaintainedRepos(true) },
                     enabled = !isLoading,
-                    modifier = Modifier.size(30.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Sync,

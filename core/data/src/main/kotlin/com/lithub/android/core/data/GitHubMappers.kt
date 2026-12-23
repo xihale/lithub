@@ -1,10 +1,12 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.ActivePrEntity
+import com.lithub.android.core.database.ActivePrSummaryProjection
 import com.lithub.android.core.database.ActivityEventEntity
 import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckRunAnnotation
@@ -437,6 +439,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         mergedAt = mergedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
         closedAt = closedAt?.takeIf { it.isNotBlank() }?.let { formatRelativeIsoTime(it).ifBlank { it } },
         autoMergeEnabled = autoMerge != null,
+        headRepoFullName = head.repo?.fullName?.trim()?.takeIf { it.isNotBlank() },
+        viewerCanWrite = hasWriteAccess,
     )
 }
 
@@ -568,14 +572,21 @@ internal fun notificationGroupSection(isoTimestamp: String): String {
     }.getOrDefault("TODAY")
 }
 
-internal fun mapNotificationReason(rawReason: String): NotificationReason = when (rawReason.lowercase()) {
+internal fun mapNotificationReason(rawReason: String): NotificationReason = when (rawReason.trim().lowercase()) {
     "review_requested" -> NotificationReason.REVIEW_REQUESTED
-    "mention", "team_mention", "author" -> NotificationReason.MENTION
+    "mention" -> NotificationReason.MENTION
+    "team_mention" -> NotificationReason.TEAM_MENTION
     "assign" -> NotificationReason.ASSIGN
     "comment" -> NotificationReason.COMMENT
     "ci_activity" -> NotificationReason.CI_ACTIVITY
     "state_change" -> NotificationReason.STATE_CHANGE
-    else -> NotificationReason.MENTION
+    "subscribed" -> NotificationReason.SUBSCRIBED
+    "author" -> NotificationReason.AUTHOR
+    "security_alert" -> NotificationReason.SECURITY_ALERT
+    "manual" -> NotificationReason.MANUAL
+    "invitation" -> NotificationReason.INVITATION
+    "approval_requested" -> NotificationReason.APPROVAL_REQUESTED
+    else -> NotificationReason.OTHER
 }
 
 internal fun languageColorHex(language: String): Long = when (language.lowercase()) {
@@ -653,13 +664,32 @@ internal fun RepoEntity.toModel() = RepoSummary(
     readmePreview = readmePreview,
 )
 
+internal fun RepoSummaryProjection.toModel() = RepoSummary(
+    id = id,
+    owner = owner,
+    name = name,
+    description = description,
+    primaryLanguage = primaryLanguage,
+    languageColorHex = languageColorHex,
+    starsCount = starsCount,
+    forksCount = forksCount,
+    openIssuesCount = openIssuesCount,
+    openPrsCount = openPrsCount,
+    defaultBranch = defaultBranch,
+    isStarred = isStarred,
+    isPinned = isPinned,
+    isPrivate = isPrivate,
+    updatedAtRelative = updatedAtRelative,
+    readmePreview = "",
+)
+
 internal fun NotificationEntity.toModel(updatedAtEpochMs: Long? = null) = NotificationItem(
     id = id,
     repoFullName = repoFullName,
     title = title,
     subjectType = subjectType,
     subjectNumber = subjectNumber,
-    reason = runCatching { NotificationReason.valueOf(reason) }.getOrDefault(NotificationReason.MENTION),
+    reason = runCatching { NotificationReason.valueOf(reason) }.getOrDefault(NotificationReason.OTHER),
     authorLogin = authorLogin,
     updatedAtRelative = updatedAtRelative,
     isUnread = isUnread,
@@ -700,6 +730,31 @@ internal fun ActivePrEntity.toModel() = PullRequestDetail(
     number = number,
     title = title,
     body = body,
+    authorLogin = authorLogin,
+    state = runCatching { PrState.valueOf(state) }.getOrDefault(PrState.OPEN),
+    sourceBranch = sourceBranch,
+    targetBranch = targetBranch,
+    createdAtRelative = createdAtRelative,
+    additions = additions,
+    deletions = deletions,
+    changedFilesCount = changedFilesCount,
+    checks = PrCheckSummary(
+        passed = checksPassed,
+        total = checksTotal,
+        status = runCatching { CheckStatus.valueOf(checksStatus) }.getOrDefault(CheckStatus.PENDING),
+    ),
+    labels = if (labelsJoined.isEmpty()) emptyList() else labelsJoined.split("\u001F"),
+    comments = emptyList(),
+    authorAvatarUrl = authorAvatarUrl,
+    isDraft = isDraft,
+)
+
+internal fun ActivePrSummaryProjection.toModel() = PullRequestDetail(
+    id = id,
+    repoFullName = repoFullName,
+    number = number,
+    title = title,
+    body = "",
     authorLogin = authorLogin,
     state = runCatching { PrState.valueOf(state) }.getOrDefault(PrState.OPEN),
     sourceBranch = sourceBranch,

@@ -5,6 +5,7 @@ import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
@@ -32,6 +33,7 @@ class PendingReviewLifecycleTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> = MutableStateFlow(emptyList())
         override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -48,9 +50,14 @@ class PendingReviewLifecycleTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit
+        override suspend fun unmarkDone(id: String) = Unit
+        override suspend fun markDoneIds(ids: List<String>) = Unit
         override suspend fun toggleSaved(id: String) = Unit
+        override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markRead(id: String) = Unit
+        override suspend fun markReadIds(ids: List<String>) = Unit
         override suspend fun markUnread(id: String) = Unit
+        override suspend fun markUnreadIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() { state.value = emptyList() }

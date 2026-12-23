@@ -1,6 +1,4 @@
 package com.lithub.android.feature.pr
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -62,13 +60,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,10 +83,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -104,16 +100,25 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
+import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -127,15 +132,21 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -161,6 +172,7 @@ fun DiffReviewScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber, baseSha, headSha) { mutableStateOf(false) }
     val interactionActive = uiState.isSelectingRange ||
         uiState.activeComposerLine != null ||
@@ -254,10 +266,19 @@ fun DiffReviewScreen(
                 )
             }
 
+            val staleDiffState = uiState.loadState as? LoadState.StaleContent
+            if (staleDiffState != null) {
+                LitHubInlineStatusPill(
+                    message = "Showing cached diff · ${staleDiffState.errorMessage}",
+                    onRetry = viewModel::retry,
+                )
+            }
+
             val currentFile = uiState.currentFile
             val contentTargetKey = when {
                 currentFile != null -> "file:${currentFile.path}"
-                uiState.isLoading -> "loading"
+                uiState.loadState is LoadState.Loading -> "loading"
+                uiState.loadState is LoadState.Error -> "error"
                 else -> "empty"
             }
 
@@ -281,6 +302,22 @@ fun DiffReviewScreen(
                                 .fillMaxSize()
                                 .padding(top = 4.dp),
                         )
+                    }
+
+                    targetKey == "error" -> {
+                        val errorMessage = (uiState.loadState as? LoadState.Error)?.message
+                            ?: uiState.errorMessage.orEmpty()
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubErrorState(
+                                title = "Could not load diff",
+                                message = errorMessage,
+                                retryLabel = "Retry",
+                                onRetry = viewModel::retry,
+                            )
+                        }
                     }
 
                     targetKey == "empty" || currentFile == null -> {
@@ -458,25 +495,31 @@ fun DiffReviewScreen(
                                 DiffHunkCard(
                                     fileName = targetFile.path,
                                     hunk = hunk,
-                                    hunkThreads = hunkThreadsMap[idx].orEmpty(),
+                                    hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
                                     sharedHorizontalScroll = sharedHorizontalScroll,
                                     activeComposerLine = uiState.activeComposerLine,
                                     composerStartLine = uiState.composerStartLine,
                                     composerSide = uiState.composerSide,
-                                    composerDraft = uiState.composerDraft,
+                                    composerDraftFlow = viewModel.composerDraft,
                                     hasPendingReview = uiState.hasPendingReview,
                                     isSubmittingInlineComment = uiState.isSubmittingInlineComment,
                                     rangeAnchorLine = uiState.rangeAnchorLine,
                                     rangeAnchorSide = uiState.rangeAnchorSide,
                                     activeReplyThreadId = uiState.activeReplyThreadId,
-                                    replyDraft = uiState.replyDraft,
+                                    replyDraftFlow = viewModel.replyDraft,
                                     isSubmittingReply = uiState.isSubmittingReply,
                                     resolvingThreadIds = uiState.resolvingThreadIds,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     onLineClick = viewModel::onDiffLineClicked,
+                                    onCopyFeedback = { message ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    },
                                     onOpenThreadReply = viewModel::openThreadReply,
                                     onDismissThreadReply = viewModel::dismissThreadReply,
                                     onReplyDraftChange = viewModel::updateReplyDraft,
@@ -516,7 +559,7 @@ fun DiffReviewScreen(
                                     ReviewThreadCard(
                                         thread = thread,
                                         isReplyOpen = uiState.activeReplyThreadId == thread.threadId,
-                                        replyDraft = uiState.replyDraft,
+                                        replyDraftFlow = viewModel.replyDraft,
                                         isSubmittingReply = uiState.isSubmittingReply,
                                         isResolving = thread.threadId in uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
@@ -537,27 +580,10 @@ fun DiffReviewScreen(
                                 uiState.isLoadingMoreFiles
                             ) {
                                 item(key = "diff-load-more-files-footer") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Text(
-                                                text = "Loading more files…",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    LitHubPaginationLoadingFooter(
+                                        label = "Loading more files…",
+                                        verticalPadding = 12.dp,
+                                    )
                                 }
                             }
                         }
@@ -566,15 +592,12 @@ fun DiffReviewScreen(
             }
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+            bottomClearance = if (hideBottomChrome) 0.dp else 72.dp,
+            windowInsets = WindowInsets.navigationBars.union(WindowInsets.ime),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
 
         AnimatedVisibility(
             visible = !hideBottomChrome,
@@ -616,19 +639,15 @@ fun DiffReviewScreen(
     }
 
     if (uiState.isReviewSheetOpen) {
-        UnifiedReviewComposerBottomSheet(
+        DiffReviewSubmitSheet(
+            viewModel = viewModel,
             selectedOption = uiState.selectedReviewOption,
-            summaryDraft = uiState.reviewSummaryDraft,
             pendingReview = uiState.pendingReview,
             pendingCommentCount = uiState.pendingCommentCount,
             isSubmitting = uiState.isSubmittingReview,
             isDiscarding = uiState.isDiscardingReview,
-            viewedProgressText = "${uiState.viewedCount}/${uiState.totalFiles} viewed",
-            onSelectOption = viewModel::setReviewOption,
-            onSummaryChange = viewModel::updateReviewSummaryDraft,
-            onDismiss = viewModel::dismissReviewSheet,
-            onSubmit = viewModel::submitReview,
-            onDiscardPendingReview = viewModel::discardPendingReview,
+            viewedCount = uiState.viewedCount,
+            totalFiles = uiState.totalFiles,
         )
     }
 }
@@ -971,8 +990,8 @@ private fun threadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLin
 private fun partitionThreadsForFile(
     hunks: List<DiffHunk>,
     threads: List<PullRequestReviewThread>,
-): Pair<Map<Int, List<PullRequestReviewThread>>, List<PullRequestReviewThread>> {
-    if (threads.isEmpty()) return emptyMap<Int, List<PullRequestReviewThread>>() to emptyList()
+): Pair<Map<Int, ImmutableList<PullRequestReviewThread>>, ImmutableList<PullRequestReviewThread>> {
+    if (threads.isEmpty()) return emptyMap<Int, ImmutableList<PullRequestReviewThread>>() to persistentListOf()
     val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
     val unmatched = mutableListOf<PullRequestReviewThread>()
     threads.forEach { thread ->
@@ -985,7 +1004,7 @@ private fun partitionThreadsForFile(
             unmatched.add(thread)
         }
     }
-    return byHunk to unmatched
+    return byHunk.mapValues { (_, list) -> list.toImmutableList() } to unmatched.toImmutableList()
 }
 
 private fun isDiffLineHighlighted(
@@ -1006,9 +1025,64 @@ private fun isDiffLineHighlighted(
     return false
 }
 
+internal const val DIFF_HUNK_MAX_INITIAL_LINES = 200
+
+internal fun buildThreadsBySideLine(
+    hunkThreads: List<PullRequestReviewThread>,
+): Map<Pair<String, Int>, List<PullRequestReviewThread>> =
+    buildMap<Pair<String, Int>, MutableList<PullRequestReviewThread>> {
+        hunkThreads.forEach { thread ->
+            val targetLine = thread.line ?: return@forEach
+            val sideKey = if (thread.diffSide.equals("LEFT", ignoreCase = true)) "LEFT" else "RIGHT"
+            getOrPut(sideKey to targetLine) { mutableListOf() }.add(thread)
+        }
+    }
+
+internal fun hasDiffHunkActivityBeyondCap(
+    lines: List<DiffLine>,
+    threadsBySideLine: Map<Pair<String, Int>, List<PullRequestReviewThread>>,
+    activeComposerLine: Int?,
+    composerSide: String,
+    maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
+): Boolean {
+    if (lines.size <= maxInitialLines) {
+        return false
+    }
+    return (maxInitialLines until lines.size).any { idx ->
+        val line = lines[idx]
+        val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
+        val rightLineNum = line.newLineNumber ?: line.oldLineNumber
+        val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
+        val (lineSide, lineNumber) = diffLineSideAndNumber(line)
+        val hasComposerHere = activeComposerLine != null &&
+            lineNumber == activeComposerLine &&
+            lineSide.equals(composerSide, ignoreCase = true)
+        leftHasThread || rightHasThread || hasComposerHere
+    }
+}
+
+internal fun sliceVisibleDiffLines(
+    lines: List<DiffLine>,
+    isCapped: Boolean,
+    maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
+): List<DiffLine> = if (isCapped) lines.subList(0, maxInitialLines) else lines
+
+internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> =
+    lines.map {
+        it.content
+            .replace("\t", "    ")
+            .replace("\r\n", " ")
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+    }
+
+@Immutable
 private sealed interface HunkSegment {
-    data class CodeRun(val lines: List<DiffLine>, val startIndex: Int) : HunkSegment
-    data class ReviewThreads(val threads: List<PullRequestReviewThread>) : HunkSegment
+    @Immutable
+    data class CodeRun(val lines: ImmutableList<DiffLine>, val startIndex: Int) : HunkSegment
+    @Immutable
+    data class ReviewThreads(val threads: ImmutableList<PullRequestReviewThread>) : HunkSegment
+    @Immutable
     data class Composer(val startLine: Int?, val endLine: Int, val side: String) : HunkSegment
 }
 
@@ -1017,25 +1091,26 @@ private sealed interface HunkSegment {
 private fun DiffHunkCard(
     fileName: String,
     hunk: DiffHunk,
-    hunkThreads: List<PullRequestReviewThread>,
+    hunkThreads: ImmutableList<PullRequestReviewThread>,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
     sharedHorizontalScroll: ScrollState,
     activeComposerLine: Int?,
     composerStartLine: Int?,
     composerSide: String,
-    composerDraft: String,
+    composerDraftFlow: StateFlow<String>,
     hasPendingReview: Boolean,
     isSubmittingInlineComment: Boolean,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     activeReplyThreadId: String?,
-    replyDraft: String,
+    replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
-    resolvingThreadIds: Set<String>,
+    resolvingThreadIds: ImmutableSet<String>,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
     onOpenThreadReply: (String) -> Unit,
     onDismissThreadReply: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
@@ -1054,14 +1129,32 @@ private fun DiffHunkCard(
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
 
-    val normalizedLines = remember(hunk.lines) {
-        hunk.lines.map {
-            it.content
-                .replace("\t", "    ")
-                .replace("\r\n", " ")
-                .replace('\r', ' ')
-                .replace('\n', ' ')
-        }
+    val threadsBySideLine = remember(hunkThreads) {
+        buildThreadsBySideLine(hunkThreads)
+    }
+
+    val maxInitialLines = DIFF_HUNK_MAX_INITIAL_LINES
+    var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
+    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
+        hasDiffHunkActivityBeyondCap(
+            lines = hunk.lines,
+            threadsBySideLine = threadsBySideLine,
+            activeComposerLine = activeComposerLine,
+            composerSide = composerSide,
+            maxInitialLines = maxInitialLines,
+        )
+    }
+    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
+    val visibleLines = remember(hunk.lines, isCapped) {
+        sliceVisibleDiffLines(
+            lines = hunk.lines,
+            isCapped = isCapped,
+            maxInitialLines = maxInitialLines,
+        )
+    }
+
+    val normalizedLines = remember(visibleLines) {
+        normalizeDiffLinesForHighlighting(visibleLines)
     }
     val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
     val inferredLanguage = remember(fileName) { LitHubSyntaxHighlighter.inferLanguage(fileName) }
@@ -1110,7 +1203,7 @@ private fun DiffHunkCard(
 
     val selectedDiffLines = remember(hunk.lines, composerRange, composerSide) {
         if (composerRange == null) {
-            emptyList()
+            persistentListOf()
         } else {
             hunk.lines
                 .filter { line ->
@@ -1118,41 +1211,8 @@ private fun DiffHunkCard(
                     number != null && number in composerRange && side.equals(composerSide, ignoreCase = true)
                 }
                 .map { it.content }
+                .toImmutableList()
         }
-    }
-
-    val threadsBySideLine = remember(hunkThreads) {
-        buildMap<Pair<String, Int>, MutableList<PullRequestReviewThread>> {
-            hunkThreads.forEach { thread ->
-                val targetLine = thread.line ?: return@forEach
-                val sideKey = if (thread.diffSide.equals("LEFT", ignoreCase = true)) "LEFT" else "RIGHT"
-                getOrPut(sideKey to targetLine) { mutableListOf() }.add(thread)
-            }
-        }
-    }
-
-    val maxInitialLines = 200
-    var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
-    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
-        if (hunk.lines.size <= maxInitialLines) {
-            false
-        } else {
-            (maxInitialLines until hunk.lines.size).any { idx ->
-                val line = hunk.lines[idx]
-                val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
-                val rightLineNum = line.newLineNumber ?: line.oldLineNumber
-                val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
-                val (lineSide, lineNumber) = diffLineSideAndNumber(line)
-                val hasComposerHere = activeComposerLine != null &&
-                    lineNumber == activeComposerLine &&
-                    lineSide.equals(composerSide, ignoreCase = true)
-                leftHasThread || rightHasThread || hasComposerHere
-            }
-        }
-    }
-    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
-    val visibleLines = remember(hunk.lines, isCapped) {
-        if (isCapped) hunk.lines.subList(0, maxInitialLines) else hunk.lines
     }
 
     val segments = remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
@@ -1164,7 +1224,7 @@ private fun DiffHunkCard(
 
             fun flushRun() {
                 if (currentRun.isNotEmpty()) {
-                    add(HunkSegment.CodeRun(currentRun.toList(), currentRunStart))
+                    add(HunkSegment.CodeRun(currentRun.toImmutableList(), currentRunStart))
                     currentRun.clear()
                 }
             }
@@ -1199,7 +1259,7 @@ private fun DiffHunkCard(
                     flushRun()
                     if (threadsHere.isNotEmpty()) {
                         threadsHere.forEach { placedThreadIds.add(it.threadId) }
-                        add(HunkSegment.ReviewThreads(threadsHere))
+                        add(HunkSegment.ReviewThreads(threadsHere.toImmutableList()))
                     }
                     if (hasComposerHere) {
                         composerPlaced = true
@@ -1247,7 +1307,7 @@ private fun DiffHunkCard(
                             highlightedHunkLines.getOrElse(idx) {
                                 plainLines.getOrElse(idx) { AnnotatedString(segment.lines[offset].content) }
                             }
-                        }
+                        }.toImmutableList()
                     }
                     if (diffMode == DiffViewMode.UNIFIED) {
                         UnifiedCodeRun(
@@ -1260,6 +1320,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
+                            onCopyFeedback = onCopyFeedback,
                         )
                     } else {
                         SplitCodeRun(
@@ -1272,6 +1333,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
+                            onCopyFeedback = onCopyFeedback,
                         )
                     }
                 }
@@ -1284,7 +1346,7 @@ private fun DiffHunkCard(
                             ReviewThreadCard(
                                 thread = thread,
                                 isReplyOpen = activeReplyThreadId == thread.threadId,
-                                replyDraft = replyDraft,
+                                replyDraftFlow = replyDraftFlow,
                                 isSubmittingReply = isSubmittingReply,
                                 isResolving = thread.threadId in resolvingThreadIds,
                                 baseRawImageUrl = baseRawImageUrl,
@@ -1305,7 +1367,7 @@ private fun DiffHunkCard(
                     InlineCommentComposerCard(
                         startLine = segment.startLine,
                         endLine = segment.endLine,
-                        draft = composerDraft,
+                        draftFlow = composerDraftFlow,
                         selectedDiffLines = selectedDiffLines,
                         hasPendingReview = hasPendingReview,
                         isSubmitting = isSubmittingInlineComment,
@@ -1341,8 +1403,8 @@ private fun DiffHunkCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UnifiedCodeRun(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
+    lines: ImmutableList<DiffLine>,
+    highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
     composerRange: IntRange?,
@@ -1350,10 +1412,11 @@ private fun UnifiedCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -1413,7 +1476,7 @@ private fun UnifiedCodeRun(
                             }
                         },
                         onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptics.confirm()
                             val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                             val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
                             val label = when {
@@ -1421,7 +1484,7 @@ private fun UnifiedCodeRun(
                                 copyResult.truncated -> "$baseLabel (truncated)"
                                 else -> baseLabel
                             }
-                            Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                            onCopyFeedback(label)
                         },
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1471,8 +1534,8 @@ private data class SplitRow(
 
 @Composable
 private fun SplitCodeRun(
-    lines: List<DiffLine>,
-    highlightedLines: List<AnnotatedString>,
+    lines: ImmutableList<DiffLine>,
+    highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
     horizontalScrollState: ScrollState,
     composerRange: IntRange?,
@@ -1480,6 +1543,7 @@ private fun SplitCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val splitRows = remember(lines, highlightedLines) {
@@ -1517,6 +1581,7 @@ private fun SplitCodeRun(
                         rangeAnchorSide = rangeAnchorSide,
                     ),
                     onLineClick = onLineClick,
+                    onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(1.dp))
@@ -1534,6 +1599,7 @@ private fun SplitCodeRun(
                         rangeAnchorSide = rangeAnchorSide,
                     ),
                     onLineClick = onLineClick,
+                    onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1551,11 +1617,12 @@ private fun SplitHalfCell(
     horizontalScrollState: ScrollState,
     isSelected: Boolean,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLitHubHaptics()
     val bg = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         line?.type == DiffLineType.ADD -> extended.diffAddBackground
@@ -1579,7 +1646,7 @@ private fun SplitHalfCell(
                 },
                 onLongClick = {
                     if (line != null) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.confirm()
                         val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                         val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
                         val label = when {
@@ -1587,7 +1654,7 @@ private fun SplitHalfCell(
                             copyResult.truncated -> "$baseLabel (truncated)"
                             else -> baseLabel
                         }
-                        Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                        onCopyFeedback(label)
                     }
                 },
             )
@@ -1673,7 +1740,7 @@ private fun pairLinesForSplitView(
 private fun ReviewThreadCard(
     thread: PullRequestReviewThread,
     isReplyOpen: Boolean,
-    replyDraft: String,
+    replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
     isResolving: Boolean,
     baseRawImageUrl: String?,
@@ -1760,55 +1827,13 @@ private fun ReviewThreadCard(
 
         // Inline reply composer inside thread
         if (isReplyOpen) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LitHubCommentTextArea(
-                    value = replyDraft,
-                    onValueChange = onReplyDraftChange,
-                    placeholder = "Write a reply…",
-                    minLines = 2,
-                    maxLines = 5,
-                    enabled = !isSubmittingReply,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = onDismissReply,
-                        enabled = !isSubmittingReply,
-                    ) {
-                        Text("Cancel")
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Button(
-                        onClick = onSubmitReply,
-                        enabled = replyDraft.isNotBlank() && !isSubmittingReply,
-                        shape = LitHubControlShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                            disabledContentColor = extended.textTertiary,
-                        ),
-                    ) {
-                        if (isSubmittingReply) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Text("Reply")
-                    }
-                }
-            }
+            ReviewThreadReplyComposer(
+                replyDraftFlow = replyDraftFlow,
+                isSubmittingReply = isSubmittingReply,
+                onReplyDraftChange = onReplyDraftChange,
+                onDismissReply = onDismissReply,
+                onSubmitReply = onSubmitReply,
+            )
         }
 
         // Thread action footer (Reply / Resolve)
@@ -1864,6 +1889,68 @@ private fun ReviewThreadCard(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewThreadReplyComposer(
+    replyDraftFlow: StateFlow<String>,
+    isSubmittingReply: Boolean,
+    onReplyDraftChange: (String) -> Unit,
+    onDismissReply: () -> Unit,
+    onSubmitReply: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val replyDraft by replyDraftFlow.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LitHubCommentTextArea(
+            value = replyDraft,
+            onValueChange = onReplyDraftChange,
+            placeholder = "Write a reply…",
+            minLines = 2,
+            maxLines = 5,
+            enabled = !isSubmittingReply,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onDismissReply,
+                enabled = !isSubmittingReply,
+            ) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = onSubmitReply,
+                enabled = replyDraft.isNotBlank() && !isSubmittingReply,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    disabledContentColor = extended.textTertiary,
+                ),
+            ) {
+                if (isSubmittingReply) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("Reply")
             }
         }
     }
@@ -1938,8 +2025,8 @@ private fun ReviewThreadCommentRow(
 private fun InlineCommentComposerCard(
     startLine: Int?,
     endLine: Int,
-    draft: String,
-    selectedDiffLines: List<String>,
+    draftFlow: StateFlow<String>,
+    selectedDiffLines: ImmutableList<String>,
     hasPendingReview: Boolean,
     isSubmitting: Boolean,
     onDraftChange: (String) -> Unit,
@@ -1950,6 +2037,7 @@ private fun InlineCommentComposerCard(
     onSubmitSingleComment: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val draft by draftFlow.collectAsStateWithLifecycle()
     val isMultiLine = startLine != null && startLine != endLine
     val headerTitle = if (startLine != null && startLine != endLine) {
         "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
@@ -2144,12 +2232,11 @@ private fun DiffReviewFloatingDock(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                 ) {
-                    IconButton(
+                    LitHubIconButton(
                         onClick = onPrevClick,
                         enabled = canGoPrev,
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
@@ -2184,10 +2271,9 @@ private fun DiffReviewFloatingDock(
                             maxLines = 1,
                         )
                     }
-                    IconButton(
+                    LitHubIconButton(
                         onClick = onNextClick,
                         enabled = canGoNext,
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowForward,
@@ -2230,46 +2316,6 @@ private fun DiffReviewFloatingDock(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DockCompactIconLabelButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val tint = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-    }
-
-    Column(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 52.dp, minHeight = 44.dp)
-            .clip(LitHubControlShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp,
-            ),
-            color = tint,
-            maxLines = 1,
-        )
     }
 }
 
@@ -2428,32 +2474,43 @@ private fun FileTreeBottomSheet(
 
                 if (isLoadingMoreFiles) {
                     item(key = "file-tree-load-more") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Text(
-                                    text = "Loading more files…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        LitHubPaginationLoadingFooter(
+                            label = "Loading more files…",
+                            verticalPadding = 12.dp,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DiffReviewSubmitSheet(
+    viewModel: DiffReviewViewModel,
+    selectedOption: DiffReviewSubmitOption,
+    pendingReview: PendingPullRequestReview?,
+    pendingCommentCount: Int,
+    isSubmitting: Boolean,
+    isDiscarding: Boolean,
+    viewedCount: Int,
+    totalFiles: Int,
+) {
+    val summaryDraft by viewModel.reviewSummaryDraft.collectAsStateWithLifecycle()
+    UnifiedReviewComposerBottomSheet(
+        selectedOption = selectedOption,
+        summaryDraft = summaryDraft,
+        pendingReview = pendingReview,
+        pendingCommentCount = pendingCommentCount,
+        isSubmitting = isSubmitting,
+        isDiscarding = isDiscarding,
+        viewedProgressText = "$viewedCount/$totalFiles viewed",
+        onSelectOption = viewModel::setReviewOption,
+        onSummaryChange = viewModel::updateReviewSummaryDraft,
+        onDismiss = viewModel::dismissReviewSheet,
+        onSubmit = viewModel::submitReview,
+        onDiscardPendingReview = viewModel::discardPendingReview,
+    )
 }
 
 @Composable

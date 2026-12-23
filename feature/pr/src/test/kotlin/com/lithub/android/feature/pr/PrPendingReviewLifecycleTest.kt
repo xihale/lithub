@@ -246,11 +246,13 @@ class PrPendingReviewLifecycleTest {
             ),
         )
         override val configuredClientId: Flow<String> = MutableStateFlow("")
-        override suspend fun startDeviceFlow(clientIdOverride: String?) = Unit
+        override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
         override fun cancelDeviceFlow() = Unit
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String) = Unit
-        override suspend fun signInWithPersonalAccessToken(token: String) = Unit
+        override suspend fun completePkceCallback(code: String, state: String) =
+            Result.failure<com.lithub.android.core.model.AuthSession>(UnsupportedOperationException())
+        override suspend fun signInWithPersonalAccessToken(token: String) =
+            Result.failure<com.lithub.android.core.model.AuthSession>(UnsupportedOperationException())
         override suspend fun saveCustomClientId(clientId: String) = Unit
         override suspend fun signOut() = Unit
     }
@@ -345,7 +347,7 @@ class PrPendingReviewLifecycleTest {
 
             // Dismissing the sheet must preserve the review summary draft
             vm.dismissReviewSheet()
-            assertEquals("Please address inline notes", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Please address inline notes", vm.reviewSummaryDraft.value)
 
             vm.openReviewSheet()
             vm.submitReview()
@@ -361,7 +363,7 @@ class PrPendingReviewLifecycleTest {
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertFalse(vm.uiState.value.isReviewSheetOpen)
             assertFalse(vm.uiState.value.hasPendingReview)
-            assertEquals("", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("", vm.reviewSummaryDraft.value)
             assertEquals(
                 Triple("PRR_web", "REQUEST_CHANGES", "Please address inline notes"),
                 repo.submittedPendingReviews.single(),
@@ -393,7 +395,7 @@ class PrPendingReviewLifecycleTest {
 
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertFalse(vm.uiState.value.hasPendingReview)
-            assertEquals("Important summary that must not be lost", vm.uiState.value.reviewSummaryDraft)
+            assertEquals("Important summary that must not be lost", vm.reviewSummaryDraft.value)
             assertTrue(
                 vm.uiState.value.snackbarMessage.orEmpty().contains("already submitted or discarded", ignoreCase = true),
             )

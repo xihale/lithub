@@ -14,6 +14,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
+
 @Entity(
     tableName = "repos",
     indices = [
@@ -38,6 +40,24 @@ data class RepoEntity(
     val isPrivate: Boolean,
     val updatedAtRelative: String,
     val readmePreview: String,
+)
+
+data class RepoSummaryProjection(
+    val id: String,
+    val owner: String,
+    val name: String,
+    val description: String,
+    val primaryLanguage: String,
+    val languageColorHex: Long,
+    val starsCount: Int,
+    val forksCount: Int,
+    val openIssuesCount: Int,
+    val openPrsCount: Int,
+    val defaultBranch: String,
+    val isStarred: Boolean,
+    val isPinned: Boolean,
+    val isPrivate: Boolean,
+    val updatedAtRelative: String,
 )
 
 @Entity(
@@ -67,6 +87,30 @@ data class NotificationEntity(
 interface RepoDao {
     @Query("SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC")
     fun observeAll(): Flow<List<RepoEntity>>
+
+    @Query(
+        """
+        SELECT
+            id,
+            owner,
+            name,
+            description,
+            primaryLanguage,
+            languageColorHex,
+            starsCount,
+            forksCount,
+            openIssuesCount,
+            openPrsCount,
+            defaultBranch,
+            isStarred,
+            isPinned,
+            isPrivate,
+            updatedAtRelative
+        FROM repos
+        ORDER BY isPinned DESC, starsCount DESC
+        """,
+    )
+    fun observeAllSummaries(): Flow<List<RepoSummaryProjection>>
 
     @Query("SELECT * FROM repos WHERE isPinned = 1 ORDER BY starsCount DESC")
     fun observePinned(): Flow<List<RepoEntity>>
@@ -115,6 +159,9 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isDone = 1, isUnread = 0 WHERE id = :id")
     suspend fun markDone(id: String)
 
+    @Query("UPDATE notifications SET isDone = 0 WHERE id = :id")
+    suspend fun unmarkDone(id: String)
+
     @Query("UPDATE notifications SET isSaved = NOT isSaved WHERE id = :id")
     suspend fun toggleSaved(id: String)
 
@@ -123,6 +170,50 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET isUnread = 1 WHERE id = :id")
     suspend fun markUnread(id: String)
+
+    @Query("UPDATE notifications SET isDone = 1, isUnread = 0 WHERE id IN (:ids)")
+    suspend fun markDoneIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isUnread = 0 WHERE id IN (:ids)")
+    suspend fun markReadIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isUnread = 1 WHERE id IN (:ids)")
+    suspend fun markUnreadIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isSaved = NOT isSaved WHERE id IN (:ids)")
+    suspend fun toggleSavedIds(ids: List<String>)
+
+    @Transaction
+    suspend fun markDoneBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markDoneIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun markReadBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markReadIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun markUnreadBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markUnreadIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun toggleSavedBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            toggleSavedIds(chunk)
+        }
+    }
 
     @Query("UPDATE notifications SET isUnread = 0")
     suspend fun markAllRead()
@@ -154,6 +245,28 @@ data class ActivePrEntity(
     val number: Int,
     val title: String,
     val body: String,
+    val authorLogin: String,
+    val authorAvatarUrl: String,
+    val state: String,
+    val sourceBranch: String,
+    val targetBranch: String,
+    val createdAtRelative: String,
+    val additions: Int,
+    val deletions: Int,
+    val changedFilesCount: Int,
+    val checksPassed: Int,
+    val checksTotal: Int,
+    val checksStatus: String,
+    val labelsJoined: String,
+    val isDraft: Boolean,
+    val orderIndex: Int,
+)
+
+data class ActivePrSummaryProjection(
+    val id: String,
+    val repoFullName: String,
+    val number: Int,
+    val title: String,
     val authorLogin: String,
     val authorAvatarUrl: String,
     val state: String,
@@ -214,6 +327,43 @@ data class CacheMetadataEntity(
 interface HomeCacheDao {
     @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
     fun observeActivePrs(): Flow<List<ActivePrEntity>>
+
+    @Query(
+        """
+        SELECT
+            id,
+            repoFullName,
+            number,
+            title,
+            authorLogin,
+            authorAvatarUrl,
+            state,
+            sourceBranch,
+            targetBranch,
+            createdAtRelative,
+            additions,
+            deletions,
+            changedFilesCount,
+            checksPassed,
+            checksTotal,
+            checksStatus,
+            labelsJoined,
+            isDraft,
+            orderIndex
+        FROM active_pull_requests
+        ORDER BY orderIndex ASC
+        """,
+    )
+    fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>>
+
+    @Query(
+        """
+        SELECT * FROM active_pull_requests
+        WHERE repoFullName = :repoFullName COLLATE NOCASE AND number = :number
+        LIMIT 1
+        """,
+    )
+    fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?>
 
     @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
     suspend fun getActivePrsOnce(): List<ActivePrEntity>
