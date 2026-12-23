@@ -997,6 +997,69 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
+    fun `issue reactions get delete and toggle handle add remove and signed out paths`() = runBlocking {
+        val existingReactions = mutableListOf(
+            GitHubReactionItemDto(id = 101L, content = "+1", user = GitHubOwnerDto(login = "octocat")),
+            GitHubReactionItemDto(id = 102L, content = "heart", user = GitHubOwnerDto(login = "alice")),
+        )
+        var deletedReactionId: Long? = null
+        var createdReactionContent: String? = null
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getIssueReactions" -> existingReactions.toList()
+                "deleteIssueReaction" -> {
+                    deletedReactionId = args?.get(3) as Long
+                    existingReactions.removeAll { it.id == deletedReactionId }
+                    Response.success(204, Unit)
+                }
+                "createIssueReaction" -> {
+                    val content = (args?.get(3) as GitHubCreateReactionRequestDto).content
+                    createdReactionContent = content
+                    existingReactions += GitHubReactionItemDto(
+                        id = 103L,
+                        content = content,
+                        user = GitHubOwnerDto(login = "octocat"),
+                    )
+                    Response.success(201, Unit)
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val preferences = FakeUserPreferencesStore()
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = preferences,
+            apiService = api,
+        )
+
+        val fetched = repository.getIssueReactions("square", "okhttp", 42).getOrThrow()
+        assertEquals(2, fetched.size)
+        assertEquals(101L, fetched[0].id)
+        assertEquals("+1", fetched[0].content)
+        assertEquals("octocat", fetched[0].userLogin)
+
+        val removedToggle = repository.toggleIssueReaction("square", "okhttp", 42, "+1").getOrThrow()
+        assertFalse(removedToggle)
+        assertEquals(101L, deletedReactionId)
+
+        val addedToggle = repository.toggleIssueReaction("square", "okhttp", 42, "confused").getOrThrow()
+        assertTrue(addedToggle)
+        assertEquals("confused", createdReactionContent)
+
+        assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 103L).isSuccess)
+        assertEquals(103L, deletedReactionId)
+
+        // Signed-out user can still read reactions but cannot toggle or delete
+        preferences.token = null
+        assertTrue(repository.getIssueReactions("square", "okhttp", 42).isSuccess)
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+        assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 102L).isFailure)
+    }
+
+    @Test
     fun `createPullRequest and workflow write controls forward requests and map responses`() = runBlocking {
         var capturedPrRequest: GitHubCreatePullRequestRequestDto? = null
         var capturedDispatchRef: String? = null

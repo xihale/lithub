@@ -2740,6 +2740,22 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to post comment on issue #%d", number)
     }
 
+    override suspend fun getIssueReactions(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<List<CommentReaction>> = runCatching {
+        apiService.getIssueReactions(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            perPage = 100,
+        ).map { it.toCommentReaction() }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch reactions for #%d", number)
+    }
+
     override suspend fun addIssueReaction(
         owner: String,
         repo: String,
@@ -2760,6 +2776,76 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to add reaction on #%d", number)
+    }
+
+    override suspend fun deleteIssueReaction(
+        owner: String,
+        repo: String,
+        number: Int,
+        reactionId: Long,
+    ): Result<Unit> = runCatching {
+        requireSignedIn("remove reactions")
+        val response = apiService.deleteIssueReaction(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            reactionId = reactionId,
+        )
+        if (!response.isSuccessful) {
+            error("Failed to remove reaction (HTTP ${response.code()})")
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to delete reaction %d on #%d", reactionId, number)
+    }
+
+    override suspend fun toggleIssueReaction(
+        owner: String,
+        repo: String,
+        number: Int,
+        content: String,
+    ): Result<Boolean> = runCatching {
+        val trimmed = content.trim()
+        require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
+        requireSignedIn("react to issues")
+        val viewerLogin = preferences.cachedUserFlow.first()?.login
+            ?.takeIf { it.isNotBlank() }
+            ?: apiService.getAuthenticatedUser().login
+        val existing = apiService.getIssueReactions(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            perPage = 100,
+        ).firstOrNull { reaction ->
+            reaction.content.equals(trimmed, ignoreCase = true) &&
+                reaction.user.login.equals(viewerLogin, ignoreCase = true)
+        }
+        if (existing != null) {
+            val response = apiService.deleteIssueReaction(
+                owner = owner,
+                repo = repo,
+                issueNumber = number,
+                reactionId = existing.id,
+            )
+            if (!response.isSuccessful) {
+                error("Failed to remove reaction (HTTP ${response.code()})")
+            }
+            false
+        } else {
+            val response = apiService.createIssueReaction(
+                owner = owner,
+                repo = repo,
+                issueNumber = number,
+                request = GitHubCreateReactionRequestDto(content = trimmed),
+            )
+            if (!response.isSuccessful) {
+                error("Failed to add reaction (HTTP ${response.code()})")
+            }
+            true
+        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to toggle reaction on #%d", number)
     }
 
     override suspend fun updatePullRequest(

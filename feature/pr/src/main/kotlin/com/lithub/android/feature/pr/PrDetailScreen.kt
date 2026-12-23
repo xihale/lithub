@@ -618,8 +618,17 @@ fun PrDetailScreen(
                                 }
                             }
 
+                            item(key = "pr-description-reactions", contentType = "pr-description-reactions") {
+                                CommentReactionBar(
+                                    reactions = uiState.descriptionReactions,
+                                    viewerReactions = uiState.descriptionViewerReactions,
+                                    onToggleReaction = viewModel::toggleDescriptionReaction,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                                )
+                            }
+
                             item(key = "pr-description-bottom-spacer", contentType = "spacer") {
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                             }
 
                             if (uiState.timelineEvents.isNotEmpty()) {
@@ -1691,19 +1700,13 @@ private fun TimelineCommentCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(onClick = onReply),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extended.textTertiary,
-                )
-            }
+            CommentReactionBar(
+                reactions = comment.reactions,
+                viewerReactions = comment.viewerReactions,
+                onToggleReaction = onToggleReaction,
+                onReply = onReply,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }

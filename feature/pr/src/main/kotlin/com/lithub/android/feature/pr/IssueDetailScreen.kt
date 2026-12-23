@@ -497,6 +497,15 @@ fun IssueDetailScreen(
                             )
                         }
 
+                        item(key = "issue-description-reactions", contentType = "issue_description_reactions") {
+                            CommentReactionBar(
+                                reactions = uiState.reactionCounts,
+                                viewerReactions = uiState.userReactedContents,
+                                onToggleReaction = viewModel::addReaction,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            )
+                        }
+
                         item(key = "issue-comments-header") {
                             val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
                             LitHubCommentSectionHeader(
@@ -1285,19 +1294,13 @@ private fun IssueCommentCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(onClick = onReplyClick),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extended.textTertiary,
-                )
-            }
+            CommentReactionBar(
+                reactions = comment.reactions,
+                viewerReactions = comment.viewerReactions,
+                onToggleReaction = onToggleReaction,
+                onReply = onReplyClick,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }
