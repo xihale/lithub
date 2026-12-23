@@ -157,11 +157,13 @@ class DiffReviewViewModelTest {
         try {
             val vm = harness.viewModel
 
-            // Dismissing inline composer clears composerDraft
+            // Dismissing inline composer with a dirty draft prompts confirmation and clears composerDraft on discard
             vm.openLineComposer(lineNumber = 10, replyTo = "alice")
             assertEquals("@alice ", vm.composerDraft.value)
             vm.updateComposerDraft("@alice will fix")
             vm.dismissLineComposer()
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
             assertEquals("", vm.composerDraft.value)
             assertNull(vm.uiState.value.activeComposerLine)
 
@@ -173,10 +175,12 @@ class DiffReviewViewModelTest {
             assertEquals("", vm.composerDraft.value)
             assertNull(vm.uiState.value.activeComposerLine)
 
-            // Dismissing thread reply clears replyDraft
+            // Dismissing thread reply with a dirty draft prompts confirmation and clears replyDraft on discard
             vm.openThreadReply("thread-1")
             vm.updateReplyDraft("Draft reply")
             vm.dismissThreadReply()
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
             assertEquals("", vm.replyDraft.value)
             assertNull(vm.uiState.value.activeReplyThreadId)
 
@@ -195,13 +199,17 @@ class DiffReviewViewModelTest {
             assertEquals("Ship it!", harness.repo.lastReviewBody)
             assertEquals("", vm.reviewSummaryDraft.value)
 
-            // selectFile clears composerDraft and replyDraft but preserves reviewSummaryDraft
+            // selectFile clears composerDraft and replyDraft (after discard confirmation) while preserving reviewSummaryDraft
             vm.openLineComposer(lineNumber = 10)
             vm.updateComposerDraft("unsent inline")
             vm.openThreadReply("thread-1")
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
             vm.updateReplyDraft("unsent reply")
             vm.updateReviewSummaryDraft("overall summary")
             vm.selectFile(1)
+            assertTrue(vm.uiState.value.showDiscardDialog)
+            vm.confirmDiscardAction()
             assertEquals("", vm.composerDraft.value)
             assertEquals("", vm.replyDraft.value)
             assertEquals("overall summary", vm.reviewSummaryDraft.value)

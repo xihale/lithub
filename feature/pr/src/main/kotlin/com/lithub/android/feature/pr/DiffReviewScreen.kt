@@ -94,6 +94,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
@@ -167,6 +168,7 @@ fun DiffReviewScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasUnsavedDraft by viewModel.hasUnsavedDraft.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -206,6 +208,15 @@ fun DiffReviewScreen(
     LitHubBackHandler(
         enabled = uiState.isSelectingRange,
         onBack = viewModel::cancelRangeSelection,
+    )
+
+    LitHubBackHandler(
+        enabled = hasUnsavedDraft && !uiState.isSubmittingDraft && !uiState.isSelectingRange && !explicitImmersiveActive,
+        onBack = {
+            if (viewModel.requestNavigateBack()) {
+                onBack()
+            }
+        },
     )
 
     val baseRawImageUrl = remember(repoFullName) {
@@ -254,7 +265,11 @@ fun DiffReviewScreen(
                     compactMode = compactHeader,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = {
+                        if (viewModel.requestNavigateBack()) {
+                            onBack()
+                        }
+                    },
                     onToggleViewed = viewModel::toggleCurrentFileViewed,
                     onSelectDiffMode = viewModel::setDiffMode,
                     onToggleWrap = viewModel::toggleWrapLines,
@@ -638,6 +653,13 @@ fun DiffReviewScreen(
             isSubmitting = uiState.isSubmittingReview,
             viewedCount = uiState.viewedCount,
             totalFiles = uiState.totalFiles,
+        )
+    }
+
+    if (uiState.showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = viewModel::cancelDiscardDialog,
+            onDiscard = { viewModel.confirmDiscardAction(onNavigateBack = onBack) },
         )
     }
 }

@@ -775,9 +775,13 @@ fun IssueDetailScreen(
             titleDraft = uiState.editTitleDraft,
             bodyDraft = uiState.editBodyDraft,
             isSaving = uiState.isSavingEdit,
+            hasUnsavedChanges = uiState.hasUnsavedIssueEdit,
+            showDiscardDialog = uiState.showEditIssueDiscardDialog,
             onTitleChange = viewModel::updateEditTitle,
             onBodyChange = viewModel::updateEditBody,
-            onDismiss = viewModel::dismissEditSheet,
+            onDismiss = viewModel::requestDismissEditSheet,
+            onKeepEditing = viewModel::keepEditingIssue,
+            onConfirmDiscard = viewModel::dismissEditSheet,
             onSave = viewModel::saveIssueEdit,
         )
     }
@@ -807,8 +811,12 @@ fun IssueDetailScreen(
         EditCommentBottomSheet(
             bodyDraft = uiState.editCommentDraft,
             isSaving = uiState.isSavingCommentEdit,
+            hasUnsavedChanges = uiState.hasUnsavedCommentEdit,
+            showDiscardDialog = uiState.showEditCommentDiscardDialog,
             onBodyChange = viewModel::updateEditCommentDraft,
-            onDismiss = viewModel::dismissEditComment,
+            onDismiss = viewModel::requestDismissEditComment,
+            onKeepEditing = viewModel::keepEditingComment,
+            onConfirmDiscard = viewModel::dismissEditComment,
             onSave = viewModel::saveCommentEdit,
         )
     }
@@ -1020,9 +1028,13 @@ private fun EditIssueBottomSheet(
     titleDraft: String,
     bodyDraft: String,
     isSaving: Boolean,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
     onTitleChange: (String) -> Unit,
     onBodyChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
 ) {
     DetailEditSheetScaffold(
@@ -1030,7 +1042,11 @@ private fun EditIssueBottomSheet(
         isSaving = isSaving,
         canSave = titleDraft.isNotBlank(),
         contentHorizontalPadding = 20.dp,
+        hasUnsavedChanges = hasUnsavedChanges,
+        showDiscardDialog = showDiscardDialog,
         onDismiss = onDismiss,
+        onKeepEditing = onKeepEditing,
+        onConfirmDiscard = onConfirmDiscard,
         onSave = onSave,
     ) {
         LitHubOutlinedTextField(

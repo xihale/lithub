@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -150,6 +151,8 @@ data class PrDetailUiState(
     // Comment edit & delete state
     val editingCommentId: Long? = null,
     val editCommentDraft: String = "",
+    val editCommentInitialDraft: String = "",
+    val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
@@ -172,6 +175,9 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
+
+    val hasUnsavedCommentEdit: Boolean
+        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 
     val canDeleteHeadBranch: Boolean
         get() = canDeletePullRequestHeadBranch(
@@ -296,6 +302,8 @@ private data class PrLocalOverrides(
     val triageSelectedMilestoneNumber: Int? = null,
     val editingCommentId: Long? = null,
     val editCommentDraft: String = "",
+    val editCommentInitialDraft: String = "",
+    val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
@@ -470,6 +478,8 @@ class PrDetailViewModel internal constructor(
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             editingCommentId = local.editingCommentId,
             editCommentDraft = local.editCommentDraft,
+            editCommentInitialDraft = local.editCommentInitialDraft,
+            showEditCommentDiscardDialog = local.showEditCommentDiscardDialog,
             isSavingCommentEdit = local.isSavingCommentEdit,
             deletingCommentId = local.deletingCommentId,
             isDeletingComment = local.isDeletingComment,
@@ -1079,16 +1089,35 @@ class PrDetailViewModel internal constructor(
             it.copy(
                 editingCommentId = comment.databaseId,
                 editCommentDraft = comment.body,
+                editCommentInitialDraft = comment.body,
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
     }
 
+    fun requestDismissEditComment() {
+        val state = localState.value
+        if (state.editingCommentId == null || state.isSavingCommentEdit) return
+        if (state.editCommentDraft != state.editCommentInitialDraft) {
+            localState.update { it.copy(showEditCommentDiscardDialog = true) }
+        } else {
+            dismissEditComment()
+        }
+    }
+
+    fun keepEditingComment() {
+        localState.update { it.copy(showEditCommentDiscardDialog = false) }
+    }
+
     fun dismissEditComment() {
+        if (localState.value.isSavingCommentEdit) return
         localState.update {
             it.copy(
                 editingCommentId = null,
                 editCommentDraft = "",
+                editCommentInitialDraft = "",
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
@@ -1104,8 +1133,8 @@ class PrDetailViewModel internal constructor(
         val body = localState.value.editCommentDraft.trim()
         if (body.isEmpty() || localState.value.isSavingCommentEdit) return
 
-        viewModelScope.launch {
-            localState.update { it.copy(isSavingCommentEdit = true) }
+        scope.launch {
+            localState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
                     localState.update { state ->
@@ -1113,6 +1142,8 @@ class PrDetailViewModel internal constructor(
                             editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
                             editingCommentId = null,
                             editCommentDraft = "",
+                            editCommentInitialDraft = "",
+                            showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbarMessage = "Comment updated",
                         )

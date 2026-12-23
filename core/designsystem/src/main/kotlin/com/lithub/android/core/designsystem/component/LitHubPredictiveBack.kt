@@ -125,6 +125,7 @@ fun LitHubPredictiveBackContainer(
     modifier: Modifier = Modifier,
     showScrim: Boolean = true,
     dismissHandlesExit: Boolean = false,
+    interceptExit: Boolean = false,
     applyTransformToContent: Boolean = true,
     maxScaleDelta: Float = LitHubMotion.PredictiveBackScaleDelta,
     maxShiftFraction: Float = LitHubMotion.PredictiveBackShiftFraction,
@@ -141,6 +142,7 @@ fun LitHubPredictiveBackContainer(
     val latestOnBack by rememberUpdatedState(onBack)
     val latestOnProgressChanged by rememberUpdatedState(onProgressChanged)
     val latestDismissHandlesExit by rememberUpdatedState(dismissHandlesExit)
+    val latestInterceptExit by rememberUpdatedState(interceptExit)
     val reducedMotion = LitHubTheme.reducedMotion
     val haptics = rememberLitHubHaptics()
 
@@ -192,7 +194,24 @@ fun LitHubPredictiveBackContainer(
         val currentProgress = progress.value
         haptics.gestureActivate()
 
-        if (latestDismissHandlesExit) {
+        if (latestInterceptExit) {
+            latestOnBack()
+            if (currentProgress > 0.001f) {
+                coroutineScope.launch {
+                    commitAlpha.snapTo(1f)
+                    progress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                    ) {
+                        latestOnProgressChanged?.invoke(value, isLeft)
+                    }
+                }
+            } else {
+                progress.snapTo(0f)
+                commitAlpha.snapTo(1f)
+                latestOnProgressChanged?.invoke(0f, isLeft)
+            }
+        } else if (latestDismissHandlesExit) {
             if (currentProgress > 0.001f && !reducedMotion) {
                 heldForExit = true
             }

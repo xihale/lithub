@@ -721,6 +721,57 @@ fun LitHubAlertDialog(
 }
 
 /**
+ * Shared confirmation dialog shown when the user attempts to leave or switch away
+ * from an authoring surface with unsaved changes.
+ */
+@Composable
+fun LitHubUnsavedChangesDialog(
+    onKeepEditing: () -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "Discard unsaved changes?",
+    message: String = "Your changes haven't been saved yet. If you leave now, your draft will be lost.",
+    keepEditingLabel: String = "Keep editing",
+    discardLabel: String = "Discard",
+) {
+    LitHubAlertDialog(
+        onDismissRequest = onKeepEditing,
+        modifier = modifier,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onKeepEditing) {
+                Text(keepEditingLabel)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDiscard,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(discardLabel)
+            }
+        },
+    )
+}
+
+/**
  * Shared destructive confirmation dialog built on [LitHubAlertDialog].
  * Uses `LitHubTheme.extendedColors.coral` for the confirm button, `"Cancel"` for
  * the dismiss button, and triggers [LitHubHaptics.segmentTick] on confirmation.

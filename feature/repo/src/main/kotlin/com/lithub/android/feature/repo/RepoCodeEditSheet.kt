@@ -40,6 +40,7 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
@@ -62,6 +63,8 @@ internal fun RepoCodeEditSheet(
     onPrBodyChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
 ) {
     if (!state.isOpen) return
 
@@ -83,7 +86,8 @@ internal fun RepoCodeEditSheet(
     }
 
     LitHubPredictiveBackContainer(
-        enabled = true,
+        enabled = !state.isSubmitting,
+        interceptExit = state.hasUnsavedChanges,
         onBack = {
             if (!state.isSubmitting) onDismiss()
         },
@@ -380,5 +384,12 @@ internal fun RepoCodeEditSheet(
                 Spacer(modifier = Modifier.height(4.dp))
             }
         }
+    }
+
+    if (state.showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = onKeepEditing,
+            onDiscard = onConfirmDiscard,
+        )
     }
 }

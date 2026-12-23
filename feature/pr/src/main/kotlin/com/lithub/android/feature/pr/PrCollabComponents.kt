@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -1424,12 +1425,17 @@ internal fun DetailEditSheetScaffold(
     isSaving: Boolean,
     canSave: Boolean,
     contentHorizontalPadding: Dp,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LitHubPredictiveBackContainer(
-        enabled = true,
+        enabled = !isSaving,
+        interceptExit = hasUnsavedChanges,
         onBack = { if (!isSaving) onDismiss() },
     ) {
         Scaffold(
@@ -1500,14 +1506,25 @@ internal fun DetailEditSheetScaffold(
             )
         }
     }
+
+    if (showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = onKeepEditing,
+            onDiscard = onConfirmDiscard,
+        )
+    }
 }
 
 @Composable
 internal fun EditCommentBottomSheet(
     bodyDraft: String,
     isSaving: Boolean,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
     onBodyChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
 ) {
     DetailEditSheetScaffold(
@@ -1515,7 +1532,11 @@ internal fun EditCommentBottomSheet(
         isSaving = isSaving,
         canSave = bodyDraft.isNotBlank(),
         contentHorizontalPadding = 16.dp,
+        hasUnsavedChanges = hasUnsavedChanges,
+        showDiscardDialog = showDiscardDialog,
         onDismiss = onDismiss,
+        onKeepEditing = onKeepEditing,
+        onConfirmDiscard = onConfirmDiscard,
         onSave = onSave,
     ) {
         LitHubOutlinedTextField(
