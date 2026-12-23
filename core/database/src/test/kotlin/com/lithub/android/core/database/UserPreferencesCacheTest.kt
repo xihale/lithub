@@ -282,4 +282,25 @@ class UserPreferencesCacheTest {
         // Legacy decode() still reads v2 by login for backwards compatibility
         assertEquals(cal, ContributionCalendarCacheCodec.decode(encoded, "OctoCat"))
     }
+
+    @Test
+    fun `saveWidgetSpotlightCache strips readmePreview before persisting to DataStore`() = withStore("widget_spotlight_strip_readme") { store, dataStore ->
+        val largeReadme = "# LitHub\n" + "A".repeat(30_000)
+        val repoWithReadme = sampleRepo("lithub").copy(readmePreview = largeReadme)
+
+        store.saveWidgetSpotlightCache(
+            appWidgetId = 99,
+            accountKey = "github.com/alice",
+            repo = repoWithReadme,
+            updatedAtEpochMs = 1_700_000_000_000L,
+        )
+
+        val decoded = store.getWidgetSpotlightCache(99, "github.com/alice")
+        assertNotNull(decoded)
+        assertEquals("lithub", decoded!!.repo.name)
+        assertEquals("", decoded.repo.readmePreview)
+
+        val rawJson = dataStore.data.first()[UserPreferencesDataStore.Keys.widgetSpotlightCacheKey(99)].orEmpty()
+        assertFalse("Raw DataStore payload must not serialize readmePreview blob", rawJson.contains("AAAAA"))
+    }
 }

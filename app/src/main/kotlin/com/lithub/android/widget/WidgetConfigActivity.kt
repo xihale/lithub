@@ -99,10 +99,13 @@ class WidgetConfigActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = false)
             val themeContrast by userPreferencesDataStore.themeContrast
                 .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
-            val pinnedRepos by repository.observePinnedRepos()
-                .collectAsStateWithLifecycle(initialValue = emptyList())
             val allRepos by repository.observeAllRepos()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
+            val pinnedRepoIds by repository.observePinnedRepoIds()
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            val pinnedRepos = remember(allRepos, pinnedRepoIds) {
+                LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
+            }
 
             var selectedRepoFullName by remember { mutableStateOf<String?>(null) }
             var isSaving by remember { mutableStateOf(false) }

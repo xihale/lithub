@@ -1,10 +1,12 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.ActivePrEntity
+import com.lithub.android.core.database.ActivePrSummaryProjection
 import com.lithub.android.core.database.ActivityEventEntity
 import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckRunAnnotation
@@ -653,6 +655,25 @@ internal fun RepoEntity.toModel() = RepoSummary(
     readmePreview = readmePreview,
 )
 
+internal fun RepoSummaryProjection.toModel() = RepoSummary(
+    id = id,
+    owner = owner,
+    name = name,
+    description = description,
+    primaryLanguage = primaryLanguage,
+    languageColorHex = languageColorHex,
+    starsCount = starsCount,
+    forksCount = forksCount,
+    openIssuesCount = openIssuesCount,
+    openPrsCount = openPrsCount,
+    defaultBranch = defaultBranch,
+    isStarred = isStarred,
+    isPinned = isPinned,
+    isPrivate = isPrivate,
+    updatedAtRelative = updatedAtRelative,
+    readmePreview = "",
+)
+
 internal fun NotificationEntity.toModel(updatedAtEpochMs: Long? = null) = NotificationItem(
     id = id,
     repoFullName = repoFullName,
@@ -700,6 +721,31 @@ internal fun ActivePrEntity.toModel() = PullRequestDetail(
     number = number,
     title = title,
     body = body,
+    authorLogin = authorLogin,
+    state = runCatching { PrState.valueOf(state) }.getOrDefault(PrState.OPEN),
+    sourceBranch = sourceBranch,
+    targetBranch = targetBranch,
+    createdAtRelative = createdAtRelative,
+    additions = additions,
+    deletions = deletions,
+    changedFilesCount = changedFilesCount,
+    checks = PrCheckSummary(
+        passed = checksPassed,
+        total = checksTotal,
+        status = runCatching { CheckStatus.valueOf(checksStatus) }.getOrDefault(CheckStatus.PENDING),
+    ),
+    labels = if (labelsJoined.isEmpty()) emptyList() else labelsJoined.split("\u001F"),
+    comments = emptyList(),
+    authorAvatarUrl = authorAvatarUrl,
+    isDraft = isDraft,
+)
+
+internal fun ActivePrSummaryProjection.toModel() = PullRequestDetail(
+    id = id,
+    repoFullName = repoFullName,
+    number = number,
+    title = title,
+    body = "",
     authorLogin = authorLogin,
     state = runCatching { PrState.valueOf(state) }.getOrDefault(PrState.OPEN),
     sourceBranch = sourceBranch,

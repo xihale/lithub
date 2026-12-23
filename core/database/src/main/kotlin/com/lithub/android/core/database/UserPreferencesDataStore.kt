@@ -1102,7 +1102,7 @@ class UserPreferencesDataStore internal constructor(
                 WidgetSpotlightCacheEntry(
                     accountKey = targetAccount,
                     updatedAtEpochMs = updatedAtEpochMs,
-                    repo = repo,
+                    repo = repo.copy(readmePreview = ""),
                 ),
             )
         }

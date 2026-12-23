@@ -5,6 +5,7 @@ import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
@@ -80,6 +81,8 @@ class Phase3WaveAContractTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            kotlinx.coroutines.flow.flow { state.collect { list -> emit(list.map { it.toSummaryProjection() }) } }
         override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value

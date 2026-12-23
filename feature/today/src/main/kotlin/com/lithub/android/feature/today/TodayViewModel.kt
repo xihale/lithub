@@ -265,9 +265,17 @@ class TodayViewModel @Inject constructor(
     private var loadMoreFollowingJob: Job? = null
 
     private val repoPairFlow = combine(
-        repository.observePinnedRepos(),
         repository.observeAllRepos(),
-    ) { pinned, all -> pinned to all }
+        repository.observePinnedRepoIds(),
+    ) { allRepos, pinnedIds ->
+        val pinnedRepos = if (pinnedIds.isEmpty()) {
+            emptyList()
+        } else {
+            val byId = allRepos.associateBy { it.id }
+            pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+        }
+        pinnedRepos to allRepos
+    }
 
     private val activityTripleFlow = combine(
         repository.observeActivityEvents(),
