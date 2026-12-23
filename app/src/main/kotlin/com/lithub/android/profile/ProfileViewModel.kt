@@ -16,6 +16,7 @@ import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.DnsOptimizationSnapshot
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PullRequestDetail
@@ -62,6 +63,8 @@ data class ProfileUiState(
     val activePullRequests: List<PullRequestDetail> = emptyList(),
     val recentEvents: List<GitHubEventItem> = emptyList(),
     val contributionCalendar: ContributionCalendar = ContributionCalendar(),
+    val isLoadingProfile: Boolean = false,
+    val profileError: String? = null,
     val isLoadingActivity: Boolean = false,
     val cachedRepoCount: Int = 0,
     val cachedPrCount: Int = 0,
@@ -123,6 +126,8 @@ private data class ProfileRemoteBundle(
     val recentEvents: List<GitHubEventItem>,
     val contributionCalendar: ContributionCalendar,
     val remotePinnedRepos: List<RepoSummary>,
+    val isLoadingProfile: Boolean,
+    val profileError: String?,
     val isLoadingActivity: Boolean,
 )
 
@@ -158,6 +163,8 @@ class ProfileViewModel @Inject constructor(
     private val recentEvents = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val contributionCalendar = MutableStateFlow(ContributionCalendar())
     private val remotePinnedRepos = MutableStateFlow<List<RepoSummary>>(emptyList())
+    private val isLoadingProfile = MutableStateFlow(false)
+    private val profileError = MutableStateFlow<String?>(null)
     private val isLoadingActivity = MutableStateFlow(false)
     private val profileFetchGeneration = AtomicLong(0L)
     private var profileFetchJob: Job? = null
@@ -220,12 +227,16 @@ class ProfileViewModel @Inject constructor(
         recentEvents.value = emptyList()
         contributionCalendar.value = ContributionCalendar()
         remotePinnedRepos.value = emptyList()
+        isLoadingProfile.value = false
+        profileError.value = null
         isLoadingActivity.value = false
     }
 
     private suspend fun fetchRemoteProfileData(login: String) {
         val generation = profileFetchGeneration.incrementAndGet()
         profileFetchJob?.cancel()
+        isLoadingProfile.value = true
+        profileError.value = null
         isLoadingActivity.value = true
         val job = viewModelScope.launch {
             try {
@@ -235,6 +246,12 @@ class ProfileViewModel @Inject constructor(
                             .onSuccess { detail ->
                                 if (generation == profileFetchGeneration.get()) {
                                     profileDetail.value = detail
+                                    profileError.value = null
+                                }
+                            }
+                            .onFailure { error ->
+                                if (generation == profileFetchGeneration.get()) {
+                                    profileError.value = GitHubErrorFormatter.format(error)
                                 }
                             }
                     }
@@ -266,6 +283,7 @@ class ProfileViewModel @Inject constructor(
                 }
             } finally {
                 if (generation == profileFetchGeneration.get()) {
+                    isLoadingProfile.value = false
                     isLoadingActivity.value = false
                 }
             }
@@ -288,18 +306,28 @@ class ProfileViewModel @Inject constructor(
         )
     }
 
+    private val profileLoadingFlow = combine(
+        isLoadingProfile,
+        profileError,
+        isLoadingActivity,
+    ) { loadingProfile, error, loadingActivity ->
+        Triple(loadingProfile, error, loadingActivity)
+    }
+
     private val remoteBundleFlow = combine(
         profileDetail,
         recentEvents,
         contributionCalendar,
         remotePinnedRepos,
-        isLoadingActivity,
-    ) { detail, events, calendar, pinned, loadingActivity ->
+        profileLoadingFlow,
+    ) { detail, events, calendar, pinned, (loadingProfile, error, loadingActivity) ->
         ProfileRemoteBundle(
             profileDetail = detail,
             recentEvents = events,
             contributionCalendar = calendar,
             remotePinnedRepos = pinned,
+            isLoadingProfile = loadingProfile,
+            profileError = error,
             isLoadingActivity = loadingActivity,
         )
     }
@@ -357,6 +385,8 @@ class ProfileViewModel @Inject constructor(
             activePullRequests = meta.activePullRequests,
             recentEvents = remote.recentEvents,
             contributionCalendar = remote.contributionCalendar,
+            isLoadingProfile = remote.isLoadingProfile,
+            profileError = remote.profileError,
             isLoadingActivity = remote.isLoadingActivity,
             cachedRepoCount = meta.cachedRepoCount,
             cachedPrCount = meta.cachedPrCount,
@@ -433,6 +463,17 @@ class ProfileViewModel @Inject constructor(
     fun refreshCacheStats() {
         viewModelScope.launch {
             cacheStorageStats.value = repository.getCacheStorageStats()
+        }
+    }
+
+    fun retryProfile() {
+        val login = uiState.value.signedInUser?.login ?: uiState.value.activeAccountLogin
+        if (!login.isNullOrBlank()) {
+            viewModelScope.launch {
+                fetchRemoteProfileData(login)
+            }
+        } else {
+            syncNow()
         }
     }
 
