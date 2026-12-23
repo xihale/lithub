@@ -21,20 +21,30 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,11 +66,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -68,8 +82,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -91,6 +107,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ClientIdSheetIntent {
     DEVICE_FLOW,
@@ -107,8 +124,14 @@ fun SignInScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val coroutineScope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
     val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val enterpriseTokenFocusRequester = remember { FocusRequester() }
+    val enterpriseFormBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var showPatSheet by rememberSaveable { mutableStateOf(false) }
@@ -116,9 +139,29 @@ fun SignInScreen(
     var enterpriseHost by rememberSaveable { mutableStateOf("") }
     var enterpriseToken by remember { mutableStateOf("") }
     var enterpriseTokenVisible by remember { mutableStateOf(false) }
+    var enterpriseHostFocused by remember { mutableStateOf(false) }
+    var enterpriseTokenFocused by remember { mutableStateOf(false) }
     var clientIdSheetIntent by remember { mutableStateOf<ClientIdSheetIntent?>(null) }
 
     val effectiveClientId = uiState.configuredClientId.ifBlank { BuildConfig.GITHUB_CLIENT_ID }
+    val enterpriseFieldFocused = enterpriseHostFocused || enterpriseTokenFocused
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+
+    LaunchedEffect(useEnterpriseServer) {
+        if (useEnterpriseServer) {
+            delay(220L)
+            enterpriseFormBringIntoViewRequester.bringIntoView()
+        } else {
+            enterpriseHostFocused = false
+            enterpriseTokenFocused = false
+        }
+    }
+
+    LaunchedEffect(imeBottomPx, enterpriseFieldFocused) {
+        if (imeBottomPx > 0 && enterpriseFieldFocused) {
+            enterpriseFormBringIntoViewRequester.bringIntoView()
+        }
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
@@ -142,47 +185,60 @@ fun SignInScreen(
             .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding(),
     ) {
-        if (isAddingAccount) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = {
-                        viewModel.cancelDeviceFlow()
-                        onCancelAddAccount()
-                    },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.ArrowBack,
-                        contentDescription = "Cancel",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Text(
-                    text = "Add account",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .imePadding(),
         ) {
-            Spacer(modifier = Modifier.weight(1f))
-
-            Column(
-                modifier = Modifier.widthIn(max = 380.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            if (isAddingAccount) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = {
+                            viewModel.cancelDeviceFlow()
+                            onCancelAddAccount()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.ArrowBack,
+                            contentDescription = "Cancel",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = "Add account",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
             ) {
+                val minScrollHeight = maxHeight
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .heightIn(min = minScrollHeight)
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Column(
+                        modifier = Modifier.widthIn(max = 380.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                 LitHubMark()
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -396,7 +452,9 @@ fun SignInScreen(
                                     exit = LitHubMotion.collapseExit(),
                                 ) {
                                     Surface(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .bringIntoViewRequester(enterpriseFormBringIntoViewRequester),
                                         shape = RoundedCornerShape(0.dp),
                                         color = LitHubTheme.extendedColors.cardSurface,
                                     ) {
@@ -422,8 +480,23 @@ fun SignInScreen(
                                                 keyboardOptions = KeyboardOptions(
                                                     keyboardType = KeyboardType.Uri,
                                                     autoCorrectEnabled = false,
+                                                    imeAction = ImeAction.Next,
                                                 ),
-                                                modifier = Modifier.fillMaxWidth(),
+                                                keyboardActions = KeyboardActions(
+                                                    onNext = {
+                                                        enterpriseTokenFocusRequester.requestFocus()
+                                                    },
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onFocusEvent { focusState ->
+                                                        enterpriseHostFocused = focusState.isFocused
+                                                        if (focusState.isFocused) {
+                                                            coroutineScope.launch {
+                                                                enterpriseFormBringIntoViewRequester.bringIntoView()
+                                                            }
+                                                        }
+                                                    },
                                             )
                                             LitHubOutlinedTextField(
                                                 value = enterpriseToken,
@@ -434,6 +507,18 @@ fun SignInScreen(
                                                 keyboardOptions = KeyboardOptions(
                                                     keyboardType = KeyboardType.Password,
                                                     autoCorrectEnabled = false,
+                                                    imeAction = ImeAction.Done,
+                                                ),
+                                                keyboardActions = KeyboardActions(
+                                                    onDone = {
+                                                        focusManager.clearFocus()
+                                                        if (enterpriseHost.isNotBlank() && enterpriseToken.isNotBlank()) {
+                                                            viewModel.signInWithEnterprisePat(
+                                                                host = enterpriseHost.trim(),
+                                                                token = enterpriseToken.trim(),
+                                                            )
+                                                        }
+                                                    },
                                                 ),
                                                 visualTransformation = if (enterpriseTokenVisible) {
                                                     VisualTransformation.None
@@ -456,7 +541,17 @@ fun SignInScreen(
                                                         )
                                                     }
                                                 },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .focusRequester(enterpriseTokenFocusRequester)
+                                                    .onFocusEvent { focusState ->
+                                                        enterpriseTokenFocused = focusState.isFocused
+                                                        if (focusState.isFocused) {
+                                                            coroutineScope.launch {
+                                                                enterpriseFormBringIntoViewRequester.bringIntoView()
+                                                            }
+                                                        }
+                                                    },
                                             )
                                             Button(
                                                 onClick = {
@@ -489,20 +584,20 @@ fun SignInScreen(
                         }
                     }
                 }
-            }
+                    }
 
-            Spacer(modifier = Modifier.weight(1.25f))
-
-            TextButton(
-                onClick = { showMoreOptionsSheet = true },
-                shape = RoundedCornerShape(0.dp),
-                modifier = Modifier.padding(bottom = 16.dp),
-            ) {
-                Text(
-                    text = "More options",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    TextButton(
+                        onClick = { showMoreOptionsSheet = true },
+                        shape = RoundedCornerShape(0.dp),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
+                    ) {
+                        Text(
+                            text = "More options",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -510,6 +605,7 @@ fun SignInScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { data ->
             LitHubSnackbar(snackbarData = data)
@@ -535,10 +631,6 @@ fun SignInScreen(
             onPersonalAccessToken = {
                 showMoreOptionsSheet = false
                 showPatSheet = true
-            },
-            onEnterpriseServer = {
-                showMoreOptionsSheet = false
-                useEnterpriseServer = true
             },
         )
     }
@@ -838,7 +930,6 @@ private fun MoreSignInOptionsSheet(
     onDismiss: () -> Unit,
     onBrowserPkce: () -> Unit,
     onPersonalAccessToken: () -> Unit,
-    onEnterpriseServer: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -869,11 +960,6 @@ private fun MoreSignInOptionsSheet(
                     icon = LitHubIcons.Key,
                     title = "Personal Access Token",
                     onClick = onPersonalAccessToken,
-                )
-                OptionRow(
-                    icon = LitHubIcons.Business,
-                    title = "Enterprise Server (GHES)",
-                    onClick = onEnterpriseServer,
                 )
             }
         }

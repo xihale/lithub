@@ -41,8 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.profile.signOutConfirmationContent
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -1153,32 +1154,17 @@ fun StorageSettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
 
     if (showClearDialog) {
-        LitHubAlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear local cache?") },
-            text = {
-                Text(
-                    "This removes cached HTTP responses, images, and offline repository snapshots " +
-                        "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
-                        "Your signed-in accounts and preferences will be kept.",
-                )
+        LitHubDestructiveConfirmDialog(
+            title = "Clear local cache?",
+            message = "This removes cached HTTP responses, images, and offline repository snapshots " +
+                "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
+                "Your signed-in accounts and preferences will be kept.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearDialog = false
+                callbacks.onClearCache()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        haptics.segmentTick()
-                        callbacks.onClearCache()
-                    },
-                ) {
-                    Text("Clear", color = extended.coral)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showClearDialog = false },
         )
     }
 
@@ -1246,6 +1232,24 @@ fun AccountsSettingsScreen(
     onBack: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    var showSignOutDialog by remember { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        val copy = signOutConfirmationContent(
+            activeAccountLogin = state.activeAccountLogin,
+            totalAccountCount = state.accountCount,
+        )
+        LitHubDestructiveConfirmDialog(
+            title = copy.title,
+            message = copy.message,
+            confirmLabel = copy.confirmLabel,
+            onConfirm = {
+                showSignOutDialog = false
+                callbacks.onSignOut()
+            },
+            onDismiss = { showSignOutDialog = false },
+        )
+    }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.ACCOUNTS.title,
@@ -1317,7 +1321,7 @@ fun AccountsSettingsScreen(
                     title = "Sign out",
                     titleColor = extended.coral,
                     subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
-                    onClick = callbacks.onSignOut,
+                    onClick = { showSignOutDialog = true },
                 )
             }
         }
