@@ -740,7 +740,16 @@ private fun resolveExternalBrowserPackage(
     val pm = context.packageManager
     val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
         .addCategory(Intent.CATEGORY_BROWSABLE)
-    val browserPackages = pm.queryIntentActivities(probeIntent, PackageManager.MATCH_ALL)
+    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.queryIntentActivities(
+            probeIntent,
+            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        pm.queryIntentActivities(probeIntent, PackageManager.MATCH_ALL)
+    }
+    val browserPackages = resolveInfos
         .mapNotNull { it.activityInfo?.packageName }
         .filter { it != context.packageName && it != "android" }
         .distinct()
@@ -755,7 +764,16 @@ private fun resolveExternalBrowserPackage(
         }
     }
 
-    val defaultBrowser = pm.resolveActivity(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    val defaultResolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.resolveActivity(
+            probeIntent,
+            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        pm.resolveActivity(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    val defaultBrowser = defaultResolveInfo
         ?.activityInfo
         ?.packageName
     if (defaultBrowser != null && defaultBrowser in browserPackages) {
