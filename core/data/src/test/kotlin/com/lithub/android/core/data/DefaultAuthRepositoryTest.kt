@@ -7,9 +7,11 @@ import com.lithub.android.core.database.MultiAccountStoreLogic
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.TokenReadResult
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.TokenRefreshResult
+import com.lithub.android.core.network.DeviceCodeDto
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubOAuthApi
 import com.lithub.android.core.network.GitHubUserDto
@@ -1117,6 +1119,299 @@ class DefaultAuthRepositoryTest {
             assertEquals(0, store.clearCount)
             assertEquals("ghu_old", store.token)
             assertTrue(repo.authState.value is AuthState.SignedIn)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `failed secondary signInWithPersonalAccessToken preserves SignedIn state, returns failure, and emits error`() = runBlocking {
+        val existingUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_existing", initialUser = existingUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghp_existing",
+                authMethod = "token",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var failValidation = false
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    if (failValidation) throw http401()
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+
+            val receivedErrors = mutableListOf<String>()
+            val collectorJob = testScope.launch {
+                repo.secondaryAuthErrors.collect { receivedErrors += it }
+            }
+
+            val blankResult = repo.signInWithPersonalAccessToken("   ")
+            assertTrue(blankResult.isFailure)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+
+            failValidation = true
+            val invalidResult = repo.signInWithPersonalAccessToken("ghp_invalid")
+            assertTrue(invalidResult.isFailure)
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+            assertEquals("ghp_existing", store.token)
+            assertEquals(1, store.accounts.value.size)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(2, receivedErrors.size)
+            assertEquals("Personal access token cannot be empty.", receivedErrors[0])
+            assertTrue(receivedErrors[1].isNotBlank())
+            collectorJob.cancel()
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `failed secondary Device Flow and cancelDeviceFlow preserve SignedIn state`() = runBlocking {
+        val existingUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_existing", initialUser = existingUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghp_existing",
+                authMethod = "token",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var failDeviceCode = false
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "requestDeviceCode" -> {
+                        if (failDeviceCode) {
+                            throw IOException("Network unavailable")
+                        }
+                        DeviceCodeDto(
+                            deviceCode = "dev-code-123",
+                            userCode = "ABCD-1234",
+                            verificationUri = "https://github.com/login/device",
+                            expiresIn = 900,
+                            interval = 60,
+                        )
+                    }
+                    "pollDeviceToken" -> OAuthTokenDto(error = "authorization_pending")
+                    else -> error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+
+            val receivedErrors = mutableListOf<String>()
+            val collectorJob = testScope.launch {
+                repo.secondaryAuthErrors.collect { receivedErrors += it }
+            }
+
+            // Missing client ID fails and preserves SignedIn
+            val missingClientResult = repo.startDeviceFlow(clientIdOverride = "")
+            assertTrue(missingClientResult.isFailure)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(1, receivedErrors.size)
+
+            // Network error requesting device code fails and restores SignedIn
+            failDeviceCode = true
+            val networkFailResult = repo.startDeviceFlow(clientIdOverride = "Ov23liTestClient")
+            assertTrue(networkFailResult.isFailure)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(2, receivedErrors.size)
+
+            // Starting Device Flow and cancelling restores SignedIn without emitting an error
+            failDeviceCode = false
+            val startedResult = repo.startDeviceFlow(clientIdOverride = "Ov23liTestClient")
+            assertTrue(startedResult.isSuccess)
+            assertTrue(repo.authState.value is AuthState.AwaitingDeviceApproval)
+
+            repo.cancelDeviceFlow()
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(2, receivedErrors.size)
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+            assertEquals("ghp_existing", store.token)
+            collectorJob.cancel()
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `failed secondary PKCE buildPkceAuthUri and completePkceCallback preserve SignedIn state and return failure`() = runBlocking {
+        val existingUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_existing", initialUser = existingUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghp_existing",
+                authMethod = "token",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var now = 5_000_000L
+        var exchangeError: Throwable? = null
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "exchangePkceCode" -> {
+                        exchangeError?.let { throw it }
+                        OAuthTokenDto(error = "bad_verification_code", errorDescription = "The code passed is incorrect or expired.")
+                    }
+                    else -> error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { now },
+            )
+
+            repo.restoreSession()
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+
+            val receivedErrors = mutableListOf<String>()
+            val collectorJob = testScope.launch {
+                repo.secondaryAuthErrors.collect { receivedErrors += it }
+            }
+
+            // Missing client ID in buildPkceAuthUri preserves SignedIn and emits error
+            assertNull(repo.buildPkceAuthUri(clientIdOverride = ""))
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(1, receivedErrors.size)
+
+            // Valid buildPkceAuthUri followed by failed exchangePkceCode restores SignedIn and returns failure
+            val authUri = repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            assertTrue(!authUri.isNullOrBlank())
+            val state1 = store.pendingPkce!!.state
+            val badCodeResult = repo.completePkceCallback(code = "bad-code", state = state1)
+            assertTrue(badCodeResult.isFailure)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(2, receivedErrors.size)
+            assertEquals("The code passed is incorrect or expired.", receivedErrors[1])
+
+            // Network error during exchangePkceCode also restores SignedIn and returns failure
+            repo.buildPkceAuthUri(clientIdOverride = "Ov23liTestClient")
+            val state2 = store.pendingPkce!!.state
+            exchangeError = IOException("Connection reset")
+            val networkResult = repo.completePkceCallback(code = "code-2", state = state2)
+            assertTrue(networkResult.isFailure)
+            assertEquals(AuthState.SignedIn(existingUser), repo.authState.value)
+            assertEquals(3, receivedErrors.size)
+            assertEquals(0, store.clearCount)
+            assertEquals(0, clearLocalCount.get())
+            assertEquals("ghp_existing", store.token)
+            collectorJob.cancel()
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `re-authenticating same account emits signInCompletions and updates token`() = runBlocking {
+        val existingUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_old", initialUser = existingUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "ghp_old",
+                authMethod = "token",
+            ),
+        )
+        val refreshCount = AtomicInteger(0)
+        val clearLocalCount = AtomicInteger(0)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(refreshCount, clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            val completions = mutableListOf<AuthSession>()
+            val collectorJob = testScope.launch {
+                repo.signInCompletions.collect { completions += it }
+            }
+
+            val result = repo.signInWithPersonalAccessToken("ghp_refreshed")
+            assertTrue(result.isSuccess)
+            assertEquals("ghp_refreshed", store.token)
+            assertEquals(0, clearLocalCount.get())
+            assertEquals(1, completions.size)
+            assertEquals("octocat", completions.first().user.login)
+            collectorJob.cancel()
         } finally {
             testScope.cancel()
         }
