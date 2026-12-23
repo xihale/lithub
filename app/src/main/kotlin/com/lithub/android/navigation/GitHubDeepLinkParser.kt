@@ -124,8 +124,28 @@ object GitHubDeepLinkParser {
                 if (number == null || number <= 0) return null
                 when {
                     segments.size == 4 -> LitHubRoute.PrDetail(repoFullName = repoFullName, number = number)
-                    segments.size == 5 && segments[4].equals("files", ignoreCase = true) ->
+                    segments.size == 5 && (
+                        segments[4].equals("files", ignoreCase = true) ||
+                            segments[4].equals("changes", ignoreCase = true)
+                        ) ->
                         LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
+                    segments.size == 6 && (
+                        segments[4].equals("files", ignoreCase = true) ||
+                            segments[4].equals("changes", ignoreCase = true)
+                        ) -> {
+                        val range = parseCommitRange(segments[5])
+                        if (range != null) {
+                            LitHubRoute.DiffReview(
+                                repoFullName = repoFullName,
+                                number = number,
+                                baseSha = range.first,
+                                headSha = range.second,
+                            )
+                        } else {
+                            // Gracefully fall back to the PR diff when the segment isn't a valid base..head range
+                            LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
+                        }
+                    }
                     else -> null
                 }
             }
@@ -185,6 +205,25 @@ object GitHubDeepLinkParser {
 
             else -> null
         }
+    }
+
+    private fun parseCommitRange(segment: String): Pair<String, String>? {
+        val separator = when {
+            "..." in segment -> "..."
+            ".." in segment -> ".."
+            else -> return null
+        }
+        val parts = segment.split(separator)
+        if (parts.size != 2) return null
+        val base = parts[0].trim()
+        val head = parts[1].trim()
+        if (base.isEmpty() || head.isEmpty()) return null
+        if (!isValidCommitRef(base) || !isValidCommitRef(head)) return null
+        return base to head
+    }
+
+    private fun isValidCommitRef(ref: String): Boolean {
+        return ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
     }
 
     private fun decodeSegment(segment: String): String {

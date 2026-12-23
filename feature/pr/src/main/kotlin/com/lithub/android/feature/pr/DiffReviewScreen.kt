@@ -4,11 +4,16 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -67,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -121,28 +127,39 @@ import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DiffReviewScreen(
     repoFullName: String,
     prNumber: Int,
+    baseSha: String? = null,
+    headSha: String? = null,
     onBack: () -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DiffReviewViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber) {
-        viewModel.bind(repoFullName, prNumber)
+    LaunchedEffect(repoFullName, prNumber, baseSha, headSha) {
+        viewModel.bind(repoFullName, prNumber, baseSha, headSha)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
-    var isExplicitImmersive by rememberSaveable(repoFullName, prNumber) { mutableStateOf(false) }
+    var isExplicitImmersive by rememberSaveable(repoFullName, prNumber, baseSha, headSha) { mutableStateOf(false) }
     val interactionActive = uiState.isSelectingRange ||
         uiState.activeComposerLine != null ||
         uiState.activeReplyThreadId != null
@@ -216,6 +233,11 @@ fun DiffReviewScreen(
                     viewedCount = uiState.viewedCount,
                     diffMode = uiState.diffMode,
                     wrapLines = uiState.wrapLines,
+                    rangeLabel = if (!uiState.isRangeFallback && uiState.baseSha != null && uiState.headSha != null) {
+                        "${uiState.baseSha!!.take(7)}..${uiState.headSha!!.take(7)}"
+                    } else {
+                        null
+                    },
                     isSelectingRange = uiState.isSelectingRange,
                     rangeAnchorLine = uiState.rangeAnchorLine,
                     compactMode = compactHeader,
@@ -293,9 +315,15 @@ fun DiffReviewScreen(
                             partitionThreadsForFile(targetFile.hunks, fileThreads)
                         }
                         val listState = rememberLazyListState()
+                        val sharedHorizontalScroll = rememberScrollState()
+                        val flingScope = rememberCoroutineScope()
+                        val flingDecay = rememberSplineBasedDecay<Float>()
+                        var flingJob by remember { mutableStateOf<Job?>(null) }
                         SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
                         LaunchedEffect(targetKey) {
+                            flingJob?.cancel()
                             listState.scrollToItem(0)
+                            sharedHorizontalScroll.scrollTo(0)
                             scrollChromeState.show()
                         }
                         LaunchedEffect(
@@ -325,9 +353,95 @@ fun DiffReviewScreen(
                                     }
                                 }
                         }
+                        val pan2dModifier = if (uiState.wrapLines) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(listState, sharedHorizontalScroll, flingDecay) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    flingJob?.cancel()
+                                    val velocityTracker = VelocityTracker()
+                                    velocityTracker.addPointerInputChange(down)
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    var totalDrag = Offset.Zero
+                                    var dragging = false
+                                    var pointerId = down.id
+
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == pointerId }
+                                            ?: event.changes.firstOrNull { it.pressed }?.also {
+                                                pointerId = it.id
+                                            }
+                                            ?: break
+                                        if (!change.pressed) {
+                                            velocityTracker.addPointerInputChange(change)
+                                            if (dragging) {
+                                                change.consume()
+                                                val velocity = velocityTracker.calculateVelocity()
+                                                if (abs(velocity.x) > 50f || abs(velocity.y) > 50f) {
+                                                    flingJob?.cancel()
+                                                    flingJob = flingScope.launch {
+                                                        coroutineScope {
+                                                            if (abs(velocity.x) > 50f) {
+                                                                launch {
+                                                                    var lastX = 0f
+                                                                    AnimationState(
+                                                                        initialValue = 0f,
+                                                                        initialVelocity = velocity.x,
+                                                                    ).animateDecay(flingDecay) {
+                                                                        val delta = value - lastX
+                                                                        lastX = value
+                                                                        val consumed = sharedHorizontalScroll.dispatchRawDelta(-delta)
+                                                                        if (abs(delta) > 0.5f && abs(consumed) < 0.1f) cancelAnimation()
+                                                                    }
+                                                                }
+                                                            }
+                                                            if (abs(velocity.y) > 50f) {
+                                                                launch {
+                                                                    var lastY = 0f
+                                                                    AnimationState(
+                                                                        initialValue = 0f,
+                                                                        initialVelocity = velocity.y,
+                                                                    ).animateDecay(flingDecay) {
+                                                                        val delta = value - lastY
+                                                                        lastY = value
+                                                                        val consumed = listState.dispatchRawDelta(-delta)
+                                                                        if (abs(delta) > 0.5f && abs(consumed) < 0.1f) cancelAnimation()
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            break
+                                        }
+                                        val drag = change.positionChange()
+                                        velocityTracker.addPointerInputChange(change)
+                                        if (!dragging) {
+                                            totalDrag += drag
+                                            if (hypot(totalDrag.x, totalDrag.y) > touchSlop) {
+                                                dragging = true
+                                                change.consume()
+                                                sharedHorizontalScroll.dispatchRawDelta(-drag.x)
+                                                listState.dispatchRawDelta(-drag.y)
+                                            }
+                                        } else {
+                                            change.consume()
+                                            sharedHorizontalScroll.dispatchRawDelta(-drag.x)
+                                            listState.dispatchRawDelta(-drag.y)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            userScrollEnabled = uiState.wrapLines,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(pan2dModifier),
                             contentPadding = PaddingValues(
                                 top = 0.dp,
                                 bottom = 96.dp + navBarBottomPadding,
@@ -345,6 +459,7 @@ fun DiffReviewScreen(
                                     hunkThreads = hunkThreadsMap[idx].orEmpty(),
                                     diffMode = uiState.diffMode,
                                     wrapLines = uiState.wrapLines,
+                                    sharedHorizontalScroll = sharedHorizontalScroll,
                                     activeComposerLine = uiState.activeComposerLine,
                                     composerStartLine = uiState.composerStartLine,
                                     composerSide = uiState.composerSide,
@@ -517,6 +632,7 @@ private fun DiffStickyHeader(
     viewedCount: Int,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
+    rangeLabel: String? = null,
     isSelectingRange: Boolean,
     rangeAnchorLine: Int?,
     compactMode: Boolean = false,
@@ -633,6 +749,14 @@ private fun DiffStickyHeader(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (rangeLabel != null) {
+                                Text(
+                                    text = "· $rangeLabel",
+                                    style = LitHubMonoMetaTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -886,6 +1010,7 @@ private fun DiffHunkCard(
     hunkThreads: List<PullRequestReviewThread>,
     diffMode: DiffViewMode,
     wrapLines: Boolean,
+    sharedHorizontalScroll: ScrollState,
     activeComposerLine: Int?,
     composerStartLine: Int?,
     composerSide: String,
@@ -916,7 +1041,6 @@ private fun DiffHunkCard(
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
-    val sharedHorizontalScroll = rememberScrollState()
 
     val normalizedLines = remember(hunk.lines) {
         hunk.lines.map {
@@ -1216,7 +1340,7 @@ private fun UnifiedCodeRun(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
+    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
     Column(
@@ -1429,7 +1553,7 @@ private fun SplitHalfCell(
     } else {
         line?.newLineNumber ?: line?.oldLineNumber
     }
-    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState)
+    val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
 
     Row(
         modifier = modifier

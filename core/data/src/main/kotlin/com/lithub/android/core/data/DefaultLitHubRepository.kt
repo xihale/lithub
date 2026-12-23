@@ -3871,6 +3871,42 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to fetch paged workflow runs for %s/%s", owner, repo)
     }
 
+    override suspend fun getCommitRangeDiffFiles(
+        repoFullName: String,
+        baseSha: String,
+        headSha: String,
+    ): Result<List<DiffFile>> {
+        val (owner, repo) = splitRepoFullName(repoFullName)
+            ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+        val safeBase = baseSha.trim()
+        val safeHead = headSha.trim()
+        if (safeBase.isEmpty() || safeHead.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Commit range SHAs must not be blank"))
+        }
+        val result = runCatching {
+            val response = apiService.compareCommits(
+                owner = owner,
+                repo = repo,
+                basehead = "$safeBase...$safeHead",
+            )
+            val dto = response.requireBody()
+            withContext(Dispatchers.Default) {
+                dto.files.map { fileDto -> fileDto.toDiffFile(isViewed = false) }
+            }
+        }
+        result.onFailure { error ->
+            if (error is CancellationException) throw error
+            Timber.w(
+                error,
+                "Failed to fetch commit range diff for %s (%s..%s)",
+                repoFullName,
+                safeBase,
+                safeHead,
+            )
+        }
+        return result
+    }
+
     override suspend fun getPullRequestFilesPaged(
         repoFullName: String,
         prNumber: Int,

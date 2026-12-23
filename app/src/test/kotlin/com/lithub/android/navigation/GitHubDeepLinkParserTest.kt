@@ -51,6 +51,34 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files?w=1#diff-abcd"),
         )
+        assertEquals(
+            LitHubRoute.DiffReview(repoFullName = "xihale/puremail", number = 37),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/puremail/pull/37/changes"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/puremail",
+                number = 37,
+                baseSha = "dee8fa0f696bcb0c74e7088842c95cc627ac2e8c",
+                headSha = "5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b",
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/puremail/pull/37/changes/dee8fa0f696bcb0c74e7088842c95cc627ac2e8c..5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/puremail",
+                number = 37,
+                baseSha = "dee8fa0f",
+                headSha = "5a8cb5f6",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/puremail/pull/37/files/dee8fa0f...5a8cb5f6"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(repoFullName = "xihale/puremail", number = 37),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/puremail/pull/37/changes/not-a-range"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc"))
     }
 

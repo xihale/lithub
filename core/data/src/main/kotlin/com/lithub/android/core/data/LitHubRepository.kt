@@ -503,6 +503,13 @@ interface LitHubRepository {
     ): Result<PagedResult<DiffFile>> =
         Result.failure(UnsupportedOperationException("Paged PR files not supported"))
 
+    suspend fun getCommitRangeDiffFiles(
+        repoFullName: String,
+        baseSha: String,
+        headSha: String,
+    ): Result<List<DiffFile>> =
+        Result.failure(UnsupportedOperationException("Commit range diff not supported"))
+
     // --- Paged User Lists ---
     suspend fun getUserReposPaged(
         username: String,

@@ -187,6 +187,15 @@ data class GitHubPullRequestFileDto(
 )
 
 @Serializable
+data class GitHubCompareCommitsDto(
+    val status: String = "",
+    @SerialName("ahead_by") val aheadBy: Int = 0,
+    @SerialName("behind_by") val behindBy: Int = 0,
+    @SerialName("total_commits") val totalCommits: Int = 0,
+    val files: List<GitHubPullRequestFileDto> = emptyList(),
+)
+
+@Serializable
 data class GitHubSearchReposResponseDto(
     @SerialName("total_count") val totalCount: Int = 0,
     val items: List<GitHubRepoDto> = emptyList(),
@@ -1085,6 +1094,15 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 50,
         @Query("page") page: Int = 1,
     ): Response<List<GitHubPullRequestFileDto>>
+
+    @GET("repos/{owner}/{repo}/compare/{basehead}")
+    suspend fun compareCommits(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "basehead", encoded = true) basehead: String,
+        @Query("per_page") perPage: Int = 100,
+        @Query("page") page: Int = 1,
+    ): Response<GitHubCompareCommitsDto>
 
     @GET("search/repositories")
     suspend fun searchRepositories(

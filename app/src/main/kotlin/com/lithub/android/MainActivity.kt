@@ -827,7 +827,11 @@ private fun openUrl(
 private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is LitHubRoute.Repo -> "https://github.com/${key.owner}/${key.name}"
     is LitHubRoute.PrDetail -> "https://github.com/${key.repoFullName}/pull/${key.number}"
-    is LitHubRoute.DiffReview -> "https://github.com/${key.repoFullName}/pull/${key.number}/files"
+    is LitHubRoute.DiffReview -> if (key.baseSha != null && key.headSha != null) {
+        "https://github.com/${key.repoFullName}/pull/${key.number}/changes/${key.baseSha}..${key.headSha}"
+    } else {
+        "https://github.com/${key.repoFullName}/pull/${key.number}/files"
+    }
     is IssueDetailRoute -> "https://github.com/${key.owner}/${key.repo}/issues/${key.number}"
     is UserProfileRoute -> "https://github.com/${key.username}"
     is LitHubRoute.CommitDetail -> "https://github.com/${key.owner}/${key.repo}/commit/${key.sha}"
@@ -1501,6 +1505,8 @@ private fun LitHubAppShell(
                             DiffReviewScreen(
                                 repoFullName = route.repoFullName,
                                 prNumber = route.number,
+                                baseSha = route.baseSha,
+                                headSha = route.headSha,
                                 onBack = popBack,
                                 onUserClick = onOpenUser,
                                 onOpenUrl = onOpenUrl,
