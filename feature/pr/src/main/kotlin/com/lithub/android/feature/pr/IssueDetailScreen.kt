@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,7 +89,6 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -383,42 +384,20 @@ fun IssueDetailScreen(
                     )
                     val issueBodyDetailsState = rememberMarkdownDetailsState(issue.body)
                     val collapseLowSignal = zenMode.isMinimalistUiActive
-                    val commentsById = remember(issue.comments) {
-                        issue.comments.associateBy { it.id }
+                    val timelinePartition = remember(uiState.timelineEvents, issue.comments, collapseLowSignal) {
+                        partitionDetailTimeline(
+                            timelineEvents = uiState.timelineEvents,
+                            comments = issue.comments,
+                            collapseLowSignal = collapseLowSignal,
+                            dedupeClosedAfterMerged = false,
+                        )
                     }
-                    val commentsByDbId = remember(issue.comments) {
-                        issue.comments
-                            .filter { it.databaseId > 0L }
-                            .associateBy { it.databaseId.toString() }
-                    }
-                    val displayEvents = remember(uiState.timelineEvents) {
-                        uiState.timelineEvents.filter(::isSupportedPrTimelineEvent)
-                    }
-                    val primaryEvents = remember(displayEvents, collapseLowSignal) {
-                        if (collapseLowSignal) {
-                            displayEvents.filterNot(::isLowSignalPrTimelineEvent)
-                        } else {
-                            displayEvents
-                        }
-                    }
-                    val lowSignalEvents = remember(displayEvents, collapseLowSignal) {
-                        if (collapseLowSignal) {
-                            displayEvents.filter(::isLowSignalPrTimelineEvent)
-                        } else {
-                            emptyList()
-                        }
-                    }
-                    val commentedEventIds = remember(displayEvents) {
-                        displayEvents
-                            .filter { it.eventType.equals("commented", ignoreCase = true) }
-                            .mapTo(HashSet()) { it.id }
-                    }
-                    val unmatchedComments = remember(issue.comments, commentedEventIds) {
-                        issue.comments.filter { comment ->
-                            val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
-                            comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
-                        }
-                    }
+                    val commentsById = timelinePartition.commentsById
+                    val commentsByDbId = timelinePartition.commentsByDbId
+                    val displayEvents = timelinePartition.displayEvents
+                    val primaryEvents = timelinePartition.primaryEvents
+                    val lowSignalEvents = timelinePartition.lowSignalEvents
+                    val unmatchedComments = timelinePartition.unmatchedComments
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     val stableBottomPadding = navBarBottom + 96.dp
                     val listBottomPadding = if (uiState.commentDraft.isBlank()) {
@@ -426,90 +405,56 @@ fun IssueDetailScreen(
                     } else {
                         maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
                     }
-                    val lowSignalTrailingCount = if (lowSignalEvents.isNotEmpty()) {
-                        1 + if (timelineEventsExpanded) lowSignalEvents.size else 0
-                    } else {
-                        0
-                    }
                     val loadingMoreTrailingCount = if (uiState.isLoadingMoreTimeline) 1 else 0
+                    val useTimelineBranch = displayEvents.isNotEmpty()
                     val targetOffsetFromEnd = remember(
                         targetCommentId,
-                        displayEvents,
-                        primaryEvents,
-                        unmatchedComments,
+                        timelinePartition,
                         issue.comments,
-                        lowSignalTrailingCount,
+                        useTimelineBranch,
+                        timelineEventsExpanded,
                         loadingMoreTrailingCount,
                     ) {
-                        if (targetCommentId == null || targetCommentId <= 0L) {
-                            null
-                        } else if (displayEvents.isNotEmpty()) {
-                            val primaryIdx = primaryEvents.indexOfFirst { event ->
-                                if (!event.eventType.equals("commented", ignoreCase = true)) {
-                                    false
-                                } else {
-                                    val matched = commentsById[event.id] ?: commentsByDbId[event.id]
-                                    val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
-                                    dbId == targetCommentId ||
-                                        event.id == targetCommentId.toString() ||
-                                        matched?.id == targetCommentId.toString()
-                                }
-                            }
-                            if (primaryIdx >= 0) {
-                                (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size + loadingMoreTrailingCount
-                            } else {
-                                val unmatchedIdx = unmatchedComments.indexOfFirst {
-                                    it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-                                }
-                                if (unmatchedIdx >= 0) {
-                                    (unmatchedComments.size - unmatchedIdx) + loadingMoreTrailingCount
-                                } else {
-                                    null
-                                }
-                            }
-                        } else {
-                            val commentIdx = issue.comments.indexOfFirst {
-                                it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-                            }
-                            if (commentIdx >= 0) issue.comments.size - commentIdx else null
-                        }
+                        calculateTargetCommentOffsetFromEnd(
+                            targetCommentId = targetCommentId,
+                            partition = timelinePartition,
+                            comments = issue.comments,
+                            useTimelineBranch = useTimelineBranch,
+                            timelineEventsExpanded = timelineEventsExpanded,
+                            loadingMoreTrailingCount = loadingMoreTrailingCount,
+                        )
                     }
-                    LaunchedEffect(
-                        listState,
-                        uiState.timelineHasMore,
-                        uiState.isLoadingMoreTimeline,
-                        uiState.isLoadingTimeline,
-                    ) {
-                        if (!uiState.timelineHasMore || uiState.isLoadingMoreTimeline || uiState.isLoadingTimeline) {
-                            return@LaunchedEffect
-                        }
-                        snapshotFlow {
-                            val layoutInfo = listState.layoutInfo
-                            val totalItems = layoutInfo.totalItemsCount
-                            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                            totalItems > 0 && lastVisibleIndex >= (totalItems - 5).coerceAtLeast(0)
-                        }
-                            .distinctUntilChanged()
-                            .collect { nearEnd ->
-                                if (nearEnd) {
-                                    viewModel.loadNextTimelinePage()
-                                }
+                    DetailCommentDeepLinkEffect(
+                        targetCommentId = targetCommentId,
+                        targetOffsetFromEnd = targetOffsetFromEnd,
+                        hasScrolledToTargetComment = hasScrolledToTargetComment,
+                        listState = listState,
+                        onMarkScrolled = { hasScrolledToTargetComment = true },
+                        onHighlightedCommentChange = { highlightedCommentId = it },
+                        getHighlightedCommentId = { highlightedCommentId },
+                    )
+                        LaunchedEffect(
+                            listState,
+                            uiState.timelineHasMore,
+                            uiState.isLoadingMoreTimeline,
+                            uiState.isLoadingTimeline,
+                        ) {
+                            if (!uiState.timelineHasMore || uiState.isLoadingMoreTimeline || uiState.isLoadingTimeline) {
+                                return@LaunchedEffect
                             }
-                    }
-                    LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
-                        val target = targetCommentId ?: return@LaunchedEffect
-                        val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
-                        if (hasScrolledToTargetComment) return@LaunchedEffect
-                        val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
-                        val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
-                        hasScrolledToTargetComment = true
-                        listState.animateScrollToItem(targetIndex)
-                        highlightedCommentId = target
-                        delay(2400L)
-                        if (highlightedCommentId == target) {
-                            highlightedCommentId = null
+                            snapshotFlow {
+                                val layoutInfo = listState.layoutInfo
+                                val totalItems = layoutInfo.totalItemsCount
+                                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                totalItems > 0 && lastVisibleIndex >= (totalItems - 5).coerceAtLeast(0)
+                            }
+                                .distinctUntilChanged()
+                                .collect { nearEnd ->
+                                    if (nearEnd) {
+                                        viewModel.loadNextTimelinePage()
+                                    }
+                                }
                         }
-                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -608,13 +553,14 @@ fun IssueDetailScreen(
                                     } else {
                                         MaterialTheme.colorScheme.background
                                     }
-                                    ThreadCommentCard(
+                                    DetailCommentCard(
                                         comment = effectiveComment,
                                         threadAuthor = issue.author,
-                                        stateKeyPrefix = "issue-comment",
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        stateKeyPrefix = "issue-comment",
+                                        highlightLabel = "issueCommentHighlight",
                                         surfaceColor = slabColor,
                                         isHighlighted = highlightedCommentId != null &&
                                             (effectiveComment.databaseId == highlightedCommentId ||
@@ -692,13 +638,14 @@ fun IssueDetailScreen(
                                     } else {
                                         MaterialTheme.colorScheme.background
                                     }
-                                    ThreadCommentCard(
+                                    DetailCommentCard(
                                         comment = comment,
                                         threadAuthor = issue.author,
-                                        stateKeyPrefix = "issue-comment",
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        stateKeyPrefix = "issue-comment",
+                                        highlightLabel = "issueCommentHighlight",
                                         surfaceColor = slabColor,
                                         isHighlighted = highlightedCommentId != null &&
                                             (comment.databaseId == highlightedCommentId ||
@@ -752,13 +699,14 @@ fun IssueDetailScreen(
                                 } else {
                                     MaterialTheme.colorScheme.background
                                 }
-                                ThreadCommentCard(
+                                DetailCommentCard(
                                     comment = comment,
                                     threadAuthor = issue.author,
-                                    stateKeyPrefix = "issue-comment",
                                     canEditOrDelete = canEditOrDelete,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    stateKeyPrefix = "issue-comment",
+                                    highlightLabel = "issueCommentHighlight",
                                     surfaceColor = slabColor,
                                     isHighlighted = highlightedCommentId != null &&
                                         (comment.databaseId == highlightedCommentId ||
@@ -1054,7 +1002,6 @@ private fun IssueFloatingCommentBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditIssueBottomSheet(
     titleDraft: String,
@@ -1065,92 +1012,29 @@ private fun EditIssueBottomSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = { if (!isSaving) onDismiss() },
+    DetailEditSheetScaffold(
+        title = "Edit Issue",
+        isSaving = isSaving,
+        canSave = titleDraft.isNotBlank(),
+        contentHorizontalPadding = 20.dp,
+        onDismiss = onDismiss,
+        onSave = onSave,
     ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss, enabled = !isSaving) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = "Edit Issue",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        actions = {
-                            Button(
-                                onClick = onSave,
-                                enabled = titleDraft.isNotBlank() && !isSaving,
-                                shape = LitHubControlShape,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            ) {
-                                if (isSaving) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Save",
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LitHubOutlinedTextField(
-                    value = titleDraft,
-                    onValueChange = onTitleChange,
-                    label = { Text("Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        LitHubOutlinedTextField(
+            value = titleDraft,
+            onValueChange = onTitleChange,
+            label = { Text("Title") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-                LitHubOutlinedTextField(
-                    value = bodyDraft,
-                    onValueChange = onBodyChange,
-                    label = { Text("Description (Markdown)") },
-                    minLines = 8,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        LitHubOutlinedTextField(
+            value = bodyDraft,
+            onValueChange = onBodyChange,
+            label = { Text("Description (Markdown)") },
+            minLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

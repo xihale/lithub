@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +90,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
@@ -125,6 +129,8 @@ import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 enum class TriagePickerKind(val title: String) {
     LABELS("Labels"),
@@ -1370,12 +1376,14 @@ private fun EmptyPickerRow(message: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EditCommentBottomSheet(
-    bodyDraft: String,
+internal fun DetailEditSheetScaffold(
+    title: String,
     isSaving: Boolean,
-    onBodyChange: (String) -> Unit,
+    canSave: Boolean,
+    contentHorizontalPadding: Dp,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -1401,7 +1409,7 @@ internal fun EditCommentBottomSheet(
                         },
                         title = {
                             Text(
-                                text = "Edit comment",
+                                text = title,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1411,7 +1419,7 @@ internal fun EditCommentBottomSheet(
                         actions = {
                             Button(
                                 onClick = onSave,
-                                enabled = bodyDraft.isNotBlank() && !isSaving,
+                                enabled = canSave && !isSaving,
                                 shape = LitHubControlShape,
                                 modifier = Modifier
                                     .padding(end = 8.dp)
@@ -1443,18 +1451,37 @@ internal fun EditCommentBottomSheet(
                     .navigationBarsPadding()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = contentHorizontalPadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LitHubOutlinedTextField(
-                    value = bodyDraft,
-                    onValueChange = onBodyChange,
-                    label = { Text("Comment (Markdown)") },
-                    minLines = 8,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                content = content,
+            )
         }
+    }
+}
+
+@Composable
+internal fun EditCommentBottomSheet(
+    bodyDraft: String,
+    isSaving: Boolean,
+    onBodyChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    DetailEditSheetScaffold(
+        title = "Edit comment",
+        isSaving = isSaving,
+        canSave = bodyDraft.isNotBlank(),
+        contentHorizontalPadding = 16.dp,
+        onDismiss = onDismiss,
+        onSave = onSave,
+    ) {
+        LitHubOutlinedTextField(
+            value = bodyDraft,
+            onValueChange = onBodyChange,
+            label = { Text("Comment (Markdown)") },
+            minLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -2504,6 +2531,307 @@ private val LowSignalPrTimelineEventTypes = setOf(
 
 internal fun isLowSignalPrTimelineEvent(event: PrTimelineEvent): Boolean =
     event.eventType.lowercase() in LowSignalPrTimelineEventTypes
+
+internal data class DetailTimelinePartition(
+    val commentsById: Map<String, TimelineComment>,
+    val commentsByDbId: Map<String, TimelineComment>,
+    val displayEvents: List<PrTimelineEvent>,
+    val primaryEvents: List<PrTimelineEvent>,
+    val lowSignalEvents: List<PrTimelineEvent>,
+    val commentedEventIds: Set<String>,
+    val unmatchedComments: List<TimelineComment>,
+)
+
+internal fun partitionDetailTimeline(
+    timelineEvents: List<PrTimelineEvent>,
+    comments: List<TimelineComment>,
+    collapseLowSignal: Boolean,
+    dedupeClosedAfterMerged: Boolean,
+): DetailTimelinePartition {
+    val commentsById = comments.associateBy { it.id }
+    val commentsByDbId = comments
+        .filter { it.databaseId > 0L }
+        .associateBy { it.databaseId.toString() }
+    val supportedEvents = timelineEvents.filter(::isSupportedPrTimelineEvent)
+    val displayEvents = if (dedupeClosedAfterMerged) {
+        var seenMerged = false
+        supportedEvents.filter { event ->
+            val type = event.eventType.lowercase()
+            if (type == "merged") {
+                seenMerged = true
+                true
+            } else if (type == "closed" && seenMerged) {
+                false
+            } else {
+                true
+            }
+        }
+    } else {
+        supportedEvents
+    }
+    val primaryEvents = if (collapseLowSignal) {
+        displayEvents.filterNot(::isLowSignalPrTimelineEvent)
+    } else {
+        displayEvents
+    }
+    val lowSignalEvents = if (collapseLowSignal) {
+        displayEvents.filter(::isLowSignalPrTimelineEvent)
+    } else {
+        emptyList()
+    }
+    val commentedEventIds = displayEvents
+        .filter { it.eventType.equals("commented", ignoreCase = true) }
+        .mapTo(HashSet()) { it.id }
+    val unmatchedComments = comments.filter { comment ->
+        val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
+        comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
+    }
+    return DetailTimelinePartition(
+        commentsById = commentsById,
+        commentsByDbId = commentsByDbId,
+        displayEvents = displayEvents,
+        primaryEvents = primaryEvents,
+        lowSignalEvents = lowSignalEvents,
+        commentedEventIds = commentedEventIds,
+        unmatchedComments = unmatchedComments,
+    )
+}
+
+internal fun calculateTargetCommentOffsetFromEnd(
+    targetCommentId: Long?,
+    partition: DetailTimelinePartition,
+    comments: List<TimelineComment>,
+    useTimelineBranch: Boolean,
+    timelineEventsExpanded: Boolean,
+    loadingMoreTrailingCount: Int = 0,
+): Int? {
+    if (targetCommentId == null || targetCommentId <= 0L) {
+        return null
+    }
+    val lowSignalTrailingCount = if (partition.lowSignalEvents.isNotEmpty()) {
+        1 + if (timelineEventsExpanded) partition.lowSignalEvents.size else 0
+    } else {
+        0
+    }
+    return if (useTimelineBranch) {
+        val primaryIdx = partition.primaryEvents.indexOfFirst { event ->
+            if (!event.eventType.equals("commented", ignoreCase = true)) {
+                false
+            } else {
+                val matched = partition.commentsById[event.id] ?: partition.commentsByDbId[event.id]
+                val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
+                dbId == targetCommentId ||
+                    event.id == targetCommentId.toString() ||
+                    matched?.id == targetCommentId.toString()
+            }
+        }
+        if (primaryIdx >= 0) {
+            (partition.primaryEvents.size - primaryIdx) + lowSignalTrailingCount + partition.unmatchedComments.size + loadingMoreTrailingCount
+        } else {
+            val unmatchedIdx = partition.unmatchedComments.indexOfFirst {
+                it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+            }
+            if (unmatchedIdx >= 0) partition.unmatchedComments.size - unmatchedIdx else null
+        }
+    } else {
+        val commentIdx = comments.indexOfFirst {
+            it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+        }
+        if (commentIdx >= 0) comments.size - commentIdx else null
+    }
+}
+
+@Composable
+internal fun DetailCommentDeepLinkEffect(
+    targetCommentId: Long?,
+    targetOffsetFromEnd: Int?,
+    hasScrolledToTargetComment: Boolean,
+    listState: LazyListState,
+    onMarkScrolled: () -> Unit,
+    onHighlightedCommentChange: (Long?) -> Unit,
+    getHighlightedCommentId: () -> Long?,
+) {
+    LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
+        val target = targetCommentId ?: return@LaunchedEffect
+        val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
+        if (hasScrolledToTargetComment) return@LaunchedEffect
+        val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+        val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
+        onMarkScrolled()
+        listState.animateScrollToItem(targetIndex)
+        onHighlightedCommentChange(target)
+        delay(2400L)
+        if (getHighlightedCommentId() == target) {
+            onHighlightedCommentChange(null)
+        }
+    }
+}
+
+@Composable
+internal fun DetailCommentCard(
+    comment: TimelineComment,
+    threadAuthor: String,
+    canEditOrDelete: Boolean,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
+    stateKeyPrefix: String,
+    highlightLabel: String,
+    surfaceColor: Color = Color.Unspecified,
+    isHighlighted: Boolean = false,
+    showPendingSyncBadge: Boolean = false,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReplyClick: () -> Unit,
+    onQuoteReplyClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onToggleReaction: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    codeSnippetContent: (@Composable (String) -> Unit)? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val relativeTime = remember(comment.createdAtRelative) {
+        formatRelativeTime(comment.createdAtRelative)
+    }
+    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
+        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
+    }
+    val isThreadAuthor = remember(comment.authorLogin, threadAuthor) {
+        threadAuthor.isNotBlank() && comment.authorLogin.equals(threadAuthor, ignoreCase = true)
+    }
+    val roleLabel = remember(comment.authorRole, isThreadAuthor) {
+        comment.authorRole.ifBlank { if (isThreadAuthor) "Author" else "" }
+    }
+    val isHighlightedRole = remember(roleLabel) {
+        roleLabel.equals("Author", ignoreCase = true) ||
+            roleLabel.equals("Owner", ignoreCase = true) ||
+            roleLabel.equals("Maintainer", ignoreCase = true)
+    }
+    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
+        surfaceColor
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    val targetSurface by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            resolvedSurface
+        },
+        animationSpec = tween(durationMillis = 360),
+        label = highlightLabel,
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(targetSurface),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 12.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LitHubAvatar(
+                    avatarUrl = commentAvatarUrl,
+                    fallbackName = comment.authorLogin,
+                    size = 24.dp,
+                    onClick = { onUserClick(comment.authorLogin) },
+                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = comment.authorLogin,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable { onUserClick(comment.authorLogin) },
+                    )
+                    if (showPendingSyncBadge && comment.isPendingSync) {
+                        FlatStatusTag(
+                            label = "Queued",
+                            tone = LitHubStatusTone.NEUTRAL,
+                        )
+                    }
+                    if (roleLabel.isNotBlank()) {
+                        Text(
+                            text = roleLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isHighlightedRole) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                extended.textTertiary
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                    if (relativeTime.isNotBlank()) {
+                        Text(
+                            text = "· $relativeTime",
+                            style = LitHubMetaTextStyle,
+                            color = extended.textTertiary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                CommentOverflowMenu(
+                    canEditOrDelete = canEditOrDelete,
+                    onQuoteReply = onQuoteReplyClick,
+                    onEdit = onEditClick,
+                    onDelete = onDeleteClick,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            CollapsibleLitHubMarkdown(
+                markdown = comment.body,
+                stateKey = "$stateKeyPrefix-${comment.id}",
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                contentHorizontalPadding = 16.dp,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
+
+            if (codeSnippetContent != null && !comment.codeSnippet.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                codeSnippetContent(comment.codeSnippet!!)
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clickable(onClick = onReplyClick),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "Reply",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Whisper-quiet floating pill to exit explicit Immersive Reading mode.
