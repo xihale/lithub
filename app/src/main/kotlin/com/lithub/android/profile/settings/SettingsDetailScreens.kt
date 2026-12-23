@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.BuildConfig
+import com.lithub.android.R
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -72,7 +74,7 @@ fun ZenModeSettingsScreen(
     }
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.ZEN.title,
+        title = stringResource(SettingsCategory.ZEN.titleRes),
         onBack = onBack,
     ) {
         item(key = "zen-preview") {
@@ -80,12 +82,12 @@ fun ZenModeSettingsScreen(
         }
 
         item(key = "zen-master") {
-            SettingsGroupLabel(title = "Overview")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_overview))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.Zen,
-                    title = "Zen Mode",
-                    subtitle = "Calm, low-noise workspace that auto-hides the system status bar (swipe down to peek) and clears distractions",
+                    title = stringResource(R.string.settings_cat_zen_title),
+                    subtitle = stringResource(R.string.settings_zen_toggle_desc),
                     checked = config.enabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -96,12 +98,12 @@ fun ZenModeSettingsScreen(
         }
 
         item(key = "zen-pillars") {
-            SettingsGroupLabel(title = "Focus pillars")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_focus_pillars))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.VisibilityOff,
-                    title = "Hide social metrics",
-                    subtitle = "Hide star, fork, watcher, and follower counts; replace numeric unread badges with a quiet dot",
+                    title = stringResource(R.string.settings_zen_hide_social_title),
+                    subtitle = stringResource(R.string.settings_zen_hide_social_desc),
                     checked = config.hideSocialMetrics,
                     enabled = config.enabled,
                     onCheckedChange = { checked ->
@@ -113,8 +115,8 @@ fun ZenModeSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Description,
-                    title = "Minimalist UI",
-                    subtitle = "Auto-hide headers on scroll down, streamline card metadata, and soften chip colors",
+                    title = stringResource(R.string.settings_zen_minimalist_title),
+                    subtitle = stringResource(R.string.settings_zen_minimalist_desc),
                     checked = config.minimalistUi,
                     enabled = config.enabled,
                     onCheckedChange = { checked ->
@@ -126,8 +128,8 @@ fun ZenModeSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Code,
-                    title = "Immersive reading",
-                    subtitle = "Collapse top and bottom chrome while reading code, diffs, issues, and PRs, with one-tap reveal",
+                    title = stringResource(R.string.settings_zen_immersive_title),
+                    subtitle = stringResource(R.string.settings_zen_immersive_desc),
                     checked = config.immersiveReading,
                     enabled = config.enabled,
                     onCheckedChange = { checked ->
@@ -139,8 +141,8 @@ fun ZenModeSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Inbox,
-                    title = "Focus filtering",
-                    subtitle = "Prioritize assigned, review-requested, and mentioned items while tucking lower-priority updates",
+                    title = stringResource(R.string.settings_zen_focus_title),
+                    subtitle = stringResource(R.string.settings_zen_focus_desc),
                     checked = config.focusFiltering,
                     enabled = config.enabled,
                     onCheckedChange = { checked ->
@@ -152,7 +154,7 @@ fun ZenModeSettingsScreen(
         }
 
         item(key = "zen-presets") {
-            SettingsGroupLabel(title = "Presets")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_presets))
             SettingsGroupCard {
                 Column(
                     modifier = Modifier
@@ -210,11 +212,11 @@ fun AppearanceSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.APPEARANCE.title,
+        title = stringResource(SettingsCategory.APPEARANCE.titleRes),
         onBack = onBack,
     ) {
         item(key = "appearance-theme") {
-            SettingsGroupLabel(title = "Theme & Display")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_theme_display))
             SettingsGroupCard {
                 Column(
                     modifier = Modifier
@@ -249,7 +251,7 @@ fun AppearanceSettingsScreen(
                 }
                 SettingsToggleRow(
                     icon = LitHubIcons.WbSunny,
-                    title = "Pure Black (AMOLED)",
+                    title = stringResource(R.string.settings_pure_black_title),
                     subtitle = pureBlackSubtitle,
                     checked = state.pureBlackDarkMode,
                     enabled = state.themeMode != ThemeMode.LIGHT,
@@ -262,8 +264,8 @@ fun AppearanceSettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingsToggleRow(
                         icon = LitHubIcons.Star,
-                        title = "Dynamic Color",
-                        subtitle = "Match wallpaper palette using Material You",
+                        title = stringResource(R.string.settings_dynamic_color_title),
+                        subtitle = stringResource(R.string.settings_dynamic_color_desc),
                         checked = state.dynamicColor,
                         onCheckedChange = { checked ->
                             if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -274,8 +276,8 @@ fun AppearanceSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.VisibilityOff,
-                    title = "Hide status bar",
-                    subtitle = "Use the full screen area including the display cutout",
+                    title = stringResource(R.string.settings_hide_status_bar_title),
+                    subtitle = stringResource(R.string.settings_hide_status_bar_desc),
                     checked = state.hideStatusBar,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -286,7 +288,7 @@ fun AppearanceSettingsScreen(
         }
 
         item(key = "appearance-language-navigation") {
-            SettingsGroupLabel(title = "Language & Navigation")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_language_navigation))
             SettingsGroupCard {
                 Column(
                     modifier = Modifier
@@ -305,14 +307,14 @@ fun AppearanceSettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "App language",
+                            text = stringResource(R.string.settings_app_language_label),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     SettingsSegmentedRow(
                         options = listOf(
-                            "" to "System",
+                            "" to stringResource(R.string.settings_language_system),
                             "en" to "English",
                             "zh" to "中文",
                         ),
@@ -346,17 +348,17 @@ fun AppearanceSettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Default start tab",
+                            text = stringResource(R.string.settings_default_start_tab_label),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     SettingsSegmentedRow(
                         options = listOf(
-                            UserPreferencesDataStore.START_TAB_TODAY to "Today",
-                            UserPreferencesDataStore.START_TAB_INBOX to "Inbox",
-                            UserPreferencesDataStore.START_TAB_EXPLORE to "Explore",
-                            UserPreferencesDataStore.START_TAB_PROFILE to "Profile",
+                            UserPreferencesDataStore.START_TAB_TODAY to stringResource(R.string.nav_today),
+                            UserPreferencesDataStore.START_TAB_INBOX to stringResource(R.string.nav_inbox),
+                            UserPreferencesDataStore.START_TAB_EXPLORE to stringResource(R.string.nav_explore),
+                            UserPreferencesDataStore.START_TAB_PROFILE to stringResource(R.string.nav_profile),
                         ),
                         selected = state.defaultStartTab.uppercase().let {
                             when (it) {
@@ -377,7 +379,7 @@ fun AppearanceSettingsScreen(
         }
 
         item(key = "appearance-accessibility-interaction") {
-            SettingsGroupLabel(title = "Contrast & Interaction")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_contrast_interaction))
             SettingsGroupCard {
                 Column(
                     modifier = Modifier
@@ -414,8 +416,8 @@ fun AppearanceSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.CheckCircleOutline,
-                    title = "Haptic feedback",
-                    subtitle = "Subtle tactile confirmation for switches, tabs, and actions",
+                    title = stringResource(R.string.settings_haptic_feedback_title),
+                    subtitle = stringResource(R.string.settings_haptic_feedback_desc),
                     checked = state.hapticFeedbackEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn()
@@ -426,8 +428,8 @@ fun AppearanceSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Pause,
-                    title = "Reduced motion",
-                    subtitle = "Minimize transitions and spring animations across the app",
+                    title = stringResource(R.string.settings_reduced_motion_title),
+                    subtitle = stringResource(R.string.settings_reduced_motion_desc),
                     checked = state.reducedMotionEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -449,11 +451,11 @@ fun ReadingSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.READING.title,
+        title = stringResource(SettingsCategory.READING.titleRes),
         onBack = onBack,
     ) {
         item(key = "reading-svg-adaptation") {
-            SettingsGroupLabel(title = "SVG Dark-Mode Adaptation")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_svg_adaptation))
             SettingsGroupCard {
                 val normalizedSvgMode = state.svgDarkModeAdaptation.uppercase().let {
                     when (it) {
@@ -464,8 +466,8 @@ fun ReadingSettingsScreen(
                     }
                 }
                 SettingsChoiceRow(
-                    title = "Auto (Recommended)",
-                    subtitle = "Rewrites forced-light README diagrams & dark strokes for dark mode while preserving colorful badges",
+                    title = stringResource(R.string.settings_svg_auto_recommended),
+                    subtitle = stringResource(R.string.settings_svg_auto_desc),
                     selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
                     onClick = {
                         haptics.segmentTick()
@@ -473,8 +475,8 @@ fun ReadingSettingsScreen(
                     },
                 )
                 SettingsChoiceRow(
-                    title = "Smart Invert",
-                    subtitle = "Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode",
+                    title = stringResource(R.string.settings_svg_smart_invert),
+                    subtitle = stringResource(R.string.settings_svg_smart_invert_desc),
                     selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
                     onClick = {
                         haptics.segmentTick()
@@ -482,8 +484,8 @@ fun ReadingSettingsScreen(
                     },
                 )
                 SettingsChoiceRow(
-                    title = "Off",
-                    subtitle = "Render all README and Markdown SVGs exactly as authored",
+                    title = stringResource(R.string.common_off),
+                    subtitle = stringResource(R.string.settings_svg_off_desc),
                     selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_OFF,
                     onClick = {
                         haptics.segmentTick()
@@ -497,7 +499,7 @@ fun ReadingSettingsScreen(
         }
 
         item(key = "reading-code-theme") {
-            SettingsGroupLabel(title = "Code & Syntax Highlighting")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_code_syntax))
             SettingsGroupCard {
                 SettingsCodePreviewCard(
                     codeTheme = state.codeTheme,
@@ -568,8 +570,8 @@ fun ReadingSettingsScreen(
 
                 SettingsToggleRow(
                     icon = LitHubIcons.WrapText,
-                    title = "Default code word wrap",
-                    subtitle = "Wrap long lines by default in code viewer and diffs",
+                    title = stringResource(R.string.settings_code_word_wrap_title),
+                    subtitle = stringResource(R.string.settings_code_word_wrap_desc),
                     checked = state.codeWordWrapDefault,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -580,12 +582,12 @@ fun ReadingSettingsScreen(
         }
 
         item(key = "reading-links") {
-            SettingsGroupLabel(title = "External Links")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_external_links))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.OpenInNew,
-                    title = "Open links in Custom Tabs",
-                    subtitle = "Open web links inside an in-app browser tab instead of leaving LitHub",
+                    title = stringResource(R.string.settings_custom_tabs_title),
+                    subtitle = stringResource(R.string.settings_custom_tabs_desc),
                     checked = state.openLinksInCustomTabs,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -607,16 +609,16 @@ fun SyncSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.SYNC.title,
+        title = stringResource(SettingsCategory.SYNC.titleRes),
         onBack = onBack,
     ) {
         item(key = "sync-schedule") {
-            SettingsGroupLabel(title = "Background Sync")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_background_sync))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.Schedule,
-                    title = "Background sync",
-                    subtitle = "Periodically refresh notifications, PRs, and widgets in the background",
+                    title = stringResource(R.string.settings_background_sync_title),
+                    subtitle = stringResource(R.string.settings_background_sync_desc),
                     checked = state.backgroundSyncEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -632,7 +634,7 @@ fun SyncSettingsScreen(
                         nearestSyncIntervalIndex(state.backgroundSyncIntervalMinutes)
                     }
                     SettingsMagneticDurationSliderRow(
-                        title = "Sync interval",
+                        title = stringResource(R.string.settings_sync_interval_title),
                         stops = SYNC_INTERVAL_STOPS,
                         committedIndex = committedIndex,
                         onCommitIndex = { index ->
@@ -645,14 +647,14 @@ fun SyncSettingsScreen(
         }
 
         item(key = "sync-actions") {
-            SettingsGroupLabel(title = "Manual Sync & Offline Queue")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_manual_sync))
             SettingsGroupCard {
                 val syncSubtitle =
                     "${state.cachedRepoCount} repos · ${state.cachedPrCount} PRs · ${state.unreadNotificationCount} unread"
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = if (state.isSyncing) "Syncing…" else "Sync now",
+                    title = stringResource(if (state.isSyncing) R.string.settings_syncing else R.string.settings_sync_now),
                     subtitle = syncSubtitle,
                     enabled = !state.isSyncing,
                     onClick = callbacks.onSyncNow,
@@ -683,7 +685,7 @@ fun SyncSettingsScreen(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    title = "Replay pending actions",
+                    title = stringResource(R.string.settings_replay_pending),
                     subtitle = pendingSubtitle,
                     enabled = state.pendingActionsCount > 0 && !state.isReplayingPending,
                     onClick = callbacks.onReplayPendingActions,
@@ -749,16 +751,16 @@ fun NetworkSettingsScreen(
     }
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.NETWORK.title,
+        title = stringResource(SettingsCategory.NETWORK.titleRes),
         onBack = onBack,
     ) {
         item(key = "network-node-updates") {
-            SettingsGroupLabel(title = "Node Updates")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_node_updates))
             SettingsGroupCard {
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (snapshot.isRefreshing) "Optimizing nodes…" else "Re-resolve & optimize",
+                    title = stringResource(if (snapshot.isRefreshing) R.string.settings_optimizing_nodes else R.string.settings_reresolve_optimize),
                     subtitle = refreshSubtitle,
                     enabled = state.dohEnabled && !snapshot.isRefreshing,
                     onClick = {
@@ -779,8 +781,8 @@ fun NetworkSettingsScreen(
                 )
                 SettingsToggleRow(
                     icon = LitHubIcons.Language,
-                    title = "DNS-only mode",
-                    subtitle = "Skip speed tests and resolve all domains via encrypted DNS",
+                    title = stringResource(R.string.settings_dns_only_title),
+                    subtitle = stringResource(R.string.settings_dns_only_desc),
                     checked = state.dnsOnlyMode,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -789,8 +791,8 @@ fun NetworkSettingsScreen(
                 )
                 SettingsToggleRow(
                     icon = LitHubIcons.Schedule,
-                    title = "Auto refresh nodes",
-                    subtitle = "Periodically re-resolve and probe preferred IPs in the background",
+                    title = stringResource(R.string.settings_auto_refresh_nodes_title),
+                    subtitle = stringResource(R.string.settings_auto_refresh_nodes_desc),
                     checked = state.dnsAutoRefreshEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -806,7 +808,7 @@ fun NetworkSettingsScreen(
                         nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
                     }
                     SettingsMagneticDurationSliderRow(
-                        title = "Refresh interval",
+                        title = stringResource(R.string.settings_refresh_interval_title),
                         stops = DNS_REFRESH_INTERVAL_STOPS,
                         committedIndex = committedIndex,
                         onCommitIndex = { index ->
@@ -898,12 +900,12 @@ fun NetworkSettingsScreen(
         }
 
         item(key = "network-acceleration") {
-            SettingsGroupLabel(title = "Network Acceleration")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_network_accel))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.Language,
-                    title = "DNS over HTTPS (DoH)",
-                    subtitle = "Resolve GitHub domains via AliDNS & DNSPod DoH to bypass DNS timeouts",
+                    title = stringResource(R.string.settings_doh_title),
+                    subtitle = stringResource(R.string.settings_doh_desc),
                     checked = state.dohEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -912,8 +914,8 @@ fun NetworkSettingsScreen(
                 )
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
-                    title = "SNI Optimization",
-                    subtitle = "Omit TLS SNI for GitHub & Fastly domains while keeping strict certificate checks",
+                    title = stringResource(R.string.settings_sni_title),
+                    subtitle = stringResource(R.string.settings_sni_desc),
                     checked = state.sniDisguiseEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -924,17 +926,17 @@ fun NetworkSettingsScreen(
         }
 
         item(key = "network-endpoint") {
-            SettingsGroupLabel(title = "Active GitHub Endpoint")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_active_endpoint))
             SettingsGroupCard {
                 SettingsInfoRow(
                     icon = LitHubIcons.Business,
-                    title = "GitHub host",
+                    title = stringResource(R.string.settings_github_host_title),
                     value = state.activeHost.ifBlank { "github.com" },
-                    subtitle = "Switch enterprise endpoints via Account Switcher",
+                    subtitle = stringResource(R.string.settings_github_host_desc),
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.DataObject,
-                    title = "API endpoint",
+                    title = stringResource(R.string.settings_api_endpoint_title),
                     value = state.activeApiBaseUrl.removePrefix("https://").trimEnd('/'),
                 )
             }
@@ -1087,16 +1089,16 @@ fun PrivacySettingsScreen(
     val haptics = rememberLitHubHaptics()
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.PRIVACY.title,
+        title = stringResource(SettingsCategory.PRIVACY.titleRes),
         onBack = onBack,
     ) {
         item(key = "privacy-app-lock") {
-            SettingsGroupLabel(title = "App Lock")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_app_lock))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
-                    title = "Biometric App Lock",
-                    subtitle = "Require fingerprint, face, or device PIN after leaving the app",
+                    title = stringResource(R.string.settings_biometric_lock_title),
+                    subtitle = stringResource(R.string.settings_biometric_lock_desc),
                     checked = state.biometricLockEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -1112,7 +1114,7 @@ fun PrivacySettingsScreen(
                         nearestBiometricTimeoutIndex(state.biometricLockTimeoutSeconds)
                     }
                     SettingsMagneticDurationSliderRow(
-                        title = "Lock timeout",
+                        title = stringResource(R.string.settings_lock_timeout_title),
                         stops = BIOMETRIC_TIMEOUT_STOPS,
                         committedIndex = committedIndex,
                         onCommitIndex = { index ->
@@ -1125,12 +1127,12 @@ fun PrivacySettingsScreen(
         }
 
         item(key = "privacy-screen-protection") {
-            SettingsGroupLabel(title = "Screen Protection")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_screen_protection))
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.VisibilityOff,
-                    title = "Privacy screen",
-                    subtitle = "Hide app content in recents and block screenshots (FLAG_SECURE)",
+                    title = stringResource(R.string.settings_privacy_screen_title),
+                    subtitle = stringResource(R.string.settings_privacy_screen_desc),
                     checked = state.privacyScreenEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -1155,7 +1157,7 @@ fun StorageSettingsScreen(
     if (showClearDialog) {
         LitHubAlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear local cache?") },
+            title = { Text(stringResource(R.string.settings_clear_cache_dialog_title)) },
             text = {
                 Text(
                     "This removes cached HTTP responses, images, and offline repository snapshots " +
@@ -1183,52 +1185,52 @@ fun StorageSettingsScreen(
     }
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.STORAGE.title,
+        title = stringResource(SettingsCategory.STORAGE.titleRes),
         onBack = onBack,
     ) {
         item(key = "storage-breakdown") {
-            SettingsGroupLabel(title = "Cache Breakdown")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_cache_breakdown))
             SettingsGroupCard {
                 SettingsInfoRow(
                     icon = LitHubIcons.FolderOpen,
-                    title = "Total disk cache",
+                    title = stringResource(R.string.settings_total_disk_cache),
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.Description,
-                    title = "Image cache",
+                    title = stringResource(R.string.settings_image_cache),
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.imageCacheBytes),
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.Download,
-                    title = "HTTP cache",
+                    title = stringResource(R.string.settings_http_cache),
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.httpCacheBytes),
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.DataObject,
-                    title = "In-memory entries",
+                    title = stringResource(R.string.settings_in_memory_entries),
                     value = "${state.cacheStorageStats.memoryEntryCount}",
-                    subtitle = "${state.cachedRepoCount} cached repos · ${state.cachedPrCount} cached PRs",
+                    subtitle = stringResource(R.string.settings_in_memory_subtitle, state.cachedRepoCount, state.cachedPrCount),
                 )
             }
         }
 
         item(key = "storage-actions") {
-            SettingsGroupLabel(title = "Maintenance")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_maintenance))
             SettingsGroupCard {
                 SettingsActionRow(
                     icon = LitHubIcons.DeleteOutline,
                     iconTint = extended.coral,
-                    title = "Clear local cache",
+                    title = stringResource(R.string.settings_clear_cache_title),
                     titleColor = extended.coral,
-                    subtitle = "Free disk space without signing out",
+                    subtitle = stringResource(R.string.settings_clear_cache_desc),
                     onClick = { showClearDialog = true },
                 )
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "Refresh storage stats",
-                    subtitle = "Recalculate current disk and memory usage",
+                    title = stringResource(R.string.settings_refresh_storage_title),
+                    subtitle = stringResource(R.string.settings_refresh_storage_desc),
                     onClick = {
                         haptics.segmentTick()
                         callbacks.onRefreshCacheStats()
@@ -1248,11 +1250,11 @@ fun AccountsSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.ACCOUNTS.title,
+        title = stringResource(SettingsCategory.ACCOUNTS.titleRes),
         onBack = onBack,
     ) {
         item(key = "accounts-manage") {
-            SettingsGroupLabel(title = "GitHub Accounts")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_github_accounts))
             SettingsGroupCard {
                 val accountSubtitle = buildString {
                     if (!state.activeAccountLogin.isNullOrBlank()) {
@@ -1267,7 +1269,7 @@ fun AccountsSettingsScreen(
                 SettingsActionRow(
                     icon = LitHubIcons.Person,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "Switch or add account",
+                    title = stringResource(R.string.settings_switch_or_add_account),
                     subtitle = accountSubtitle,
                     onClick = callbacks.onOpenAccountSwitcher,
                     trailing = {
@@ -1283,7 +1285,7 @@ fun AccountsSettingsScreen(
         }
 
         item(key = "accounts-saved-replies") {
-            SettingsGroupLabel(title = "Saved Replies")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_saved_replies))
             SettingsGroupCard {
                 val replySubtitle = when (state.savedRepliesCount) {
                     0 -> "Saved on this device · None yet"
@@ -1293,7 +1295,7 @@ fun AccountsSettingsScreen(
                 SettingsActionRow(
                     icon = LitHubIcons.ChatBubbleOutline,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "Local saved replies",
+                    title = stringResource(R.string.settings_local_saved_replies),
                     subtitle = replySubtitle,
                     onClick = callbacks.onOpenSavedReplies,
                     trailing = {
@@ -1309,14 +1311,14 @@ fun AccountsSettingsScreen(
         }
 
         item(key = "accounts-session") {
-            SettingsGroupLabel(title = "Session")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_session))
             SettingsGroupCard {
                 SettingsActionRow(
                     icon = LitHubIcons.Logout,
                     iconTint = extended.coral,
-                    title = "Sign out",
+                    title = stringResource(R.string.settings_sign_out),
                     titleColor = extended.coral,
-                    subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
+                    subtitle = state.activeAccountLogin?.let { stringResource(R.string.settings_sign_out_of, it) },
                     onClick = callbacks.onSignOut,
                 )
             }
@@ -1333,37 +1335,37 @@ fun AboutSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.ABOUT.title,
+        title = stringResource(SettingsCategory.ABOUT.titleRes),
         onBack = onBack,
     ) {
         item(key = "about-app") {
-            SettingsGroupLabel(title = "Application")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_application))
             SettingsGroupCard {
                 SettingsInfoRow(
                     icon = LitHubIcons.Settings,
-                    title = "Version",
+                    title = stringResource(R.string.settings_version),
                     value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.BugReport,
-                    title = "Build type",
+                    title = stringResource(R.string.settings_build_type),
                     value = BuildConfig.BUILD_TYPE,
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.Code,
-                    title = "Android runtime",
+                    title = stringResource(R.string.settings_android_runtime),
                     value = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.Business,
-                    title = "Active endpoint",
+                    title = stringResource(R.string.settings_active_endpoint),
                     value = state.activeHost.ifBlank { "github.com" },
                 )
             }
         }
 
         item(key = "about-links") {
-            SettingsGroupLabel(title = "Links")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_links))
             SettingsGroupCard {
                 SettingsActionRow(
                     icon = LitHubIcons.OpenInNew,

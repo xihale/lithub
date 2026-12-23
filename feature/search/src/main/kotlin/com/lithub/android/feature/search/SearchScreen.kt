@@ -88,6 +88,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -107,6 +108,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -134,6 +136,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
@@ -320,7 +323,7 @@ fun SearchCodeScreen(
                     ) {
                         Column {
                             Spacer(modifier = Modifier.height(4.dp))
-                            LitHubScreenHeader(title = "Explore")
+                            LitHubScreenHeader(title = stringResource(R.string.search_explore_title))
                             Spacer(modifier = Modifier.height(2.dp))
                         }
                     }
@@ -361,7 +364,7 @@ fun SearchCodeScreen(
                             exit = fadeOut(motionScheme.fastEffectsSpec()),
                         ) {
                             Text(
-                                text = "Cancel",
+                                text = stringResource(R.string.search_action_cancel),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Medium,
                                 ),
@@ -655,7 +658,7 @@ fun SearchCodeScreen(
                 isLoading = uiState.isTopicsLoading,
                 isLoadingMore = uiState.isLoadingMoreTopics,
                 hasMore = uiState.hasMoreTopics,
-                errorMessage = uiState.topicsError,
+                error = uiState.topicsError,
                 onSearchQueryChange = viewModel::onTopicSearchQueryChange,
                 onSelectTopic = { topic ->
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -787,7 +790,7 @@ private fun SearchInputBar(
         ) {
             Icon(
                 imageVector = LitHubIcons.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(R.string.search_cd),
                 modifier = Modifier.size(19.dp),
                 tint = leadingIconTint,
             )
@@ -840,7 +843,7 @@ private fun SearchInputBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.search_clear_cd),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -959,7 +962,7 @@ private fun ParsedQualifiersStrip(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Close,
-                            contentDescription = "Remove ${qualifier.canonicalToken}",
+                            contentDescription = stringResource(R.string.search_remove_cd, qualifier.canonicalToken),
                             modifier = Modifier.size(13.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -980,8 +983,8 @@ private fun DirectJumpBanner(
 ) {
     val extended = LitHubTheme.extendedColors
     val label = when {
-        repoTarget != null -> "Jump to ${repoTarget.first}/${repoTarget.second}"
-        userTarget != null -> "Jump to @$userTarget"
+        repoTarget != null -> stringResource(R.string.search_jump_to_repo, "${repoTarget.first}/${repoTarget.second}")
+        userTarget != null -> stringResource(R.string.search_jump_to_user, userTarget)
         else -> return
     }
     val icon = if (repoTarget != null) LitHubIcons.Folder else LitHubIcons.Person
@@ -1029,7 +1032,7 @@ private fun DirectJumpBanner(
             )
             Icon(
                 imageVector = LitHubIcons.ArrowForward,
-                contentDescription = "Open",
+                contentDescription = stringResource(R.string.search_open_cd),
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -1203,12 +1206,12 @@ private fun RepoSortRow(
         ) {
             Icon(
                 imageVector = LitHubIcons.Sort,
-                contentDescription = "Sort",
+                contentDescription = stringResource(R.string.search_sort_label),
                 modifier = Modifier.size(15.dp),
                 tint = extended.textTertiary,
             )
             Text(
-                text = "Sort",
+                text = stringResource(R.string.search_sort_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = extended.textTertiary,
             )
@@ -1241,12 +1244,12 @@ private fun UserFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Filter",
+            text = stringResource(R.string.search_filter_label),
             style = MaterialTheme.typography.labelMedium,
             color = extended.textTertiary,
         )
         FilterOptionPill(
-            label = "Organizations only",
+            label = stringResource(R.string.search_orgs_only),
             selected = organizationsOnly,
             leadingIcon = LitHubIcons.Business,
             onClick = onToggleOrganizationsOnly,
@@ -1294,7 +1297,7 @@ private fun IssuePrFilterAndSortSection(
         item(key = "issue-sort-label", contentType = "sort_label") {
             Icon(
                 imageVector = LitHubIcons.Sort,
-                contentDescription = "Sort",
+                contentDescription = stringResource(R.string.search_sort_label),
                 modifier = Modifier.size(16.dp),
                 tint = extended.textTertiary,
             )
@@ -1380,10 +1383,10 @@ private fun SearchFocusPane(
         if (visibleHistory.isNotEmpty()) {
             item(key = "focus-section-recent", contentType = "section-header") {
                 LitHubSectionHeader(
-                    title = "Recent Searches",
+                    title = stringResource(R.string.search_recent_searches),
                     trailing = {
                         Text(
-                            text = "Clear all",
+                            text = stringResource(R.string.search_clear_all),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -1443,7 +1446,7 @@ private fun SearchFocusPane(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Close,
-                                    contentDescription = "Remove ${entry.query}",
+                                    contentDescription = stringResource(R.string.search_remove_cd, entry.query),
                                     modifier = Modifier.size(16.dp),
                                     tint = extended.textTertiary,
                                 )
@@ -1456,7 +1459,7 @@ private fun SearchFocusPane(
 
         item(key = "focus-section-short-ops", contentType = "section-header") {
             LitHubSectionHeader(
-                title = "Quick Operators",
+                title = stringResource(R.string.search_quick_operators),
                 modifier = Modifier.padding(top = if (visibleHistory.isNotEmpty()) 6.dp else 0.dp),
             )
         }
@@ -1499,11 +1502,11 @@ private fun SearchFocusPane(
 
         item(key = "focus-section-qualifiers", contentType = "section-header") {
             LitHubSectionHeader(
-                title = "Search Syntax · ${activeScope.label}",
+                title = stringResource(R.string.search_syntax_title, activeScope.localizedLabel()),
                 modifier = Modifier.padding(top = 6.dp),
                 trailing = {
                     Text(
-                        text = "No ':' needed",
+                        text = stringResource(R.string.search_no_colon_needed),
                         style = MaterialTheme.typography.labelSmall,
                         color = extended.textTertiary,
                     )
@@ -1584,7 +1587,7 @@ private fun SearchFocusPane(
                         }
                         Icon(
                             imageVector = LitHubIcons.Add,
-                            contentDescription = "Insert ${spec.canonicalKey}:",
+                            contentDescription = stringResource(R.string.search_insert_operator_cd, spec.canonicalKey),
                             modifier = Modifier.size(16.dp),
                             tint = extended.textTertiary,
                         )
@@ -1699,7 +1702,7 @@ private fun ExploreTopicCard(
                 if (selected) {
                     Icon(
                         imageVector = LitHubIcons.CheckCircle,
-                        contentDescription = "Selected",
+                        contentDescription = stringResource(R.string.search_selected_cd),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -1736,7 +1739,7 @@ private fun ExploreTopicPickerSheet(
     isLoading: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
-    errorMessage: String?,
+    error: GitHubError?,
     onSearchQueryChange: (String) -> Unit,
     onSelectTopic: (ExploreTopic?) -> Unit,
     onSelectCustomSlug: (String) -> Unit,
@@ -1770,7 +1773,7 @@ private fun ExploreTopicPickerSheet(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.search_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1778,7 +1781,7 @@ private fun ExploreTopicPickerSheet(
                         title = {
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    text = "GitHub Topics",
+                                    text = stringResource(R.string.search_github_topics_title),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -1802,7 +1805,7 @@ private fun ExploreTopicPickerSheet(
                         actions = {
                             if (selectedTopic != null) {
                                 Text(
-                                    text = "Reset",
+                                    text = stringResource(R.string.search_action_reset),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Medium,
                                     ),
@@ -1855,7 +1858,7 @@ private fun ExploreTopicPickerSheet(
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search all GitHub topics (e.g. docker, ai, game)…",
+                                    text = stringResource(R.string.search_topics_placeholder),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = extended.textTertiary,
                                     maxLines = 1,
@@ -1876,7 +1879,7 @@ private fun ExploreTopicPickerSheet(
                         if (searchQuery.isNotEmpty()) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Clear topic search",
+                                contentDescription = stringResource(R.string.search_clear_topic_cd),
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clip(CircleShape)
@@ -1898,7 +1901,7 @@ private fun ExploreTopicPickerSheet(
                                 .weight(1f),
                         )
                     }
-                    errorMessage != null && topics.isEmpty() -> {
+                    error != null && topics.isEmpty() -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1908,7 +1911,7 @@ private fun ExploreTopicPickerSheet(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                text = errorMessage,
+                                text = error.asString(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1919,7 +1922,7 @@ private fun ExploreTopicPickerSheet(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
                                 Text(
-                                    text = "Retry",
+                                    text = stringResource(R.string.search_action_retry),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1954,7 +1957,7 @@ private fun ExploreTopicPickerSheet(
                         if (trimmedQuery.isEmpty()) {
                             item(key = "sheet-header-featured") {
                                 LitHubSectionHeader(
-                                    title = "Featured on GitHub",
+                                    title = stringResource(R.string.search_featured_on_github),
                                     modifier = Modifier.padding(horizontal = 4.dp),
                                 )
                             }
@@ -1983,14 +1986,14 @@ private fun ExploreTopicPickerSheet(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Filter by #$customSlugCandidate",
+                                            text = stringResource(R.string.search_filter_by_topic, customSlugCandidate),
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = "Use custom GitHub topic:$customSlugCandidate",
+                                            text = stringResource(R.string.search_use_custom_topic, customSlugCandidate),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = extended.textTertiary,
                                         )
@@ -2008,7 +2011,7 @@ private fun ExploreTopicPickerSheet(
                         if (topics.isEmpty() && !isLoading) {
                             item(key = "sheet-empty") {
                                 Text(
-                                    text = "No curated topics found for \"$trimmedQuery\". Tap above to filter by #$customSlugCandidate directly.",
+                                    text = stringResource(R.string.search_no_curated_topics, trimmedQuery, customSlugCandidate),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
@@ -2098,7 +2101,7 @@ private fun ExploreTopicPickerSheet(
                                     if (selected) {
                                         Icon(
                                             imageVector = LitHubIcons.CheckCircle,
-                                            contentDescription = "Selected",
+                                            contentDescription = stringResource(R.string.search_selected_cd),
                                             modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
@@ -2142,7 +2145,7 @@ private fun ExploreDiscoveryFeed(
     trendingRepos: ImmutableList<RepoSummary>,
     trendingPagination: ScopePaginationState,
     isTrendingLoading: Boolean,
-    trendingError: String?,
+    trendingError: GitHubError?,
     onSelectTopic: (ExploreTopic?) -> Unit,
     onSelectTrendingSort: (TrendingSortOption) -> Unit,
     onOpenAllTopics: () -> Unit,
@@ -2178,7 +2181,7 @@ private fun ExploreDiscoveryFeed(
     ) {
         item(key = "section-topics", contentType = "section-header") {
             LitHubSectionHeader(
-                title = "Topics",
+                title = stringResource(R.string.search_topics_title),
                 modifier = Modifier
                     .padding(bottom = 10.dp)
                     .animateItem(),
@@ -2192,7 +2195,7 @@ private fun ExploreDiscoveryFeed(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "All topics",
+                            text = stringResource(R.string.search_all_topics),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Medium,
                             ),
@@ -2221,8 +2224,8 @@ private fun ExploreDiscoveryFeed(
             ) {
                 item(key = "topic:all", contentType = "explore_topic") {
                     ExploreTopicCard(
-                        title = "All",
-                        subtitle = "Global trending",
+                        title = stringResource(R.string.search_topic_all),
+                        subtitle = stringResource(R.string.search_global_trending),
                         selected = selectedTopic == null,
                         accentColor = primaryColor,
                         language = null,
@@ -2265,7 +2268,7 @@ private fun ExploreDiscoveryFeed(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "Reset",
+                                text = stringResource(R.string.search_action_reset),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -2279,7 +2282,7 @@ private fun ExploreDiscoveryFeed(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
                                 Text(
-                                    text = "Search all",
+                                    text = stringResource(R.string.search_all_action),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -2326,8 +2329,8 @@ private fun ExploreDiscoveryFeed(
             trendingError != null -> {
                 item(key = "trending-error", contentType = "error") {
                     LitHubErrorState(
-                        title = "Couldn't load trending",
-                        message = trendingError,
+                        error = trendingError,
+                        title = stringResource(R.string.search_trending_error_title),
                         onRetry = onRetryTrending,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
@@ -2349,7 +2352,7 @@ private fun ExploreDiscoveryFeed(
                             "Pick a topic above or type a query to search GitHub."
                         },
                         icon = LitHubIcons.Explore,
-                        actionLabel = if (selectedTopic != null) "Search ${selectedTopic.label}" else "Refresh",
+                        actionLabel = if (selectedTopic != null) stringResource(R.string.search_topic_action, selectedTopic.label) else stringResource(R.string.search_action_refresh),
                         onAction = {
                             if (selectedTopic != null) {
                                 onSearchTopic(selectedTopic)
@@ -2417,11 +2420,11 @@ private fun ActiveSearchResultsPane(
                 LitHubListSkeleton(itemCount = 6)
             }
         }
-        uiState.errorMessage != null -> {
+        uiState.error != null -> {
             Box(modifier = modifier.padding(horizontal = 16.dp)) {
                 LitHubErrorState(
-                    title = "Search failed",
-                    message = uiState.errorMessage,
+                    error = uiState.error,
+                    title = stringResource(R.string.search_failed_title),
                     onRetry = onRetry,
                 )
             }
@@ -2499,7 +2502,7 @@ private fun ActiveSearchResultsPane(
                                 } else {
                                     null
                                 },
-                                actionLabel = if (suggestReposScope) "Search in Repos" else "Clear search",
+                                actionLabel = stringResource(if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd),
                                 onAction = if (suggestReposScope) {
                                     { onSwitchScope(SearchScope.REPOSITORIES) }
                                 } else {
@@ -2866,7 +2869,7 @@ private fun IssueResultCard(
     ) {
         Icon(
             imageVector = LitHubIcons.IssueOpened,
-            contentDescription = if (issue.isOpen) "Open issue" else "Closed issue",
+            contentDescription = stringResource(if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp),
@@ -3114,7 +3117,7 @@ private fun CommitResultCard(
     ) {
         Icon(
             imageVector = LitHubIcons.Commit,
-            contentDescription = "Commit",
+            contentDescription = stringResource(R.string.search_commit_cd),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp),
@@ -3252,7 +3255,7 @@ private fun LazyListScope.paginationFooterItem(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Loading more…",
+                            text = stringResource(R.string.search_loading_more),
                             style = MaterialTheme.typography.labelMedium,
                             color = extended.textTertiary,
                         )
@@ -3264,7 +3267,7 @@ private fun LazyListScope.paginationFooterItem(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = pagination.loadMoreError,
+                            text = pagination.loadMoreError.asString(),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 1,
@@ -3282,7 +3285,7 @@ private fun LazyListScope.paginationFooterItem(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "Retry",
+                                    text = stringResource(R.string.search_action_retry),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -3311,7 +3314,7 @@ private fun ScopeEmptyResult(
             .padding(top = 8.dp),
     ) {
         LitHubEmptyState(
-            title = "No $scopeName found",
+            title = stringResource(R.string.search_no_results_title, scopeName),
             subtitle = subtitleOverride
                 ?: "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
             icon = LitHubIcons.Search,
@@ -3319,4 +3322,14 @@ private fun ScopeEmptyResult(
             onAction = onAction,
         )
     }
+}
+
+@Composable
+private fun SearchScope.localizedLabel(): String = when (this) {
+    SearchScope.REPOSITORIES -> stringResource(R.string.search_scope_repos)
+    SearchScope.USERS -> stringResource(R.string.search_scope_users)
+    SearchScope.ISSUES -> stringResource(R.string.search_scope_issues)
+    SearchScope.PULL_REQUESTS -> stringResource(R.string.search_scope_prs)
+    SearchScope.CODE -> stringResource(R.string.search_scope_code)
+    SearchScope.COMMITS -> stringResource(R.string.search_scope_commits)
 }

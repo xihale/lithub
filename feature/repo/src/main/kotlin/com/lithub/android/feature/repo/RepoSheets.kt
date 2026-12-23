@@ -1,5 +1,11 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -386,14 +392,14 @@ internal fun StarListsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = state.errorMessage,
+                        text = state.errorMessage.asString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
                     if (state.errorCanRetry) {
                         TextButton(onClick = if (state.errorFromSave) onSave else onRetry) {
-                            Text("Retry")
+                            Text(stringResource(R.string.repo_action_retry))
                         }
                     }
                 }
@@ -531,7 +537,7 @@ internal fun StarListsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { listToDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
             },
         )
@@ -699,7 +705,7 @@ internal fun ForkRepoSheet(
                 onClick = onDismiss,
                 enabled = !isForking,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.repo_action_cancel))
             }
         },
     )
@@ -949,7 +955,7 @@ internal fun BranchTagSwitcherSheet(
                 state.errorMessage != null && items.isEmpty() -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubErrorState(
-                            message = state.errorMessage,
+                            error = state.errorMessage,
                             onRetry = onRetry,
                         )
                     }
@@ -1024,7 +1030,7 @@ internal fun BranchTagSwitcherSheet(
             },
             dismissButton = {
                 TextButton(onClick = { branchToDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
             },
         )
@@ -1186,7 +1192,7 @@ internal fun EditTopicsDialog(
                 onClick = onDismiss,
                 enabled = !isSaving,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.repo_action_cancel))
             }
         },
     )
@@ -1622,7 +1628,7 @@ private fun RepoLabelFilterPickerContent(
             horizontalArrangement = Arrangement.End,
         ) {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.repo_action_cancel))
             }
         }
     }
@@ -1671,7 +1677,7 @@ private fun RepoAuthorFilterDialog(
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
             }
         },
@@ -1717,7 +1723,7 @@ internal fun RepoIssuesScreen(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1831,7 +1837,7 @@ internal fun RepoIssuesScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
-                            message = state.errorMessage,
+                            error = state.errorMessage,
                             onRetry = onRetry,
                         )
                     }
@@ -2426,7 +2432,7 @@ internal fun RepoPullRequestsScreen(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.repo_back_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -2539,7 +2545,7 @@ internal fun RepoPullRequestsScreen(
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        message = state.errorMessage,
+                        error = state.errorMessage,
                         onRetry = onRetry,
                     )
                 }
@@ -2674,7 +2680,7 @@ private fun CreatePullRequestSheetContent(
     activeBranch: String,
     branches: List<RepoBranchItem>,
     isLoadingBranches: Boolean,
-    branchesError: String?,
+    branchesError: GitHubError?,
     isSubmitting: Boolean,
     onRetryBranches: () -> Unit,
     onCancel: () -> Unit,
@@ -2734,7 +2740,7 @@ private fun CreatePullRequestSheetContent(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.repo_back_cd),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -2812,7 +2818,7 @@ private fun CreatePullRequestSheetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = branchesError,
+                            text = branchesError.asString(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 1,
@@ -2820,7 +2826,7 @@ private fun CreatePullRequestSheetContent(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRetryBranches, enabled = !isSubmitting) {
-                            Text("Retry")
+                            Text(stringResource(R.string.repo_action_retry))
                         }
                     }
                 } else if (sameBranchError) {
@@ -3239,7 +3245,7 @@ internal fun RepoReleasesScreen(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.repo_back_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -3301,7 +3307,7 @@ internal fun RepoReleasesScreen(
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        message = state.errorMessage,
+                        error = state.errorMessage,
                         onRetry = onRetry,
                     )
                 }
@@ -3378,7 +3384,7 @@ internal fun RepoReleasesScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
-                                                text = state.loadMoreError,
+                                                text = state.loadMoreError.asString(),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.error,
                                                 maxLines = 1,
@@ -3907,7 +3913,7 @@ private fun ReleaseDetailSheet(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -4150,7 +4156,7 @@ private fun ReleaseDetailSheet(
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
             },
         )
@@ -4194,7 +4200,7 @@ private fun ReleaseComposerSheet(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -4410,7 +4416,7 @@ internal fun RepoPeopleScreen(
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        message = state.errorMessage,
+                        error = state.errorMessage,
                         onRetry = onRetry,
                     )
                 }
@@ -4624,7 +4630,7 @@ internal fun RepoForksScreen(
                         .padding(16.dp),
                 ) {
                     LitHubErrorState(
-                        message = state.errorMessage,
+                        error = state.errorMessage,
                         onRetry = onRetry,
                     )
                 }

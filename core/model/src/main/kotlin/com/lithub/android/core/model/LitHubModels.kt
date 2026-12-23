@@ -96,7 +96,7 @@ data class RepoSummary(
     val ownerAvatarUrl: String = "",
     val licenseName: String? = null,
     val homepage: String? = null,
-    val readmeError: String? = null,
+    val readmeError: GitHubError? = null,
     val viewerCanPush: Boolean? = null,
     val viewerIsAdmin: Boolean? = null,
     val isArchived: Boolean = false,

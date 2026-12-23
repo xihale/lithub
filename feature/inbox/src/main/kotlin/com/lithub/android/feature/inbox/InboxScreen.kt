@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,7 +108,10 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.RelativeTimeStyle
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.litHubFloatingBarContainerColor
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -195,8 +199,8 @@ fun InboxScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage) {
-        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
+        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
         try {
             snackbarHostState.showSnackbar(message)
         } finally {
@@ -252,7 +256,7 @@ fun InboxScreen(
     val listBottomPadding by animateDpAsState(
         targetValue = when {
             uiState.isSelectionMode -> 96.dp
-            uiState.pendingBatch != null || uiState.snackbarMessage != null -> 84.dp
+            uiState.pendingBatch != null || uiState.snackbarMessage != null || uiState.snackbarError != null -> 84.dp
             else -> 24.dp
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -261,23 +265,23 @@ fun InboxScreen(
 
     val baseHeaderSubtitle = when (uiState.selectedFilter) {
         InboxFilter.SAVED -> if (zenMode.isHideSocialMetricsActive) {
-            "Saved · This device"
+            stringResource(R.string.inbox_subtitle_saved_device)
         } else {
-            "${uiState.savedCount} saved · This device"
+            stringResource(R.string.inbox_subtitle_saved_count_device, uiState.savedCount)
         }
         InboxFilter.DONE -> if (zenMode.isHideSocialMetricsActive) {
-            "Done"
+            stringResource(R.string.inbox_subtitle_done)
         } else {
-            "${uiState.doneCount} done"
+            stringResource(R.string.inbox_subtitle_done_count, uiState.doneCount)
         }
         else -> when {
-            uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive -> "New items"
-            uiState.unreadCount > 0 -> "${uiState.unreadCount} unread"
-            else -> "All caught up"
+            uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive -> stringResource(R.string.inbox_subtitle_new_items)
+            uiState.unreadCount > 0 -> stringResource(R.string.inbox_subtitle_unread_count, uiState.unreadCount)
+            else -> stringResource(R.string.inbox_subtitle_all_caught_up)
         }
     }
     val headerSubtitle = if (isFocusPartitionActive) {
-        "$baseHeaderSubtitle · Focus"
+        stringResource(R.string.inbox_subtitle_focus_suffix, baseHeaderSubtitle)
     } else {
         baseHeaderSubtitle
     }
@@ -330,7 +334,7 @@ fun InboxScreen(
                             )
                         } else {
                             LitHubScreenHeader(
-                                title = "Inbox",
+                                title = stringResource(R.string.inbox_title),
                                 subtitle = headerSubtitle,
                                 trailing = if (uiState.visibleCount > 0 || uiState.unreadCount > 0) {
                                     {
@@ -344,7 +348,7 @@ fun InboxScreen(
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                                 ) {
                                                     Text(
-                                                        text = "Select",
+                                                        text = stringResource(R.string.inbox_action_select),
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -356,7 +360,7 @@ fun InboxScreen(
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                                 ) {
                                                     Text(
-                                                        text = "Mark all read",
+                                                        text = stringResource(R.string.inbox_action_mark_all_read),
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = MaterialTheme.colorScheme.primary,
                                                     )
@@ -407,6 +411,16 @@ fun InboxScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
+                val directSectionTitle = stringResource(R.string.inbox_section_direct)
+                val otherUpdatesSectionTitle = stringResource(R.string.inbox_section_other_updates)
+                val newSectionTitle = stringResource(
+                    if (uiState.selectedFilter == InboxFilter.SAVED) R.string.inbox_section_saved_unread else R.string.inbox_section_new,
+                )
+                val earlierSectionTitle = when (uiState.selectedFilter) {
+                    InboxFilter.DONE -> stringResource(R.string.inbox_section_done)
+                    InboxFilter.SAVED -> stringResource(R.string.inbox_section_saved_device)
+                    else -> stringResource(R.string.inbox_section_earlier)
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -426,7 +440,8 @@ fun InboxScreen(
                     }
                 }
 
-                if (uiState.errorMessage != null) {
+                val inboxError = uiState.error
+                if (inboxError != null) {
                     item(key = "inbox-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
@@ -445,18 +460,18 @@ fun InboxScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Could not sync inbox",
+                                        text = stringResource(R.string.inbox_sync_error_title),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = LitHubTheme.extendedColors.coral,
                                     )
                                     Text(
-                                        text = uiState.errorMessage.orEmpty(),
+                                        text = inboxError.asString(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 TextButton(onClick = viewModel::refresh) {
-                                    Text("Retry")
+                                    Text(stringResource(R.string.inbox_action_retry))
                                 }
                             }
                         }
@@ -500,7 +515,7 @@ fun InboxScreen(
                     if (directImmutable.isNotEmpty()) {
                         notificationGroupSection(
                             sectionKey = "inbox-direct",
-                            title = "DIRECT",
+                            title = directSectionTitle,
                             notifications = directImmutable,
                             hideUnreadCount = zenMode.isHideSocialMetricsActive,
                             isMinimalistUi = zenMode.isMinimalistUiActive,
@@ -539,7 +554,7 @@ fun InboxScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             ) {
                                 Text(
-                                    text = "All clear on direct items",
+                                    text = stringResource(R.string.inbox_direct_all_clear),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -550,7 +565,7 @@ fun InboxScreen(
                     if (otherImmutable.isNotEmpty()) {
                         item(key = "inbox-other-updates-disclosure", contentType = "zen-disclosure") {
                             LitHubZenDisclosureRow(
-                                label = "Other updates",
+                                label = stringResource(R.string.inbox_other_updates),
                                 expanded = otherUpdatesExpanded,
                                 onToggle = { otherUpdatesExpanded = !otherUpdatesExpanded },
                                 countText = "${otherImmutable.size}",
@@ -566,7 +581,7 @@ fun InboxScreen(
                         if (otherUpdatesExpanded) {
                             notificationGroupSection(
                                 sectionKey = "inbox-other",
-                                title = "OTHER UPDATES",
+                                title = otherUpdatesSectionTitle,
                                 notifications = otherImmutable,
                                 hideUnreadCount = zenMode.isHideSocialMetricsActive,
                                 isMinimalistUi = zenMode.isMinimalistUiActive,
@@ -598,7 +613,7 @@ fun InboxScreen(
                     if (uiState.newNotifications.isNotEmpty()) {
                         notificationGroupSection(
                             sectionKey = "inbox-new",
-                            title = if (uiState.selectedFilter == InboxFilter.SAVED) "SAVED · UNREAD" else "NEW",
+                            title = newSectionTitle,
                             notifications = uiState.newNotifications,
                             hideUnreadCount = zenMode.isHideSocialMetricsActive,
                             isMinimalistUi = zenMode.isMinimalistUiActive,
@@ -627,14 +642,9 @@ fun InboxScreen(
                     }
 
                     if (uiState.earlierNotifications.isNotEmpty()) {
-                        val earlierTitle = when (uiState.selectedFilter) {
-                            InboxFilter.DONE -> "DONE"
-                            InboxFilter.SAVED -> "SAVED (THIS DEVICE)"
-                            else -> "EARLIER"
-                        }
                         notificationGroupSection(
                             sectionKey = "inbox-earlier",
-                            title = earlierTitle,
+                            title = earlierSectionTitle,
                             notifications = uiState.earlierNotifications,
                             hideUnreadCount = zenMode.isHideSocialMetricsActive,
                             isMinimalistUi = zenMode.isMinimalistUiActive,
@@ -751,20 +761,20 @@ private fun InboxUndoBar(
         PendingInboxActionType.DONE -> Triple(
             LitHubIcons.Check,
             extended.emerald,
-            if (batch.count == 1) "Marked as done" else "Marked ${batch.count} done",
+            if (batch.count == 1) stringResource(R.string.inbox_undo_marked_done_one) else stringResource(R.string.inbox_undo_marked_done_many, batch.count),
         )
         PendingInboxActionType.MUTE -> Triple(
             LitHubIcons.NotificationsOff,
             extended.amber,
-            if (batch.count == 1) "Muted thread" else "Muted ${batch.count} threads",
+            if (batch.count == 1) stringResource(R.string.inbox_undo_muted_one) else stringResource(R.string.inbox_undo_muted_many, batch.count),
         )
         PendingInboxActionType.UNSUBSCRIBE -> Triple(
             LitHubIcons.VisibilityOff,
             extended.coral,
             if (batch.count == 1) {
-                "Unsubscribed from thread"
+                stringResource(R.string.inbox_undo_unsubscribed_one)
             } else {
-                "Unsubscribed from ${batch.count} threads"
+                stringResource(R.string.inbox_undo_unsubscribed_many, batch.count)
             },
         )
     }
@@ -881,7 +891,7 @@ private fun InboxUndoBar(
                     contentColor = undoAccentColor,
                 ) {
                     Text(
-                        text = "Undo",
+                        text = stringResource(R.string.inbox_action_undo),
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -923,13 +933,13 @@ private fun InboxSelectionHeader(
                 IconButton(onClick = onClearSelection) {
                     Icon(
                         imageVector = LitHubIcons.Close,
-                        contentDescription = "Exit selection mode",
+                        contentDescription = stringResource(R.string.inbox_exit_selection_cd),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (selectedCount == 0) "Select notifications" else "$selectedCount selected",
+                    text = if (selectedCount == 0) stringResource(R.string.inbox_select_notifications) else stringResource(R.string.inbox_selected_count, selectedCount),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -939,7 +949,7 @@ private fun InboxSelectionHeader(
                     onClick = if (allSelected) onClearSelection else onSelectAll,
                 ) {
                     Text(
-                        text = if (allSelected) "Clear" else "Select all",
+                        text = stringResource(if (allSelected) R.string.inbox_action_clear else R.string.inbox_action_select_all),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1000,7 +1010,7 @@ private fun InboxFilterSegmentedBar(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = filter.label,
+                            text = filter.localizedLabel(),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
@@ -1035,7 +1045,7 @@ private fun InboxFilterSegmentedBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Filter",
+                        text = stringResource(R.string.inbox_filter_label),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         ),
@@ -1076,7 +1086,7 @@ private fun InboxSecondaryFilterRow(
                     onClick = { repoMenuExpanded = true },
                     label = {
                         Text(
-                            text = selectedRepo?.substringAfter('/') ?: "Repository",
+                            text = selectedRepo?.substringAfter('/') ?: stringResource(R.string.inbox_filter_repository),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 160.dp),
@@ -1102,7 +1112,7 @@ private fun InboxSecondaryFilterRow(
                     onDismissRequest = { repoMenuExpanded = false },
                 ) {
                     LitHubDropdownMenuItem(
-                        text = "All repositories",
+                        text = stringResource(R.string.inbox_filter_all_repositories),
                         onClick = {
                             repoMenuExpanded = false
                             onSelectRepo(null)
@@ -1149,7 +1159,7 @@ private fun InboxSecondaryFilterRow(
                 onClick = { reasonMenuExpanded = true },
                 label = {
                     Text(
-                        text = selectedReason?.let(::reasonFilterLabel) ?: "Reason",
+                        text = selectedReason?.localizedFilterLabel() ?: stringResource(R.string.inbox_filter_reason),
                         maxLines = 1,
                     )
                 },
@@ -1166,7 +1176,7 @@ private fun InboxSecondaryFilterRow(
                 onDismissRequest = { reasonMenuExpanded = false },
             ) {
                 LitHubDropdownMenuItem(
-                    text = "All reasons",
+                    text = stringResource(R.string.inbox_filter_all_reasons),
                     onClick = {
                         reasonMenuExpanded = false
                         onSelectReason(null)
@@ -1185,7 +1195,7 @@ private fun InboxSecondaryFilterRow(
                 )
                 NotificationReason.entries.forEach { reason ->
                     LitHubDropdownMenuItem(
-                        text = reasonFilterLabel(reason),
+                        text = reason.localizedFilterLabel(),
                         onClick = {
                             reasonMenuExpanded = false
                             onSelectReason(reason)
@@ -1210,7 +1220,7 @@ private fun InboxSecondaryFilterRow(
             LitHubFilterChip(
                 selected = false,
                 onClick = onClearFilters,
-                label = { Text("Clear") },
+                label = { Text(stringResource(R.string.inbox_action_clear)) },
                 leadingIcon = {
                     Icon(
                         imageVector = LitHubIcons.Close,
@@ -1244,7 +1254,7 @@ private fun LocalSavedNoticeBanner(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = "Saved (This device) — stored locally and not synced with GitHub.",
+                text = stringResource(R.string.inbox_saved_local_banner),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1285,7 +1295,7 @@ private fun LazyListScope.notificationGroupSection(
             trailing = if (sectionUnread > 0 && !hideUnreadCount) {
                 {
                     Text(
-                        text = "$sectionUnread unread",
+                        text = stringResource(R.string.inbox_subtitle_unread_count, sectionUnread),
                         style = LitHubMetaTextStyle,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1434,7 +1444,7 @@ private fun SwipeableNotificationRow(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.NotificationsOff,
-                            contentDescription = "Mute thread",
+                            contentDescription = stringResource(R.string.inbox_mute_thread_cd),
                             tint = extended.amber,
                             modifier = Modifier
                                 .size(18.dp)
@@ -1446,7 +1456,7 @@ private fun SwipeableNotificationRow(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Mute",
+                            text = stringResource(R.string.inbox_action_mute),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -1465,7 +1475,7 @@ private fun SwipeableNotificationRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Done",
+                            text = stringResource(R.string.inbox_action_done),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -1475,7 +1485,7 @@ private fun SwipeableNotificationRow(
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
                             imageVector = LitHubIcons.Check,
-                            contentDescription = "Mark as done",
+                            contentDescription = stringResource(R.string.inbox_mark_done_cd),
                             tint = extended.emerald,
                             modifier = Modifier
                                 .size(18.dp)
@@ -1554,16 +1564,18 @@ private fun NotificationRowContent(
             LitHubIcons.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val compactTime = remember(item.updatedAtRelative) {
-        formatRelativeTime(item.updatedAtRelative).removeSuffix(" ago")
-    }
+    val compactTime = rememberFormattedRelativeTime(
+        raw = item.updatedAtRelative,
+        style = RelativeTimeStyle.COMPACT,
+    )
 
-    val subtitle = remember(item.repoFullName, item.subjectType, item.subjectNumber, item.reason, isMinimalistUi) {
+    val reasonLabel = reasonDisplayLabel(item.reason, item.subjectType)
+    val subtitle = remember(item.repoFullName, item.subjectType, item.subjectNumber, reasonLabel, isMinimalistUi) {
         val numberPart = if (!isMinimalistUi && !isRelease && item.subjectNumber != null) "#${item.subjectNumber}" else null
         listOfNotNull(
             item.repoFullName.takeIf { it.isNotBlank() },
             numberPart,
-            reasonDisplayLabel(item.reason, item.subjectType),
+            reasonLabel,
         ).joinToString(" · ")
     }
 
@@ -1587,7 +1599,7 @@ private fun NotificationRowContent(
         if (isSelectionMode) {
             Icon(
                 imageVector = if (isSelected) LitHubIcons.CheckBox else LitHubIcons.CheckBoxOutlineBlank,
-                contentDescription = if (isSelected) "Selected" else "Not selected",
+                contentDescription = stringResource(if (isSelected) R.string.inbox_selected_cd else R.string.inbox_not_selected_cd),
                 tint = if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -1692,9 +1704,9 @@ private fun NotificationRowContent(
                         Icon(
                             imageVector = if (item.isSaved) InboxBookmarkFilledIcon else InboxBookmarkOutlineIcon,
                             contentDescription = if (item.isSaved) {
-                                "Remove local save"
+                                stringResource(R.string.inbox_remove_local_save_cd)
                             } else {
-                                "Save on this device"
+                                stringResource(R.string.inbox_save_device_cd)
                             },
                             tint = if (item.isSaved) {
                                 extended.amber
@@ -1712,7 +1724,7 @@ private fun NotificationRowContent(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.MoreVert,
-                                contentDescription = "More notification actions",
+                                contentDescription = stringResource(R.string.inbox_more_actions_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1723,7 +1735,7 @@ private fun NotificationRowContent(
                         ) {
                             if (item.isUnread) {
                                 LitHubDropdownMenuItem(
-                                    text = "Mark as read",
+                                    text = stringResource(R.string.inbox_menu_mark_read),
                                     leadingIcon = LitHubIcons.DoneAll,
                                     onClick = {
                                         menuExpanded = false
@@ -1732,7 +1744,7 @@ private fun NotificationRowContent(
                                 )
                             } else {
                                 LitHubDropdownMenuItem(
-                                    text = "Mark as unread",
+                                    text = stringResource(R.string.inbox_menu_mark_unread),
                                     leadingIcon = LitHubIcons.NotificationsNone,
                                     onClick = {
                                         menuExpanded = false
@@ -1742,7 +1754,7 @@ private fun NotificationRowContent(
                             }
                             if (!item.isDone) {
                                 LitHubDropdownMenuItem(
-                                    text = "Mark as done",
+                                    text = stringResource(R.string.inbox_menu_mark_done),
                                     leadingIcon = LitHubIcons.Check,
                                     onClick = {
                                         menuExpanded = false
@@ -1751,7 +1763,7 @@ private fun NotificationRowContent(
                                 )
                             }
                             LitHubDropdownMenuItem(
-                                text = if (item.isSaved) "Remove save (This device)" else "Save (This device)",
+                                text = stringResource(if (item.isSaved) R.string.inbox_menu_remove_save else R.string.inbox_menu_save),
                                 leadingIcon = if (item.isSaved) {
                                     InboxBookmarkFilledIcon
                                 } else {
@@ -1764,7 +1776,7 @@ private fun NotificationRowContent(
                             )
                             if (!item.isDone) {
                                 LitHubDropdownMenuItem(
-                                    text = "Mute thread",
+                                    text = stringResource(R.string.inbox_menu_mute_thread),
                                     leadingIcon = LitHubIcons.NotificationsOff,
                                     onClick = {
                                         menuExpanded = false
@@ -1772,7 +1784,7 @@ private fun NotificationRowContent(
                                     },
                                 )
                                 LitHubDropdownMenuItem(
-                                    text = "Unsubscribe from thread",
+                                    text = stringResource(R.string.inbox_menu_unsubscribe),
                                     leadingIcon = LitHubIcons.VisibilityOff,
                                     onClick = {
                                         menuExpanded = false
@@ -1781,7 +1793,7 @@ private fun NotificationRowContent(
                                 )
                             }
                             LitHubDropdownMenuItem(
-                                text = "Select",
+                                text = stringResource(R.string.inbox_action_select),
                                 leadingIcon = LitHubIcons.CheckBoxOutlineBlank,
                                 onClick = {
                                     menuExpanded = false
@@ -1837,25 +1849,25 @@ private fun InboxBatchActionBar(
             ) {
                 BatchActionItem(
                     icon = if (allSelectedRead) LitHubIcons.NotificationsNone else LitHubIcons.DoneAll,
-                    label = if (allSelectedRead) "Unread" else "Read",
+                    label = stringResource(if (allSelectedRead) R.string.inbox_batch_unread else R.string.inbox_batch_read),
                     enabled = actionsEnabled,
                     onClick = if (allSelectedRead) onMarkUnread else onMarkRead,
                 )
                 BatchActionItem(
                     icon = LitHubIcons.Check,
-                    label = "Done",
+                    label = stringResource(R.string.inbox_action_done),
                     enabled = actionsEnabled,
                     onClick = onMarkDone,
                 )
                 BatchActionItem(
                     icon = InboxBookmarkFilledIcon,
-                    label = "Save",
+                    label = stringResource(R.string.inbox_batch_save),
                     enabled = actionsEnabled,
                     onClick = onToggleSaved,
                 )
                 BatchActionItem(
                     icon = LitHubIcons.VisibilityOff,
-                    label = "Unsubscribe",
+                    label = stringResource(R.string.inbox_batch_unsubscribe),
                     enabled = actionsEnabled,
                     onClick = onUnsubscribe,
                 )
@@ -1910,20 +1922,20 @@ private fun InboxAllClearState(
 ) {
     val extended = LitHubTheme.extendedColors
     val (headline, subtitle) = when {
-        hasSecondaryFilters -> "No matching notifications" to
-            "No notifications match the active repository or reason filters."
-        selectedFilter == InboxFilter.ALL -> "All clear" to
-            "You're caught up on your GitHub notifications."
-        selectedFilter == InboxFilter.REVIEW -> "All clear" to
-            "No pull request reviews waiting for you right now."
-        selectedFilter == InboxFilter.MENTIONS -> "All clear" to
-            "No unread mentions or thread replies."
-        selectedFilter == InboxFilter.ASSIGNED -> "All clear" to
-            "No assigned issues or pull requests right now."
-        selectedFilter == InboxFilter.SAVED -> "No saved notifications (This device)" to
-            "Bookmark notifications to keep them here on this device. Saved items stay local and are not synced with GitHub."
-        else -> "No completed notifications" to
-            "Notifications you mark as done or unsubscribe from will appear here."
+        hasSecondaryFilters -> stringResource(R.string.inbox_empty_matching_title) to
+            stringResource(R.string.inbox_empty_matching_subtitle)
+        selectedFilter == InboxFilter.ALL -> stringResource(R.string.inbox_empty_all_clear_title) to
+            stringResource(R.string.inbox_empty_all_subtitle)
+        selectedFilter == InboxFilter.REVIEW -> stringResource(R.string.inbox_empty_all_clear_title) to
+            stringResource(R.string.inbox_empty_review_subtitle)
+        selectedFilter == InboxFilter.MENTIONS -> stringResource(R.string.inbox_empty_all_clear_title) to
+            stringResource(R.string.inbox_empty_mentions_subtitle)
+        selectedFilter == InboxFilter.ASSIGNED -> stringResource(R.string.inbox_empty_all_clear_title) to
+            stringResource(R.string.inbox_empty_assigned_subtitle)
+        selectedFilter == InboxFilter.SAVED -> stringResource(R.string.inbox_empty_saved_title) to
+            stringResource(R.string.inbox_empty_saved_subtitle)
+        else -> stringResource(R.string.inbox_empty_done_title) to
+            stringResource(R.string.inbox_empty_done_subtitle)
     }
 
     Column(
@@ -1968,7 +1980,7 @@ private fun InboxAllClearState(
             Spacer(modifier = Modifier.height(6.dp))
             TextButton(onClick = onClearSecondaryFilters) {
                 Text(
-                    text = "Clear filters",
+                    text = stringResource(R.string.inbox_action_clear_filters),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1977,7 +1989,7 @@ private fun InboxAllClearState(
             Spacer(modifier = Modifier.height(6.dp))
             TextButton(onClick = onShowAll) {
                 Text(
-                    text = "Show all notifications",
+                    text = stringResource(R.string.inbox_action_show_all),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1986,18 +1998,30 @@ private fun InboxAllClearState(
     }
 }
 
-private fun reasonDisplayLabel(reason: NotificationReason, subjectType: String): String = when {
-    subjectType.equals("Release", ignoreCase = true) -> "New release"
-    else -> reasonFilterLabel(reason)
+@Composable
+private fun InboxFilter.localizedLabel(): String = when (this) {
+    InboxFilter.ALL -> stringResource(R.string.inbox_filter_all)
+    InboxFilter.REVIEW -> stringResource(R.string.inbox_filter_review)
+    InboxFilter.MENTIONS -> stringResource(R.string.inbox_filter_mentions)
+    InboxFilter.ASSIGNED -> stringResource(R.string.inbox_filter_assigned)
+    InboxFilter.SAVED -> stringResource(R.string.inbox_filter_saved)
+    InboxFilter.DONE -> stringResource(R.string.inbox_filter_done)
 }
 
-private fun reasonFilterLabel(reason: NotificationReason): String = when (reason) {
-    NotificationReason.REVIEW_REQUESTED -> "Review requested"
-    NotificationReason.MENTION -> "Mentioned you"
-    NotificationReason.ASSIGN -> "Assigned"
-    NotificationReason.COMMENT -> "Commented"
-    NotificationReason.CI_ACTIVITY -> "CI activity"
-    NotificationReason.STATE_CHANGE -> "State updated"
+@Composable
+private fun reasonDisplayLabel(reason: NotificationReason, subjectType: String): String = when {
+    subjectType.equals("Release", ignoreCase = true) -> stringResource(R.string.inbox_reason_new_release)
+    else -> reason.localizedFilterLabel()
+}
+
+@Composable
+private fun NotificationReason.localizedFilterLabel(): String = when (this) {
+    NotificationReason.REVIEW_REQUESTED -> stringResource(R.string.inbox_reason_review_requested)
+    NotificationReason.MENTION -> stringResource(R.string.inbox_reason_mentioned)
+    NotificationReason.ASSIGN -> stringResource(R.string.inbox_reason_assigned)
+    NotificationReason.COMMENT -> stringResource(R.string.inbox_reason_commented)
+    NotificationReason.CI_ACTIVITY -> stringResource(R.string.inbox_reason_ci_activity)
+    NotificationReason.STATE_CHANGE -> stringResource(R.string.inbox_reason_state_updated)
 }
 
 private val InboxBookmarkFilledIcon: ImageVector by lazy {

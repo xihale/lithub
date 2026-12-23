@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.R
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
@@ -155,7 +157,7 @@ fun ProfileScreen(
         ) {
             ZenAutoHideHeader(state = chromeState) {
                 LitHubScreenHeader(
-                    title = "Profile",
+                    title = stringResource(R.string.nav_profile),
                     trailing = {
                         Row(
                             modifier = Modifier.offset(x = 13.5.dp),
@@ -170,7 +172,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.Share,
-                                        contentDescription = "Share profile",
+                                        contentDescription = stringResource(R.string.profile_share_cd),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -179,7 +181,7 @@ fun ProfileScreen(
                             IconButton(onClick = { showSettings = true }) {
                                 Icon(
                                     imageVector = LitHubIcons.Settings,
-                                    contentDescription = "Settings",
+                                    contentDescription = stringResource(R.string.settings_title),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(21.dp),
                                 )

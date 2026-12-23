@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
@@ -51,6 +52,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -61,6 +63,7 @@ import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.OrgTeamSummary
@@ -75,7 +78,7 @@ import kotlinx.collections.immutable.ImmutableList
 internal fun GistEditorDialog(
     existingGist: GistSummary?,
     isSubmitting: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onSave: (description: String, originalFilename: String?, filename: String, content: String, isPublic: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -100,7 +103,7 @@ internal fun GistEditorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (isEdit) "Edit gist" else "New gist",
+                text = stringResource(if (isEdit) R.string.user_edit_gist else R.string.user_new_gist),
                 style = MaterialTheme.typography.titleLarge,
             )
         },
@@ -114,7 +117,7 @@ internal fun GistEditorDialog(
                 LitHubOutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
+                    label = { Text(stringResource(R.string.user_field_description_optional)) },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
@@ -122,7 +125,7 @@ internal fun GistEditorDialog(
                 LitHubOutlinedTextField(
                     value = filename,
                     onValueChange = { filename = it },
-                    label = { Text("Filename") },
+                    label = { Text(stringResource(R.string.user_field_filename)) },
                     placeholder = { Text("snippet.kt") },
                     singleLine = true,
                     enabled = !isSubmitting,
@@ -131,7 +134,7 @@ internal fun GistEditorDialog(
                 LitHubOutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
-                    label = { Text("Content") },
+                    label = { Text(stringResource(R.string.user_field_content)) },
                     minLines = 5,
                     maxLines = 10,
                     enabled = !isSubmitting,
@@ -146,7 +149,7 @@ internal fun GistEditorDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isPublic) "Public gist" else "Secret gist",
+                                text = stringResource(if (isPublic) R.string.user_public_gist else R.string.user_secret_gist),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -167,9 +170,9 @@ internal fun GistEditorDialog(
                         )
                     }
                 }
-                if (!errorMessage.isNullOrBlank()) {
+                if (errorMessage != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorMessage.asString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -187,7 +190,7 @@ internal fun GistEditorDialog(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(if (isEdit) "Save" else "Create")
+                    Text(stringResource(if (isEdit) R.string.user_action_save else R.string.user_action_create))
                 }
             }
         },
@@ -196,7 +199,7 @@ internal fun GistEditorDialog(
                 onClick = onDismiss,
                 enabled = !isSubmitting,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.user_action_cancel))
             }
         },
     )
@@ -214,13 +217,13 @@ internal fun DeleteGistConfirmDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Delete gist?",
+                text = stringResource(R.string.user_delete_gist_title),
                 style = MaterialTheme.typography.titleLarge,
             )
         },
         text = {
             Text(
-                text = "Are you sure you want to permanently delete \"$label\"? This action cannot be undone.",
+                text = stringResource(R.string.user_delete_gist_message, label),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -241,7 +244,7 @@ internal fun DeleteGistConfirmDialog(
                         color = MaterialTheme.colorScheme.onError,
                     )
                 } else {
-                    Text("Delete")
+                    Text(stringResource(R.string.user_action_delete))
                 }
             }
         },
@@ -250,7 +253,7 @@ internal fun DeleteGistConfirmDialog(
                 onClick = onDismiss,
                 enabled = !isDeleting,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.user_action_cancel))
             }
         },
     )
@@ -260,7 +263,7 @@ internal fun DeleteGistConfirmDialog(
 internal fun GistCommentsSection(
     comments: ImmutableList<GistCommentItem>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onSwitchToCode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -287,7 +290,7 @@ internal fun GistCommentsSection(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LitHubCommentErrorCard(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                 )
             }
@@ -310,12 +313,12 @@ internal fun GistCommentsSection(
                         modifier = Modifier.size(24.dp),
                     )
                     Text(
-                        text = "No comments yet",
+                        text = stringResource(R.string.user_no_comments_yet),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Tap any line number in Code to quote a snippet.",
+                        text = stringResource(R.string.user_quote_line_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                     )
@@ -412,7 +415,7 @@ private fun GistCommentRow(
 internal fun LazyListScope.orgMembersTabItems(
     members: ImmutableList<UserSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     hasMore: Boolean,
     isLoadingMore: Boolean,
     onRetry: () -> Unit,
@@ -428,7 +431,7 @@ internal fun LazyListScope.orgMembersTabItems(
         errorMessage != null && members.isEmpty() -> {
             item(key = "org_members_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -437,8 +440,8 @@ internal fun LazyListScope.orgMembersTabItems(
         members.isEmpty() -> {
             item(key = "org_members_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No public members",
-                    subtitle = "Public organization members will appear here.",
+                    title = stringResource(R.string.user_empty_members_title),
+                    subtitle = stringResource(R.string.user_empty_members_subtitle),
                     icon = LitHubIcons.Group,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -477,7 +480,7 @@ internal fun LazyListScope.orgMembersTabItems(
 internal fun LazyListScope.orgTeamsTabItems(
     teams: ImmutableList<OrgTeamSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     isScopeMissing: Boolean,
     onRetry: () -> Unit,
 ) {
@@ -497,13 +500,13 @@ internal fun LazyListScope.orgTeamsTabItems(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LitHubEmptyState(
-                        title = "Teams access restricted",
-                        subtitle = errorMessage
+                        title = stringResource(R.string.user_teams_restricted_title),
+                        subtitle = errorMessage?.asString()
                             ?: "Viewing organization teams requires membership and the read:org OAuth scope.",
                         icon = LitHubIcons.Group,
                     )
                     OutlinedButton(onClick = onRetry) {
-                        Text("Retry")
+                        Text(stringResource(R.string.user_action_retry))
                     }
                 }
             }
@@ -511,7 +514,7 @@ internal fun LazyListScope.orgTeamsTabItems(
         errorMessage != null && teams.isEmpty() -> {
             item(key = "org_teams_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -520,8 +523,8 @@ internal fun LazyListScope.orgTeamsTabItems(
         teams.isEmpty() -> {
             item(key = "org_teams_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No teams visible",
-                    subtitle = "Teams in this organization that you have access to will appear here.",
+                    title = stringResource(R.string.user_empty_teams_title),
+                    subtitle = stringResource(R.string.user_empty_teams_subtitle),
                     icon = LitHubIcons.Group,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -554,14 +557,12 @@ private fun OrgTeamRow(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val privacyLabel = remember(team.privacy) {
-        val rawPrivacy = team.privacy?.trim().orEmpty()
-        when (rawPrivacy.lowercase()) {
-            "secret" -> "Secret"
-            "closed" -> "Visible"
-            "" -> null
-            else -> rawPrivacy.replaceFirstChar { it.uppercase() }
-        }
+    val rawPrivacy = team.privacy?.trim().orEmpty()
+    val privacyLabel = when (rawPrivacy.lowercase()) {
+        "secret" -> stringResource(R.string.user_badge_secret)
+        "closed" -> stringResource(R.string.user_badge_visible)
+        "" -> null
+        else -> rawPrivacy.replaceFirstChar { it.uppercase() }
     }
 
     Column(
@@ -644,7 +645,7 @@ private fun OrgTeamRow(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "${formatCompactCount(team.membersCount)} ${if (team.membersCount == 1) "member" else "members"}",
+                        text = stringResource(if (team.membersCount == 1) R.string.user_team_member_one else R.string.user_team_member_many, formatCompactCount(team.membersCount)),
                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -660,7 +661,7 @@ private fun OrgTeamRow(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "${formatCompactCount(team.reposCount)} ${if (team.reposCount == 1) "repo" else "repos"}",
+                        text = stringResource(if (team.reposCount == 1) R.string.user_team_repo_one else R.string.user_team_repo_many, formatCompactCount(team.reposCount)),
                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -79,6 +80,7 @@ data class DiffReviewUiState(
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
     val reviewSummaryDraft: String = "",
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
@@ -161,6 +163,7 @@ private data class DiffLocalState(
     val headCommitSha: String? = null,
     val isSubmittingInlineComment: Boolean = false,
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val loadedFilesKey: DiffKey? = null,
     val loadedFiles: List<DiffFile> = emptyList(),
@@ -319,6 +322,7 @@ class DiffReviewViewModel @Inject constructor(
             selectedReviewOption = local.selectedReviewOption,
             reviewSummaryDraft = drafts.reviewSummaryDraft,
             snackbarMessage = local.snackbarMessage,
+            snackbarError = local.snackbarError,
             isLoading = local.isLoading && mergedFiles.isEmpty(),
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
@@ -358,6 +362,7 @@ class DiffReviewViewModel @Inject constructor(
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
                     snackbarMessage = null,
+                    snackbarError = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -608,7 +613,7 @@ class DiffReviewViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isLoadingMoreFiles = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -656,7 +661,7 @@ class DiffReviewViewModel @Inject constructor(
                         state.copy(
                             viewedOverrides = state.viewedOverrides - filePath,
                             syncingViewedPaths = state.syncingViewedPaths - filePath,
-                            snackbarMessage = "Couldn't sync viewed state: ${GitHubErrorFormatter.format(error)}",
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -858,7 +863,7 @@ class DiffReviewViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isSubmittingReply = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -931,7 +936,7 @@ class DiffReviewViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isSubmittingInlineComment = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -989,7 +994,7 @@ class DiffReviewViewModel @Inject constructor(
                     state.copy(
                         threadResolvedOverrides = state.threadResolvedOverrides + (threadId to previousResolved),
                         resolvingThreadIds = state.resolvingThreadIds - threadId,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1059,7 +1064,7 @@ class DiffReviewViewModel @Inject constructor(
             }.onFailure { error ->
                 localState.update {
                     it.copy(
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }

@@ -9,6 +9,7 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
@@ -89,11 +90,11 @@ data class PrDetailUiState(
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: ImmutableList<CheckRunAnnotation> = persistentListOf(),
     val isLoadingCheckAnnotations: Boolean = false,
-    val checkAnnotationsError: String? = null,
+    val checkAnnotationsError: GitHubError? = null,
     val checkJobLogs: String? = null,
     val checkJobLogsTruncated: Boolean = false,
     val isLoadingCheckJobLogs: Boolean = false,
-    val checkJobLogsError: String? = null,
+    val checkJobLogsError: GitHubError? = null,
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
@@ -113,13 +114,13 @@ data class PrDetailUiState(
     val isCommitsSheetOpen: Boolean = false,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingCommits: Boolean = false,
-    val commitsError: String? = null,
+    val commitsError: GitHubError? = null,
     val isUpdatingState: Boolean = false,
     val isUpdatingDraft: Boolean = false,
     // Triage picker state
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
-    val triageLoadError: String? = null,
+    val triageLoadError: GitHubError? = null,
     val isSavingTriage: Boolean = false,
     val repoLabels: ImmutableList<RepoLabel> = persistentListOf(),
     val repoAssignees: ImmutableList<SimpleUser> = persistentListOf(),
@@ -134,9 +135,10 @@ data class PrDetailUiState(
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 ) {
     val canTriage: Boolean
         get() = pr?.let { it.viewerCanClose || it.viewerCanMerge } == true
@@ -178,11 +180,11 @@ private data class PrLocalOverrides(
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
     val isLoadingCheckAnnotations: Boolean = false,
-    val checkAnnotationsError: String? = null,
+    val checkAnnotationsError: GitHubError? = null,
     val checkJobLogs: String? = null,
     val checkJobLogsTruncated: Boolean = false,
     val isLoadingCheckJobLogs: Boolean = false,
-    val checkJobLogsError: String? = null,
+    val checkJobLogsError: GitHubError? = null,
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
     val descriptionReactions: Map<String, Int> = emptyMap(),
@@ -202,12 +204,12 @@ private data class PrLocalOverrides(
     val isCommitsSheetOpen: Boolean = false,
     val commits: List<CommitSummary> = emptyList(),
     val isLoadingCommits: Boolean = false,
-    val commitsError: String? = null,
+    val commitsError: GitHubError? = null,
     val isUpdatingState: Boolean = false,
     val isUpdatingDraft: Boolean = false,
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
-    val triageLoadError: String? = null,
+    val triageLoadError: GitHubError? = null,
     val isSavingTriage: Boolean = false,
     val repoLabels: List<RepoLabel> = emptyList(),
     val repoAssignees: List<SimpleUser> = emptyList(),
@@ -221,9 +223,10 @@ private data class PrLocalOverrides(
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -360,6 +363,7 @@ class PrDetailViewModel @Inject constructor(
             deletingCommentId = local.deletingCommentId,
             isDeletingComment = local.isDeletingComment,
             snackbarMessage = local.snackbarMessage,
+            snackbarError = local.snackbarError,
             isLoading = local.isLoading && mergedPr == null,
             isRefreshing = local.isRefreshing,
             errorMessage = local.errorMessage,
@@ -415,7 +419,7 @@ class PrDetailViewModel @Inject constructor(
                     it.copy(
                         loadedPr = loaded ?: it.loadedPr,
                         isLoading = false,
-                        errorMessage = if (loaded == null) "Could not load PR #$prNumber" else null,
+                        errorMessage = if (loaded == null) GitHubError.Unknown else null,
                     )
                 }
             }
@@ -449,7 +453,7 @@ class PrDetailViewModel @Inject constructor(
                     commentReactionOverrides = emptyMap(),
                     editedCommentBodies = emptyMap(),
                     deletedCommentIds = emptySet(),
-                    errorMessage = if (loaded == null) "Unable to refresh PR #${key.prNumber}" else null,
+                    errorMessage = if (loaded == null) GitHubError.Unknown else null,
                 )
             }
         }
@@ -527,7 +531,7 @@ class PrDetailViewModel @Inject constructor(
                         localState.update {
                             it.copy(
                                 isLoadingCheckAnnotations = false,
-                                checkAnnotationsError = GitHubErrorFormatter.format(error),
+                                checkAnnotationsError = GitHubErrorFormatter.classify(error),
                             )
                         }
                     }
@@ -561,7 +565,7 @@ class PrDetailViewModel @Inject constructor(
                             localState.update {
                                 it.copy(
                                     isLoadingCheckJobLogs = false,
-                                    checkJobLogsError = GitHubErrorFormatter.format(error),
+                                    checkJobLogsError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -632,7 +636,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -685,7 +689,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -729,7 +733,7 @@ class PrDetailViewModel @Inject constructor(
                     state.copy(
                         descriptionReactions = reverted,
                         descriptionViewerReactions = state.descriptionViewerReactions - apiContent,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -773,7 +777,7 @@ class PrDetailViewModel @Inject constructor(
                                     viewerReactions = baseViewerReactions,
                                 )
                             ),
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -847,7 +851,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -896,7 +900,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -935,7 +939,7 @@ class PrDetailViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isUpdatingDraft = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1003,7 +1007,7 @@ class PrDetailViewModel @Inject constructor(
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -1020,7 +1024,7 @@ class PrDetailViewModel @Inject constructor(
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -1037,7 +1041,7 @@ class PrDetailViewModel @Inject constructor(
                             localState.update {
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -1102,7 +1106,7 @@ class PrDetailViewModel @Inject constructor(
                                 it.copy(
                                     labelsOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1130,7 +1134,7 @@ class PrDetailViewModel @Inject constructor(
                                 it.copy(
                                     assigneesOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1166,7 +1170,7 @@ class PrDetailViewModel @Inject constructor(
                                 it.copy(
                                     milestoneOverride = previous,
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -1213,7 +1217,8 @@ class PrDetailViewModel @Inject constructor(
                             it.copy(
                                 requestedReviewersOverride = pr.requestedReviewers,
                                 isSavingTriage = false,
-                                snackbarMessage = GitHubErrorFormatter.format(failure),
+                                snackbarError = GitHubErrorFormatter.classify(failure),
+                                snackbarMessage = null,
                             )
                         }
                     }
@@ -1282,7 +1287,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1334,7 +1339,7 @@ class PrDetailViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1377,7 +1382,7 @@ class PrDetailViewModel @Inject constructor(
                 localState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1410,7 +1415,7 @@ class PrDetailViewModel @Inject constructor(
                     localState.update {
                         it.copy(
                             isLoadingCommits = false,
-                            commitsError = GitHubErrorFormatter.format(error),
+                            commitsError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 }
@@ -1451,7 +1456,7 @@ class PrDetailViewModel @Inject constructor(
                         loadTimelineAndReviews(repoName, number)
                     }.onFailure { error ->
                         localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
+                            it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
                         }
                     }
                 }
@@ -1474,7 +1479,7 @@ class PrDetailViewModel @Inject constructor(
                         loadTimelineAndReviews(repoName, number)
                     }.onFailure { error ->
                         localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
+                            it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
                         }
                     }
                 }
@@ -1483,7 +1488,7 @@ class PrDetailViewModel @Inject constructor(
     }
 
     fun clearSnackbar() {
-        localState.update { it.copy(snackbarMessage = null) }
+        localState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 
     companion object {

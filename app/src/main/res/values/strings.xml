@@ -148,4 +148,212 @@
     <string name="settings_widgets_section_all">All Widgets</string>
     <string name="settings_widgets_size_4x2">4×2</string>
     <string name="settings_widgets_size_2x2">2×2</string>
+
+    <!-- Top-Level Navigation -->
+    <string name="nav_today">Today</string>
+    <string name="nav_inbox">Inbox</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_profile">Profile</string>
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
+
+    <!-- Settings Hub & Categories -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_account_fallback">Account</string>
+    <string name="settings_account_github_fallback">GitHub Account</string>
+    <string name="settings_switch_account_cd">Switch account</string>
+
+    <string name="settings_group_core">Core &amp; Personalization</string>
+    <string name="settings_group_connectivity">Connectivity &amp; Security</string>
+    <string name="settings_group_maintenance">Maintenance &amp; Info</string>
+
+    <string name="settings_cat_zen_title">Zen Mode</string>
+    <string name="settings_cat_zen_desc">Calm anti-noise, minimalist UI, immersive reading &amp; focus filtering</string>
+    <string name="settings_cat_appearance_title">Appearance &amp; Display</string>
+    <string name="settings_cat_appearance_desc">Theme, Pure Black OLED, Dynamic Color, language, motion &amp; haptics</string>
+    <string name="settings_cat_widgets_desc">Live-preview, refresh &amp; add LitHub widgets to your home screen</string>
+    <string name="settings_cat_reading_title">Reading &amp; Markdown</string>
+    <string name="settings_cat_reading_desc">SVG dark mode, code theme, font size, word wrap &amp; link handling</string>
+    <string name="settings_cat_accounts_title">Accounts &amp; Saved Replies</string>
+    <string name="settings_cat_accounts_desc">Signed-in GitHub accounts, local saved replies &amp; sign out</string>
+    <string name="settings_cat_network_title">Network &amp; Endpoints</string>
+    <string name="settings_cat_network_desc">GitHub host, DNS over HTTPS (DoH) &amp; SNI optimization</string>
+    <string name="settings_cat_sync_title">Sync &amp; Offline</string>
+    <string name="settings_cat_sync_desc">Background refresh schedule, manual sync &amp; pending offline queue</string>
+    <string name="settings_cat_privacy_title">Privacy &amp; Security</string>
+    <string name="settings_cat_privacy_desc">Biometric app lock, lock timeout &amp; screenshot protection</string>
+    <string name="settings_cat_storage_title">Storage &amp; Cache</string>
+    <string name="settings_cat_storage_desc">Disk &amp; memory cache breakdown and local data cleanup</string>
+    <string name="settings_cat_about_title">About &amp; Diagnostics</string>
+    <string name="settings_cat_about_desc">App version, runtime environment &amp; GitHub repository</string>
+
+    <!-- Settings Summaries & Options -->
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_contrast_standard">Standard</string>
+    <string name="settings_contrast_medium">Medium</string>
+    <string name="settings_contrast_high">High</string>
+    <string name="settings_svg_auto">Auto</string>
+    <string name="settings_svg_auto_recommended">Auto (Recommended)</string>
+    <string name="settings_svg_smart_invert">Smart Invert</string>
+
+    <string name="settings_zen_summary_all">On · All 4 pillars active</string>
+    <string name="settings_zen_summary_none">On · No pillars enabled</string>
+    <string name="settings_zen_summary_count">On · %1$d of 4 pillars</string>
+    <string name="settings_summary_pure_black">Pure Black</string>
+    <string name="settings_summary_dynamic_color">Dynamic Color</string>
+    <string name="settings_summary_status_bar_hidden">Status bar hidden</string>
+    <string name="settings_summary_wrap_on">Wrap on</string>
+    <string name="settings_summary_sync_every">Every %1$s</string>
+    <string name="settings_summary_background_off">Background off</string>
+    <string name="settings_summary_pending_count">%1$d pending</string>
+    <string name="settings_summary_doh_on">DoH on</string>
+    <string name="settings_summary_doh_off">DoH off</string>
+    <string name="settings_summary_sni_on">SNI on</string>
+    <string name="settings_summary_sni_off">SNI off</string>
+    <string name="settings_summary_biometric_on">Biometric (%1$s)</string>
+    <string name="settings_summary_biometric_off">Biometric off</string>
+    <string name="settings_summary_privacy_screen_on">Privacy screen on</string>
+    <string name="settings_summary_cached_repos">%1$d repos</string>
+    <string name="settings_summary_in_memory">%1$d in memory</string>
+    <string name="settings_summary_accounts_count">%1$d accounts</string>
+    <string name="settings_summary_saved_replies_one">1 saved reply</string>
+    <string name="settings_summary_saved_replies_other">%1$d saved replies</string>
+    <string name="settings_summary_accounts_fallback">Manage accounts &amp; saved replies</string>
+
+    <!-- Settings Detail Sections -->
+    <string name="settings_section_overview">Overview</string>
+    <string name="settings_zen_toggle_desc">Calm, low-noise workspace that auto-hides the system status bar (swipe down to peek) and clears distractions</string>
+    <string name="settings_section_focus_pillars">Focus pillars</string>
+    <string name="settings_zen_hide_social_title">Hide social metrics</string>
+    <string name="settings_zen_hide_social_desc">Hide star, fork, watcher, and follower counts; replace numeric unread badges with a quiet dot</string>
+    <string name="settings_zen_minimalist_title">Minimalist UI</string>
+    <string name="settings_zen_minimalist_desc">Auto-hide headers on scroll down, streamline card metadata, and soften chip colors</string>
+    <string name="settings_zen_immersive_title">Immersive reading</string>
+    <string name="settings_zen_immersive_desc">Collapse top and bottom chrome while reading code, diffs, issues, and PRs, with one-tap reveal</string>
+    <string name="settings_zen_focus_title">Focus filtering</string>
+    <string name="settings_zen_focus_desc">Prioritize assigned, review-requested, and mentioned items while tucking lower-priority updates</string>
+    <string name="settings_section_presets">Presets</string>
+
+    <string name="settings_section_theme_display">Theme &amp; Display</string>
+    <string name="settings_pure_black_title">Pure Black (AMOLED)</string>
+    <string name="settings_dynamic_color_title">Dynamic Color</string>
+    <string name="settings_dynamic_color_desc">Match wallpaper palette using Material You</string>
+    <string name="settings_hide_status_bar_title">Hide status bar</string>
+    <string name="settings_hide_status_bar_desc">Use the full screen area including the display cutout</string>
+    <string name="settings_section_language_navigation">Language &amp; Navigation</string>
+    <string name="settings_app_language_label">App language</string>
+    <string name="settings_default_start_tab_label">Default start tab</string>
+    <string name="settings_section_contrast_interaction">Contrast &amp; Interaction</string>
+    <string name="settings_haptic_feedback_title">Haptic feedback</string>
+    <string name="settings_haptic_feedback_desc">Subtle tactile confirmation for switches, tabs, and actions</string>
+    <string name="settings_reduced_motion_title">Reduced motion</string>
+    <string name="settings_reduced_motion_desc">Minimize transitions and spring animations across the app</string>
+
+    <string name="settings_section_svg_adaptation">SVG Dark-Mode Adaptation</string>
+    <string name="settings_svg_auto_desc">Rewrites forced-light README diagrams &amp; dark strokes for dark mode while preserving colorful badges</string>
+    <string name="settings_svg_smart_invert_desc">Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode</string>
+    <string name="settings_svg_off_desc">Render all README and Markdown SVGs exactly as authored</string>
+    <string name="settings_section_code_syntax">Code &amp; Syntax Highlighting</string>
+    <string name="settings_code_word_wrap_title">Default code word wrap</string>
+    <string name="settings_code_word_wrap_desc">Wrap long lines by default in code viewer and diffs</string>
+    <string name="settings_section_external_links">External Links</string>
+    <string name="settings_custom_tabs_title">Open links in Custom Tabs</string>
+    <string name="settings_custom_tabs_desc">Open web links inside an in-app browser tab instead of leaving LitHub</string>
+
+    <string name="settings_section_background_sync">Background Sync</string>
+    <string name="settings_background_sync_title">Background sync</string>
+    <string name="settings_background_sync_desc">Periodically refresh notifications, PRs, and widgets in the background</string>
+    <string name="settings_sync_interval_title">Sync interval</string>
+    <string name="settings_section_manual_sync">Manual Sync &amp; Offline Queue</string>
+    <string name="settings_syncing">Syncing…</string>
+    <string name="settings_sync_now">Sync now</string>
+    <string name="settings_replay_pending">Replay pending actions</string>
+
+    <string name="settings_section_node_updates">Node Updates</string>
+    <string name="settings_optimizing_nodes">Optimizing nodes…</string>
+    <string name="settings_reresolve_optimize">Re-resolve &amp; optimize</string>
+    <string name="settings_dns_only_title">DNS-only mode</string>
+    <string name="settings_dns_only_desc">Skip speed tests and resolve all domains via encrypted DNS</string>
+    <string name="settings_auto_refresh_nodes_title">Auto refresh nodes</string>
+    <string name="settings_auto_refresh_nodes_desc">Periodically re-resolve and probe preferred IPs in the background</string>
+    <string name="settings_refresh_interval_title">Refresh interval</string>
+    <string name="settings_section_network_accel">Network Acceleration</string>
+    <string name="settings_doh_title">DNS over HTTPS (DoH)</string>
+    <string name="settings_doh_desc">Resolve GitHub domains via AliDNS &amp; DNSPod DoH to bypass DNS timeouts</string>
+    <string name="settings_sni_title">SNI Optimization</string>
+    <string name="settings_sni_desc">Omit TLS SNI for GitHub &amp; Fastly domains while keeping strict certificate checks</string>
+    <string name="settings_section_active_endpoint">Active GitHub Endpoint</string>
+    <string name="settings_github_host_title">GitHub host</string>
+    <string name="settings_github_host_desc">Switch enterprise endpoints via Account Switcher</string>
+    <string name="settings_api_endpoint_title">API endpoint</string>
+
+    <string name="settings_section_app_lock">App Lock</string>
+    <string name="settings_biometric_lock_title">Biometric App Lock</string>
+    <string name="settings_biometric_lock_desc">Require fingerprint, face, or device PIN after leaving the app</string>
+    <string name="settings_lock_timeout_title">Lock timeout</string>
+    <string name="settings_section_screen_protection">Screen Protection</string>
+    <string name="settings_privacy_screen_title">Privacy screen</string>
+    <string name="settings_privacy_screen_desc">Hide app content in recents and block screenshots (FLAG_SECURE)</string>
+
+    <string name="settings_section_cache_breakdown">Cache Breakdown</string>
+    <string name="settings_total_disk_cache">Total disk cache</string>
+    <string name="settings_image_cache">Image cache</string>
+    <string name="settings_http_cache">HTTP cache</string>
+    <string name="settings_in_memory_entries">In-memory entries</string>
+    <string name="settings_in_memory_subtitle">%1$d cached repos · %2$d cached PRs</string>
+    <string name="settings_section_maintenance">Maintenance</string>
+    <string name="settings_clear_cache_dialog_title">Clear local cache?</string>
+    <string name="settings_clear_cache_title">Clear local cache</string>
+    <string name="settings_clear_cache_desc">Free disk space without signing out</string>
+    <string name="settings_refresh_storage_title">Refresh storage stats</string>
+    <string name="settings_refresh_storage_desc">Recalculate current disk and memory usage</string>
+
+    <string name="settings_section_github_accounts">GitHub Accounts</string>
+    <string name="settings_switch_or_add_account">Switch or add account</string>
+    <string name="settings_section_saved_replies">Saved Replies</string>
+    <string name="settings_local_saved_replies">Local saved replies</string>
+    <string name="settings_section_session">Session</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_sign_out_of">Sign out of @%1$s</string>
+
+    <string name="settings_section_application">Application</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_build_type">Build type</string>
+    <string name="settings_android_runtime">Android runtime</string>
+    <string name="settings_active_endpoint">Active endpoint</string>
+    <string name="settings_section_links">Links</string>
+
+    <!-- Profile & Account Switcher -->
+    <string name="profile_share_cd">Share profile</string>
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_signed_in_one">1 signed in</string>
+    <string name="accounts_signed_in_other">%1$d signed in</string>
+    <string name="accounts_active_suffix">@%1$s · Active</string>
+    <string name="accounts_active_cd">Active account</string>
+    <string name="accounts_remove_cd">Remove @%1$s</string>
+    <string name="accounts_add_github">Add GitHub account</string>
+
+    <!-- Sign In -->
+    <string name="signin_add_account">Add account</string>
+    <string name="signin_tagline">A quiet GitHub client</string>
+    <string name="signin_no_browser">No browser found</string>
+    <string name="signin_connecting">Connecting…</string>
+    <string name="signin_signing_in">Signing in…</string>
+    <string name="signin_session_expired">Session expired</string>
+    <string name="signin_needed">Sign-in needed</string>
+
+    <!-- App Lock -->
+    <string name="applock_title">LitHub is locked</string>
+    <string name="applock_subtitle">Verify your identity to continue</string>
+    <string name="applock_unlock">Unlock</string>
+    <string name="applock_prompt_title">Unlock LitHub</string>
+    <string name="applock_prompt_subtitle">Verify your identity to access your GitHub workspace</string>
+    <string name="applock_error_canceled">Authentication canceled. Tap Unlock to try again.</string>
+    <string name="applock_error_failed">Authentication failed. Tap Unlock to try again.</string>
+    <string name="applock_error_not_recognized">Not recognized. Try again.</string>
 </resources>

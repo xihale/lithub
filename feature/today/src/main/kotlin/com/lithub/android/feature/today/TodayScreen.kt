@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +97,10 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.RelativeTimeStyle
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -106,6 +111,7 @@ import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -137,9 +143,10 @@ fun TodayScreen(
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     SyncZenChromeAtTop(listState = listState, chromeState = zenChromeState)
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(uiState.quickFeedbackMessage) {
-        val message = uiState.quickFeedbackMessage ?: return@LaunchedEffect
+    LaunchedEffect(uiState.quickFeedbackMessage, uiState.quickFeedbackError) {
+        val message = uiState.quickFeedbackError?.resolve(context) ?: uiState.quickFeedbackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearQuickFeedback()
     }
@@ -187,13 +194,13 @@ fun TodayScreen(
         ) {
             ZenAutoHideHeader(state = zenChromeState) {
                 LitHubScreenHeader(
-                    title = "Today",
+                    title = stringResource(R.string.today_title),
                     modifier = Modifier.padding(top = 4.dp),
                     trailing = {
                         IconButton(onClick = onOpenSearch) {
                             Icon(
                                 imageVector = LitHubIcons.Search,
-                                contentDescription = "Quick search",
+                                contentDescription = stringResource(R.string.today_quick_search_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -201,7 +208,7 @@ fun TodayScreen(
                         IconButton(onClick = viewModel::openQuickActions) {
                             Icon(
                                 imageVector = LitHubIcons.Add,
-                                contentDescription = "Quick actions",
+                                contentDescription = stringResource(R.string.today_quick_actions_cd),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp),
                             )
@@ -225,7 +232,8 @@ fun TodayScreen(
                     ),
                 ) {
 
-                if (uiState.errorMessage != null) {
+                val todayError = uiState.error
+                if (todayError != null) {
                     item(key = "today-error-banner", contentType = "banner") {
                         LitHubGroupedCard(
                             modifier = Modifier
@@ -244,18 +252,18 @@ fun TodayScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Sync failed",
+                                        text = stringResource(R.string.today_sync_failed),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = extended.coral,
                                     )
                                     Text(
-                                        text = uiState.errorMessage.orEmpty(),
+                                        text = todayError.asString(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 TextButton(onClick = viewModel::refresh) {
-                                    Text("Retry")
+                                    Text(stringResource(R.string.today_retry))
                                 }
                             }
                         }
@@ -280,10 +288,10 @@ fun TodayScreen(
                 ) {
                     item(key = "today-empty-state", contentType = "empty") {
                         LitHubEmptyState(
-                            title = "All clear",
-                            subtitle = "No open pull requests, repositories, or recent activity yet.",
+                            title = stringResource(R.string.today_empty_title),
+                            subtitle = stringResource(R.string.today_empty_subtitle),
                             icon = LitHubIcons.WbSunny,
-                            actionLabel = "Refresh from GitHub",
+                            actionLabel = stringResource(R.string.today_empty_refresh),
                             onAction = viewModel::refresh,
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
@@ -298,7 +306,7 @@ fun TodayScreen(
                 } else if (uiState.activePullRequests.isNotEmpty()) {
                     item(key = "active-prs-header", contentType = "section-header") {
                         LitHubSectionHeader(
-                            title = "ACTIVE PRS",
+                            title = stringResource(R.string.today_section_active_prs),
                             modifier = Modifier
                                 .padding(top = 12.dp, bottom = 2.dp)
                                 .animateItem(
@@ -311,7 +319,7 @@ fun TodayScreen(
                                     text = if (zenMode.isHideSocialMetricsActive) {
                                         "Open"
                                     } else {
-                                        "${uiState.openPrCount} open"
+                                        stringResource(R.string.today_open_count, uiState.openPrCount)
                                     },
                                     style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
@@ -352,7 +360,7 @@ fun TodayScreen(
                     if (tuckedPrs.isNotEmpty()) {
                         item(key = "other-open-prs-disclosure", contentType = "zen-disclosure") {
                             LitHubZenDisclosureRow(
-                                label = "Other open PRs",
+                                label = stringResource(R.string.today_other_open_prs),
                                 expanded = otherPrsExpanded,
                                 onToggle = { otherPrsExpanded = !otherPrsExpanded },
                                 countText = "${tuckedPrs.size}",
@@ -409,9 +417,9 @@ fun TodayScreen(
                             ) {
                                 Text(
                                     text = if (uiState.showAllPrs) {
-                                        "Show fewer"
+                                        stringResource(R.string.today_show_fewer)
                                     } else {
-                                        "View all ${uiState.openPrCount} open"
+                                        stringResource(R.string.today_view_all_open, uiState.openPrCount)
                                     },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary,
@@ -432,11 +440,11 @@ fun TodayScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             LitHubSectionHeader(
-                                title = "ACTIVE PRS",
+                                title = stringResource(R.string.today_section_active_prs),
                             )
                             LitHubGroupedCard(contentPadding = PaddingValues(16.dp)) {
                                 Text(
-                                    text = "No open pull requests",
+                                    text = stringResource(R.string.today_no_open_prs),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -451,7 +459,7 @@ fun TodayScreen(
                 if (!uiState.isLoading) {
                 item(key = "tracked-header", contentType = "section-header") {
                     LitHubSectionHeader(
-                        title = "TRACKED",
+                        title = stringResource(R.string.today_section_tracked),
                         modifier = Modifier
                             .padding(top = 18.dp, bottom = 2.dp)
                             .animateItem(
@@ -475,7 +483,7 @@ fun TodayScreen(
                                     .alpha(if (isMaintained) 0f else 1f),
                             ) {
                                 Text(
-                                    text = if (isReview) "PRs" else uiState.trackedKind.label,
+                                    text = if (isReview) stringResource(R.string.today_tracked_kind_prs) else uiState.trackedKind.localizedLabel(),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                                 )
                             }
@@ -509,7 +517,7 @@ fun TodayScreen(
                                 },
                             ) {
                                 Text(
-                                    text = filter.label,
+                                    text = filter.localizedLabel(),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.Medium,
                                     ),
@@ -553,7 +561,7 @@ fun TodayScreen(
                                     },
                                 ) {
                                     Text(
-                                        text = kind.label,
+                                        text = kind.localizedLabel(),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         ),
@@ -569,9 +577,9 @@ fun TodayScreen(
                             item(key = "manage-maintained-repos") {
                                 val watchCount = uiState.trackedWatchedRepos.size
                                 val manageLabel = if (watchCount == 0) {
-                                    "Auto · Manage repos"
+                                    stringResource(R.string.today_auto_manage_repos)
                                 } else {
-                                    "Manage repos ($watchCount)"
+                                    stringResource(R.string.today_manage_repos_count, watchCount)
                                 }
                                 Surface(
                                     onClick = viewModel::openTrackedMaintainedReposSheet,
@@ -636,7 +644,7 @@ fun TodayScreen(
                                     strokeWidth = 2.dp,
                                 )
                                 Text(
-                                    text = "Loading ${uiState.trackedFilter.label.lowercase()}…",
+                                    text = stringResource(R.string.today_loading_tracked, uiState.trackedFilter.localizedLabel().lowercase()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -652,13 +660,13 @@ fun TodayScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = when (uiState.trackedFilter) {
-                                        TrackedFilter.PINNED -> "No pinned PRs or issues yet. Tap Track on any PR or issue to keep it here."
+                                        TrackedFilter.PINNED -> stringResource(R.string.today_tracked_empty_pinned)
                                         TrackedFilter.MAINTAINED -> if (uiState.trackedWatchedRepos.isEmpty()) {
-                                            "No open items across your top maintained repos. Tap \"Manage repos\" to pick specific repos."
+                                            stringResource(R.string.today_tracked_empty_maintained_auto)
                                         } else {
-                                            "No open items matching your watched repos."
+                                            stringResource(R.string.today_tracked_empty_maintained_watched)
                                         }
-                                        else -> "No open items matching ${uiState.trackedFilter.label.lowercase()}."
+                                        else -> stringResource(R.string.today_tracked_empty_filter, uiState.trackedFilter.localizedLabel().lowercase())
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -669,7 +677,7 @@ fun TodayScreen(
                                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                                     ) {
                                         Text(
-                                            text = "Manage repos",
+                                            text = stringResource(R.string.today_manage_repos),
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                                             color = MaterialTheme.colorScheme.primary,
                                         )
@@ -721,7 +729,7 @@ fun TodayScreen(
                 if (displayRepos.isNotEmpty()) {
                     item(key = "pinned-repos-header", contentType = "section-header") {
                         LitHubSectionHeader(
-                            title = if (uiState.isUsingPinnedRepos) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
+                            title = stringResource(if (uiState.isUsingPinnedRepos) R.string.today_section_pinned_repos else R.string.today_section_recent_repos),
                             trailing = {
                                 TextButton(
                                     onClick = viewModel::openPinnedReposSheet,
@@ -729,7 +737,7 @@ fun TodayScreen(
                                     modifier = Modifier.height(28.dp),
                                 ) {
                                     Text(
-                                        text = if (uiState.isUsingPinnedRepos) "Edit" else "Pin",
+                                        text = stringResource(if (uiState.isUsingPinnedRepos) R.string.today_action_edit else R.string.today_action_pin),
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -788,7 +796,7 @@ fun TodayScreen(
                     if (collapseFollowing) {
                         item(key = "following-activity-disclosure", contentType = "zen-disclosure") {
                             LitHubZenDisclosureRow(
-                                label = "Following activity",
+                                label = stringResource(R.string.today_following_activity_label),
                                 expanded = followingExpanded,
                                 onToggle = { followingExpanded = !followingExpanded },
                                 countText = if (uiState.followingEvents.isNotEmpty()) "${uiState.followingEvents.size}" else null,
@@ -805,7 +813,7 @@ fun TodayScreen(
                     if (showFollowingRows) {
                         item(key = "following-activity-header", contentType = "section-header") {
                             LitHubSectionHeader(
-                                title = if (collapseFollowing) "FOLLOWING" else "FOLLOWING ACTIVITY",
+                                title = stringResource(if (collapseFollowing) R.string.today_section_following else R.string.today_section_following_activity),
                                 modifier = Modifier
                                     .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
                                     .animateItem(
@@ -829,7 +837,7 @@ fun TodayScreen(
                                         ) {
                                             Icon(
                                                 imageVector = LitHubIcons.VisibilityOff,
-                                                contentDescription = "Filter activity",
+                                                contentDescription = stringResource(R.string.today_filter_activity_cd),
                                                 modifier = Modifier.size(14.dp),
                                                 tint = if (muteCount > 0 || uiState.followingFeedPreferences.hideStarForkNoise) {
                                                     MaterialTheme.colorScheme.primary
@@ -856,7 +864,7 @@ fun TodayScreen(
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
                                             Text(
-                                                text = "See all",
+                                                text = stringResource(R.string.today_see_all),
                                                 style = MaterialTheme.typography.labelMedium.copy(
                                                     fontWeight = FontWeight.Medium,
                                                 ),
@@ -884,12 +892,12 @@ fun TodayScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "All recent items hidden by filters",
+                                        text = stringResource(R.string.today_all_filtered_inline),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = LitHubTheme.extendedColors.textTertiary,
                                     )
                                     Text(
-                                        text = "Manage",
+                                        text = stringResource(R.string.today_action_manage),
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Medium,
                                         ),
@@ -944,7 +952,7 @@ fun TodayScreen(
                     val visibleRecentActivity = uiState.recentActivity
                     item(key = "recent-activity-header", contentType = "section-header") {
                         LitHubSectionHeader(
-                            title = "RECENT ACTIVITY",
+                            title = stringResource(R.string.today_section_recent_activity),
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 2.dp)
                                 .animateItem(
@@ -1051,7 +1059,7 @@ fun TodayScreen(
         trackedWatchedRepos = uiState.trackedWatchedRepos,
         maintainedRepos = uiState.maintainedRepos,
         isLoadingMaintainedRepos = uiState.isLoadingMaintainedRepos,
-        maintainedReposErrorMessage = uiState.maintainedReposErrorMessage,
+        maintainedReposError = uiState.maintainedReposError,
         followingFeedPreferences = uiState.followingFeedPreferences,
         onOpenRepo = onOpenRepo,
         onOpenSearch = onOpenSearch,
@@ -1105,14 +1113,14 @@ private fun FollowingActivitySubpage(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.today_back_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },
                 title = {
                     Text(
-                        text = "Following Activity",
+                        text = stringResource(R.string.today_following_activity_title),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -1124,7 +1132,7 @@ private fun FollowingActivitySubpage(
                     IconButton(onClick = onOpenFilters) {
                         Icon(
                             imageVector = LitHubIcons.VisibilityOff,
-                            contentDescription = "Filters and muted list",
+                            contentDescription = stringResource(R.string.today_filters_muted_cd),
                             tint = if (state.preferences.activeMuteCount > 0 || state.preferences.hideStarForkNoise) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -1150,7 +1158,7 @@ private fun FollowingActivitySubpage(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                state.errorMessage != null && state.events.isEmpty() -> {
+                state.error != null && state.events.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1158,8 +1166,8 @@ private fun FollowingActivitySubpage(
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
-                            title = "Couldn't load activity",
-                            message = state.errorMessage,
+                            error = state.error,
+                            title = stringResource(R.string.today_load_activity_failed),
                             onRetry = onRetry,
                         )
                     }
@@ -1173,18 +1181,18 @@ private fun FollowingActivitySubpage(
                     ) {
                         if (state.rawEventCount > 0) {
                             LitHubEmptyState(
-                                title = "All items filtered",
-                                subtitle = "Your current mute list or noise filters hid all loaded events.",
+                                title = stringResource(R.string.today_all_filtered_title),
+                                subtitle = stringResource(R.string.today_all_filtered_subtitle),
                                 icon = LitHubIcons.VisibilityOff,
-                                actionLabel = "Manage filters",
+                                actionLabel = stringResource(R.string.today_manage_filters),
                                 onAction = onOpenFilters,
                             )
                         } else {
                             LitHubEmptyState(
-                                title = "No following activity",
-                                subtitle = "Events from people and repositories you follow will appear here.",
+                                title = stringResource(R.string.today_no_following_title),
+                                subtitle = stringResource(R.string.today_no_following_subtitle),
                                 icon = LitHubIcons.WbSunny,
-                                actionLabel = "Refresh",
+                                actionLabel = stringResource(R.string.today_action_refresh),
                                 onAction = onRefresh,
                             )
                         }
@@ -1256,7 +1264,7 @@ private fun FollowingActivitySubpage(
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                             Text(
-                                                text = "Loading more…",
+                                                text = stringResource(R.string.today_loading_more),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = extended.textTertiary,
                                             )
@@ -1268,7 +1276,7 @@ private fun FollowingActivitySubpage(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
                                             Text(
-                                                text = state.loadMoreError,
+                                                text = state.loadMoreError.asString(),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.error,
                                                 maxLines = 1,
@@ -1286,7 +1294,7 @@ private fun FollowingActivitySubpage(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Text(
-                                                        text = "Retry",
+                                                        text = stringResource(R.string.today_retry),
                                                         style = MaterialTheme.typography.labelMedium.copy(
                                                             fontWeight = FontWeight.SemiBold,
                                                         ),
@@ -1298,7 +1306,7 @@ private fun FollowingActivitySubpage(
                                     }
                                     !state.hasNextPage -> {
                                         Text(
-                                            text = "You're all caught up",
+                                            text = stringResource(R.string.today_all_caught_up),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = extended.textTertiary,
                                         )
@@ -1323,7 +1331,7 @@ private fun TodaySheetsHost(
     trackedWatchedRepos: List<String>,
     maintainedRepos: List<RepoSummary>,
     isLoadingMaintainedRepos: Boolean,
-    maintainedReposErrorMessage: String?,
+    maintainedReposError: GitHubError?,
     followingFeedPreferences: FollowingFeedPreferences,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenSearch: () -> Unit,
@@ -1421,7 +1429,7 @@ private fun TodaySheetsHost(
                 watchedRepos = trackedWatchedRepos,
                 maintainedRepos = maintainedRepos,
                 isLoading = isLoadingMaintainedRepos,
-                errorMessage = maintainedReposErrorMessage,
+                error = maintainedReposError,
                 onLoadMaintainedRepos = viewModel::loadMaintainedRepos,
                 onToggleRepo = viewModel::toggleWatchedRepo,
                 onAddCustomRepo = viewModel::addCustomWatchedRepo,
@@ -1514,13 +1522,17 @@ private fun TrackedItemRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val updatedRelative = rememberFormattedRelativeTime(
+                raw = item.updatedAt,
+                style = RelativeTimeStyle.COMPACT,
+            )
             val meta = buildString {
                 append(item.repoFullName)
                 append(" · #")
                 append(item.number)
-                if (item.updatedAt.isNotBlank()) {
+                if (updatedRelative.isNotBlank()) {
                     append(" · ")
-                    append(formatRelativeTime(item.updatedAt).removeSuffix(" ago"))
+                    append(updatedRelative)
                 }
             }
             Text(
@@ -1537,7 +1549,7 @@ private fun TrackedItemRow(
         ) {
             Icon(
                 imageVector = LitHubIcons.PushPin,
-                contentDescription = if (item.isPinnedManual) "Untrack" else "Track",
+                contentDescription = stringResource(if (item.isPinnedManual) R.string.today_untrack_cd else R.string.today_track_cd),
                 tint = if (item.isPinnedManual) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -1606,9 +1618,10 @@ private fun ActivePrRow(
                         .weight(1f)
                         .padding(end = 10.dp),
                 )
-                val compactCreatedAt = remember(pr.createdAtRelative) {
-                    formatRelativeTime(pr.createdAtRelative).removeSuffix(" ago")
-                }
+                val compactCreatedAt = rememberFormattedRelativeTime(
+                    raw = pr.createdAtRelative,
+                    style = RelativeTimeStyle.COMPACT,
+                )
                 Text(
                     text = compactCreatedAt,
                     style = LitHubMetaTextStyle,
@@ -1622,12 +1635,13 @@ private fun ActivePrRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch, pr.isReviewRequested, isMinimalistUi) {
+                val reviewRequestedLabel = stringResource(R.string.today_review_requested)
+                val metaSubtitle = remember(pr.repoFullName, pr.number, pr.sourceBranch, pr.isReviewRequested, isMinimalistUi, reviewRequestedLabel) {
                     buildAnnotatedString {
                         val base = listOfNotNull(
                             pr.repoFullName.takeIf { it.isNotBlank() },
                             "#${pr.number}",
-                            "Review requested".takeIf { pr.isReviewRequested },
+                            reviewRequestedLabel.takeIf { pr.isReviewRequested },
                         ).joinToString(" · ")
                         append(base)
                         if (!isMinimalistUi && pr.sourceBranch.isNotBlank()) {
@@ -1651,7 +1665,7 @@ private fun ActivePrRow(
 
                 when {
                     pr.state == PrState.DRAFT -> LitHubStatusPill(
-                        label = "Draft",
+                        label = stringResource(R.string.today_pr_draft),
                         tone = LitHubStatusTone.DRAFT,
                     )
                     pr.checks.total > 0 -> {
@@ -1711,9 +1725,10 @@ private fun FollowingEventRow(
     val avatarUrl = remember(event.actorLogin, event.actorAvatarUrl) {
         event.actorAvatarUrl.ifBlank { "https://github.com/${event.actorLogin}.png?size=64" }
     }
-    val relativeTime = remember(event.createdAt) {
-        formatRelativeTime(event.createdAt).removeSuffix(" ago")
-    }
+    val relativeTime = rememberFormattedRelativeTime(
+        raw = event.createdAt,
+        style = RelativeTimeStyle.COMPACT,
+    )
     val formattedEvent = remember(event.actorLogin, displayItem.summaryText, onSurface, onSurfaceVariant) {
         buildAnnotatedString {
             withStyle(
@@ -1846,9 +1861,10 @@ private fun ActivityEventRow(
     val avatarUrl = remember(event.actorLogin) {
         "https://github.com/${event.actorLogin}.png?size=64"
     }
-    val compactTimestamp = remember(event.timestampRelative) {
-        event.timestampRelative.removeSuffix(" ago")
-    }
+    val compactTimestamp = rememberFormattedRelativeTime(
+        raw = event.timestampRelative,
+        style = RelativeTimeStyle.COMPACT,
+    )
 
     Row(
         modifier = Modifier
@@ -1913,7 +1929,7 @@ private fun TodayQuickActionSheetContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "Quick Actions",
+            text = stringResource(R.string.today_quick_actions_title),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -1923,23 +1939,23 @@ private fun TodayQuickActionSheetContent(
             QuickActionRow(
                 icon = LitHubIcons.AddCircleOutline,
                 iconTint = extended.emerald,
-                title = "New Issue",
-                subtitle = topRepo?.fullName?.let { "Create a GitHub issue in $it or another repo" }
-                    ?: "Pick a repository to create a GitHub issue",
+                title = stringResource(R.string.today_quick_new_issue_title),
+                subtitle = topRepo?.fullName?.let { stringResource(R.string.today_quick_new_issue_subtitle_repo, it) }
+                    ?: stringResource(R.string.today_quick_new_issue_subtitle_generic),
                 onClick = onNewIssue,
             )
             QuickActionRow(
                 icon = LitHubIcons.Add,
                 iconTint = extended.purple,
-                title = "New Repository",
-                subtitle = "Create a new public or private GitHub repository",
+                title = stringResource(R.string.today_quick_new_repo_title),
+                subtitle = stringResource(R.string.today_quick_new_repo_subtitle),
                 onClick = onCreateRepo,
             )
             if (topRepo != null) {
                 QuickActionRow(
                     icon = LitHubIcons.FolderOpen,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Jump to Repo",
+                    title = stringResource(R.string.today_quick_jump_repo_title),
                     subtitle = topRepo.fullName,
                     onClick = { onJumpToRepo(topRepo) },
                 )
@@ -1947,8 +1963,8 @@ private fun TodayQuickActionSheetContent(
             QuickActionRow(
                 icon = LitHubIcons.Search,
                 iconTint = extended.amber,
-                title = "Quick Search",
-                subtitle = "Search repositories, pull requests & code",
+                title = stringResource(R.string.today_quick_search_title),
+                subtitle = stringResource(R.string.today_quick_search_subtitle),
                 onClick = onQuickSearch,
             )
         }
@@ -2026,14 +2042,14 @@ private fun NewIssueSheetContent(
                             IconButton(onClick = onCancel, enabled = !isSubmitting) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.today_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         },
                         title = {
                             Text(
-                                text = "New GitHub Issue",
+                                text = stringResource(R.string.today_new_issue_title),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -2058,7 +2074,7 @@ private fun NewIssueSheetContent(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "REPOSITORY",
+                        text = stringResource(R.string.today_new_issue_repo_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2108,8 +2124,8 @@ private fun NewIssueSheetContent(
                     value = title,
                     onValueChange = onTitleChange,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Title") },
-                    placeholder = { Text("Brief summary of the issue") },
+                    label = { Text(stringResource(R.string.today_field_title)) },
+                    placeholder = { Text(stringResource(R.string.today_new_issue_title_placeholder)) },
                     singleLine = true,
                     enabled = !isSubmitting,
                 )
@@ -2118,8 +2134,8 @@ private fun NewIssueSheetContent(
                     value = body,
                     onValueChange = onBodyChange,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Description (optional)") },
-                    placeholder = { Text("Steps to reproduce, context, or markdown notes…") },
+                    label = { Text(stringResource(R.string.today_field_description_optional)) },
+                    placeholder = { Text(stringResource(R.string.today_new_issue_desc_placeholder)) },
                     minLines = 3,
                     maxLines = 6,
                     enabled = !isSubmitting,
@@ -2134,7 +2150,7 @@ private fun NewIssueSheetContent(
                         onClick = onCancel,
                         enabled = !isSubmitting,
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.today_action_cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -2154,7 +2170,7 @@ private fun NewIssueSheetContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(if (isSubmitting) "Creating…" else "Create Issue")
+                        Text(stringResource(if (isSubmitting) R.string.today_creating else R.string.today_create_issue))
                     }
                 }
             }
@@ -2194,14 +2210,14 @@ private fun CreateRepoSheetContent(
                             IconButton(onClick = onCancel, enabled = !isCreating) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.today_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         },
                         title = {
                             Text(
-                                text = "Create Repository",
+                                text = stringResource(R.string.today_create_repo_title),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -2228,8 +2244,8 @@ private fun CreateRepoSheetContent(
                     value = name,
                     onValueChange = onNameChange,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Repository name") },
-                    placeholder = { Text("e.g. awesome-kotlin-app") },
+                    label = { Text(stringResource(R.string.today_repo_name_label)) },
+                    placeholder = { Text(stringResource(R.string.today_repo_name_placeholder)) },
                     singleLine = true,
                     enabled = !isCreating,
                 )
@@ -2238,8 +2254,8 @@ private fun CreateRepoSheetContent(
                     value = description,
                     onValueChange = onDescriptionChange,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Description (optional)") },
-                    placeholder = { Text("Short summary of your repository…") },
+                    label = { Text(stringResource(R.string.today_field_description_optional)) },
+                    placeholder = { Text(stringResource(R.string.today_repo_desc_placeholder)) },
                     minLines = 2,
                     maxLines = 4,
                     enabled = !isCreating,
@@ -2252,12 +2268,12 @@ private fun CreateRepoSheetContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Private repository",
+                            text = stringResource(R.string.today_private_repo),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Only you and invited collaborators can see it",
+                            text = stringResource(R.string.today_private_repo_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2276,12 +2292,12 @@ private fun CreateRepoSheetContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Initialize with README",
+                            text = stringResource(R.string.today_init_readme),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Creates an initial commit so you can clone immediately",
+                            text = stringResource(R.string.today_init_readme_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2302,7 +2318,7 @@ private fun CreateRepoSheetContent(
                         onClick = onCancel,
                         enabled = !isCreating,
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.today_action_cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -2322,7 +2338,7 @@ private fun CreateRepoSheetContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(if (isCreating) "Creating…" else "Create Repository")
+                        Text(stringResource(if (isCreating) R.string.today_creating else R.string.today_create_repo_action))
                     }
                 }
             }
@@ -2372,14 +2388,14 @@ private fun FollowingFeedFilterSheetContent(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.today_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         },
                         title = {
                             Text(
-                                text = "Following Filters",
+                                text = stringResource(R.string.today_following_filters_title),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -2390,7 +2406,7 @@ private fun FollowingFeedFilterSheetContent(
                         },
                         actions = {
                             TextButton(onClick = onDismiss) {
-                                Text("Done")
+                                Text(stringResource(R.string.today_action_done))
                             }
                         },
                     )
@@ -2419,11 +2435,11 @@ private fun FollowingFeedFilterSheetContent(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Hide star & fork noise",
+                            text = stringResource(R.string.today_hide_star_fork_title),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         )
                         Text(
-                            text = "Filters WatchEvent and ForkEvent items from large orgs.",
+                            text = stringResource(R.string.today_hide_star_fork_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
                         )
@@ -2446,11 +2462,11 @@ private fun FollowingFeedFilterSheetContent(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Collapse repeated events",
+                            text = stringResource(R.string.today_collapse_repeated_title),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         )
                         Text(
-                            text = "Groups repeated comments and pushes by the same actor.",
+                            text = stringResource(R.string.today_collapse_repeated_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
                         )
@@ -2464,7 +2480,7 @@ private fun FollowingFeedFilterSheetContent(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Add mute rule",
+                    text = stringResource(R.string.today_add_mute_rule),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 )
 
@@ -2477,7 +2493,7 @@ private fun FollowingFeedFilterSheetContent(
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else extended.surfaceInset,
                         ) {
                             Text(
-                                text = kind.label,
+                                text = kind.localizedLabel(),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
@@ -2515,7 +2531,7 @@ private fun FollowingFeedFilterSheetContent(
                         enabled = draftValue.isNotBlank(),
                         shape = RoundedCornerShape(0.dp),
                     ) {
-                        Text("Mute")
+                        Text(stringResource(R.string.today_action_mute))
                     }
                 }
 
@@ -2526,38 +2542,38 @@ private fun FollowingFeedFilterSheetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Muted (${preferences.activeMuteCount})",
+                            text = stringResource(R.string.today_muted_count, preferences.activeMuteCount),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         TextButton(onClick = onClearAllMutes) {
-                            Text("Clear all")
+                            Text(stringResource(R.string.today_clear_all))
                         }
                     }
 
                     if (preferences.mutedOrgs.isNotEmpty()) {
                         MutedChipGroup(
-                            label = "Orgs",
+                            label = stringResource(R.string.today_mute_orgs),
                             items = preferences.mutedOrgs.sorted(),
                             onRemove = onUnmuteOrg,
                         )
                     }
                     if (preferences.mutedRepos.isNotEmpty()) {
                         MutedChipGroup(
-                            label = "Repositories",
+                            label = stringResource(R.string.today_mute_repos),
                             items = preferences.mutedRepos.sorted(),
                             onRemove = onUnmuteRepo,
                         )
                     }
                     if (preferences.mutedActors.isNotEmpty()) {
                         MutedChipGroup(
-                            label = "Users / Bots",
+                            label = stringResource(R.string.today_mute_users),
                             items = preferences.mutedActors.sorted(),
                             onRemove = onUnmuteActor,
                         )
                     }
                 } else {
                     Text(
-                        text = "Tip: Long-press any activity row to quickly mute its user, org, or repository.",
+                        text = stringResource(R.string.today_mute_tip),
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                     )
@@ -2603,7 +2619,7 @@ private fun MutedChipGroup(
                         )
                         Icon(
                             imageVector = LitHubIcons.Close,
-                            contentDescription = "Unmute $entry",
+                            contentDescription = stringResource(R.string.today_unmute_cd, entry),
                             modifier = Modifier.size(13.dp),
                             tint = extended.textTertiary,
                         )
@@ -2633,7 +2649,7 @@ private fun FollowingEventMuteSheetContent(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = "Mute from Following Activity",
+            text = stringResource(R.string.today_mute_sheet_title),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         )
         Text(
@@ -2646,28 +2662,28 @@ private fun FollowingEventMuteSheetContent(
         Spacer(modifier = Modifier.height(6.dp))
 
         MuteActionRow(
-            title = "Mute @${event.actorLogin}",
-            subtitle = "Hide activity from this user or bot",
+            title = stringResource(R.string.today_mute_user_title, event.actorLogin),
+            subtitle = stringResource(R.string.today_mute_user_desc),
             onClick = onMuteActor,
         )
         if (org.isNotEmpty()) {
             MuteActionRow(
-                title = "Mute org $org",
-                subtitle = "Hide all repositories under $org",
+                title = stringResource(R.string.today_mute_org_title, org),
+                subtitle = stringResource(R.string.today_mute_org_desc, org),
                 onClick = onMuteOrg,
             )
         }
         if (event.repoFullName.isNotBlank()) {
             MuteActionRow(
-                title = "Mute ${event.repoFullName}",
-                subtitle = "Hide activity from this repository only",
+                title = stringResource(R.string.today_mute_repo_title, event.repoFullName),
+                subtitle = stringResource(R.string.today_mute_repo_desc),
                 onClick = onMuteRepo,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         MuteActionRow(
-            title = "Manage filters & muted list…",
-            subtitle = "Toggle noise filters or unmute entries",
+            title = stringResource(R.string.today_manage_filters_muted_title),
+            subtitle = stringResource(R.string.today_manage_filters_muted_desc),
             onClick = onManageFilters,
         )
     }
@@ -2739,18 +2755,18 @@ private fun PinnedReposSheetContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Pinned Repositories",
+                    text = stringResource(R.string.today_pinned_repos_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Local to LitHub — does not change your GitHub profile.",
+                    text = stringResource(R.string.today_pinned_repos_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                 )
             }
             TextButton(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.today_action_done))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -2770,13 +2786,13 @@ private fun PinnedReposSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "PINNED (${pinnedRepos.size})",
+                    text = stringResource(R.string.today_pinned_count, pinnedRepos.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = extended.textTertiary,
                 )
                 if (pinnedRepos.isNotEmpty()) {
                     Text(
-                        text = "Clear all",
+                        text = stringResource(R.string.today_clear_all),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = extended.coral,
                         modifier = Modifier
@@ -2789,7 +2805,7 @@ private fun PinnedReposSheetContent(
 
             if (pinnedRepos.isEmpty()) {
                 Text(
-                    text = "No pinned repositories yet. Add repositories below or use \"Pin to Today\" from any repository menu.",
+                    text = stringResource(R.string.today_pinned_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -2827,7 +2843,7 @@ private fun PinnedReposSheetContent(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.KeyboardArrowUp,
-                                contentDescription = "Move up",
+                                contentDescription = stringResource(R.string.today_move_up_cd),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -2838,7 +2854,7 @@ private fun PinnedReposSheetContent(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.KeyboardArrowDown,
-                                contentDescription = "Move down",
+                                contentDescription = stringResource(R.string.today_move_down_cd),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -2848,7 +2864,7 @@ private fun PinnedReposSheetContent(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Unpin",
+                                contentDescription = stringResource(R.string.today_unpin_cd),
                                 tint = extended.textTertiary,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2863,7 +2879,7 @@ private fun PinnedReposSheetContent(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "ADD REPOSITORY",
+                text = stringResource(R.string.today_add_repo_section),
                 style = MaterialTheme.typography.labelSmall,
                 color = extended.textTertiary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -2872,7 +2888,7 @@ private fun PinnedReposSheetContent(
                 LitHubOutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Filter cached repositories") },
+                    placeholder = { Text(stringResource(R.string.today_filter_cached_repos)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2882,7 +2898,7 @@ private fun PinnedReposSheetContent(
 
             if (availableRepos.isEmpty()) {
                 Text(
-                    text = if (searchQuery.isBlank()) "All cached repositories are already pinned." else "No matching repositories.",
+                    text = stringResource(if (searchQuery.isBlank()) R.string.today_all_cached_pinned else R.string.today_no_matching_repos),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -2916,7 +2932,7 @@ private fun PinnedReposSheetContent(
                         }
                         Icon(
                             imageVector = LitHubIcons.Add,
-                            contentDescription = "Pin",
+                            contentDescription = stringResource(R.string.today_action_pin),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -2935,7 +2951,7 @@ private fun TrackedMaintainedReposSheet(
     watchedRepos: List<String>,
     maintainedRepos: List<RepoSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    error: GitHubError?,
     onLoadMaintainedRepos: (forceRefresh: Boolean) -> Unit,
     onToggleRepo: (String) -> Unit,
     onAddCustomRepo: (String) -> Boolean,
@@ -2972,10 +2988,11 @@ private fun TrackedMaintainedReposSheet(
         }
     }
 
+    val invalidInputErrorText = stringResource(R.string.today_custom_input_error)
     val submitCustomRepo = {
         val normalized = normalizeWatchedRepoInput(customInput)
         if (normalized == null) {
-            customInputError = "Enter owner/repo or a GitHub URL"
+            customInputError = invalidInputErrorText
         } else {
             val accepted = onAddCustomRepo(customInput)
             if (accepted) {
@@ -3001,18 +3018,18 @@ private fun TrackedMaintainedReposSheet(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Maintained Repos",
+                    text = stringResource(R.string.today_maintained_repos_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Leave all unchecked to auto-track top maintained repos, or check specific repos to focus on them.",
+                    text = stringResource(R.string.today_maintained_repos_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                 )
             }
             TextButton(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.today_action_done))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -3030,7 +3047,7 @@ private fun TrackedMaintainedReposSheet(
                     customInput = it
                     if (customInputError != null) customInputError = null
                 },
-                placeholder = { Text("owner/repo or GitHub URL") },
+                placeholder = { Text(stringResource(R.string.today_repo_input_placeholder)) },
                 isError = customInputError != null,
                 supportingText = customInputError?.let { msg -> { Text(msg) } },
                 singleLine = true,
@@ -3043,7 +3060,7 @@ private fun TrackedMaintainedReposSheet(
                 enabled = customInput.isNotBlank(),
                 modifier = Modifier.padding(top = 6.dp),
             ) {
-                Text("Add")
+                Text(stringResource(R.string.today_action_add))
             }
         }
 
@@ -3056,9 +3073,9 @@ private fun TrackedMaintainedReposSheet(
         ) {
             Text(
                 text = if (watchedRepos.isEmpty()) {
-                    "AUTO MODE · TOP 8"
+                    stringResource(R.string.today_auto_mode_top_8)
                 } else {
-                    "WATCHING (${watchedRepos.size})"
+                    stringResource(R.string.today_watching_count, watchedRepos.size)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = extended.textTertiary,
@@ -3069,7 +3086,7 @@ private fun TrackedMaintainedReposSheet(
             ) {
                 if (watchedRepos.isNotEmpty()) {
                     Text(
-                        text = "Reset to Auto",
+                        text = stringResource(R.string.today_reset_to_auto),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                         color = extended.coral,
                         modifier = Modifier
@@ -3085,7 +3102,7 @@ private fun TrackedMaintainedReposSheet(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Sync,
-                        contentDescription = "Refresh maintained repos",
+                        contentDescription = stringResource(R.string.today_refresh_maintained_cd),
                         tint = extended.textTertiary,
                         modifier = Modifier.size(16.dp),
                     )
@@ -3110,7 +3127,7 @@ private fun TrackedMaintainedReposSheet(
         ) {
             if (customWatchedRepos.isNotEmpty()) {
                 Text(
-                    text = "CUSTOM",
+                    text = stringResource(R.string.today_section_custom),
                     style = MaterialTheme.typography.labelSmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -3126,7 +3143,7 @@ private fun TrackedMaintainedReposSheet(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.CheckBox,
-                            contentDescription = "Watched",
+                            contentDescription = stringResource(R.string.today_watched_cd),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -3139,7 +3156,7 @@ private fun TrackedMaintainedReposSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Custom repository",
+                                text = stringResource(R.string.today_custom_repo_label),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.textTertiary,
                             )
@@ -3156,7 +3173,7 @@ private fun TrackedMaintainedReposSheet(
                 LitHubOutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Filter maintained repositories") },
+                    placeholder = { Text(stringResource(R.string.today_filter_maintained_placeholder)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3178,13 +3195,13 @@ private fun TrackedMaintainedReposSheet(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Loading maintained repositories…",
+                            text = stringResource(R.string.today_loading_maintained),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                errorMessage != null && maintainedRepos.isEmpty() -> {
+                error != null && maintainedRepos.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3192,7 +3209,7 @@ private fun TrackedMaintainedReposSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = errorMessage,
+                            text = error.asString(),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.coral,
                         )
@@ -3200,16 +3217,16 @@ private fun TrackedMaintainedReposSheet(
                             onClick = { onLoadMaintainedRepos(true) },
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                         ) {
-                            Text("Retry")
+                            Text(stringResource(R.string.today_retry))
                         }
                     }
                 }
                 filteredMaintainedRepos.isEmpty() -> {
                     Text(
                         text = if (searchQuery.isBlank()) {
-                            "No maintained repositories found. Add any owner/repo above."
+                            stringResource(R.string.today_no_maintained_found)
                         } else {
-                            "No matching repositories."
+                            stringResource(R.string.today_no_matching_repos)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
@@ -3233,7 +3250,7 @@ private fun TrackedMaintainedReposSheet(
                                 } else {
                                     LitHubIcons.CheckBoxOutlineBlank
                                 },
-                                contentDescription = if (isWatched) "Watched" else "Not watched",
+                                contentDescription = stringResource(if (isWatched) R.string.today_watched_cd else R.string.today_not_watched_cd),
                                 tint = if (isWatched) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -3261,7 +3278,7 @@ private fun TrackedMaintainedReposSheet(
                                     )
                                     if (repo.isPrivate) {
                                         Text(
-                                            text = "Private",
+                                            text = stringResource(R.string.today_badge_private),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = extended.textTertiary,
                                         )
@@ -3273,7 +3290,7 @@ private fun TrackedMaintainedReposSheet(
                                 ) {
                                     if (repo.openIssuesCount > 0) {
                                         Text(
-                                            text = "${repo.openIssuesCount} open",
+                                            text = stringResource(R.string.today_open_count, repo.openIssuesCount),
                                             style = LitHubMetaTextStyle,
                                             color = extended.emerald,
                                         )
@@ -3314,4 +3331,28 @@ private fun TrackedMaintainedReposSheet(
             }
         }
     }
+}
+
+@Composable
+private fun TrackedFilter.localizedLabel(): String = when (this) {
+    TrackedFilter.ASSIGNED -> stringResource(R.string.today_tracked_filter_assigned)
+    TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.today_tracked_filter_review)
+    TrackedFilter.AUTHORED -> stringResource(R.string.today_tracked_filter_created)
+    TrackedFilter.MENTIONED -> stringResource(R.string.today_tracked_filter_mentioned)
+    TrackedFilter.MAINTAINED -> stringResource(R.string.today_tracked_filter_maintained)
+    TrackedFilter.PINNED -> stringResource(R.string.today_tracked_filter_pinned)
+}
+
+@Composable
+private fun TrackedItemKind.localizedLabel(): String = when (this) {
+    TrackedItemKind.ALL -> stringResource(R.string.today_tracked_kind_all)
+    TrackedItemKind.PR -> stringResource(R.string.today_tracked_kind_prs)
+    TrackedItemKind.ISSUE -> stringResource(R.string.today_tracked_kind_issues)
+}
+
+@Composable
+private fun MuteEntryKind.localizedLabel(): String = when (this) {
+    MuteEntryKind.ORG -> stringResource(R.string.today_mute_kind_org)
+    MuteEntryKind.REPO -> stringResource(R.string.today_mute_kind_repo)
+    MuteEntryKind.USER -> stringResource(R.string.today_mute_kind_user)
 }

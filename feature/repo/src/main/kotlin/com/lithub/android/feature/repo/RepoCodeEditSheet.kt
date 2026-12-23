@@ -1,5 +1,9 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -317,7 +321,7 @@ internal fun RepoCodeEditSheet(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = state.errorMessage,
+                            text = state.errorMessage.asString(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
@@ -339,7 +343,7 @@ internal fun RepoCodeEditSheet(
                     shape = LitHubControlShape,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
                 Button(
                     onClick = onSubmit,

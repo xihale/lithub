@@ -25,6 +25,7 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
@@ -229,7 +230,7 @@ internal fun GitHubRepoDto.toSummary(
     isStarred: Boolean = false,
     readmePreview: String = "",
     watchState: RepoWatchState = RepoWatchState.NOT_WATCHING,
-    readmeError: String? = null,
+    readmeError: GitHubError? = null,
 ): RepoSummary {
     val lang = language ?: "Unknown"
     return RepoSummary(

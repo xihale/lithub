@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GitHubError localized messages -->
+    <string name="designsystem_error_no_internet">No internet connection.</string>
+    <string name="designsystem_error_timeout">Request timed out. Try again.</string>
+    <string name="designsystem_error_ssl">Unable to establish a secure connection to GitHub.</string>
+    <string name="designsystem_error_network">Network error. Please check your connection and try again.</string>
+    <string name="designsystem_error_session_expired">Your GitHub session expired. Please sign in again.</string>
+    <string name="designsystem_error_rate_limited">GitHub rate limit reached. Try again shortly.</string>
+    <string name="designsystem_error_forbidden">You don\'t have permission to access this resource.</string>
+    <string name="designsystem_error_not_found">Not found on GitHub.</string>
+    <string name="designsystem_error_validation_failed">GitHub rejected this request. Please check your input.</string>
+    <string name="designsystem_error_server_unavailable">GitHub is temporarily unavailable. Try again shortly.</string>
+    <string name="designsystem_error_oauth_org_restricted_named">%1$s restricts OAuth App access. Request org approval or sign in with a classic PAT.</string>
+    <string name="designsystem_error_oauth_org_restricted_generic">This organization restricts OAuth App access. Request org approval or sign in with a classic PAT.</string>
+    <string name="designsystem_error_unknown">Something went wrong. Please try again.</string>
+
+    <!-- LitHubErrorState -->
+    <string name="designsystem_error_title">Something went wrong</string>
+    <string name="designsystem_error_retry">Try again</string>
+
+    <!-- LitHubActivityHeatmap -->
+    <string name="designsystem_heatmap_contributions_last_year">%1$s contributions in the last year</string>
+    <string name="designsystem_heatmap_less">Less</string>
+    <string name="designsystem_heatmap_more">More</string>
+
+    <!-- LitHubCommentComponents -->
+    <string name="designsystem_comments_header">Comments</string>
+    <string name="designsystem_comments_empty">No comments</string>
+    <string name="designsystem_comments_loading">Loading…</string>
+    <string name="designsystem_comments_retry">Retry</string>
+    <string name="designsystem_comments_placeholder">Comment…</string>
+    <string name="designsystem_comments_send_cd">Send comment</string>
+    <string name="designsystem_comments_write">Write</string>
+    <string name="designsystem_comments_preview">Preview</string>
+    <string name="designsystem_comments_expand_cd">Expand comment editor</string>
+    <string name="designsystem_comments_send">Send</string>
+    <string name="designsystem_comments_textarea_placeholder">Write a comment…</string>
+
+    <!-- LitHubImageViewer -->
+    <string name="designsystem_image_backdrop_dark">Dark</string>
+    <string name="designsystem_image_backdrop_light">Light</string>
+    <string name="designsystem_image_preview_title">Image preview</string>
+    <string name="designsystem_image_close_preview">Close preview</string>
+    <string name="designsystem_image_copy_link">Copy link</string>
+    <string name="designsystem_image_share_link">Share link</string>
+    <string name="designsystem_image_open_in_browser">Open in browser</string>
+    <string name="designsystem_image_reset">Reset</string>
+    <string name="designsystem_image_load_failed">Couldn\'t load image</string>
+    <string name="designsystem_image_retry">Retry</string>
+
+    <!-- LitHubComponents / LitHubInputs / LitHubMarkdown -->
+    <string name="designsystem_action_back">Back</string>
+    <string name="designsystem_action_collapse">Collapse</string>
+    <string name="designsystem_action_expand">Expand</string>
+    <string name="designsystem_markdown_alert_note">Note</string>
+    <string name="designsystem_markdown_alert_tip">Tip</string>
+    <string name="designsystem_markdown_alert_important">Important</string>
+    <string name="designsystem_markdown_alert_warning">Warning</string>
+    <string name="designsystem_markdown_alert_caution">Caution</string>
+    <string name="designsystem_markdown_copied">Copied</string>
+    <string name="designsystem_markdown_copy_code">Copy code</string>
+    <string name="designsystem_markdown_show_less">Show less</string>
+    <string name="designsystem_markdown_show_all_lines">Show all %1$d lines</string>
+    <string name="designsystem_markdown_show_all_rows">Show all %1$d rows</string>
+    <string name="designsystem_markdown_details">Details</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -89,21 +90,21 @@ data class RepoActionsSheetState(
     val runs: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val selectedRun: WorkflowRunItem? = null,
     val jobs: ImmutableList<WorkflowJobItem> = persistentListOf(),
     val isLoadingJobs: Boolean = false,
-    val jobsError: String? = null,
+    val jobsError: GitHubError? = null,
     val selectedJob: WorkflowJobItem? = null,
     val jobLogs: String? = null,
     val isLoadingLogs: Boolean = false,
-    val logsError: String? = null,
+    val logsError: GitHubError? = null,
     val isPerformingRunAction: Boolean = false,
     val activeRunActionId: String? = null,
     val isDispatchSheetOpen: Boolean = false,
     val workflows: ImmutableList<WorkflowSummary> = persistentListOf(),
     val isLoadingWorkflows: Boolean = false,
-    val workflowsError: String? = null,
+    val workflowsError: GitHubError? = null,
     val dispatchBranches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoadingDispatchBranches: Boolean = false,
     val isDispatchingWorkflow: Boolean = false,
@@ -112,7 +113,7 @@ data class RepoActionsSheetState(
     val isLoadingMore: Boolean = false,
     val artifacts: ImmutableList<WorkflowArtifact> = persistentListOf(),
     val isLoadingArtifacts: Boolean = false,
-    val artifactsError: String? = null,
+    val artifactsError: GitHubError? = null,
     val downloadingArtifactId: Long? = null,
 )
 
@@ -123,7 +124,7 @@ data class RepoCodeBrowserState(
     val selectedFile: CodeFile? = null,
     val selectedFileSize: Long = 0L,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 )
 
 @Immutable
@@ -136,7 +137,7 @@ data class RepoBranchSheetState(
     val isLoadingTags: Boolean = false,
     val isMutatingBranch: Boolean = false,
     val deletingBranchName: String? = null,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 )
 
 enum class RepoIssueSort(
@@ -159,7 +160,7 @@ data class RepoIssuesSheetState(
     val isLoadingLabels: Boolean = false,
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val isComposerOpen: Boolean = false,
     val isCreatingIssue: Boolean = false,
     val page: Int = 1,
@@ -185,12 +186,12 @@ data class RepoPullRequestsSheetState(
     val pullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val commentCounts: ImmutableMap<Int, Int> = persistentMapOf(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val isComposerOpen: Boolean = false,
     val isCreatingPr: Boolean = false,
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoadingBranches: Boolean = false,
-    val branchesError: String? = null,
+    val branchesError: GitHubError? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -207,11 +208,11 @@ data class RepoCommitsSheetState(
     val loadedBranch: String? = null,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val selectedCommitSha: String? = null,
     val commitDetail: CommitDetail? = null,
     val isLoadingDetail: Boolean = false,
-    val detailErrorMessage: String? = null,
+    val detailErrorMessage: GitHubError? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -221,13 +222,13 @@ data class RepoCommitsSheetState(
 data class RepoReleasesSheetState(
     val releases: ImmutableList<ReleaseItem> = persistentListOf(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val highlightedTag: String? = null,
     val pendingReleaseId: Long? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val loadMoreError: String? = null,
+    val loadMoreError: GitHubError? = null,
     val selectedRelease: ReleaseItem? = null,
     val isComposerOpen: Boolean = false,
     val editingRelease: ReleaseItem? = null,
@@ -244,7 +245,7 @@ data class RepoPeopleSheetState(
     val stargazers: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingContributors: Boolean = false,
     val isLoadingStargazers: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 )
 
 @Immutable
@@ -256,7 +257,7 @@ data class RepoForksSheetState(
     val hasLoaded: Boolean = false,
     val page: Int = 1,
     val hasMore: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
 )
 
 @Immutable
@@ -270,7 +271,7 @@ data class RepoStarListsSheetState(
     val lists: ImmutableList<UserStarList> = persistentListOf(),
     val selectedListIds: ImmutableSet<String> = persistentSetOf(),
     val initialListIds: ImmutableSet<String> = persistentSetOf(),
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val errorCanRetry: Boolean = true,
     val errorFromSave: Boolean = false,
 ) {
@@ -282,7 +283,7 @@ data class RepoUiState(
     val repo: RepoSummary? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val activeBranch: String = "main",
     val readmeOverride: String? = null,
     val isLoadingReadme: Boolean = false,
@@ -354,7 +355,7 @@ class RepoViewModel @Inject constructor(
         val ownerAvatarUrl: String = "",
         val licenseName: String? = null,
         val homepage: String? = null,
-        val readmeError: String? = null,
+        val readmeError: GitHubError? = null,
         val viewerCanPush: Boolean? = null,
         val viewerIsAdmin: Boolean? = null,
         val isArchived: Boolean = false,
@@ -377,7 +378,7 @@ class RepoViewModel @Inject constructor(
         val extraForks: Int = 0,
         val hasForked: Boolean = false,
         val isRefreshing: Boolean = false,
-        val errorMessage: String? = null,
+        val errorMessage: GitHubError? = null,
         val topics: ImmutableList<String> = persistentListOf(),
         val isUpdatingTopics: Boolean = false,
     )
@@ -586,7 +587,7 @@ class RepoViewModel @Inject constructor(
                 val loaded = repository.getRepoOverview(next.owner, next.name)
                 if (repoKey.value != next) return@launch
                 if (loaded == null) {
-                    localOverrides.update { it.copy(errorMessage = "Could not load ${next.owner}/${next.name}") }
+                    localOverrides.update { it.copy(errorMessage = GitHubError.Unknown) }
                 } else {
                     val metadata = FetchedRepoMetadata(
                         ownerAvatarUrl = loaded.ownerAvatarUrl,
@@ -721,7 +722,7 @@ class RepoViewModel @Inject constructor(
                         loaded?.starsCount ?: current.starsCountOverride
                     },
                     extraForks = if (loaded != null) 0 else current.extraForks,
-                    errorMessage = if (loaded == null) "Unable to refresh repository" else null,
+                    errorMessage = if (loaded == null) GitHubError.Unknown else null,
                 )
             }
         }
@@ -887,7 +888,7 @@ class RepoViewModel @Inject constructor(
                 it.copy(
                     starSheet = it.starSheet.copy(
                         isLoading = false,
-                        errorMessage = GitHubErrorFormatter.format(error),
+                        errorMessage = GitHubErrorFormatter.classify(error),
                         errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
                         errorFromSave = false,
                     ),
@@ -976,7 +977,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         starSheet = it.starSheet.copy(
                             isSaving = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                             errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
                             errorFromSave = true,
                         ),
@@ -1025,7 +1026,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         starSheet = it.starSheet.copy(
                             isCreatingList = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                             errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
                             errorFromSave = false,
                         ),
@@ -1064,7 +1065,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         starSheet = it.starSheet.copy(
                             deletingListId = null,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                             errorCanRetry = !GitHubErrorFormatter.isOAuthAppRestrictionError(error),
                             errorFromSave = false,
                         ),
@@ -1280,7 +1281,7 @@ class RepoViewModel @Inject constructor(
 
                 if (repoKey.value != key) return@coroutineScope
                 val error = (branchesResult.exceptionOrNull() ?: tagsResult.exceptionOrNull())?.let {
-                    GitHubErrorFormatter.format(it)
+                    GitHubErrorFormatter.classify(it)
                 }
 
                 sheetStates.update {
@@ -1362,7 +1363,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         branchSheet = it.branchSheet.copy(
                             isMutatingBranch = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -1415,7 +1416,7 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         branchSheet = it.branchSheet.copy(
                             deletingBranchName = null,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -1547,7 +1548,7 @@ class RepoViewModel @Inject constructor(
                                 selectedFile = cachedFile,
                                 selectedFileSize = 0L,
                                 isLoading = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -1648,7 +1649,7 @@ class RepoViewModel @Inject constructor(
                                 selectedFile = null,
                                 selectedFileSize = 0L,
                                 isLoading = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -1741,7 +1742,7 @@ class RepoViewModel @Inject constructor(
                                 selectedFile = cachedFile ?: it.codeBrowser.selectedFile,
                                 selectedFileSize = if (cachedFile != null) item.size else it.codeBrowser.selectedFileSize,
                                 isLoading = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -1973,7 +1974,7 @@ class RepoViewModel @Inject constructor(
                             isLoading = false,
                             hasMore = false,
                             isLoadingMore = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -2182,7 +2183,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             pullRequestsSheet = it.pullRequestsSheet.copy(
                                 isLoadingBranches = false,
-                                branchesError = GitHubErrorFormatter.format(error),
+                                branchesError = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2348,7 +2349,7 @@ class RepoViewModel @Inject constructor(
                                 isLoading = false,
                                 hasMore = false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2382,7 +2383,7 @@ class RepoViewModel @Inject constructor(
                                 isLoading = false,
                                 hasMore = false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2598,7 +2599,7 @@ class RepoViewModel @Inject constructor(
                             isLoading = false,
                             hasMore = false,
                             isLoadingMore = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = GitHubErrorFormatter.classify(error),
                         ),
                     )
                 }
@@ -2680,7 +2681,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             commitsSheet = it.commitsSheet.copy(
                                 isLoadingDetail = false,
-                                detailErrorMessage = GitHubErrorFormatter.format(error),
+                                detailErrorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -2802,7 +2803,7 @@ class RepoViewModel @Inject constructor(
                         selectedRun = run,
                         jobs = persistentListOf(),
                         isLoadingJobs = false,
-                        jobsError = "Unable to load jobs for this workflow run.",
+                        jobsError = GitHubError.Unknown,
                         selectedJob = null,
                         jobLogs = null,
                         isLoadingLogs = false,
@@ -2859,7 +2860,7 @@ class RepoViewModel @Inject constructor(
                             it.copy(
                                 actionsSheet = it.actionsSheet.copy(
                                     isLoadingJobs = false,
-                                    jobsError = GitHubErrorFormatter.format(error),
+                                    jobsError = GitHubErrorFormatter.classify(error),
                                 ),
                             )
                         }
@@ -2889,7 +2890,7 @@ class RepoViewModel @Inject constructor(
                             it.copy(
                                 actionsSheet = it.actionsSheet.copy(
                                     isLoadingArtifacts = false,
-                                    artifactsError = GitHubErrorFormatter.format(error),
+                                    artifactsError = GitHubErrorFormatter.classify(error),
                                 ),
                             )
                         }
@@ -2994,7 +2995,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
                                 isLoadingLogs = false,
-                                logsError = GitHubErrorFormatter.format(error),
+                                logsError = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3049,7 +3050,7 @@ class RepoViewModel @Inject constructor(
                                 isLoading = false,
                                 hasMore = false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3229,7 +3230,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
                                 isLoadingWorkflows = false,
-                                workflowsError = GitHubErrorFormatter.format(error),
+                                workflowsError = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3637,7 +3638,7 @@ class RepoViewModel @Inject constructor(
                                 hasMore = false,
                                 isLoadingMore = false,
                                 loadMoreError = null,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3686,7 +3687,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             releasesSheet = it.releasesSheet.copy(
                                 isLoadingMore = false,
-                                loadMoreError = GitHubErrorFormatter.format(error),
+                                loadMoreError = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3798,7 +3799,7 @@ class RepoViewModel @Inject constructor(
                             it.copy(
                                 peopleSheet = it.peopleSheet.copy(
                                     isLoadingContributors = false,
-                                    errorMessage = GitHubErrorFormatter.format(fallbackError),
+                                    errorMessage = GitHubErrorFormatter.classify(fallbackError),
                                 ),
                             )
                         }
@@ -3832,7 +3833,7 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(
                                 isLoadingStargazers = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = GitHubErrorFormatter.classify(error),
                             ),
                         )
                     }
@@ -3978,7 +3979,7 @@ class RepoViewModel @Inject constructor(
                             errorMessage = if (keepExistingItems) {
                                 it.forksSheet.errorMessage
                             } else {
-                                GitHubErrorFormatter.format(error)
+                                GitHubErrorFormatter.classify(error)
                             },
                         ),
                     )

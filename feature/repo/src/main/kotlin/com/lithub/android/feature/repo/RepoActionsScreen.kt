@@ -1,5 +1,11 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,7 +154,7 @@ internal fun RepoActionsScreen(
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -224,7 +230,7 @@ internal fun RepoActionsScreen(
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -252,7 +258,7 @@ internal fun RepoActionsScreen(
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -308,7 +314,7 @@ internal fun RepoActionsScreen(
                             IconButton(onClick = onNavigateUp) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -378,7 +384,7 @@ internal fun RepoActionsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 LitHubErrorState(
-                                    message = state.logsError,
+                                    error = state.logsError,
                                     onRetry = onRetryJobLogs,
                                 )
                                 if (browserUrl.isNotBlank()) {
@@ -478,7 +484,7 @@ internal fun RepoActionsScreen(
                                     .padding(16.dp),
                             ) {
                                 LitHubErrorState(
-                                    message = state.workflowsError,
+                                    error = state.workflowsError,
                                     onRetry = onRetryWorkflows,
                                 )
                             }
@@ -529,7 +535,7 @@ internal fun RepoActionsScreen(
                                     .padding(16.dp),
                             ) {
                                 LitHubErrorState(
-                                    message = state.errorMessage,
+                                    error = state.errorMessage,
                                     onRetry = onRetry,
                                 )
                             }
@@ -653,10 +659,10 @@ private fun WorkflowRunDetailContent(
     run: WorkflowRunItem,
     jobs: List<WorkflowJobItem>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     artifacts: List<WorkflowArtifact>,
     isLoadingArtifacts: Boolean,
-    artifactsError: String?,
+    artifactsError: GitHubError?,
     downloadingArtifactId: Long?,
     workflowPath: String?,
     canManageActions: Boolean,
@@ -822,7 +828,7 @@ private fun WorkflowRunDetailContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LitHubErrorState(
-                    message = errorMessage,
+                    error = errorMessage,
                     onRetry = onRetry,
                 )
                 if (run.htmlUrl.isNotBlank()) {
@@ -901,7 +907,7 @@ private fun WorkflowRunDetailContent(
 private fun WorkflowArtifactsSection(
     artifacts: List<WorkflowArtifact>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     downloadingArtifactId: Long?,
     onDownloadArtifact: (WorkflowArtifact) -> Unit,
 ) {
@@ -934,7 +940,7 @@ private fun WorkflowArtifactsSection(
             }
             errorMessage != null && artifacts.isEmpty() -> {
                 Text(
-                    text = errorMessage,
+                    text = errorMessage.asString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -1583,7 +1589,7 @@ private fun DispatchWorkflowSheetContent(
     activeBranch: String,
     workflows: List<WorkflowSummary>,
     isLoadingWorkflows: Boolean,
-    workflowsError: String?,
+    workflowsError: GitHubError?,
     branches: List<RepoBranchItem>,
     isLoadingBranches: Boolean,
     isSubmitting: Boolean,
@@ -1636,7 +1642,7 @@ private fun DispatchWorkflowSheetContent(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1699,7 +1705,7 @@ private fun DispatchWorkflowSheetContent(
 
             workflowsError != null && workflows.isEmpty() -> {
                 LitHubErrorState(
-                    message = workflowsError,
+                    error = workflowsError,
                     onRetry = onRetryWorkflows,
                 )
             }

@@ -570,13 +570,13 @@ class MainActivity : AppCompatActivity() {
 }
 
 private enum class TopLevelTab(
-    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    TODAY("Today", LitHubIcons.WbSunny),
-    INBOX("Inbox", LitHubIcons.Inbox),
-    EXPLORE("Explore", LitHubIcons.Explore),
-    PROFILE("Profile", LitHubIcons.Person),
+    TODAY(R.string.nav_today, LitHubIcons.WbSunny),
+    INBOX(R.string.nav_inbox, LitHubIcons.Inbox),
+    EXPLORE(R.string.nav_explore, LitHubIcons.Explore),
+    PROFILE(R.string.nav_profile, LitHubIcons.Person),
 }
 
 private fun Scene<NavKey>.isTabsHost(): Boolean {
@@ -1256,7 +1256,7 @@ private fun LitHubAppShell(
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = tab.label,
+                                        text = androidx.compose.ui.res.stringResource(tab.labelRes),
                                         style = navLabelStyle,
                                         color = itemColor,
                                         maxLines = 1,
@@ -1609,7 +1609,7 @@ private fun LitHubAppShell(
                             },
                             label = {
                                 Text(
-                                    text = tab.label,
+                                    text = androidx.compose.ui.res.stringResource(tab.labelRes),
                                     style = navLabelStyle,
                                     maxLines = 1,
                                 )
@@ -1914,16 +1914,20 @@ private fun NavTabIconWithBadge(
     }
 }
 
+@Composable
 private fun navTabContentDescription(
     tab: TopLevelTab,
     unreadCount: Int,
     hideSocialMetrics: Boolean,
-): String = when {
-    tab == TopLevelTab.INBOX && unreadCount > 0 && hideSocialMetrics ->
-        "Inbox, new notifications"
-    tab == TopLevelTab.INBOX && unreadCount > 0 ->
-        "Inbox, $unreadCount unread"
-    else -> tab.label
+): String {
+    val label = androidx.compose.ui.res.stringResource(tab.labelRes)
+    return when {
+        tab == TopLevelTab.INBOX && unreadCount > 0 && hideSocialMetrics ->
+            "$label, new notifications"
+        tab == TopLevelTab.INBOX && unreadCount > 0 ->
+            "$label, $unreadCount"
+        else -> label
+    }
 }
 
 private enum class NavTransitionKind {

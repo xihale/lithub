@@ -70,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -102,6 +103,8 @@ import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -215,8 +218,8 @@ fun IssueDetailScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage) {
-        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
+        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearSnackbar()
     }
@@ -321,8 +324,8 @@ fun IssueDetailScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
-                            title = "Unable to load issue #$issueNumber",
-                            message = uiState.errorMessage ?: "Check your connection and try again.",
+                            error = uiState.errorMessage ?: com.lithub.android.core.model.GitHubError.Unknown,
+                            title = stringResource(R.string.pr_unable_load_issue, issueNumber),
                             onRetry = viewModel::refresh,
                         )
                     }
@@ -473,7 +476,7 @@ fun IssueDetailScreen(
                         if (issue.body.isBlank()) {
                             item(key = "issue-body-empty", contentType = "issue_body_empty") {
                                 Text(
-                                    text = "No description provided.",
+                                    text = stringResource(R.string.pr_no_description),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = extended.textTertiary,
                                     modifier = Modifier
@@ -500,7 +503,7 @@ fun IssueDetailScreen(
                         item(key = "issue-comments-header") {
                             val showActivityOnly = issue.comments.isEmpty() && displayEvents.isNotEmpty()
                             LitHubCommentSectionHeader(
-                                title = if (showActivityOnly) "Activity" else "Discussion",
+                                title = stringResource(if (showActivityOnly) R.string.pr_section_activity else R.string.pr_section_discussion),
                                 count = if (showActivityOnly) displayEvents.size else issue.comments.size,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
                             )
@@ -580,7 +583,7 @@ fun IssueDetailScreen(
                                 item(key = "issue-low-signal-events-toggle") {
                                     val count = lowSignalEvents.size
                                     LitHubZenDisclosureRow(
-                                        label = "$count timeline ${if (count == 1) "event" else "events"}",
+                                        label = stringResource(if (count == 1) R.string.pr_timeline_event_one else R.string.pr_timeline_event_many, count),
                                         expanded = timelineEventsExpanded,
                                         onToggle = { timelineEventsExpanded = !timelineEventsExpanded },
                                     )
@@ -643,7 +646,7 @@ fun IssueDetailScreen(
                         } else if (issue.comments.isEmpty()) {
                             item(key = "issue-no-comments") {
                                 LitHubCommentEmptyCard(
-                                    title = "No comments",
+                                    title = stringResource(R.string.pr_no_comments),
                                     subtitle = null,
                                     onClick = { commentFocusRequester.requestFocus() },
                                 )
@@ -823,7 +826,7 @@ private fun IssueDetailTopBar(
             ) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.pr_back_cd),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
@@ -869,7 +872,7 @@ private fun IssueDetailTopBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Zen,
-                        contentDescription = "Immersive reading",
+                        contentDescription = stringResource(R.string.pr_immersive_reading_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -883,7 +886,7 @@ private fun IssueDetailTopBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.PushPin,
-                        contentDescription = if (isTracked) "Untrack issue" else "Track issue",
+                        contentDescription = stringResource(if (isTracked) R.string.pr_untrack_issue_cd else R.string.pr_track_issue_cd),
                         tint = if (isTracked) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -900,7 +903,7 @@ private fun IssueDetailTopBar(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.MoreVert,
-                            contentDescription = "Issue actions",
+                            contentDescription = stringResource(R.string.pr_issue_actions_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -912,7 +915,7 @@ private fun IssueDetailTopBar(
                         offset = DpOffset((-12).dp, 4.dp),
                     ) {
                         LitHubDropdownMenuItem(
-                            text = "Open in browser",
+                            text = stringResource(R.string.pr_open_in_browser),
                             leadingIcon = LitHubIcons.OpenInNew,
                             onClick = {
                                 menuExpanded = false
@@ -926,7 +929,7 @@ private fun IssueDetailTopBar(
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
                             LitHubDropdownMenuItem(
-                                text = "Edit Issue",
+                                text = stringResource(R.string.pr_edit_issue),
                                 leadingIcon = LitHubIcons.Edit,
                                 onClick = {
                                     menuExpanded = false
@@ -935,7 +938,7 @@ private fun IssueDetailTopBar(
                             )
                             if (isOpen) {
                                 LitHubDropdownMenuItem(
-                                    text = "Close as completed",
+                                    text = stringResource(R.string.pr_close_completed),
                                     leadingIcon = LitHubIcons.CheckCircleOutline,
                                     leadingIconTint = extended.purple,
                                     enabled = !isUpdatingState,
@@ -945,7 +948,7 @@ private fun IssueDetailTopBar(
                                     },
                                 )
                                 LitHubDropdownMenuItem(
-                                    text = "Close as not planned",
+                                    text = stringResource(R.string.pr_close_not_planned),
                                     leadingIcon = LitHubIcons.Close,
                                     leadingIconTint = extended.coral,
                                     enabled = !isUpdatingState,
@@ -955,7 +958,7 @@ private fun IssueDetailTopBar(
                                     },
                                 )
                                 LitHubDropdownMenuItem(
-                                    text = "Close as duplicate",
+                                    text = stringResource(R.string.pr_close_duplicate),
                                     leadingIcon = LitHubIcons.Close,
                                     leadingIconTint = extended.amber,
                                     enabled = !isUpdatingState,
@@ -966,7 +969,7 @@ private fun IssueDetailTopBar(
                                 )
                             } else {
                                 LitHubDropdownMenuItem(
-                                    text = "Reopen Issue",
+                                    text = stringResource(R.string.pr_reopen_issue),
                                     leadingIcon = LitHubIcons.CheckCircleOutline,
                                     leadingIconTint = extended.emerald,
                                     enabled = !isUpdatingState,
@@ -977,7 +980,7 @@ private fun IssueDetailTopBar(
                                 )
                             }
                             LitHubDropdownMenuItem(
-                                text = if (isLocked) "Unlock conversation" else "Lock conversation…",
+                                text = stringResource(if (isLocked) R.string.pr_unlock_conversation else R.string.pr_lock_conversation_ellipsis),
                                 leadingIcon = LitHubIcons.Key,
                                 enabled = !isUpdatingLock,
                                 onClick = {
@@ -1293,7 +1296,7 @@ private fun IssueCommentCard(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = "Reply",
+                    text = stringResource(R.string.pr_action_reply),
                     style = MaterialTheme.typography.labelMedium,
                     color = extended.textTertiary,
                 )
@@ -1317,7 +1320,7 @@ private fun IssueFloatingCommentBar(
         draft = draft,
         onDraftChange = onDraftChange,
         onSubmit = onSend,
-        placeholder = "Comment…",
+        placeholder = stringResource(R.string.pr_comment_placeholder),
         isPosting = isPosting,
         focusRequester = focusRequester,
         docked = true,
@@ -1397,7 +1400,7 @@ private fun IssueCommentFullscreenComposer(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Collapse editor",
+                                contentDescription = stringResource(R.string.pr_collapse_editor_cd),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -1405,7 +1408,7 @@ private fun IssueCommentFullscreenComposer(
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "Comment",
+                                text = stringResource(R.string.pr_comment_label),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -1439,7 +1442,7 @@ private fun IssueCommentFullscreenComposer(
                                 )
                             } else {
                                 Text(
-                                    text = "Send",
+                                    text = stringResource(R.string.pr_action_send),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -1462,7 +1465,7 @@ private fun IssueCommentFullscreenComposer(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
-                        text = "Write",
+                        text = stringResource(R.string.pr_tab_write),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
@@ -1470,7 +1473,7 @@ private fun IssueCommentFullscreenComposer(
                         modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
                     )
                     Text(
-                        text = "Preview",
+                        text = stringResource(R.string.pr_tab_preview),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
                         ),
@@ -1502,7 +1505,7 @@ private fun IssueCommentFullscreenComposer(
                 if (isPreview) {
                     if (draft.isBlank()) {
                         Text(
-                            text = "Nothing to preview.",
+                            text = stringResource(R.string.pr_nothing_to_preview),
                             style = MaterialTheme.typography.bodyMedium,
                             color = extended.textTertiary,
                         )
@@ -1512,7 +1515,7 @@ private fun IssueCommentFullscreenComposer(
                 } else {
                     if (draft.isEmpty()) {
                         Text(
-                            text = "Write a comment in Markdown…",
+                            text = stringResource(R.string.pr_markdown_comment_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = extended.textTertiary,
                         )
@@ -1621,14 +1624,14 @@ private fun EditIssueBottomSheet(
                             IconButton(onClick = onDismiss, enabled = !isSaving) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.pr_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         },
                         title = {
                             Text(
-                                text = "Edit Issue",
+                                text = stringResource(R.string.pr_edit_issue),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1653,7 +1656,7 @@ private fun EditIssueBottomSheet(
                                     )
                                 } else {
                                     Text(
-                                        text = "Save",
+                                        text = stringResource(R.string.pr_action_save),
                                         style = MaterialTheme.typography.labelLarge,
                                     )
                                 }
@@ -1676,7 +1679,7 @@ private fun EditIssueBottomSheet(
                 LitHubOutlinedTextField(
                     value = titleDraft,
                     onValueChange = onTitleChange,
-                    label = { Text("Title") },
+                    label = { Text(stringResource(R.string.pr_field_title)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1684,7 +1687,7 @@ private fun EditIssueBottomSheet(
                 LitHubOutlinedTextField(
                     value = bodyDraft,
                     onValueChange = onBodyChange,
-                    label = { Text("Description (Markdown)") },
+                    label = { Text(stringResource(R.string.pr_field_description_md)) },
                     minLines = 8,
                     modifier = Modifier.fillMaxWidth(),
                 )

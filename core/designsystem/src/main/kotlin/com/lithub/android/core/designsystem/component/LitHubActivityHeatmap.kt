@@ -24,8 +24,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ContributionCalendar
 import java.time.DayOfWeek
@@ -42,7 +45,10 @@ internal data class MonthLabelPlacement(
     val label: String,
 )
 
-internal fun computeMonthLabels(calendar: ContributionCalendar): List<MonthLabelPlacement> {
+internal fun computeMonthLabels(
+    calendar: ContributionCalendar,
+    locale: Locale = Locale.getDefault(),
+): List<MonthLabelPlacement> {
     if (calendar.weeks.isEmpty()) return emptyList()
     val placements = mutableListOf<MonthLabelPlacement>()
     var lastMonth = -1
@@ -56,7 +62,7 @@ internal fun computeMonthLabels(calendar: ContributionCalendar): List<MonthLabel
             if (weekIndex - lastLabelWeek >= 3) {
                 placements += MonthLabelPlacement(
                     weekIndex = weekIndex,
-                    label = date.month.getDisplayName(TextStyle.SHORT, Locale.US),
+                    label = date.month.getDisplayName(TextStyle.SHORT, locale),
                 )
                 lastLabelWeek = weekIndex
             }
@@ -110,10 +116,11 @@ fun LitHubContributionHeatmap(
         )
     }
 
+    val activeLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val weekCount = calendar.weeks.size
     val totalWidth = ColumnStep * weekCount - CellGap
     val totalHeight = ColumnStep * 7 - CellGap
-    val monthLabels = remember(calendar) { computeMonthLabels(calendar) }
+    val monthLabels = remember(calendar, activeLocale) { computeMonthLabels(calendar, activeLocale) }
     val cells = remember(calendar) {
         buildList {
             calendar.weeks.forEachIndexed { col, days ->
@@ -190,7 +197,10 @@ fun LitHubContributionHeatmap(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${formatCompactCount(calendar.totalContributions)} contributions in the last year",
+                    text = stringResource(
+                        R.string.designsystem_heatmap_contributions_last_year,
+                        formatCompactCount(calendar.totalContributions),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = extended.textTertiary,
                     maxLines = 1,
@@ -200,7 +210,7 @@ fun LitHubContributionHeatmap(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Less",
+                        text = stringResource(R.string.designsystem_heatmap_less),
                         style = MaterialTheme.typography.labelSmall,
                         color = extended.textTertiary,
                     )
@@ -208,7 +218,7 @@ fun LitHubContributionHeatmap(
                         HeatmapLegendDot(color = swatch)
                     }
                     Text(
-                        text = "More",
+                        text = stringResource(R.string.designsystem_heatmap_more),
                         style = MaterialTheme.typography.labelSmall,
                         color = extended.textTertiary,
                     )

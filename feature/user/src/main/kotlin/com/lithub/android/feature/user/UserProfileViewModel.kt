@@ -7,6 +7,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.OrgTeamSummary
@@ -55,7 +56,7 @@ data class UserProfileUiState(
     val profile: UserProfileDetail? = null,
     val isLoadingProfile: Boolean = true,
     val isRefreshing: Boolean = false,
-    val profileError: String? = null,
+    val profileError: GitHubError? = null,
     val isFollowPending: Boolean = false,
     val selectedTab: UserProfileTab = UserProfileTab.OVERVIEW,
     val returnTabAfterSocial: UserProfileTab? = null,
@@ -65,7 +66,7 @@ data class UserProfileUiState(
     val repoSort: UserRepoSort = UserRepoSort.UPDATED,
     val isLoadingRepos: Boolean = false,
     val reposLoaded: Boolean = false,
-    val reposError: String? = null,
+    val reposError: GitHubError? = null,
     val reposPage: Int = 1,
     val hasMoreRepos: Boolean = false,
     val isLoadingMoreRepos: Boolean = false,
@@ -74,31 +75,31 @@ data class UserProfileUiState(
     val contributionCalendar: ContributionCalendar = ContributionCalendar(),
     val isLoadingEvents: Boolean = false,
     val eventsLoaded: Boolean = false,
-    val eventsError: String? = null,
+    val eventsError: GitHubError? = null,
 
     // Starred
     val starredRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isLoadingStarred: Boolean = false,
     val starredLoaded: Boolean = false,
-    val starredError: String? = null,
+    val starredError: GitHubError? = null,
     val starredPage: Int = 1,
     val hasMoreStarred: Boolean = false,
     val isLoadingMoreStarred: Boolean = false,
-    val starredLoadMoreError: String? = null,
+    val starredLoadMoreError: GitHubError? = null,
 
     // Social
     val socialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
     val followers: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingFollowers: Boolean = false,
     val followersLoaded: Boolean = false,
-    val followersError: String? = null,
+    val followersError: GitHubError? = null,
     val followersPage: Int = 1,
     val hasMoreFollowers: Boolean = false,
     val isLoadingMoreFollowers: Boolean = false,
     val following: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingFollowing: Boolean = false,
     val followingLoaded: Boolean = false,
-    val followingError: String? = null,
+    val followingError: GitHubError? = null,
     val followingPage: Int = 1,
     val hasMoreFollowing: Boolean = false,
     val isLoadingMoreFollowing: Boolean = false,
@@ -107,20 +108,20 @@ data class UserProfileUiState(
     val gists: ImmutableList<GistSummary> = persistentListOf(),
     val isLoadingGists: Boolean = false,
     val gistsLoaded: Boolean = false,
-    val gistsError: String? = null,
+    val gistsError: GitHubError? = null,
     val selectedGist: GistSummary? = null,
     val isLoadingGistDetail: Boolean = false,
-    val gistDetailError: String? = null,
+    val gistDetailError: GitHubError? = null,
     val gistComments: ImmutableList<GistCommentItem> = persistentListOf(),
     val isLoadingGistComments: Boolean = false,
-    val gistCommentsError: String? = null,
+    val gistCommentsError: GitHubError? = null,
     val isPostingGistComment: Boolean = false,
     val isCreateGistDialogVisible: Boolean = false,
     val isCreatingGist: Boolean = false,
-    val createGistError: String? = null,
+    val createGistError: GitHubError? = null,
     val editingGist: GistSummary? = null,
     val isUpdatingGist: Boolean = false,
-    val updateGistError: String? = null,
+    val updateGistError: GitHubError? = null,
     val deletingGist: GistSummary? = null,
     val isDeletingGist: Boolean = false,
 
@@ -128,17 +129,18 @@ data class UserProfileUiState(
     val orgMembers: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingOrgMembers: Boolean = false,
     val orgMembersLoaded: Boolean = false,
-    val orgMembersError: String? = null,
+    val orgMembersError: GitHubError? = null,
     val orgMembersPage: Int = 1,
     val hasMoreOrgMembers: Boolean = false,
     val isLoadingMoreOrgMembers: Boolean = false,
     val orgTeams: ImmutableList<OrgTeamSummary> = persistentListOf(),
     val isLoadingOrgTeams: Boolean = false,
     val orgTeamsLoaded: Boolean = false,
-    val orgTeamsError: String? = null,
+    val orgTeamsError: GitHubError? = null,
     val orgTeamsScopeMissing: Boolean = false,
 
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
     val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val popularRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val sortedRepos: ImmutableList<RepoSummary> = persistentListOf(),
@@ -462,7 +464,7 @@ class UserProfileViewModel @Inject constructor(
                         it.copy(
                             profile = currentProfile,
                             isFollowPending = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -507,7 +509,7 @@ class UserProfileViewModel @Inject constructor(
                         if (it.selectedGist?.id == gist.id) {
                             it.copy(
                                 isLoadingGistDetail = false,
-                                gistDetailError = GitHubErrorFormatter.format(error),
+                                gistDetailError = GitHubErrorFormatter.classify(error),
                             )
                         } else {
                             it
@@ -575,7 +577,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isPostingGistComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -612,11 +614,11 @@ class UserProfileViewModel @Inject constructor(
         if (_uiState.value.isCreatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
-            _uiState.update { it.copy(createGistError = "Filename is required") }
+            _uiState.update { it.copy(createGistError = GitHubError.CustomMessage("Filename is required")) }
             return
         }
         if (content.isBlank()) {
-            _uiState.update { it.copy(createGistError = "File content cannot be empty") }
+            _uiState.update { it.copy(createGistError = GitHubError.CustomMessage("File content cannot be empty")) }
             return
         }
 
@@ -649,7 +651,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isCreatingGist = false,
-                            createGistError = GitHubErrorFormatter.format(error),
+                            createGistError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 },
@@ -687,11 +689,11 @@ class UserProfileViewModel @Inject constructor(
         if (_uiState.value.isUpdatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
-            _uiState.update { it.copy(updateGistError = "Filename is required") }
+            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("Filename is required")) }
             return
         }
         if (content.isBlank()) {
-            _uiState.update { it.copy(updateGistError = "File content cannot be empty") }
+            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("File content cannot be empty")) }
             return
         }
 
@@ -732,7 +734,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingGist = false,
-                            updateGistError = GitHubErrorFormatter.format(error),
+                            updateGistError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 },
@@ -779,7 +781,7 @@ class UserProfileViewModel @Inject constructor(
                         it.copy(
                             deletingGist = null,
                             isDeletingGist = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -909,7 +911,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoadingMoreOrgMembers = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -948,7 +950,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoadingMoreRepos = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -987,12 +989,13 @@ class UserProfileViewModel @Inject constructor(
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    val message = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreStarred = false,
-                            starredLoadMoreError = message,
-                            snackbarMessage = message,
+                            starredLoadMoreError = classified,
+                            snackbarError = classified,
+                            snackbarMessage = null,
                         )
                     }
                 },
@@ -1027,7 +1030,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowers = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -1062,7 +1065,7 @@ class UserProfileViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowing = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 },
@@ -1078,7 +1081,7 @@ class UserProfileViewModel @Inject constructor(
     }
 
     fun clearSnackbar() {
-        _uiState.update { it.copy(snackbarMessage = null) }
+        _uiState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 
     private fun ensureTabLoaded(tab: UserProfileTab, socialSegment: UserSocialSegment) {
@@ -1181,7 +1184,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingProfile = false,
-                        profileError = GitHubErrorFormatter.format(error),
+                        profileError = GitHubErrorFormatter.classify(error),
                     )
                 }
                 null
@@ -1217,7 +1220,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingRepos = false,
-                        reposError = GitHubErrorFormatter.format(error),
+                        reposError = GitHubErrorFormatter.classify(error),
                         hasMoreRepos = false,
                         isLoadingMoreRepos = false,
                     )
@@ -1269,7 +1272,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingEvents = false,
-                        eventsError = GitHubErrorFormatter.format(error),
+                        eventsError = GitHubErrorFormatter.classify(error),
                     )
                 }
             },
@@ -1314,7 +1317,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingStarred = false,
-                        starredError = GitHubErrorFormatter.format(error),
+                        starredError = GitHubErrorFormatter.classify(error),
                         hasMoreStarred = false,
                         isLoadingMoreStarred = false,
                         starredLoadMoreError = null,
@@ -1348,7 +1351,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingFollowers = false,
-                        followersError = GitHubErrorFormatter.format(error),
+                        followersError = GitHubErrorFormatter.classify(error),
                         hasMoreFollowers = false,
                         isLoadingMoreFollowers = false,
                     )
@@ -1381,7 +1384,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingFollowing = false,
-                        followingError = GitHubErrorFormatter.format(error),
+                        followingError = GitHubErrorFormatter.classify(error),
                         hasMoreFollowing = false,
                         isLoadingMoreFollowing = false,
                     )
@@ -1411,7 +1414,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingGists = false,
-                        gistsError = GitHubErrorFormatter.format(error),
+                        gistsError = GitHubErrorFormatter.classify(error),
                     )
                 }
             },
@@ -1446,7 +1449,7 @@ class UserProfileViewModel @Inject constructor(
                     if (it.selectedGist?.id == gistId) {
                         it.copy(
                             isLoadingGistComments = false,
-                            gistCommentsError = GitHubErrorFormatter.format(error),
+                            gistCommentsError = GitHubErrorFormatter.classify(error),
                         )
                     } else {
                         it
@@ -1480,7 +1483,7 @@ class UserProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoadingOrgMembers = false,
-                        orgMembersError = GitHubErrorFormatter.format(error),
+                        orgMembersError = GitHubErrorFormatter.classify(error),
                         hasMoreOrgMembers = false,
                         isLoadingMoreOrgMembers = false,
                     )
@@ -1515,23 +1518,18 @@ class UserProfileViewModel @Inject constructor(
                 if (error is CancellationException) throw error
                 if (!activeUsername.equals(org, ignoreCase = true)) return
                 val rawMessage = error.message.orEmpty()
-                val formatted = GitHubErrorFormatter.format(error)
-                val isScopeOrForbidden = rawMessage.contains("403", ignoreCase = true) ||
+                val classified = GitHubErrorFormatter.classify(error)
+                val isScopeOrForbidden = classified is GitHubError.Forbidden ||
+                    classified is GitHubError.SessionExpired ||
+                    classified is GitHubError.OAuthOrgRestricted ||
+                    rawMessage.contains("403", ignoreCase = true) ||
                     rawMessage.contains("401", ignoreCase = true) ||
                     rawMessage.contains("forbidden", ignoreCase = true) ||
-                    rawMessage.contains("read:org", ignoreCase = true) ||
-                    formatted.contains("403", ignoreCase = true) ||
-                    formatted.contains("forbidden", ignoreCase = true) ||
-                    formatted.contains("permission", ignoreCase = true) ||
-                    formatted.contains("access", ignoreCase = true)
+                    rawMessage.contains("read:org", ignoreCase = true)
                 _uiState.update {
                     it.copy(
                         isLoadingOrgTeams = false,
-                        orgTeamsError = if (isScopeOrForbidden) {
-                            "Teams require organization membership and the read:org OAuth scope. Sign out and sign back in to grant read:org access."
-                        } else {
-                            formatted
-                        },
+                        orgTeamsError = classified,
                         orgTeamsScopeMissing = isScopeOrForbidden,
                     )
                 }

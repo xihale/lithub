@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +106,7 @@ import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -548,7 +550,7 @@ fun DiffReviewScreen(
                                                 strokeWidth = 2.dp,
                                             )
                                             Text(
-                                                text = "Loading more files…",
+                                                text = stringResource(R.string.pr_loading_more_files),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -693,7 +695,7 @@ private fun DiffStickyHeader(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = LitHubIcons.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.pr_back_cd),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -712,7 +714,7 @@ private fun DiffStickyHeader(
                             DiffStatusBadge(status = file.status)
                         }
                         Text(
-                            text = file?.let { smartTruncatePath(it.path) } ?: "Diff Review",
+                            text = file?.let { smartTruncatePath(it.path) } ?: stringResource(R.string.pr_diff_review_title),
                             style = LitHubMonoMetaTextStyle.copy(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -743,7 +745,7 @@ private fun DiffStickyHeader(
                                 color = extended.coral,
                             )
                             Text(
-                                text = "· $viewedCount/$totalFiles viewed",
+                                text = stringResource(R.string.pr_viewed_count_progress, viewedCount, totalFiles),
                                 style = LitHubMonoMetaTextStyle.copy(fontSize = 11.5.sp).tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -765,7 +767,7 @@ private fun DiffStickyHeader(
                     IconButton(onClick = onEnterImmersive) {
                         Icon(
                             imageVector = LitHubIcons.Zen,
-                            contentDescription = "Immersive reading",
+                            contentDescription = stringResource(R.string.pr_immersive_reading_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -796,7 +798,7 @@ private fun DiffStickyHeader(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Viewed",
+                        text = stringResource(R.string.pr_viewed),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium,
                         ),
@@ -871,12 +873,12 @@ private fun DiffStickyHeader(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.AddComment,
-                                    contentDescription = "Select line range",
+                                    contentDescription = stringResource(R.string.pr_select_line_range_cd),
                                     tint = rangeContentColor,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = "Range",
+                                    text = stringResource(R.string.pr_range_label),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelectingRange) FontWeight.SemiBold else FontWeight.Normal,
                                     ),
@@ -894,12 +896,12 @@ private fun DiffStickyHeader(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
-                                    contentDescription = "Toggle line wrap",
+                                    contentDescription = stringResource(R.string.pr_toggle_line_wrap_cd),
                                     tint = wrapContentColor,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = "Wrap",
+                                    text = stringResource(R.string.pr_wrap_label),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
                                     ),
@@ -931,7 +933,7 @@ private fun DiffStickyHeader(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "Cancel",
+                        text = stringResource(R.string.pr_action_cancel),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -1315,7 +1317,7 @@ private fun DiffHunkCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Show all ${hunk.lines.size} lines",
+                    text = stringResource(R.string.pr_show_all_lines, hunk.lines.size),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1706,7 +1708,7 @@ private fun ReviewThreadCard(
                 }
                 if (thread.isOutdated) {
                     FlatStatusTag(
-                        label = "Outdated",
+                        label = stringResource(R.string.pr_badge_outdated),
                         tone = LitHubStatusTone.WARNING,
                     )
                 }
@@ -1714,7 +1716,7 @@ private fun ReviewThreadCard(
 
             if (thread.isResolved) {
                 FlatStatusTag(
-                    label = "Resolved",
+                    label = stringResource(R.string.pr_badge_resolved),
                     tone = LitHubStatusTone.OPEN,
                 )
             } else {
@@ -1749,7 +1751,7 @@ private fun ReviewThreadCard(
                 LitHubCommentTextArea(
                     value = replyDraft,
                     onValueChange = onReplyDraftChange,
-                    placeholder = "Write a reply…",
+                    placeholder = stringResource(R.string.pr_reply_placeholder),
                     minLines = 2,
                     maxLines = 5,
                     enabled = !isSubmittingReply,
@@ -1763,7 +1765,7 @@ private fun ReviewThreadCard(
                         onClick = onDismissReply,
                         enabled = !isSubmittingReply,
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.pr_action_cancel))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Button(
@@ -1785,7 +1787,7 @@ private fun ReviewThreadCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text("Reply")
+                        Text(stringResource(R.string.pr_action_reply))
                     }
                 }
             }
@@ -1810,7 +1812,7 @@ private fun ReviewThreadCard(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = "Reply",
+                    text = stringResource(R.string.pr_action_reply),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (canMutateThread && !isReplyOpen) {
                         MaterialTheme.colorScheme.onSurface
@@ -2016,7 +2018,7 @@ private fun InlineCommentComposerCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "Select range",
+                                text = stringResource(R.string.pr_select_range),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -2028,7 +2030,7 @@ private fun InlineCommentComposerCard(
             LitHubCommentTextArea(
                 value = draft,
                 onValueChange = onDraftChange,
-                placeholder = "Write an inline review comment…",
+                placeholder = stringResource(R.string.pr_inline_comment_placeholder),
                 minLines = 2,
                 maxLines = 8,
                 enabled = !isSubmitting,
@@ -2051,7 +2053,7 @@ private fun InlineCommentComposerCard(
                     onClick = onCancel,
                     enabled = !isSubmitting,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.pr_action_cancel))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Button(
@@ -2073,7 +2075,7 @@ private fun InlineCommentComposerCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("Add comment")
+                    Text(stringResource(R.string.pr_add_comment))
                 }
             }
         }
@@ -2119,7 +2121,7 @@ private fun DiffReviewFloatingDock(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Previous file",
+                            contentDescription = stringResource(R.string.pr_previous_file_cd),
                             tint = if (canGoPrev) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
@@ -2144,7 +2146,7 @@ private fun DiffReviewFloatingDock(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Files",
+                            text = stringResource(R.string.pr_files_label),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -2157,7 +2159,7 @@ private fun DiffReviewFloatingDock(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowForward,
-                            contentDescription = "Next file",
+                            contentDescription = stringResource(R.string.pr_next_file_cd),
                             tint = if (canGoNext) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
@@ -2185,7 +2187,7 @@ private fun DiffReviewFloatingDock(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = "Review",
+                        text = stringResource(R.string.pr_review_label),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -2270,7 +2272,7 @@ private fun FileTreeBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Changed files",
+                    text = stringResource(R.string.pr_changed_files_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -2343,7 +2345,7 @@ private fun FileTreeBottomSheet(
                                 } else {
                                     LitHubIcons.RadioButtonUnchecked
                                 },
-                                contentDescription = if (file.isViewed) "Viewed" else "Not viewed",
+                                contentDescription = stringResource(if (file.isViewed) R.string.pr_viewed else R.string.pr_not_viewed),
                                 tint = if (file.isViewed) {
                                     extended.emerald
                                 } else {
@@ -2406,7 +2408,7 @@ private fun FileTreeBottomSheet(
                                     strokeWidth = 2.dp,
                                 )
                                 Text(
-                                    text = "Loading more files…",
+                                    text = stringResource(R.string.pr_loading_more_files),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -2465,12 +2467,12 @@ private fun SubmitReviewBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Submit review",
+                    text = stringResource(R.string.pr_submit_review_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "$viewedCount/$totalFiles viewed",
+                    text = stringResource(R.string.pr_viewed_summary, viewedCount, totalFiles),
                     style = LitHubMetaTextStyle.tabularNumbers(),
                     color = extended.textTertiary,
                 )
@@ -2487,7 +2489,7 @@ private fun SubmitReviewBottomSheet(
             ) {
                 if (summaryDraft.isEmpty()) {
                     Text(
-                        text = "Write a summary comment for the author…",
+                        text = stringResource(R.string.pr_review_summary_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
                         color = extended.textTertiary,
                     )
@@ -2593,7 +2595,7 @@ private fun SubmitReviewBottomSheet(
             ) {
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Cancel",
+                        text = stringResource(R.string.pr_action_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

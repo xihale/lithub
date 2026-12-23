@@ -1,5 +1,12 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.designsystem.component.toLocalizedErrorMessage
+
+import com.lithub.android.core.designsystem.component.asString
+
+import androidx.compose.ui.res.stringResource
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -531,8 +538,8 @@ fun RepoOverviewScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         LitHubErrorState(
-                            title = "Repository unavailable",
-                            message = uiState.errorMessage ?: "Could not load $owner/$name.",
+                            title = stringResource(R.string.repo_unavailable_title),
+                            error = uiState.errorMessage ?: GitHubError.Unknown,
                             onRetry = viewModel::refresh,
                         )
                     }
@@ -583,7 +590,7 @@ fun RepoOverviewScreen(
                                         result.onFailure { error ->
                                             coroutineScope.launch {
                                                 snackbarHostState.showSnackbar(
-                                                    GitHubErrorFormatter.format(error),
+                                                    error.toLocalizedErrorMessage(context),
                                                 )
                                             }
                                         }
@@ -653,12 +660,12 @@ fun RepoOverviewScreen(
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = repo.readmeError.orEmpty(),
+                                        text = repo.readmeError?.asString().orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     TextButton(onClick = viewModel::refresh) {
-                                        Text("Retry")
+                                        Text(stringResource(R.string.repo_action_retry))
                                     }
                                 }
                             }
@@ -812,7 +819,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess { number ->
                                                     snackbarHostState.showSnackbar("Created issue #$number")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -865,7 +872,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess { createdPr ->
                                                     snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -963,7 +970,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess {
                                                     snackbarHostState.showSnackbar("Cancelled workflow run")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -974,7 +981,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess {
                                                     snackbarHostState.showSnackbar("Re-run requested")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -985,7 +992,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess {
                                                     snackbarHostState.showSnackbar("Re-running failed jobs")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -999,7 +1006,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess {
                                                     snackbarHostState.showSnackbar("Dispatched workflow on $ref")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -1033,7 +1040,7 @@ fun RepoOverviewScreen(
                                                         DownloadConflictStrategy.ASK,
                                                     )
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -1099,7 +1106,7 @@ fun RepoOverviewScreen(
                                                 onGenerated(notes)
                                             }.onFailure { error ->
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -1111,7 +1118,7 @@ fun RepoOverviewScreen(
                                                     result.onSuccess { created ->
                                                         snackbarHostState.showSnackbar("Published release ${created.tagName}")
                                                     }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                     }
                                                 }
                                             }
@@ -1121,7 +1128,7 @@ fun RepoOverviewScreen(
                                                     result.onSuccess { updated ->
                                                         snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
                                                     }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                     }
                                                 }
                                             }
@@ -1133,7 +1140,7 @@ fun RepoOverviewScreen(
                                                 result.onSuccess {
                                                     snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
                                                 }.onFailure { error ->
-                                                    snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                                 }
                                             }
                                         }
@@ -1257,7 +1264,7 @@ fun RepoOverviewScreen(
                             result.onSuccess {
                                 snackbarHostState.showSnackbar("Deleted star list")
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1273,7 +1280,7 @@ fun RepoOverviewScreen(
                                 }
                                 snackbarHostState.showSnackbar(msg)
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1284,7 +1291,7 @@ fun RepoOverviewScreen(
                             result.onSuccess {
                                 snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1315,7 +1322,7 @@ fun RepoOverviewScreen(
                                 }
                             }.onFailure { error ->
                                 snackbarHostState.showSnackbar(
-                                    GitHubErrorFormatter.format(error),
+                                    error.toLocalizedErrorMessage(context),
                                 )
                             }
                         }
@@ -1340,7 +1347,7 @@ fun RepoOverviewScreen(
                                 }
                                 snackbarHostState.showSnackbar(message)
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1368,7 +1375,7 @@ fun RepoOverviewScreen(
                             result.onSuccess {
                                 snackbarHostState.showSnackbar("Created branch $newBranchName")
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1379,7 +1386,7 @@ fun RepoOverviewScreen(
                             result.onSuccess {
                                 snackbarHostState.showSnackbar("Deleted branch $branchName")
                             }.onFailure { error ->
-                                snackbarHostState.showSnackbar(GitHubErrorFormatter.format(error))
+                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                             }
                         }
                     }
@@ -1457,7 +1464,7 @@ fun RepoOverviewScreen(
                 dismissButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { pendingDownloadConflict = null }) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.repo_action_cancel))
                         }
                         if (conflict.hashVerifiedMatch) {
                             TextButton(

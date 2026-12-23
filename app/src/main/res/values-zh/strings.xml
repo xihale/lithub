@@ -148,4 +148,212 @@
     <string name="settings_widgets_section_all">全部微件</string>
     <string name="settings_widgets_size_4x2">4×2</string>
     <string name="settings_widgets_size_2x2">2×2</string>
+
+    <!-- Top-Level Navigation -->
+    <string name="nav_today">今日</string>
+    <string name="nav_inbox">收件箱</string>
+    <string name="nav_explore">探索</string>
+    <string name="nav_profile">我的</string>
+    <string name="common_back">返回</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_on">开启</string>
+    <string name="common_off">关闭</string>
+
+    <!-- Settings Hub & Categories -->
+    <string name="settings_title">设置</string>
+    <string name="settings_account_fallback">账号</string>
+    <string name="settings_account_github_fallback">GitHub 账号</string>
+    <string name="settings_switch_account_cd">切换账号</string>
+
+    <string name="settings_group_core">核心与个性化</string>
+    <string name="settings_group_connectivity">连接与安全</string>
+    <string name="settings_group_maintenance">维护与信息</string>
+
+    <string name="settings_cat_zen_title">专注模式</string>
+    <string name="settings_cat_zen_desc">降噪免打扰、极简界面、沉浸阅读与专注筛选</string>
+    <string name="settings_cat_appearance_title">外观与显示</string>
+    <string name="settings_cat_appearance_desc">主题、纯黑 OLED、动态取色、语言、动效与触感反馈</string>
+    <string name="settings_cat_widgets_desc">实时预览、刷新并将 LitHub 小组件添加到主屏幕</string>
+    <string name="settings_cat_reading_title">阅读与 Markdown</string>
+    <string name="settings_cat_reading_desc">SVG 深色适配、代码主题、字号、自动换行与外链打开方式</string>
+    <string name="settings_cat_accounts_title">账号与快捷回复</string>
+    <string name="settings_cat_accounts_desc">已登录的 GitHub 账号、本地快捷回复与退出登录</string>
+    <string name="settings_cat_network_title">网络与端点</string>
+    <string name="settings_cat_network_desc">GitHub 主机、DNS over HTTPS (DoH) 与 SNI 优化</string>
+    <string name="settings_cat_sync_title">同步与离线</string>
+    <string name="settings_cat_sync_desc">后台刷新计划、手动同步与待处理离线队列</string>
+    <string name="settings_cat_privacy_title">隐私与安全</string>
+    <string name="settings_cat_privacy_desc">生物识别应用锁、锁定超时与防截屏保护</string>
+    <string name="settings_cat_storage_title">存储与缓存</string>
+    <string name="settings_cat_storage_desc">磁盘与内存缓存明细及本地数据清理</string>
+    <string name="settings_cat_about_title">关于与诊断</string>
+    <string name="settings_cat_about_desc">应用版本、运行环境与 GitHub 仓库</string>
+
+    <!-- Settings Summaries & Options -->
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_contrast_standard">标准</string>
+    <string name="settings_contrast_medium">中等</string>
+    <string name="settings_contrast_high">高对比度</string>
+    <string name="settings_svg_auto">自动</string>
+    <string name="settings_svg_auto_recommended">自动（推荐）</string>
+    <string name="settings_svg_smart_invert">智能反色</string>
+
+    <string name="settings_zen_summary_all">已开启 · 全部 4 项专注特性</string>
+    <string name="settings_zen_summary_none">已开启 · 未启用任何专注特性</string>
+    <string name="settings_zen_summary_count">已开启 · %1$d / 4 项专注特性</string>
+    <string name="settings_summary_pure_black">纯黑模式</string>
+    <string name="settings_summary_dynamic_color">动态取色</string>
+    <string name="settings_summary_status_bar_hidden">隐藏状态栏</string>
+    <string name="settings_summary_wrap_on">自动换行</string>
+    <string name="settings_summary_sync_every">每 %1$s</string>
+    <string name="settings_summary_background_off">后台同步已关闭</string>
+    <string name="settings_summary_pending_count">%1$d 项待处理</string>
+    <string name="settings_summary_doh_on">DoH 已开启</string>
+    <string name="settings_summary_doh_off">DoH 已关闭</string>
+    <string name="settings_summary_sni_on">SNI 已开启</string>
+    <string name="settings_summary_sni_off">SNI 已关闭</string>
+    <string name="settings_summary_biometric_on">生物识别（%1$s）</string>
+    <string name="settings_summary_biometric_off">生物识别已关闭</string>
+    <string name="settings_summary_privacy_screen_on">防截屏已开启</string>
+    <string name="settings_summary_cached_repos">%1$d 个仓库</string>
+    <string name="settings_summary_in_memory">内存 %1$d 项</string>
+    <string name="settings_summary_accounts_count">%1$d 个账号</string>
+    <string name="settings_summary_saved_replies_one">1 条快捷回复</string>
+    <string name="settings_summary_saved_replies_other">%1$d 条快捷回复</string>
+    <string name="settings_summary_accounts_fallback">管理账号与快捷回复</string>
+
+    <!-- Settings Detail Sections -->
+    <string name="settings_section_overview">概览</string>
+    <string name="settings_zen_toggle_desc">安静、低干扰的工作区，自动隐藏系统状态栏（下拉可查看）并减少视觉干扰</string>
+    <string name="settings_section_focus_pillars">专注特性</string>
+    <string name="settings_zen_hide_social_title">隐藏社交指标</string>
+    <string name="settings_zen_hide_social_desc">隐藏 Star、Fork、Watcher 和粉丝数；将未读数字角标替换为安静的圆点</string>
+    <string name="settings_zen_minimalist_title">极简界面</string>
+    <string name="settings_zen_minimalist_desc">下滑时自动隐藏顶部栏、精简卡片元信息并柔化标签色彩</string>
+    <string name="settings_zen_immersive_title">沉浸阅读</string>
+    <string name="settings_zen_immersive_desc">阅读代码、Diff、Issue 和 PR 时折叠顶部与底部栏，轻点即可呼出</string>
+    <string name="settings_zen_focus_title">专注筛选</string>
+    <string name="settings_zen_focus_desc">优先展示分配给你、请求你评审和提及你的内容，折叠低优先级更新</string>
+    <string name="settings_section_presets">预设</string>
+
+    <string name="settings_section_theme_display">主题与显示</string>
+    <string name="settings_pure_black_title">纯黑模式 (AMOLED)</string>
+    <string name="settings_dynamic_color_title">动态取色</string>
+    <string name="settings_dynamic_color_desc">使用 Material You 匹配系统壁纸色板</string>
+    <string name="settings_hide_status_bar_title">隐藏状态栏</string>
+    <string name="settings_hide_status_bar_desc">使用包括屏幕挖孔区域在内的全屏空间</string>
+    <string name="settings_section_language_navigation">语言与导航</string>
+    <string name="settings_app_language_label">应用语言</string>
+    <string name="settings_default_start_tab_label">默认启动页</string>
+    <string name="settings_section_contrast_interaction">对比度与交互</string>
+    <string name="settings_haptic_feedback_title">触感反馈</string>
+    <string name="settings_haptic_feedback_desc">在开关、标签页与操作时提供细腻的振动确认</string>
+    <string name="settings_reduced_motion_title">减弱动态效果</string>
+    <string name="settings_reduced_motion_desc">减少应用内的过渡与弹性动画</string>
+
+    <string name="settings_section_svg_adaptation">SVG 深色模式适配</string>
+    <string name="settings_svg_auto_desc">为深色模式智能改写亮色 README 图表与深色描边，同时保留彩色徽章</string>
+    <string name="settings_svg_smart_invert_desc">对复杂的纯亮色 SVG 应用保留色相的亮度反转</string>
+    <string name="settings_svg_off_desc">按原始样式直接渲染所有 README 和 Markdown 中的 SVG</string>
+    <string name="settings_section_code_syntax">代码与语法高亮</string>
+    <string name="settings_code_word_wrap_title">代码默认自动换行</string>
+    <string name="settings_code_word_wrap_desc">在代码查看器与 Diff 中默认折行显示超长代码</string>
+    <string name="settings_section_external_links">外部链接</string>
+    <string name="settings_custom_tabs_title">在 Custom Tabs 中打开链接</string>
+    <string name="settings_custom_tabs_desc">在应用内浏览器标签页中打开网页链接，无需离开 LitHub</string>
+
+    <string name="settings_section_background_sync">后台同步</string>
+    <string name="settings_background_sync_title">后台同步</string>
+    <string name="settings_background_sync_desc">在后台定期刷新通知、PR 和主屏幕小组件</string>
+    <string name="settings_sync_interval_title">同步间隔</string>
+    <string name="settings_section_manual_sync">手动同步与离线队列</string>
+    <string name="settings_syncing">正在同步…</string>
+    <string name="settings_sync_now">立即同步</string>
+    <string name="settings_replay_pending">重放待处理操作</string>
+
+    <string name="settings_section_node_updates">节点更新</string>
+    <string name="settings_optimizing_nodes">正在优选节点…</string>
+    <string name="settings_reresolve_optimize">重新解析并优选</string>
+    <string name="settings_dns_only_title">仅 DNS 模式</string>
+    <string name="settings_dns_only_desc">跳过测速，直接通过加密 DNS 解析所有域名</string>
+    <string name="settings_auto_refresh_nodes_title">自动刷新节点</string>
+    <string name="settings_auto_refresh_nodes_desc">在后台定期重新解析并探测优选 IP</string>
+    <string name="settings_refresh_interval_title">刷新间隔</string>
+    <string name="settings_section_network_accel">网络加速</string>
+    <string name="settings_doh_title">DNS over HTTPS (DoH)</string>
+    <string name="settings_doh_desc">通过阿里 DNS 与 DNSPod DoH 解析 GitHub 域名以规避 DNS 超时</string>
+    <string name="settings_sni_title">SNI 优化</string>
+    <string name="settings_sni_desc">对 GitHub 与 Fastly 域名省略 TLS SNI，同时保留严格的证书校验</string>
+    <string name="settings_section_active_endpoint">当前 GitHub 端点</string>
+    <string name="settings_github_host_title">GitHub 主机</string>
+    <string name="settings_github_host_desc">通过账号切换器切换企业版端点</string>
+    <string name="settings_api_endpoint_title">API 端点</string>
+
+    <string name="settings_section_app_lock">应用锁</string>
+    <string name="settings_biometric_lock_title">生物识别应用锁</string>
+    <string name="settings_biometric_lock_desc">离开应用后需要指纹、面容或设备 PIN 验证</string>
+    <string name="settings_lock_timeout_title">锁定超时</string>
+    <string name="settings_section_screen_protection">屏幕保护</string>
+    <string name="settings_privacy_screen_title">隐私屏幕</string>
+    <string name="settings_privacy_screen_desc">在最近任务中隐藏应用内容并阻止截屏 (FLAG_SECURE)</string>
+
+    <string name="settings_section_cache_breakdown">缓存明细</string>
+    <string name="settings_total_disk_cache">总磁盘缓存</string>
+    <string name="settings_image_cache">图片缓存</string>
+    <string name="settings_http_cache">HTTP 缓存</string>
+    <string name="settings_in_memory_entries">内存缓存条目</string>
+    <string name="settings_in_memory_subtitle">%1$d 个缓存仓库 · %2$d 个缓存 PR</string>
+    <string name="settings_section_maintenance">维护</string>
+    <string name="settings_clear_cache_dialog_title">清除本地缓存？</string>
+    <string name="settings_clear_cache_title">清除本地缓存</string>
+    <string name="settings_clear_cache_desc">释放磁盘空间，不会退出登录</string>
+    <string name="settings_refresh_storage_title">刷新存储统计</string>
+    <string name="settings_refresh_storage_desc">重新计算当前磁盘和内存占用</string>
+
+    <string name="settings_section_github_accounts">GitHub 账号</string>
+    <string name="settings_switch_or_add_account">切换或添加账号</string>
+    <string name="settings_section_saved_replies">快捷回复</string>
+    <string name="settings_local_saved_replies">本地快捷回复</string>
+    <string name="settings_section_session">会话</string>
+    <string name="settings_sign_out">退出登录</string>
+    <string name="settings_sign_out_of">退出 @%1$s</string>
+
+    <string name="settings_section_application">应用信息</string>
+    <string name="settings_version">版本</string>
+    <string name="settings_build_type">构建类型</string>
+    <string name="settings_android_runtime">Android 运行时</string>
+    <string name="settings_active_endpoint">当前端点</string>
+    <string name="settings_section_links">链接</string>
+
+    <!-- Profile & Account Switcher -->
+    <string name="profile_share_cd">分享个人主页</string>
+    <string name="accounts_title">账号</string>
+    <string name="accounts_signed_in_one">已登录 1 个账号</string>
+    <string name="accounts_signed_in_other">已登录 %1$d 个账号</string>
+    <string name="accounts_active_suffix">@%1$s · 当前使用</string>
+    <string name="accounts_active_cd">当前账号</string>
+    <string name="accounts_remove_cd">移除 @%1$s</string>
+    <string name="accounts_add_github">添加 GitHub 账号</string>
+
+    <!-- Sign In -->
+    <string name="signin_add_account">添加账号</string>
+    <string name="signin_tagline">安静简洁的 GitHub 客户端</string>
+    <string name="signin_no_browser">未找到可用的浏览器</string>
+    <string name="signin_connecting">正在连接…</string>
+    <string name="signin_signing_in">正在登录…</string>
+    <string name="signin_session_expired">会话已过期</string>
+    <string name="signin_needed">需要登录</string>
+
+    <!-- App Lock -->
+    <string name="applock_title">LitHub 已锁定</string>
+    <string name="applock_subtitle">请验证身份以继续</string>
+    <string name="applock_unlock">解锁</string>
+    <string name="applock_prompt_title">解锁 LitHub</string>
+    <string name="applock_prompt_subtitle">验证身份以访问你的 GitHub 工作区</string>
+    <string name="applock_error_canceled">验证已取消，点击“解锁”重试。</string>
+    <string name="applock_error_failed">验证失败，点击“解锁”重试。</string>
+    <string name="applock_error_not_recognized">未能识别，请重试。</string>
 </resources>

@@ -26,9 +26,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.R
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -68,12 +70,16 @@ fun AccountSwitcherSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Accounts",
+                    text = stringResource(R.string.accounts_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = if (accounts.size == 1) "1 signed in" else "${accounts.size} signed in",
+                    text = if (accounts.size == 1) {
+                        stringResource(R.string.accounts_signed_in_one)
+                    } else {
+                        stringResource(R.string.accounts_signed_in_other, accounts.size)
+                    },
                     style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
                 )
@@ -145,7 +151,11 @@ fun AccountSwitcherSheet(
                             }
                         }
                         Text(
-                            text = if (isActive) "@${account.login} · Active" else "@${account.login}",
+                            text = if (isActive) {
+                                stringResource(R.string.accounts_active_suffix, account.login)
+                            } else {
+                                "@${account.login}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isActive) MaterialTheme.colorScheme.primary else extended.textTertiary,
                             maxLines = 1,
@@ -155,7 +165,7 @@ fun AccountSwitcherSheet(
                     if (isActive) {
                         Icon(
                             imageVector = LitHubIcons.Check,
-                            contentDescription = "Active account",
+                            contentDescription = stringResource(R.string.accounts_active_cd),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(horizontal = 6.dp)
@@ -172,7 +182,7 @@ fun AccountSwitcherSheet(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Logout,
-                            contentDescription = "Remove @${account.login}",
+                            contentDescription = stringResource(R.string.accounts_remove_cd, account.login),
                             tint = extended.textTertiary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -203,7 +213,7 @@ fun AccountSwitcherSheet(
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Text(
-                    text = "Add GitHub account",
+                    text = stringResource(R.string.accounts_add_github),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,

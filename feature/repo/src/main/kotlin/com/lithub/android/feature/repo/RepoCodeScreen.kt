@@ -1,5 +1,10 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.resolve
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -179,8 +184,8 @@ internal fun CodeBrowserScreen(
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(powerState.actionMessage) {
-        val message = powerState.actionMessage ?: return@LaunchedEffect
+    LaunchedEffect(powerState.actionMessage, powerState.actionError) {
+        val message = powerState.actionMessage ?: powerState.actionError?.resolve(context) ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         powerViewModel.consumeActionMessage()
     }
@@ -211,7 +216,7 @@ internal fun CodeBrowserScreen(
                     IconButton(onClick = onNavigateUp) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.repo_back_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -491,7 +496,7 @@ internal fun CodeBrowserScreen(
                             .padding(16.dp),
                     ) {
                         LitHubErrorState(
-                            message = browserState.errorMessage,
+                            error = browserState.errorMessage,
                             onRetry = onRetry,
                         )
                     }
@@ -1158,7 +1163,7 @@ private fun CodeFinderSheet(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1307,7 +1312,7 @@ private fun CodeFinderSheet(
                             .fillMaxWidth()
                             .padding(16.dp),
                     ) {
-                        LitHubErrorState(message = state.treeError, onRetry = onRetryTree)
+                        LitHubErrorState(error = state.treeError, onRetry = onRetryTree)
                     }
                     filteredPaths.isEmpty() -> Box(
                         modifier = Modifier
@@ -1392,7 +1397,7 @@ private fun CodeFinderSheet(
                             .fillMaxWidth()
                             .padding(16.dp),
                     ) {
-                        LitHubErrorState(message = state.codeSearchError, onRetry = onSubmitCodeSearch)
+                        LitHubErrorState(error = state.codeSearchError, onRetry = onSubmitCodeSearch)
                     }
                     !state.hasSearchedCode -> Box(
                         modifier = Modifier
@@ -1541,7 +1546,7 @@ private fun FileCommitHistorySheet(
                             IconButton(onClick = onDismiss) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = "Back",
+                                    contentDescription = stringResource(R.string.repo_back_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -1582,7 +1587,7 @@ private fun FileCommitHistorySheet(
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
-                    LitHubErrorState(message = state.fileHistoryError, onRetry = onRetry)
+                    LitHubErrorState(error = state.fileHistoryError, onRetry = onRetry)
                 }
                 state.fileHistoryCommits.isEmpty() -> Box(
                     modifier = Modifier

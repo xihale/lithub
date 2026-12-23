@@ -284,7 +284,7 @@ class DefaultAuthRepository private constructor(
             } else {
                 sessionMutex.withLock {
                     if (cachedUser == null && _authState.value !is AuthState.SignedOut) {
-                        _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+                        _authState.value = AuthState.Error(GitHubErrorFormatter.classify(error))
                     }
                 }
             }
@@ -473,7 +473,7 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Device code request failed")
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+            _authState.value = AuthState.Error(GitHubErrorFormatter.classify(error))
             return
         }
 
@@ -643,7 +643,7 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "PKCE token exchange failed")
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+            _authState.value = AuthState.Error(GitHubErrorFormatter.classify(error))
             return
         }
 
@@ -746,7 +746,7 @@ class DefaultAuthRepository private constructor(
                 _authState.value = if (previousState is AuthState.SignedIn) {
                     previousState
                 } else {
-                    AuthState.Error(GitHubErrorFormatter.format(error))
+                    AuthState.Error(GitHubErrorFormatter.classify(error))
                 }
             }
         }
@@ -867,7 +867,7 @@ class DefaultAuthRepository private constructor(
                 _authState.value = if (previousState is AuthState.SignedIn) {
                     previousState
                 } else {
-                    AuthState.Error(GitHubErrorFormatter.format(error))
+                    AuthState.Error(GitHubErrorFormatter.classify(error))
                 }
             }
         }

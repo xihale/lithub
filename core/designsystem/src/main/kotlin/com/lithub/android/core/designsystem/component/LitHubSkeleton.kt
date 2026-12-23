@@ -42,11 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
+import com.lithub.android.core.model.GitHubError
 
 private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
 
@@ -565,13 +568,34 @@ fun LitHubEmptyState(
 }
 
 /**
+ * Flat, editorial error state sitting directly on the canvas with optional retry action,
+ * accepting a typed [GitHubError] resolved dynamically for the active locale.
+ */
+@Composable
+fun LitHubErrorState(
+    error: GitHubError,
+    title: String = stringResource(R.string.designsystem_error_title),
+    retryLabel: String = stringResource(R.string.designsystem_error_retry),
+    onRetry: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    LitHubErrorState(
+        message = error.asString(),
+        title = title,
+        retryLabel = retryLabel,
+        onRetry = onRetry,
+        modifier = modifier,
+    )
+}
+
+/**
  * Flat, editorial error state sitting directly on the canvas with optional retry action.
  */
 @Composable
 fun LitHubErrorState(
     message: String,
-    title: String = "Something went wrong",
-    retryLabel: String = "Try again",
+    title: String = stringResource(R.string.designsystem_error_title),
+    retryLabel: String = stringResource(R.string.designsystem_error_retry),
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {

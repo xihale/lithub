@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -194,12 +195,15 @@ private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState
     synchronized(markdownAstCacheLock) { markdownAstStateCache[content] = state }
 }
 
-enum class GitHubAlertType(val label: String) {
-    NOTE("Note"),
-    TIP("Tip"),
-    IMPORTANT("Important"),
-    WARNING("Warning"),
-    CAUTION("Caution"),
+enum class GitHubAlertType(
+    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    NOTE("Note", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_note),
+    TIP("Tip", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_tip),
+    IMPORTANT("Important", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_important),
+    WARNING("Warning", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_warning),
+    CAUTION("Caution", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_caution),
 }
 
 @Immutable
@@ -842,14 +846,15 @@ private fun MarkdownAlertCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val alertLabel = stringResource(section.type.labelRes)
             Icon(
                 imageVector = icon,
-                contentDescription = section.type.label,
+                contentDescription = alertLabel,
                 tint = accentColor,
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = section.type.label,
+                text = alertLabel,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
@@ -1538,15 +1543,16 @@ private fun LitHubMarkdownCodeBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val copiedText = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copied)
             Icon(
                 imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                contentDescription = if (copied) "Copied" else "Copy code",
+                contentDescription = if (copied) copiedText else stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code),
                 modifier = Modifier.size(16.dp),
                 tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (copied) {
                 Text(
-                    text = "Copied",
+                    text = copiedText,
                     style = LitHubMonoMetaTextStyle,
                     color = extended.emerald,
                     maxLines = 1,
@@ -1638,7 +1644,11 @@ private fun LitHubMarkdownCodeBlock(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (showAllLines) "Show less" else "Show all $totalLineCount lines",
+                    text = if (showAllLines) {
+                        stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_less)
+                    } else {
+                        stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_lines, totalLineCount)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -2232,7 +2242,7 @@ private fun LitHubMarkdownTable(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Show all ${table.rows.size} rows",
+                        text = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_rows, table.rows.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,

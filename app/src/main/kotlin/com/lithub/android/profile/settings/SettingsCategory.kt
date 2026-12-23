@@ -1,5 +1,7 @@
 package com.lithub.android.profile.settings
 
+import androidx.annotation.StringRes
+import com.lithub.android.R
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.ThemeMode
@@ -141,46 +143,68 @@ fun magneticDetentPosition(
 enum class SettingsCategory(
     val title: String,
     val description: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
 ) {
     ZEN(
         title = "Zen Mode",
         description = "Calm anti-noise, minimalist UI, immersive reading & focus filtering",
+        titleRes = R.string.settings_cat_zen_title,
+        descriptionRes = R.string.settings_cat_zen_desc,
     ),
     APPEARANCE(
         title = "Appearance & Display",
         description = "Theme, Pure Black OLED, Dynamic Color, language, motion & haptics",
+        titleRes = R.string.settings_cat_appearance_title,
+        descriptionRes = R.string.settings_cat_appearance_desc,
     ),
     WIDGETS(
         title = "Home Screen Widgets",
         description = "Live-preview, refresh & add LitHub widgets to your home screen",
+        titleRes = R.string.settings_widgets_title,
+        descriptionRes = R.string.settings_cat_widgets_desc,
     ),
     READING(
         title = "Reading & Markdown",
         description = "SVG dark mode, code theme, font size, word wrap & link handling",
+        titleRes = R.string.settings_cat_reading_title,
+        descriptionRes = R.string.settings_cat_reading_desc,
     ),
     ACCOUNTS(
         title = "Accounts & Saved Replies",
         description = "Signed-in GitHub accounts, local saved replies & sign out",
+        titleRes = R.string.settings_cat_accounts_title,
+        descriptionRes = R.string.settings_cat_accounts_desc,
     ),
     NETWORK(
         title = "Network & Endpoints",
         description = "GitHub host, DNS over HTTPS (DoH) & SNI optimization",
+        titleRes = R.string.settings_cat_network_title,
+        descriptionRes = R.string.settings_cat_network_desc,
     ),
     SYNC(
         title = "Sync & Offline",
         description = "Background refresh schedule, manual sync & pending offline queue",
+        titleRes = R.string.settings_cat_sync_title,
+        descriptionRes = R.string.settings_cat_sync_desc,
     ),
     PRIVACY(
         title = "Privacy & Security",
         description = "Biometric app lock, lock timeout & screenshot protection",
+        titleRes = R.string.settings_cat_privacy_title,
+        descriptionRes = R.string.settings_cat_privacy_desc,
     ),
     STORAGE(
         title = "Storage & Cache",
         description = "Disk & memory cache breakdown and local data cleanup",
+        titleRes = R.string.settings_cat_storage_title,
+        descriptionRes = R.string.settings_cat_storage_desc,
     ),
     ABOUT(
         title = "About & Diagnostics",
         description = "App version, runtime environment & GitHub repository",
+        titleRes = R.string.settings_cat_about_title,
+        descriptionRes = R.string.settings_cat_about_desc,
     ),
 }
 
@@ -189,10 +213,12 @@ enum class SettingsCategory(
  */
 enum class SettingsGroup(
     val title: String,
+    @StringRes val titleRes: Int,
     val categories: List<SettingsCategory>,
 ) {
     CORE(
         title = "Core & Personalization",
+        titleRes = R.string.settings_group_core,
         categories = listOf(
             SettingsCategory.ZEN,
             SettingsCategory.APPEARANCE,
@@ -203,6 +229,7 @@ enum class SettingsGroup(
     ),
     CONNECTIVITY(
         title = "Connectivity & Security",
+        titleRes = R.string.settings_group_connectivity,
         categories = listOf(
             SettingsCategory.NETWORK,
             SettingsCategory.SYNC,
@@ -211,6 +238,7 @@ enum class SettingsGroup(
     ),
     MAINTENANCE(
         title = "Maintenance & Info",
+        titleRes = R.string.settings_group_maintenance,
         categories = listOf(
             SettingsCategory.STORAGE,
             SettingsCategory.ABOUT,

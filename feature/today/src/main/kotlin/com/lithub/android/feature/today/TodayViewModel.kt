@@ -10,6 +10,7 @@ import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.FollowingFeedProcessor
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.PrState
@@ -107,14 +108,15 @@ data class TodayUiState(
     val trackedWatchedRepos: ImmutableList<String> = persistentListOf(),
     val maintainedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isLoadingMaintainedRepos: Boolean = false,
-    val maintainedReposErrorMessage: String? = null,
+    val maintainedReposError: GitHubError? = null,
     val isLoadingTracked: Boolean = false,
     val isRefreshingTracked: Boolean = false,
-    val trackedErrorMessage: String? = null,
+    val trackedError: GitHubError? = null,
     val quickFeedbackMessage: String? = null,
+    val quickFeedbackError: GitHubError? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
 ) {
     val openPrCount: Int get() = activePullRequests.size
 }
@@ -150,8 +152,8 @@ data class FollowingFeedState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val errorMessage: String? = null,
-    val loadMoreError: String? = null,
+    val error: GitHubError? = null,
+    val loadMoreError: GitHubError? = null,
 )
 
 private const val TRACKED_ITEMS_PER_PAGE = 15
@@ -175,10 +177,10 @@ private data class TrackedLocalState(
     val items: List<TrackedItemSummary>? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
     val maintainedRepos: List<RepoSummary> = emptyList(),
     val isLoadingMaintainedRepos: Boolean = false,
-    val maintainedReposErrorMessage: String? = null,
+    val maintainedReposError: GitHubError? = null,
 )
 
 internal enum class TrackedCacheAction {
@@ -235,9 +237,10 @@ private data class TodayFeedLocalState(
     val showAllPrs: Boolean = false,
     val followingEvents: List<GitHubEventItem> = emptyList(),
     val quickFeedbackMessage: String? = null,
+    val quickFeedbackError: GitHubError? = null,
     val hasResolvedInitialFollowing: Boolean = false,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val error: GitHubError? = null,
 )
 
 @HiltViewModel
@@ -348,7 +351,7 @@ class TodayViewModel @Inject constructor(
             trackedItems.isNotEmpty()
         val isLoading = !hasAnyContent &&
             (local.isRefreshing || !local.hasResolvedInitialFollowing) &&
-            local.errorMessage == null
+            local.error == null
         TodayUiState(
             activePullRequests = openPrs.toImmutableList(),
             visiblePullRequests = visiblePrs.toImmutableList(),
@@ -367,14 +370,15 @@ class TodayViewModel @Inject constructor(
             trackedWatchedRepos = trackedWatchedRepos.toImmutableList(),
             maintainedRepos = trackedLocal.maintainedRepos.toImmutableList(),
             isLoadingMaintainedRepos = trackedLocal.isLoadingMaintainedRepos,
-            maintainedReposErrorMessage = trackedLocal.maintainedReposErrorMessage,
+            maintainedReposError = trackedLocal.maintainedReposError,
             isLoadingTracked = trackedLocal.isLoading,
             isRefreshingTracked = trackedLocal.isRefreshing,
-            trackedErrorMessage = trackedLocal.errorMessage,
+            trackedError = trackedLocal.error,
             quickFeedbackMessage = local.quickFeedbackMessage,
+            quickFeedbackError = local.quickFeedbackError,
             isLoading = isLoading,
             isRefreshing = local.isRefreshing,
-            errorMessage = local.errorMessage,
+            error = local.error,
         )
     }
         .distinctUntilChanged()
@@ -470,7 +474,7 @@ class TodayViewModel @Inject constructor(
                     items = transition.items,
                     isLoading = transition.isLoading,
                     isRefreshing = transition.isRefreshing,
-                    errorMessage = null,
+                    error = null,
                 )
             }
             if (!transition.shouldFetch) return@launch
@@ -492,7 +496,7 @@ class TodayViewModel @Inject constructor(
                             items = items,
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = null,
+                            error = null,
                         )
                     }
                 }
@@ -503,7 +507,7 @@ class TodayViewModel @Inject constructor(
                         current.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            error = GitHubErrorFormatter.classify(error),
                         )
                     }
                 }
@@ -551,7 +555,7 @@ class TodayViewModel @Inject constructor(
             trackedLocalState.update {
                 it.copy(
                     isLoadingMaintainedRepos = true,
-                    maintainedReposErrorMessage = null,
+                    maintainedReposError = null,
                 )
             }
         }
@@ -563,7 +567,7 @@ class TodayViewModel @Inject constructor(
                         it.copy(
                             maintainedRepos = repos,
                             isLoadingMaintainedRepos = false,
-                            maintainedReposErrorMessage = null,
+                            maintainedReposError = null,
                         )
                     }
                 }
@@ -572,7 +576,7 @@ class TodayViewModel @Inject constructor(
                     trackedLocalState.update {
                         it.copy(
                             isLoadingMaintainedRepos = false,
-                            maintainedReposErrorMessage = GitHubErrorFormatter.format(error),
+                            maintainedReposError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 }
@@ -690,7 +694,7 @@ class TodayViewModel @Inject constructor(
     fun refresh() {
         if (feedLocalState.value.isRefreshing) return
         viewModelScope.launch {
-            feedLocalState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            feedLocalState.update { it.copy(isRefreshing = true, error = null) }
             val refreshResult = repository.refreshAll(force = true)
             loadTrackedItems(
                 filter = currentTrackedFilter,
@@ -709,18 +713,18 @@ class TodayViewModel @Inject constructor(
                         it.copy(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
-                            errorMessage = null,
+                            error = null,
                         )
                     }
                 }
                 .onFailure { error ->
-                    val message = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update {
                         it.copy(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
-                            errorMessage = message,
-                            quickFeedbackMessage = message,
+                            error = classified,
+                            quickFeedbackError = classified,
                         )
                     }
                 }
@@ -823,7 +827,7 @@ class TodayViewModel @Inject constructor(
                 _sheetState.update { it.copy(isSubmittingIssue = false) }
                 feedLocalState.update {
                     it.copy(
-                        quickFeedbackMessage = GitHubErrorFormatter.format(error),
+                        quickFeedbackError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -896,7 +900,7 @@ class TodayViewModel @Inject constructor(
                 _sheetState.update { it.copy(isCreatingRepo = false) }
                 feedLocalState.update {
                     it.copy(
-                        quickFeedbackMessage = GitHubErrorFormatter.format(error),
+                        quickFeedbackError = GitHubErrorFormatter.classify(error),
                     )
                 }
             }
@@ -904,7 +908,7 @@ class TodayViewModel @Inject constructor(
     }
 
     fun clearQuickFeedback() {
-        feedLocalState.update { it.copy(quickFeedbackMessage = null) }
+        feedLocalState.update { it.copy(quickFeedbackMessage = null, quickFeedbackError = null) }
     }
 
     fun openFollowingFilterSheet() {
@@ -1075,7 +1079,7 @@ class TodayViewModel @Inject constructor(
                 events = seedProcessed,
                 rawEventCount = seedRaw.size,
                 preferences = prefs,
-                errorMessage = null,
+                error = null,
             )
         }
         if (current.currentPage == 0 && !current.isLoading) {
@@ -1142,7 +1146,7 @@ class TodayViewModel @Inject constructor(
                     _followingFeedState.update {
                         it.copy(
                             isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.format(error),
+                            loadMoreError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 },
@@ -1159,7 +1163,7 @@ class TodayViewModel @Inject constructor(
                     isLoading = !forceRefresh && state.events.isEmpty(),
                     isRefreshing = forceRefresh,
                     isLoadingMore = false,
-                    errorMessage = null,
+                    error = null,
                     loadMoreError = null,
                 )
             }
@@ -1185,7 +1189,7 @@ class TodayViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             isLoadingMore = false,
-                            errorMessage = null,
+                            error = null,
                             loadMoreError = null,
                         )
                     }
@@ -1196,13 +1200,13 @@ class TodayViewModel @Inject constructor(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    val message = GitHubErrorFormatter.format(error)
+                    val classified = GitHubErrorFormatter.classify(error)
                     _followingFeedState.update { state ->
                         state.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = if (state.events.isEmpty()) message else null,
-                            loadMoreError = if (state.events.isNotEmpty()) message else null,
+                            error = if (state.events.isEmpty()) classified else null,
+                            loadMoreError = if (state.events.isNotEmpty()) classified else null,
                         )
                     }
                 },

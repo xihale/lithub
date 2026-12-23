@@ -30,7 +30,26 @@ class LitHubActivityHeatmapTest {
             ),
         )
 
-        val labels = computeMonthLabels(calendar)
+        val labels = computeMonthLabels(calendar, locale = java.util.Locale.ENGLISH)
         assertEquals(listOf(MonthLabelPlacement(0, "Oct"), MonthLabelPlacement(6, "Dec")), labels)
+    }
+
+    @Test
+    fun computeMonthLabels_formatsMonthNamesUsingProvidedLocale() {
+        val calendar = ContributionCalendar(
+            totalContributions = 10,
+            weeks = listOf(
+                listOf(ContributionDay("2026-10-25", 1, 1)),
+                listOf(ContributionDay("2026-11-01", 2, 2)),
+                listOf(ContributionDay("2026-11-08", 0, 0)),
+                listOf(ContributionDay("2026-11-15", 1, 1)),
+                listOf(ContributionDay("2026-11-22", 0, 0)),
+                listOf(ContributionDay("2026-11-29", 0, 0)),
+                listOf(ContributionDay("2026-12-06", 3, 3)),
+            ),
+        )
+
+        val zhLabels = computeMonthLabels(calendar, locale = java.util.Locale.SIMPLIFIED_CHINESE)
+        assertEquals(listOf(MonthLabelPlacement(0, "10月"), MonthLabelPlacement(6, "12月")), zhLabels)
     }
 }

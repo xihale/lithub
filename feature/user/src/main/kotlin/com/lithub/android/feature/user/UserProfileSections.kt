@@ -74,6 +74,7 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -96,6 +97,7 @@ import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
@@ -123,6 +125,7 @@ import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
@@ -254,7 +257,7 @@ internal fun UserProfileHeroCard(
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = "Org",
+                                text = stringResource(R.string.user_badge_org),
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -357,7 +360,7 @@ internal fun UserProfileHeroCard(
             ) {
                 InlineEditorialStat(
                     count = formatCompactCount(profile.followers),
-                    label = "followers",
+                    label = stringResource(R.string.user_followers_label),
                     onClick = { onOpenSocial(UserSocialSegment.FOLLOWERS) },
                 )
                 Text(
@@ -367,7 +370,7 @@ internal fun UserProfileHeroCard(
                 )
                 InlineEditorialStat(
                     count = formatCompactCount(profile.following),
-                    label = "following",
+                    label = stringResource(R.string.user_following_label),
                     onClick = { onOpenSocial(UserSocialSegment.FOLLOWING) },
                 )
             }
@@ -476,7 +479,7 @@ private fun FollowActionButton(
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = if (isFollowing) "Following" else "Follow",
+                text = stringResource(if (isFollowing) R.string.user_action_following else R.string.user_action_follow),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
             )
@@ -715,7 +718,7 @@ internal fun LazyListScope.overviewTabItems(
     contributionCalendar: ContributionCalendar = ContributionCalendar(),
     events: ImmutableList<GitHubEventItem>,
     isLoadingEvents: Boolean,
-    eventsError: String?,
+    eventsError: GitHubError?,
     onRetryEvents: () -> Unit,
     onViewAllRepos: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
@@ -742,7 +745,7 @@ internal fun LazyListScope.overviewTabItems(
                 modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
                 trailing = {
                     Text(
-                        text = "See all",
+                        text = stringResource(R.string.user_see_all),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -782,7 +785,7 @@ internal fun LazyListScope.overviewTabItems(
     if (!contributionCalendar.isEmpty) {
         item(key = "contributions_section", contentType = "contributions") {
             LitHubSectionHeader(
-                title = "Contributions",
+                title = stringResource(R.string.user_section_contributions),
                 modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
             )
             LitHubContributionHeatmap(
@@ -795,7 +798,7 @@ internal fun LazyListScope.overviewTabItems(
     // Recent Public Activity section
     item(key = "activity_header", contentType = "header") {
         LitHubSectionHeader(
-            title = "Recent Public Activity",
+            title = stringResource(R.string.user_section_recent_activity),
             modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
         )
     }
@@ -809,7 +812,7 @@ internal fun LazyListScope.overviewTabItems(
         eventsError != null && events.isEmpty() -> {
             item(key = "events_error", contentType = "error") {
                 LitHubErrorState(
-                    message = eventsError,
+                    message = eventsError.asString(),
                     onRetry = onRetryEvents,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -818,8 +821,8 @@ internal fun LazyListScope.overviewTabItems(
         events.isEmpty() -> {
             item(key = "events_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No recent public activity",
-                    subtitle = "Public pushes, pull requests, and stars will appear here.",
+                    title = stringResource(R.string.user_empty_activity_title),
+                    subtitle = stringResource(R.string.user_empty_activity_subtitle),
                     icon = LitHubIcons.History,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -930,7 +933,7 @@ internal fun LazyListScope.repositoriesTabItems(
     repos: ImmutableList<RepoSummary>,
     selectedSort: UserRepoSort,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onSelectSort: (UserRepoSort) -> Unit,
     onRetry: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
@@ -1004,7 +1007,7 @@ internal fun LazyListScope.repositoriesTabItems(
         errorMessage != null && repos.isEmpty() -> {
             item(key = "repos_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1013,8 +1016,8 @@ internal fun LazyListScope.repositoriesTabItems(
         repos.isEmpty() -> {
             item(key = "repos_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No public repositories",
-                    subtitle = "This account hasn't published any public repositories yet.",
+                    title = stringResource(R.string.user_empty_repos_title),
+                    subtitle = stringResource(R.string.user_empty_repos_subtitle),
                     icon = LitHubIcons.Folder,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1065,12 +1068,12 @@ internal fun LazyListScope.repositoriesTabItems(
 internal fun LazyListScope.starredTabItems(
     starredRepos: ImmutableList<RepoSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onRepoClick: (owner: String, repo: String) -> Unit,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
-    loadMoreError: String? = null,
+    loadMoreError: GitHubError? = null,
     onLoadMore: () -> Unit = {},
 ) {
     when {
@@ -1082,7 +1085,7 @@ internal fun LazyListScope.starredTabItems(
         errorMessage != null && starredRepos.isEmpty() -> {
             item(key = "starred_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1091,8 +1094,8 @@ internal fun LazyListScope.starredTabItems(
         starredRepos.isEmpty() -> {
             item(key = "starred_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No starred repositories",
-                    subtitle = "Repositories starred by this user will appear here.",
+                    title = stringResource(R.string.user_empty_starred_title),
+                    subtitle = stringResource(R.string.user_empty_starred_subtitle),
                     icon = LitHubIcons.StarOutline,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1149,10 +1152,10 @@ internal fun SocialTabContent(
     followingCount: Int,
     followers: ImmutableList<UserSummary>,
     isLoadingFollowers: Boolean,
-    followersError: String?,
+    followersError: GitHubError?,
     following: ImmutableList<UserSummary>,
     isLoadingFollowing: Boolean,
-    followingError: String?,
+    followingError: GitHubError?,
     onSelectSegment: (UserSocialSegment) -> Unit,
     onRetry: () -> Unit,
     onUserClick: (username: String) -> Unit,
@@ -1293,7 +1296,7 @@ internal fun SocialTabContent(
                 error != null && users.isEmpty() -> {
                     item(key = "social_error", contentType = "error") {
                         LitHubErrorState(
-                            message = error,
+                            error = error,
                             onRetry = onRetry,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
@@ -1374,14 +1377,14 @@ internal fun LazyListScope.userListLoadMoreFooter(
                         strokeWidth = 2.dp,
                     )
                     Text(
-                        text = "Loading more…",
+                        text = stringResource(R.string.user_loading_more),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 OutlinedButton(onClick = onLoadMore) {
-                    Text("Retry")
+                    Text(stringResource(R.string.user_action_retry))
                 }
             }
         }
@@ -1434,7 +1437,7 @@ internal fun UserSummaryRow(
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
                         Text(
-                            text = "Org",
+                            text = stringResource(R.string.user_badge_org),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1465,14 +1468,14 @@ internal fun UserSummaryRow(
 internal fun LazyListScope.gistsTabItems(
     gists: ImmutableList<GistSummary>,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onGistClick: (GistSummary) -> Unit,
 ) {
     if (gists.isNotEmpty()) {
         item(key = "gists_count_header", contentType = "gists_header") {
             Text(
-                text = "${gists.size} ${if (gists.size == 1) "gist" else "gists"}",
+                text = stringResource(if (gists.size == 1) R.string.user_gist_count_one else R.string.user_gist_count_many, gists.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -1491,7 +1494,7 @@ internal fun LazyListScope.gistsTabItems(
         errorMessage != null && gists.isEmpty() -> {
             item(key = "gists_error", contentType = "error") {
                 LitHubErrorState(
-                    message = errorMessage,
+                    message = errorMessage.asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1500,8 +1503,8 @@ internal fun LazyListScope.gistsTabItems(
         gists.isEmpty() -> {
             item(key = "gists_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = "No public gists",
-                    subtitle = "Code snippets shared as public gists will appear here.",
+                    title = stringResource(R.string.user_empty_gists_title),
+                    subtitle = stringResource(R.string.user_empty_gists_subtitle),
                     icon = LitHubIcons.DataObject,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -1576,7 +1579,7 @@ private fun GistListRow(
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = "Secret",
+                        text = stringResource(R.string.user_badge_secret),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1634,7 +1637,7 @@ private fun GistListRow(
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = if (fileCount == 1) "1 file" else "$fileCount files",
+                    text = if (fileCount == 1) stringResource(R.string.user_file_count_one) else stringResource(R.string.user_file_count_many, fileCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1686,14 +1689,14 @@ private const val GIST_INITIAL_VISIBLE_LINES = 250
 internal fun GistDetailScreen(
     gist: GistSummary,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
     isOwnProfile: Boolean = false,
     comments: ImmutableList<GistCommentItem> = persistentListOf(),
     isLoadingComments: Boolean = false,
-    commentsError: String? = null,
+    commentsError: GitHubError? = null,
     isPostingComment: Boolean = false,
     onRetryComments: () -> Unit = {},
     onPostComment: (String) -> Unit = {},
@@ -1748,7 +1751,7 @@ internal fun GistDetailScreen(
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.user_back_cd),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -1785,7 +1788,7 @@ internal fun GistDetailScreen(
                             ) {
                                 Icon(
                                     imageVector = if (singleFileCopied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                                    contentDescription = "Copy file",
+                                    contentDescription = stringResource(R.string.user_copy_file_cd),
                                     tint = if (singleFileCopied) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -1797,7 +1800,7 @@ internal fun GistDetailScreen(
                             IconButton(onClick = { singleFileWrap = !singleFileWrap }) {
                                 Icon(
                                     imageVector = LitHubIcons.WrapText,
-                                    contentDescription = if (singleFileWrap) "Disable line wrap" else "Wrap lines",
+                                    contentDescription = stringResource(if (singleFileWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
                                     tint = if (singleFileWrap) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -1811,7 +1814,7 @@ internal fun GistDetailScreen(
                             IconButton(onClick = { menuExpanded = true }) {
                                 Icon(
                                     imageVector = LitHubIcons.MoreVert,
-                                    contentDescription = "More actions",
+                                    contentDescription = stringResource(R.string.user_more_actions_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -1822,7 +1825,7 @@ internal fun GistDetailScreen(
                             ) {
                                 if (gist.htmlUrl.isNotBlank()) {
                                     LitHubDropdownMenuItem(
-                                        text = "Open in browser",
+                                        text = stringResource(R.string.user_open_in_browser),
                                         leadingIcon = LitHubIcons.OpenInNew,
                                         onClick = {
                                             menuExpanded = false
@@ -1830,7 +1833,7 @@ internal fun GistDetailScreen(
                                         },
                                     )
                                     LitHubDropdownMenuItem(
-                                        text = "Copy link",
+                                        text = stringResource(R.string.user_copy_link),
                                         leadingIcon = LitHubIcons.ContentCopy,
                                         onClick = {
                                             menuExpanded = false
@@ -1840,7 +1843,7 @@ internal fun GistDetailScreen(
                                 }
                                 if (isOwnProfile && !isLoading && errorMessage == null) {
                                     LitHubDropdownMenuItem(
-                                        text = "Edit gist",
+                                        text = stringResource(R.string.user_edit_gist),
                                         leadingIcon = LitHubIcons.Edit,
                                         onClick = {
                                             menuExpanded = false
@@ -1848,7 +1851,7 @@ internal fun GistDetailScreen(
                                         },
                                     )
                                     LitHubDropdownMenuItem(
-                                        text = "Delete gist",
+                                        text = stringResource(R.string.user_delete_gist),
                                         leadingIcon = LitHubIcons.DeleteOutline,
                                         destructive = true,
                                         onClick = {
@@ -1877,14 +1880,14 @@ internal fun GistDetailScreen(
                 }
                 errorMessage != null -> {
                     LitHubErrorState(
-                        message = errorMessage,
+                        message = errorMessage.asString(),
                         onRetry = onRetry,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
                 gist.files.isEmpty() -> {
                     LitHubEmptyState(
-                        title = "No files in this gist",
+                        title = stringResource(R.string.user_empty_gist_files),
                         icon = LitHubIcons.Description,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
@@ -1981,7 +1984,7 @@ internal fun GistDetailScreen(
                                 item(key = "gist_comments_error") {
                                     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                         LitHubCommentErrorCard(
-                                            message = commentsError,
+                                            message = commentsError.asString(),
                                             onRetry = onRetryComments,
                                         )
                                     }
@@ -1990,7 +1993,7 @@ internal fun GistDetailScreen(
                             comments.isEmpty() -> {
                                 item(key = "gist_comments_empty") {
                                     Text(
-                                        text = "No comments yet. Tap line numbers to quote code.",
+                                        text = stringResource(R.string.user_empty_gist_comments_inline),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = extended.textTertiary,
                                         modifier = Modifier
@@ -2243,7 +2246,7 @@ private fun GistInlineCodeBlock(
                     ) {
                         Icon(
                             imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                            contentDescription = "Copy file",
+                            contentDescription = stringResource(R.string.user_copy_file_cd),
                             tint = if (copied) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -2258,7 +2261,7 @@ private fun GistInlineCodeBlock(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.WrapText,
-                            contentDescription = if (localWrap) "Disable line wrap" else "Wrap lines",
+                            contentDescription = stringResource(if (localWrap) R.string.user_disable_line_wrap_cd else R.string.user_wrap_lines_cd),
                             tint = if (localWrap) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -2273,7 +2276,7 @@ private fun GistInlineCodeBlock(
 
         if (content == null) {
             Text(
-                text = "File preview unavailable.",
+                text = stringResource(R.string.user_file_preview_unavailable),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.textTertiary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -2415,7 +2418,7 @@ private fun GistInlineCodeBlock(
             ) {
                 TextButton(onClick = { showAllLines = true }) {
                     Text(
-                        text = "Show all ${normalizedLines.size} lines",
+                        text = stringResource(R.string.user_show_all_lines, normalizedLines.size),
                         style = MaterialTheme.typography.labelLarge.tabularNumbers(),
                     )
                 }
@@ -2479,7 +2482,7 @@ private fun GistQuoteContextBanner(
             ) {
                 Icon(
                     imageVector = LitHubIcons.Close,
-                    contentDescription = "Remove quoted lines",
+                    contentDescription = stringResource(R.string.user_remove_quoted_lines_cd),
                     tint = extended.textTertiary,
                     modifier = Modifier.size(16.dp),
                 )

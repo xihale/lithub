@@ -53,6 +53,11 @@ android {
         localeFilters += listOf("en", "zh")
     }
 
+    lint {
+        error += "MissingTranslation"
+        checkDependencies = true
+    }
+
     val releaseStoreFilePath = resolveConfigProperty("lithub.release.storeFile", "LITHUB_RELEASE_STORE_FILE").trim()
     val releaseStorePassword = resolveConfigProperty("lithub.release.storePassword", "LITHUB_RELEASE_STORE_PASSWORD")
     val releaseKeyAlias = resolveConfigProperty("lithub.release.keyAlias", "LITHUB_RELEASE_KEY_ALIAS").trim()

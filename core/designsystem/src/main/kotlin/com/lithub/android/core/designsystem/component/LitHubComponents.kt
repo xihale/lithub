@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -651,7 +652,13 @@ fun LitHubZenDisclosureRow(
         }
         Icon(
             imageVector = LitHubIcons.ChevronRight,
-            contentDescription = if (expanded) "Collapse" else "Expand",
+            contentDescription = stringResource(
+                if (expanded) {
+                    com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
+                } else {
+                    com.lithub.android.core.designsystem.R.string.designsystem_action_expand
+                },
+            ),
             tint = extended.textTertiary,
             modifier = Modifier
                 .size(18.dp)

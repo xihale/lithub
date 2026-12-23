@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.PrTimelineEvent
@@ -40,7 +41,7 @@ data class IssueDetailUiState(
     val issue: IssueDetail? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: GitHubError? = null,
     val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val isEditSheetOpen: Boolean = false,
@@ -56,7 +57,7 @@ data class IssueDetailUiState(
     // Triage picker state
     val activeTriagePicker: TriagePickerKind? = null,
     val isLoadingTriageOptions: Boolean = false,
-    val triageLoadError: String? = null,
+    val triageLoadError: GitHubError? = null,
     val isSavingTriage: Boolean = false,
     val repoLabels: ImmutableList<RepoLabel> = persistentListOf(),
     val repoAssignees: ImmutableList<SimpleUser> = persistentListOf(),
@@ -77,6 +78,7 @@ data class IssueDetailUiState(
     val isLoadingTimeline: Boolean = false,
     val isTracked: Boolean = false,
     val snackbarMessage: String? = null,
+    val snackbarError: GitHubError? = null,
 ) {
     val isOpen: Boolean
         get() = !issue?.state.equals("CLOSED", ignoreCase = true)
@@ -274,15 +276,16 @@ class IssueDetailViewModel @Inject constructor(
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = if (state.issue == null) {
-                                GitHubErrorFormatter.format(error)
+                                GitHubErrorFormatter.classify(error)
                             } else {
                                 null
                             },
-                            snackbarMessage = if (state.issue != null) {
-                                GitHubErrorFormatter.format(error)
+                            snackbarError = if (state.issue != null) {
+                                GitHubErrorFormatter.classify(error)
                             } else {
                                 null
                             },
+                            snackbarMessage = null,
                         )
                     }
                 }
@@ -396,7 +399,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSavingCommentEdit = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -458,7 +461,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isDeletingComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -520,7 +523,7 @@ class IssueDetailViewModel @Inject constructor(
                         }
                         current.copy(
                             issue = revertedIssue,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -591,7 +594,7 @@ class IssueDetailViewModel @Inject constructor(
                                 if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -613,7 +616,7 @@ class IssueDetailViewModel @Inject constructor(
                                 if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -635,7 +638,7 @@ class IssueDetailViewModel @Inject constructor(
                                 if (it.owner != owner || it.repo != repo) return@update it
                                 it.copy(
                                     isLoadingTriageOptions = false,
-                                    triageLoadError = GitHubErrorFormatter.format(error),
+                                    triageLoadError = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         }
@@ -704,7 +707,7 @@ class IssueDetailViewModel @Inject constructor(
                                 current.copy(
                                     issue = current.issue?.copy(labels = previousLabels),
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -738,7 +741,7 @@ class IssueDetailViewModel @Inject constructor(
                                 current.copy(
                                     issue = current.issue?.copy(assignees = previousAssignees),
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -782,7 +785,7 @@ class IssueDetailViewModel @Inject constructor(
                                         milestoneNumber = previousMilestoneNumber,
                                     ),
                                     isSavingTriage = false,
-                                    snackbarMessage = GitHubErrorFormatter.format(error),
+                                    snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                                 )
                             }
                         }
@@ -820,7 +823,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isPostingComment = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -858,7 +861,7 @@ class IssueDetailViewModel @Inject constructor(
                         current.copy(
                             reactionCounts = reverted.toImmutableMap(),
                             userReactedContents = (current.userReactedContents - content).toImmutableSet(),
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -923,7 +926,7 @@ class IssueDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isSavingEdit = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -974,7 +977,7 @@ class IssueDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isUpdatingState = false,
-                        snackbarMessage = GitHubErrorFormatter.format(error),
+                        snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                     )
                 }
             }
@@ -1021,7 +1024,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1055,7 +1058,7 @@ class IssueDetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
-                            snackbarMessage = GitHubErrorFormatter.format(error),
+                            snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null,
                         )
                     }
                 }
@@ -1063,6 +1066,6 @@ class IssueDetailViewModel @Inject constructor(
     }
 
     fun clearSnackbar() {
-        _uiState.update { it.copy(snackbarMessage = null) }
+        _uiState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 }
