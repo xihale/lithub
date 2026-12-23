@@ -112,6 +112,7 @@ import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -3230,31 +3231,21 @@ private fun LazyListScope.paginationFooterItem(
     }
     item(key = "pagination-footer", contentType = "pagination-footer") {
         val extended = LitHubTheme.extendedColors
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                pagination.isLoadingMore -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "Loading more…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extended.textTertiary,
-                        )
-                    }
-                }
-                pagination.loadMoreError != null -> {
+        when {
+            pagination.isLoadingMore -> {
+                LitHubPaginationLoadingFooter(
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    textColor = extended.textTertiary,
+                    indicatorColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+            pagination.loadMoreError != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

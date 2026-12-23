@@ -81,6 +81,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -1237,70 +1238,62 @@ private fun FollowingActivitySubpage(
                             }
                         }
                         item(key = "following-feed-footer", contentType = "pagination-footer") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                when {
-                                    state.isLoadingMore -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                            if (state.isLoadingMore) {
+                                LitHubPaginationLoadingFooter(
+                                    verticalPadding = 16.dp,
+                                    textStyle = MaterialTheme.typography.labelMedium,
+                                    textColor = extended.textTertiary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    when {
+                                        state.loadMoreError != null -> {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Text(
+                                                    text = state.loadMoreError,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                Surface(
+                                                    onClick = onLoadMore,
+                                                    shape = RoundedCornerShape(0.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    modifier = Modifier.height(28.dp),
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = "Retry",
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        !state.hasNextPage -> {
                                             Text(
-                                                text = "Loading more…",
+                                                text = "You're all caught up",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = extended.textTertiary,
                                             )
                                         }
-                                    }
-                                    state.loadMoreError != null -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Text(
-                                                text = state.loadMoreError,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.error,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Surface(
-                                                onClick = onLoadMore,
-                                                shape = RoundedCornerShape(0.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                modifier = Modifier.height(28.dp),
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        text = "Retry",
-                                                        style = MaterialTheme.typography.labelMedium.copy(
-                                                            fontWeight = FontWeight.SemiBold,
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    !state.hasNextPage -> {
-                                        Text(
-                                            text = "You're all caught up",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = extended.textTertiary,
-                                        )
                                     }
                                 }
                             }

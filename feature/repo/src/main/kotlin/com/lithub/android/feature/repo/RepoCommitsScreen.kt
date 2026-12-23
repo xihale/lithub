@@ -56,9 +56,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -75,6 +77,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeVie
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -400,27 +403,7 @@ internal fun RepoCommitsScreen(
                             }
                             if (state.isLoadingMore) {
                                 item(key = "commits_loading_more") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Text(
-                                                text = "Loading more…",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    LitHubPaginationLoadingFooter()
                                 }
                             }
                         }
@@ -432,14 +415,23 @@ internal fun RepoCommitsScreen(
 }
 
 @Composable
-private fun CommitHistoryRow(
+internal fun CommitHistoryRow(
     commit: CommitSummary,
     onClick: () -> Unit,
-    onAuthorClick: () -> Unit,
+    onAuthorClick: (() -> Unit)? = null,
+    avatarSize: Dp = 30.dp,
+    headlineStyle: TextStyle = MaterialTheme.typography.titleMedium,
+    authorStyle: TextStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+    contentSpacing: Dp = 5.dp,
 ) {
     val extended = LitHubTheme.extendedColors
     val displayAuthor = commit.authorLogin.ifBlank { commit.authorName }
     val relativeTime = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
+    val effectiveAuthorClick = if (onAuthorClick != null && commit.authorLogin.isNotBlank()) {
+        onAuthorClick
+    } else {
+        null
+    }
 
     Row(
         modifier = Modifier
@@ -452,13 +444,13 @@ private fun CommitHistoryRow(
         LitHubAvatar(
             avatarUrl = commit.authorAvatarUrl,
             fallbackName = displayAuthor.ifBlank { "?" },
-            size = 30.dp,
-            onClick = if (commit.authorLogin.isNotBlank()) onAuthorClick else null,
+            size = avatarSize,
+            onClick = effectiveAuthorClick,
             modifier = Modifier.padding(top = 2.dp),
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(contentSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -467,7 +459,7 @@ private fun CommitHistoryRow(
             ) {
                 Text(
                     text = commit.messageHeadline.ifBlank { "(no commit message)" },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = headlineStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -489,15 +481,15 @@ private fun CommitHistoryRow(
                 if (displayAuthor.isNotBlank()) {
                     Text(
                         text = displayAuthor,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        style = authorStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .then(
-                                if (commit.authorLogin.isNotBlank()) {
-                                    Modifier.clickable(onClick = onAuthorClick)
+                                if (effectiveAuthorClick != null) {
+                                    Modifier.clickable(onClick = effectiveAuthorClick)
                                 } else {
                                     Modifier
                                 },

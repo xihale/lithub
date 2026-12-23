@@ -91,6 +91,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
@@ -1635,9 +1636,14 @@ private fun FileCommitHistorySheet(
                             key = { _, commit -> commit.sha },
                             contentType = { _, _ -> "file_history_commit" },
                         ) { index, commit ->
-                            FileHistoryCommitRow(
+                            CommitHistoryRow(
                                 commit = commit,
                                 onClick = { onOpenCommitInBrowser(commit.sha) },
+                                onAuthorClick = null,
+                                avatarSize = 28.dp,
+                                headlineStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                authorStyle = MaterialTheme.typography.bodySmall,
+                                contentSpacing = 4.dp,
                             )
                             if (index < state.fileHistoryCommits.lastIndex) {
                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -1645,27 +1651,7 @@ private fun FileCommitHistorySheet(
                         }
                         if (state.isLoadingMoreFileHistory) {
                             item(key = "load_more_file_history") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Text(
-                                            text = "Loading more…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubPaginationLoadingFooter(verticalPadding = 12.dp)
                             }
                         }
                     }
@@ -1673,85 +1659,5 @@ private fun FileCommitHistorySheet(
             }
         }
     }
-    }
-}
-
-@Composable
-private fun FileHistoryCommitRow(
-    commit: CommitSummary,
-    onClick: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val displayAuthor = commit.authorLogin.ifBlank { commit.authorName }
-    val relativeTime = remember(commit.authoredAt) { formatRelativeTime(commit.authoredAt) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LitHubAvatar(
-            avatarUrl = commit.authorAvatarUrl,
-            fallbackName = displayAuthor.ifBlank { "?" },
-            size = 28.dp,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    text = commit.messageHeadline.ifBlank { "(no commit message)" },
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (relativeTime.isNotBlank()) {
-                    Text(
-                        text = relativeTime,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (displayAuthor.isNotBlank()) {
-                    Text(
-                        text = displayAuthor,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                        style = LitHubInlineCodeTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                    )
-                }
-            }
-        }
     }
 }
