@@ -86,6 +86,7 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
@@ -480,25 +481,11 @@ fun TodayScreen(
                                 fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                             ),
                         trailing = {
-                            val isReview = uiState.trackedFilter == TrackedFilter.REVIEW_REQUESTED
-                            val isMaintained = uiState.trackedFilter == TrackedFilter.MAINTAINED
-                            TextButton(
-                                onClick = viewModel::cycleTrackedKind,
-                                enabled = !isReview && !isMaintained,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.primary,
-                                    disabledContentColor = extended.textTertiary,
-                                ),
-                                modifier = Modifier
-                                    .height(28.dp)
-                                    .alpha(if (isMaintained) 0f else 1f),
-                            ) {
-                                Text(
-                                    text = if (isReview) "PRs" else uiState.trackedKind.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                )
-                            }
+                            TrackedKindHeaderAction(
+                                trackedFilter = uiState.trackedFilter,
+                                trackedKind = uiState.trackedKind,
+                                onCycleTrackedKind = viewModel::cycleTrackedKind,
+                            )
                         },
                     )
                 }
@@ -773,17 +760,10 @@ fun TodayScreen(
                         LitHubSectionHeader(
                             title = if (uiState.isUsingPinnedRepos) "PINNED REPOSITORIES" else "RECENT REPOSITORIES",
                             trailing = {
-                                TextButton(
+                                PinnedReposHeaderAction(
+                                    isUsingPinnedRepos = uiState.isUsingPinnedRepos,
                                     onClick = viewModel::openPinnedReposSheet,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(28.dp),
-                                ) {
-                                    Text(
-                                        text = if (uiState.isUsingPinnedRepos) "Edit" else "Pin",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                )
                             },
                             modifier = Modifier
                                 .padding(top = 18.dp, bottom = 2.dp)
@@ -3380,5 +3360,52 @@ private fun TrackedMaintainedReposSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun TrackedKindHeaderAction(
+    trackedFilter: TrackedFilter,
+    trackedKind: TrackedItemKind,
+    onCycleTrackedKind: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val isReview = trackedFilter == TrackedFilter.REVIEW_REQUESTED
+    val isMaintained = trackedFilter == TrackedFilter.MAINTAINED
+    val toggleEnabled = !isReview && !isMaintained
+    LitHubInlineAction(
+        onClick = onCycleTrackedKind,
+        enabled = toggleEnabled,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier.alpha(if (isMaintained) 0f else 1f),
+    ) {
+        Text(
+            text = if (isReview) "PRs" else trackedKind.label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = if (toggleEnabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                extended.textTertiary
+            },
+        )
+    }
+}
+
+@Composable
+internal fun PinnedReposHeaderAction(
+    isUsingPinnedRepos: Boolean,
+    onClick: () -> Unit,
+) {
+    LitHubInlineAction(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            text = if (isUsingPinnedRepos) "Edit" else "Pin",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }

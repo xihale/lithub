@@ -258,9 +258,11 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.timber)
 
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }

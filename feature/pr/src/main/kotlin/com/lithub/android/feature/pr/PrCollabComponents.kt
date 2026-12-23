@@ -101,6 +101,7 @@ import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubIconButton
@@ -572,16 +573,13 @@ internal fun CommentOverflowMenu(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        LitHubIconButton(
+        LitHubIconActionButton(
+            imageVector = LitHubIcons.MoreVert,
+            contentDescription = "Comment actions",
             onClick = { expanded = true },
-        ) {
-            Icon(
-                imageVector = LitHubIcons.MoreVert,
-                contentDescription = "Comment actions",
-                tint = extended.textTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+            iconSize = 18.dp,
+            tint = extended.textTertiary,
+        )
         LitHubDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
