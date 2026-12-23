@@ -100,6 +100,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
@@ -263,6 +264,7 @@ fun DiffReviewScreen(
             val contentTargetKey = when {
                 currentFile != null -> "file:${currentFile.path}"
                 uiState.isLoading -> "loading"
+                uiState.errorMessage != null -> "error"
                 else -> "empty"
             }
 
@@ -286,6 +288,22 @@ fun DiffReviewScreen(
                                 .fillMaxSize()
                                 .padding(top = 4.dp),
                         )
+                    }
+
+                    targetKey == "error" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LitHubErrorState(
+                                title = "Couldn't load diff",
+                                message = uiState.errorMessage.orEmpty(),
+                                retryLabel = "Retry",
+                                onRetry = viewModel::retry,
+                            )
+                        }
                     }
 
                     targetKey == "empty" || currentFile == null -> {

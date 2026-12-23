@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.AuthState
@@ -290,11 +291,11 @@ private class FakeAuthRepository : AuthRepository {
         ),
     )
     override val configuredClientId: Flow<String> = flowOf("")
-    override suspend fun startDeviceFlow(clientIdOverride: String?) {}
+    override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
     override fun cancelDeviceFlow() {}
     override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-    override suspend fun completePkceCallback(code: String, state: String) {}
-    override suspend fun signInWithPersonalAccessToken(token: String) {}
+    override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
+    override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
     override suspend fun saveCustomClientId(clientId: String) {}
     override suspend fun signOut() {}
 }

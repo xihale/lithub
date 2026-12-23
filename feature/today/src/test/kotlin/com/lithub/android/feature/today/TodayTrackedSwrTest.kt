@@ -1,6 +1,8 @@
 package com.lithub.android.feature.today
 
 import com.lithub.android.core.data.TrackedItemsCacheSnapshot
+import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.model.TrackedItemSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,5 +84,29 @@ class TodayTrackedSwrTest {
         assertFalse(transition.isLoading)
         assertTrue(transition.isRefreshing)
         assertTrue(transition.shouldFetch)
+    }
+
+    @Test
+    fun loadableSectionState_enforcesMutualExclusionAcrossLoadingErrorEmptyAndContent() {
+        assertEquals(
+            LitHubLoadableSectionState.LOADING,
+            resolveLoadableSectionState(isLoading = true, isEmpty = true, errorMessage = null),
+        )
+        assertEquals(
+            LitHubLoadableSectionState.ERROR_EMPTY,
+            resolveLoadableSectionState(isLoading = false, isEmpty = true, errorMessage = "No internet connection."),
+        )
+        assertEquals(
+            LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+            resolveLoadableSectionState(isLoading = false, isEmpty = false, errorMessage = "No internet connection."),
+        )
+        assertEquals(
+            LitHubLoadableSectionState.EMPTY,
+            resolveLoadableSectionState(isLoading = false, isEmpty = true, errorMessage = null),
+        )
+        assertEquals(
+            LitHubLoadableSectionState.CONTENT,
+            resolveLoadableSectionState(isLoading = false, isEmpty = false, errorMessage = null),
+        )
     }
 }

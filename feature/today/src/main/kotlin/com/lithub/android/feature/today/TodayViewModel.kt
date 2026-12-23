@@ -556,6 +556,15 @@ class TodayViewModel internal constructor(
         selectTrackedKind(next)
     }
 
+    fun retryTrackedItems() {
+        loadTrackedItems(
+            filter = currentTrackedFilter,
+            kind = currentTrackedKind,
+            delayMs = 0L,
+            forceRefresh = true,
+        )
+    }
+
     fun openTrackedMaintainedReposSheet() {
         _sheetState.update { it.copy(isTrackedMaintainedReposSheetOpen = true) }
     }
@@ -741,7 +750,6 @@ class TodayViewModel internal constructor(
                             isRefreshing = false,
                             hasResolvedInitialFollowing = true,
                             errorMessage = message,
-                            quickFeedbackMessage = message,
                         )
                     }
                 }
