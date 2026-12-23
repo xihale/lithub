@@ -656,7 +656,7 @@ class DefaultLitHubRepository private constructor(
     private suspend fun fetchManualTrackedItemsInternal(
         keys: List<TrackedItemKey>,
         kind: TrackedItemKind,
-    ): List<TrackedItemSummary> = coroutineScope {
+    ): List<TrackedItemSummary> {
         val filteredKeys = keys.filter { key ->
             when (kind) {
                 TrackedItemKind.ALL -> true
@@ -664,6 +664,44 @@ class DefaultLitHubRepository private constructor(
                 TrackedItemKind.ISSUE -> !key.isPullRequest
             }
         }.take(20)
+        if (filteredKeys.isEmpty()) return emptyList()
+
+        val request = buildPinnedTrackedItemsGraphQlRequest(filteredKeys)
+        val response = try {
+            apiService.executeGraphQl(request)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Timber.w(error, "Failed to batch-fetch %d pinned items via GraphQL; falling back to REST", filteredKeys.size)
+            return fetchManualTrackedItemsViaRest(filteredKeys)
+        }
+
+        val data = response["data"] as? JsonObject
+        if (data == null) {
+            Timber.w(
+                "GraphQL batch fetch for %d pinned items returned no data (%s); falling back to REST",
+                filteredKeys.size,
+                response.extractGraphQlErrorMessage() ?: "missing data",
+            )
+            return fetchManualTrackedItemsViaRest(filteredKeys)
+        }
+
+        val errors = response["errors"] as? JsonArray
+        if (!errors.isNullOrEmpty()) {
+            Timber.w(
+                "GraphQL batch fetch for %d pinned items returned %d partial error(s): %s",
+                filteredKeys.size,
+                errors.size,
+                response.extractGraphQlErrorMessage(),
+            )
+        }
+
+        return parsePinnedTrackedItemsGraphQlData(data, filteredKeys)
+    }
+
+    private suspend fun fetchManualTrackedItemsViaRest(
+        filteredKeys: List<TrackedItemKey>,
+    ): List<TrackedItemSummary> = coroutineScope {
         filteredKeys.map { key ->
             async {
                 runCatching {
@@ -5796,6 +5834,106 @@ class DefaultLitHubRepository private constructor(
             initializedInstance?.get()?.trimMemory(level)
         }
     }
+}
+
+internal fun buildPinnedTrackedItemsGraphQlRequest(
+    filteredKeys: List<TrackedItemKey>,
+): GraphQlRequestDto {
+    val variableDecls = filteredKeys.indices.joinToString(", ") { index ->
+        "\$owner$index: String!, \$repo$index: String!, \$number$index: Int!"
+    }
+    val selectionSet = filteredKeys.indices.joinToString("\n") { index ->
+        """
+        |  item$index: repository(owner: ${'$'}owner$index, name: ${'$'}repo$index) {
+        |    issueOrPullRequest(number: ${'$'}number$index) {
+        |      __typename
+        |      ... on PullRequest {
+        |        number
+        |        title
+        |        state
+        |        author { login }
+        |        updatedAt
+        |        createdAt
+        |        labels(first: 20) { nodes { name } }
+        |      }
+        |      ... on Issue {
+        |        number
+        |        title
+        |        state
+        |        author { login }
+        |        updatedAt
+        |        createdAt
+        |        labels(first: 20) { nodes { name } }
+        |        comments { totalCount }
+        |      }
+        |    }
+        |  }
+        """.trimMargin()
+    }
+    val query = "query($variableDecls) {\n$selectionSet\n}"
+    val variables = buildJsonObject {
+        filteredKeys.forEachIndexed { index, key ->
+            put("owner$index", key.owner)
+            put("repo$index", key.repo)
+            put("number$index", key.number)
+        }
+    }
+    return GraphQlRequestDto(query = query, variables = variables)
+}
+
+internal fun parsePinnedTrackedItemsGraphQlData(
+    data: JsonObject,
+    filteredKeys: List<TrackedItemKey>,
+): List<TrackedItemSummary> = filteredKeys.mapIndexedNotNull { index, key ->
+    val repoObj = data["item$index"] as? JsonObject ?: return@mapIndexedNotNull null
+    val itemObj = repoObj["issueOrPullRequest"] as? JsonObject ?: return@mapIndexedNotNull null
+    val typeName = itemObj["__typename"]?.jsonPrimitive?.contentOrNull
+    val isPullRequest = when (typeName) {
+        "PullRequest" -> true
+        "Issue" -> false
+        else -> key.isPullRequest
+    }
+    val rawState = itemObj["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val state = if (isPullRequest) {
+        when {
+            rawState.equals("MERGED", ignoreCase = true) -> "MERGED"
+            rawState.equals("CLOSED", ignoreCase = true) -> "CLOSED"
+            else -> "OPEN"
+        }
+    } else {
+        when {
+            rawState.equals("CLOSED", ignoreCase = true) -> "CLOSED"
+            else -> "OPEN"
+        }
+    }
+    val author = (itemObj["author"] as? JsonObject)
+        ?.get("login")
+        ?.jsonPrimitive
+        ?.contentOrNull
+        .orEmpty()
+    val updatedAtRaw = itemObj["updatedAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val createdAtRaw = itemObj["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val labels = ((itemObj["labels"] as? JsonObject)?.get("nodes") as? JsonArray)
+        .orEmpty()
+        .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
+    val commentsCount = if (isPullRequest) {
+        0
+    } else {
+        ((itemObj["comments"] as? JsonObject)?.get("totalCount") as? JsonPrimitive)?.intOrNull ?: 0
+    }
+    TrackedItemSummary(
+        owner = key.owner,
+        repo = key.repo,
+        number = itemObj["number"]?.jsonPrimitive?.intOrNull ?: key.number,
+        title = itemObj["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        state = state,
+        isPullRequest = isPullRequest,
+        author = author,
+        updatedAt = formatRelativeIsoTime(updatedAtRaw.ifBlank { createdAtRaw }),
+        labels = labels,
+        commentsCount = commentsCount,
+        isPinnedManual = true,
+    )
 }
 
 private const val GRAPHQL_MARK_PR_READY_FOR_REVIEW = """
