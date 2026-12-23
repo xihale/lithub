@@ -79,12 +79,19 @@ object GitHubAccelerationPolicy {
         val (a, b) = parts
         return a == 0 ||
             a == 10 ||
+            (a == 100 && b in 64..127) ||
             a == 127 ||
             (a == 169 && b == 254) ||
             (a == 172 && b in 16..31) ||
             (a == 192 && b == 168) ||
             a >= 224
     }
+
+    /**
+     * Returns true only when [ip] is a routable public IPv4 literal (non-IPv6, non-bogon).
+     */
+    fun isPublicIpv4Literal(ip: String): Boolean =
+        isIpLiteral(ip) && !ip.contains(':') && !isBogonIpv4(ip)
 
     /**
      * Returns true if [host] is a public GitHub domain eligible for DoH acceleration.

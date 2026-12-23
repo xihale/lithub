@@ -316,7 +316,9 @@ class DohGitHubDns(
                 .coerceAtLeast(1L)
             val entry = runCatching { future.get(remainingMs, TimeUnit.MILLISECONDS) }.getOrNull()
             entry?.addresses?.forEach { addr ->
-                addr.hostAddress?.let { merged.add(it) }
+                addr.hostAddress
+                    ?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                    ?.let { merged.add(it) }
             }
         }
         futures.forEach { it.cancel(true) }
@@ -348,10 +350,24 @@ class DohGitHubDns(
         if (!usePreferred) {
             preferredAddresses.clear()
         }
+        val sanitizedHosts = ArrayList<DnsHostSnapshot>(snapshot.hosts.size)
         for (hostSnap in snapshot.hosts) {
             val normalized = GitHubAccelerationPolicy.normalizeHost(hostSnap.host)
-            val orderedInet = hostSnap.ips.mapNotNull { ip ->
-                if (!GitHubAccelerationPolicy.isIpLiteral(ip)) return@mapNotNull null
+            val validIps = hostSnap.ips.map { it.trim() }
+                .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                .distinct()
+            val validFailedIps = hostSnap.failedIps.map { it.trim() }
+                .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                .distinct()
+            val validIpRttMs = buildMap {
+                hostSnap.ipRttMs.forEach { (ip, rttMs) ->
+                    val candidate = ip.trim()
+                    if (GitHubAccelerationPolicy.isPublicIpv4Literal(candidate)) {
+                        put(candidate, rttMs)
+                    }
+                }
+            }
+            val orderedInet = validIps.mapNotNull { ip ->
                 runCatching { InetAddress.getByName(ip) }.getOrNull()
             }.distinctBy { it.hostAddress }
             if (orderedInet.isNotEmpty()) {
@@ -363,27 +379,54 @@ class DohGitHubDns(
                     preferredAddresses[normalized] = orderedInet
                 }
             }
-            val failedSet = hostSnap.failedIps.toSet()
+            val failedSet = validFailedIps.toSet()
             synchronized(rttLock) {
-                hostSnap.ipRttMs.forEach { (ip, rttMs) ->
+                validIpRttMs.forEach { (ip, rttMs) ->
                     if (rttMs >= 0L && ip !in failedSet) {
                         connectRttEmaMs[rttKey(normalized, ip)] = rttMs.toDouble()
                     }
                 }
             }
-            for (failedIp in hostSnap.failedIps) {
+            for (failedIp in validFailedIps) {
                 failedHostIpTimestamps[rttKey(normalized, failedIp)] = now to FAILED_HOST_IP_COOLDOWN_MS
             }
-            for (okIp in hostSnap.ips) {
+            for (okIp in validIps) {
                 if (okIp !in failedSet) {
                     failedHostIpTimestamps.remove(rttKey(normalized, okIp))
                 }
             }
+            val validBestIp = hostSnap.bestIp?.trim()?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                ?: validIps.firstOrNull { it !in failedSet }
+            val validBestRttMs = when {
+                validBestIp == null -> null
+                validBestIp == hostSnap.bestIp?.trim() -> hostSnap.bestRttMs
+                else -> validIpRttMs[validBestIp]
+            }
+            sanitizedHosts.add(
+                hostSnap.copy(
+                    ips = validIps,
+                    bestIp = validBestIp,
+                    bestRttMs = validBestRttMs,
+                    failedIps = validFailedIps,
+                    ipRttMs = validIpRttMs,
+                ),
+            )
         }
         if (snapshot.lastRefreshedAtMs > 0L) {
             lastRefreshedAtMs.set(snapshot.lastRefreshedAtMs)
         }
-        publishSnapshot(snapshot.copy(isRefreshing = false))
+        val validFastlyBestIp = snapshot.fastlyBestIp?.trim()?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+        val validCoreBestIp = snapshot.coreBestIp?.trim()?.takeIf(GitHubAccelerationPolicy::isPublicIpv4Literal)
+        publishSnapshot(
+            snapshot.copy(
+                isRefreshing = false,
+                fastlyBestIp = validFastlyBestIp,
+                fastlyBestRttMs = if (validFastlyBestIp != null) snapshot.fastlyBestRttMs else null,
+                coreBestIp = validCoreBestIp,
+                coreBestRttMs = if (validCoreBestIp != null) snapshot.coreBestRttMs else null,
+                hosts = sanitizedHosts,
+            ),
+        )
     }
 
     /**
@@ -577,15 +620,17 @@ class DohGitHubDns(
         val ipv4Answers = response.answer.filter { it.type == DNS_TYPE_A && it.data.isNotBlank() }
         if (ipv4Answers.isEmpty()) return null
 
-        val addresses = ipv4Answers.mapNotNull { answer ->
+        val validAnswers = ipv4Answers.mapNotNull { answer ->
             val candidate = answer.data.trim()
-            if (!GitHubAccelerationPolicy.isIpLiteral(candidate)) return@mapNotNull null
-            runCatching { InetAddress.getByName(candidate) }.getOrNull()
-        }.distinctBy { it.hostAddress }
+            if (!GitHubAccelerationPolicy.isPublicIpv4Literal(candidate)) return@mapNotNull null
+            val addr = runCatching { InetAddress.getByName(candidate) }.getOrNull() ?: return@mapNotNull null
+            answer to addr
+        }
+        val addresses = validAnswers.map { it.second }.distinctBy { it.hostAddress }
 
         if (addresses.isEmpty()) return null
 
-        val minTtlSec = ipv4Answers.minOf { it.ttl }.coerceIn(MIN_TTL_SECONDS, MAX_TTL_SECONDS)
+        val minTtlSec = validAnswers.minOf { it.first.ttl }.coerceIn(MIN_TTL_SECONDS, MAX_TTL_SECONDS)
         return CacheEntry(
             addresses = addresses,
             expiresAtMs = nowMs + minTtlSec * 1000L,
