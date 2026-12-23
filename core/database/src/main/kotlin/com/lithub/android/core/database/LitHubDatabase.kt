@@ -42,6 +42,24 @@ data class RepoEntity(
     val readmePreview: String,
 )
 
+data class RepoSummaryProjection(
+    val id: String,
+    val owner: String,
+    val name: String,
+    val description: String,
+    val primaryLanguage: String,
+    val languageColorHex: Long,
+    val starsCount: Int,
+    val forksCount: Int,
+    val openIssuesCount: Int,
+    val openPrsCount: Int,
+    val defaultBranch: String,
+    val isStarred: Boolean,
+    val isPinned: Boolean,
+    val isPrivate: Boolean,
+    val updatedAtRelative: String,
+)
+
 @Entity(
     tableName = "notifications",
     indices = [
@@ -69,6 +87,33 @@ data class NotificationEntity(
 interface RepoDao {
     @Query("SELECT * FROM repos ORDER BY isPinned DESC, starsCount DESC")
     fun observeAll(): Flow<List<RepoEntity>>
+
+    @Query(
+        """
+        SELECT
+            id,
+            owner,
+            name,
+            description,
+            primaryLanguage,
+            languageColorHex,
+            starsCount,
+            forksCount,
+            openIssuesCount,
+            openPrsCount,
+            defaultBranch,
+            isStarred,
+            isPinned,
+            isPrivate,
+            updatedAtRelative
+        FROM repos
+        ORDER BY isPinned DESC, starsCount DESC
+        """,
+    )
+    fun observeAllSummaries(): Flow<List<RepoSummaryProjection>>
+
+    @Query("SELECT * FROM repos WHERE isPinned = 1 ORDER BY starsCount DESC")
+    fun observePinned(): Flow<List<RepoEntity>>
 
     @Query("SELECT * FROM repos WHERE owner = :owner COLLATE NOCASE AND name = :name COLLATE NOCASE LIMIT 1")
     fun observeByFullName(owner: String, name: String): Flow<RepoEntity?>
@@ -217,6 +262,28 @@ data class ActivePrEntity(
     val orderIndex: Int,
 )
 
+data class ActivePrSummaryProjection(
+    val id: String,
+    val repoFullName: String,
+    val number: Int,
+    val title: String,
+    val authorLogin: String,
+    val authorAvatarUrl: String,
+    val state: String,
+    val sourceBranch: String,
+    val targetBranch: String,
+    val createdAtRelative: String,
+    val additions: Int,
+    val deletions: Int,
+    val changedFilesCount: Int,
+    val checksPassed: Int,
+    val checksTotal: Int,
+    val checksStatus: String,
+    val labelsJoined: String,
+    val isDraft: Boolean,
+    val orderIndex: Int,
+)
+
 @Entity(
     tableName = "activity_events",
     indices = [
@@ -260,6 +327,43 @@ data class CacheMetadataEntity(
 interface HomeCacheDao {
     @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
     fun observeActivePrs(): Flow<List<ActivePrEntity>>
+
+    @Query(
+        """
+        SELECT
+            id,
+            repoFullName,
+            number,
+            title,
+            authorLogin,
+            authorAvatarUrl,
+            state,
+            sourceBranch,
+            targetBranch,
+            createdAtRelative,
+            additions,
+            deletions,
+            changedFilesCount,
+            checksPassed,
+            checksTotal,
+            checksStatus,
+            labelsJoined,
+            isDraft,
+            orderIndex
+        FROM active_pull_requests
+        ORDER BY orderIndex ASC
+        """,
+    )
+    fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>>
+
+    @Query(
+        """
+        SELECT * FROM active_pull_requests
+        WHERE repoFullName = :repoFullName COLLATE NOCASE AND number = :number
+        LIMIT 1
+        """,
+    )
+    fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?>
 
     @Query("SELECT * FROM active_pull_requests ORDER BY orderIndex ASC")
     suspend fun getActivePrsOnce(): List<ActivePrEntity>

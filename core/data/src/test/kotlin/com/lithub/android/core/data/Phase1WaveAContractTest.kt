@@ -5,6 +5,7 @@ import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.database.UserPreferencesStore
@@ -45,6 +46,9 @@ class Phase1WaveAContractTest {
     private class InMemoryRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observePinned(): Flow<List<RepoEntity>> = state
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = MutableStateFlow(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null

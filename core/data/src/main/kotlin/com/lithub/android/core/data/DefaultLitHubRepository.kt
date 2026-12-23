@@ -279,7 +279,7 @@ class DefaultLitHubRepository private constructor(
     override fun observePinnedRepos(): Flow<List<RepoSummary>> =
         combine(
             preferences.observePinnedRepoIds(),
-            repoDao.observeAll(),
+            repoDao.observeAllSummaries(),
         ) { pinnedIds, allRepos ->
             if (pinnedIds.isEmpty()) {
                 emptyList()
@@ -783,7 +783,7 @@ class DefaultLitHubRepository private constructor(
 
     override fun observeAllRepos(): Flow<List<RepoSummary>> =
         combine(
-            repoDao.observeAll(),
+            repoDao.observeAllSummaries(),
             preferences.observePinnedRepoIds(),
         ) { list, pinnedIds ->
             val pinnedSet = pinnedIds.toSet()
@@ -799,18 +799,22 @@ class DefaultLitHubRepository private constructor(
         }.distinctUntilChanged()
 
     override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> =
-        homeCacheDao?.observeActivePrs()
+        homeCacheDao?.observeActivePrSummaries()
             ?.map { list -> list.map { it.toModel() } }
             ?.distinctUntilChanged()
             ?: pullRequestsFlow
 
     override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> {
         val key = prCacheKey(repoFullName, number)
-        return combine(prDetailsCache, observeActivePullRequests()) { cache, active ->
-            cache[key]
-                ?: active.firstOrNull {
+        val fallbackFlow = homeCacheDao?.observeActivePrByKey(repoFullName, number)
+            ?.map { it?.toModel() }
+            ?: pullRequestsFlow.map { active ->
+                active.firstOrNull {
                     it.repoFullName.equals(repoFullName, ignoreCase = true) && it.number == number
                 }
+            }
+        return combine(prDetailsCache, fallbackFlow) { cache, fallback ->
+            cache[key] ?: fallback
         }.distinctUntilChanged()
     }
 

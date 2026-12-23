@@ -1,10 +1,17 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.database.ActivePrEntity
+import com.lithub.android.core.database.ActivePrSummaryProjection
+import com.lithub.android.core.database.ActivityEventEntity
+import com.lithub.android.core.database.CacheMetadataEntity
+import com.lithub.android.core.database.FollowingEventEntity
+import com.lithub.android.core.database.HomeCacheDao
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUser
@@ -79,6 +86,9 @@ class DefaultLitHubRepositoryTest {
         val state = MutableStateFlow<List<RepoEntity>>(emptyList())
 
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.map { it.toSummaryProjection() } }
+        override fun observePinned(): Flow<List<RepoEntity>> = state.map { list -> list.filter { it.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner == owner && it.name == name } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -200,6 +210,7 @@ class DefaultLitHubRepositoryTest {
         private val themeState = MutableStateFlow(ThemeMode.LIGHT)
         private val codeThemeState = MutableStateFlow(CodeTheme.VITESSE)
         private val dynamicColorState = MutableStateFlow(false)
+        private val pinnedRepoIdsState = MutableStateFlow<List<String>>(emptyList())
         private var pendingPkce: PendingPkceSession? = null
 
         override val oauthClientIdFlow: Flow<String?> = clientIdState
@@ -207,6 +218,8 @@ class DefaultLitHubRepositoryTest {
         override val themeMode: Flow<ThemeMode> = themeState
         override fun observeCodeTheme(): Flow<CodeTheme> = codeThemeState
         override fun observeDynamicColor(): Flow<Boolean> = dynamicColorState
+        override fun observePinnedRepoIds(): Flow<List<String>> = pinnedRepoIdsState
+        override suspend fun setPinnedRepoIds(ids: List<String>) { pinnedRepoIdsState.value = ids }
         override suspend fun setThemeMode(mode: ThemeMode) { themeState.value = mode }
         override suspend fun setCodeTheme(theme: CodeTheme) { codeThemeState.value = theme }
         override suspend fun setDynamicColor(enabled: Boolean) { dynamicColorState.value = enabled }
@@ -1468,4 +1481,204 @@ class DefaultLitHubRepositoryTest {
             sequentialMs >= batchMs * 3.0,
         )
     }
+
+    @Test
+    fun `list observers use lightweight projections while detail observers preserve readme and pr body`() = runBlocking {
+        val fullReadme = "# Full README\n" + "X".repeat(20_000)
+        val fullPrBody = "## Detailed PR body\n" + "Y".repeat(10_000)
+
+        var observeAllCalls = 0
+        var observeAllSummariesCalls = 0
+        val repoState = MutableStateFlow(
+            listOf(
+                RepoEntity(
+                    id = "r1",
+                    owner = "xihale",
+                    name = "lithub",
+                    description = "Android GitHub client",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 500,
+                    forksCount = 40,
+                    openIssuesCount = 3,
+                    openPrsCount = 1,
+                    defaultBranch = "main",
+                    isStarred = true,
+                    isPinned = false,
+                    isPrivate = false,
+                    updatedAtRelative = "5m ago",
+                    readmePreview = fullReadme,
+                ),
+            ),
+        )
+        val countingRepoDao = object : RepoDao {
+            override fun observeAll(): Flow<List<RepoEntity>> {
+                observeAllCalls += 1
+                throw AssertionError("List paths must not call RepoDao.observeAll()")
+            }
+            override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> {
+                observeAllSummariesCalls += 1
+                return repoState.map { list -> list.map { it.toSummaryProjection() } }
+            }
+            override fun observePinned(): Flow<List<RepoEntity>> = throw AssertionError("Unexpected observePinned()")
+            override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
+                repoState.map { list ->
+                    list.firstOrNull {
+                        it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
+                    }
+                }
+            override suspend fun getAllOnce(): List<RepoEntity> = repoState.value
+            override suspend fun getByFullName(owner: String, name: String): RepoEntity? =
+                repoState.value.firstOrNull {
+                    it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
+                }
+            override suspend fun upsertAll(repos: List<RepoEntity>) { repoState.value = repos }
+            override suspend fun toggleStar(repoId: String) = Unit
+            override suspend fun count(): Int = repoState.value.size
+            override suspend fun deleteAll() { repoState.value = emptyList() }
+        }
+
+        var observeActivePrsCalls = 0
+        var observeActivePrSummariesCalls = 0
+        var observeActivePrByKeyCalls = 0
+        val prState = MutableStateFlow(
+            listOf(
+                ActivePrEntity(
+                    id = "pr-42",
+                    repoFullName = "xihale/lithub",
+                    number = 42,
+                    title = "Add Room projections",
+                    body = fullPrBody,
+                    authorLogin = "octocat",
+                    authorAvatarUrl = "https://example.com/a.png",
+                    state = "OPEN",
+                    sourceBranch = "feat/projections",
+                    targetBranch = "main",
+                    createdAtRelative = "10m ago",
+                    additions = 80,
+                    deletions = 20,
+                    changedFilesCount = 4,
+                    checksPassed = 3,
+                    checksTotal = 3,
+                    checksStatus = "SUCCESS",
+                    labelsJoined = "perf",
+                    isDraft = false,
+                    orderIndex = 0,
+                ),
+            ),
+        )
+        val countingHomeCacheDao = object : HomeCacheDao {
+            override fun observeActivePrs(): Flow<List<ActivePrEntity>> {
+                observeActivePrsCalls += 1
+                throw AssertionError("List paths must not call HomeCacheDao.observeActivePrs()")
+            }
+            override fun observeActivePrSummaries(): Flow<List<ActivePrSummaryProjection>> {
+                observeActivePrSummariesCalls += 1
+                return prState.map { list -> list.map { it.toSummaryProjection() } }
+            }
+            override fun observeActivePrByKey(repoFullName: String, number: Int): Flow<ActivePrEntity?> {
+                observeActivePrByKeyCalls += 1
+                return prState.map { list ->
+                    list.firstOrNull {
+                        it.repoFullName.equals(repoFullName, ignoreCase = true) && it.number == number
+                    }
+                }
+            }
+            override suspend fun getActivePrsOnce(): List<ActivePrEntity> = prState.value
+            override suspend fun upsertActivePrs(items: List<ActivePrEntity>) { prState.value = items }
+            override suspend fun deleteAllActivePrs() { prState.value = emptyList() }
+            override fun observeActivityEvents(): Flow<List<ActivityEventEntity>> = MutableStateFlow(emptyList())
+            override suspend fun getActivityEventsOnce(): List<ActivityEventEntity> = emptyList()
+            override suspend fun upsertActivityEvents(items: List<ActivityEventEntity>) = Unit
+            override suspend fun deleteAllActivityEvents() = Unit
+            override fun observeFollowingEvents(): Flow<List<FollowingEventEntity>> = MutableStateFlow(emptyList())
+            override suspend fun getFollowingEventsOnce(): List<FollowingEventEntity> = emptyList()
+            override suspend fun upsertFollowingEvents(items: List<FollowingEventEntity>) = Unit
+            override suspend fun deleteAllFollowingEvents() = Unit
+            override suspend fun getMetadata(key: String): CacheMetadataEntity? = null
+            override suspend fun upsertMetadata(entity: CacheMetadataEntity) = Unit
+            override suspend fun deleteAllMetadata() = Unit
+        }
+
+        val prefs = FakeUserPreferencesStore()
+        prefs.setPinnedRepoIds(listOf("r1"))
+        val api = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+        val repository = DefaultLitHubRepository(
+            repoDao = countingRepoDao,
+            notificationDao = InMemoryNotificationDao(),
+            preferences = prefs,
+            apiService = api,
+            homeCacheDao = countingHomeCacheDao,
+        )
+
+        val allRepos = repository.observeAllRepos().first()
+        val pinnedRepos = repository.observePinnedRepos().first()
+        assertEquals(0, observeAllCalls)
+        assertEquals(2, observeAllSummariesCalls)
+        assertEquals(1, allRepos.size)
+        assertEquals("", allRepos.first().readmePreview)
+        assertTrue(allRepos.first().isPinned)
+        assertEquals(1, pinnedRepos.size)
+        assertEquals("", pinnedRepos.first().readmePreview)
+
+        // Detail repo observer still reads full cached README.
+        val detailRepo = repository.observeRepo("xihale", "lithub").first()
+        assertNotNull(detailRepo)
+        assertEquals(fullReadme, detailRepo!!.readmePreview)
+
+        // Active PR list observer uses summary projection with empty body.
+        val activePrs = repository.observeActivePullRequests().first()
+        assertEquals(0, observeActivePrsCalls)
+        assertEquals(1, observeActivePrSummariesCalls)
+        assertEquals(1, activePrs.size)
+        assertEquals("", activePrs.first().body)
+
+        // Detail PR observer falls back to observeActivePrByKey and preserves full body when prDetailsCache is empty.
+        val detailPr = repository.observePullRequest("XIHALE/LITHUB", 42).first()
+        assertEquals(1, observeActivePrByKeyCalls)
+        assertNotNull(detailPr)
+        assertEquals(fullPrBody, detailPr!!.body)
+    }
 }
+
+internal fun RepoEntity.toSummaryProjection(): RepoSummaryProjection = RepoSummaryProjection(
+    id = id,
+    owner = owner,
+    name = name,
+    description = description,
+    primaryLanguage = primaryLanguage,
+    languageColorHex = languageColorHex,
+    starsCount = starsCount,
+    forksCount = forksCount,
+    openIssuesCount = openIssuesCount,
+    openPrsCount = openPrsCount,
+    defaultBranch = defaultBranch,
+    isStarred = isStarred,
+    isPinned = isPinned,
+    isPrivate = isPrivate,
+    updatedAtRelative = updatedAtRelative,
+)
+
+private fun ActivePrEntity.toSummaryProjection(): ActivePrSummaryProjection = ActivePrSummaryProjection(
+    id = id,
+    repoFullName = repoFullName,
+    number = number,
+    title = title,
+    authorLogin = authorLogin,
+    authorAvatarUrl = authorAvatarUrl,
+    state = state,
+    sourceBranch = sourceBranch,
+    targetBranch = targetBranch,
+    createdAtRelative = createdAtRelative,
+    additions = additions,
+    deletions = deletions,
+    changedFilesCount = changedFilesCount,
+    checksPassed = checksPassed,
+    checksTotal = checksTotal,
+    checksStatus = checksStatus,
+    labelsJoined = labelsJoined,
+    isDraft = isDraft,
+    orderIndex = orderIndex,
+)

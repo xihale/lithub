@@ -582,6 +582,23 @@ class LitHubWidgetLogicTest {
         ),
     )
 
+
+    @Test
+    fun resolvePinnedRepos_preservesPinnedIdOrderAndMarksPinned() {
+        val alpha = fakeRepo("xihale", "alpha", stars = 100, isPinned = false)
+        val beta = fakeRepo("xihale", "beta", stars = 50, isPinned = false)
+        val gamma = fakeRepo("xihale", "gamma", stars = 10, isPinned = false)
+
+        val resolved = LitHubWidgetLogic.resolvePinnedRepos(
+            all = listOf(alpha, beta, gamma),
+            pinnedIds = listOf("xihale/gamma", "missing/id", "xihale/alpha"),
+        )
+
+        assertEquals(listOf("xihale/gamma", "xihale/alpha"), resolved.map { it.id })
+        assertTrue(resolved.all { it.isPinned })
+        assertTrue(LitHubWidgetLogic.resolvePinnedRepos(listOf(alpha), emptyList()).isEmpty())
+    }
+
     private fun fakeRepo(
         owner: String,
         name: String,

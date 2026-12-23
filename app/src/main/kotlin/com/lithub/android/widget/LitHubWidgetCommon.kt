@@ -718,6 +718,15 @@ object LitHubWidgetLogic {
         }
     }
 
+    fun resolvePinnedRepos(
+        all: List<RepoSummary>,
+        pinnedIds: List<String>,
+    ): List<RepoSummary> {
+        if (pinnedIds.isEmpty() || all.isEmpty()) return emptyList()
+        val byId = all.associateBy { it.id }
+        return pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
+    }
+
     fun selectDisplayRepos(
         pinned: List<RepoSummary>,
         all: List<RepoSummary>,
