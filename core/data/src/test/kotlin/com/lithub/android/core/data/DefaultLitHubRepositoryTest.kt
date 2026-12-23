@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -1079,5 +1080,53 @@ class DefaultLitHubRepositoryTest {
             listOf("rerunWorkflowRun", "rerunWorkflowFailedJobs", "cancelWorkflowRun", "dispatchWorkflow"),
             calledActions,
         )
+    }
+
+    @Test
+    fun `resolveArtifactDownloadUrl accepts HTTPS redirect targets and rejects non-HTTPS targets`() = runBlocking {
+        val api = fakeApi { methodName, _ ->
+            throw UnsupportedOperationException("Unexpected API call: $methodName")
+        }
+
+        fun repositoryWithLocation(locationHeader: String): DefaultLitHubRepository {
+            val client = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(302)
+                        .message("Found")
+                        .header("Location", locationHeader)
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                }
+                .build()
+            return DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+                okHttpClient = client,
+            )
+        }
+
+        val httpsTarget = "https://pipelines.actions.githubusercontent.com/artifact-123.zip"
+        val httpsResult = repositoryWithLocation(httpsTarget)
+            .resolveArtifactDownloadUrl("square", "okhttp", 123L)
+        assertTrue(httpsResult.isSuccess)
+        assertEquals(httpsTarget, httpsResult.getOrThrow())
+
+        val relativeResult = repositoryWithLocation("/downloads/artifact-123.zip")
+            .resolveArtifactDownloadUrl("square", "okhttp", 123L)
+        assertTrue(relativeResult.isSuccess)
+        assertEquals("https://api.github.com/downloads/artifact-123.zip", relativeResult.getOrThrow())
+
+        val httpResult = repositoryWithLocation("http://insecure.example.com/artifact-123.zip")
+            .resolveArtifactDownloadUrl("square", "okhttp", 123L)
+        assertTrue(httpResult.isFailure)
+
+        val ftpResult = repositoryWithLocation("ftp://example.com/artifact-123.zip")
+            .resolveArtifactDownloadUrl("square", "okhttp", 123L)
+        assertTrue(ftpResult.isFailure)
     }
 }

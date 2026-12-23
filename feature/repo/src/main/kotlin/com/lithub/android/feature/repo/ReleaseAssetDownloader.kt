@@ -35,6 +35,10 @@ internal object ReleaseAssetDownloader {
         if (url.isBlank()) {
             return ReleaseDownloadOutcome.Failed("Download URL is unavailable.")
         }
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri == null || !uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
+            return ReleaseDownloadOutcome.Failed("Only HTTPS download URLs are supported.")
+        }
 
         val sanitizedName = sanitizeFileName(rawFileName)
         val displayTitle = rawFileName.trim().ifBlank { sanitizedName }
@@ -46,7 +50,6 @@ internal object ReleaseAssetDownloader {
         }
 
         return try {
-            val uri = Uri.parse(url)
             val request = DownloadManager.Request(uri)
                 .setTitle(displayTitle)
                 .setNotificationVisibility(
