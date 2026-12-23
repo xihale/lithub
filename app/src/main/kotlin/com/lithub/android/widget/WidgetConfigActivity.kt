@@ -5,12 +5,9 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,10 +54,8 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -76,29 +71,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setResult(Activity.RESULT_CANCELED)
-
-        val appWidgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID,
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            finish()
-            return
-        }
-
-        enableEdgeToEdge()
-
-        setContent {
-            val themeMode by userPreferencesDataStore.themeMode
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val dynamicColor by userPreferencesDataStore.dynamicColor
-                .collectAsStateWithLifecycle(initialValue = false)
-            val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
-                .collectAsStateWithLifecycle(initialValue = false)
-            val themeContrast by userPreferencesDataStore.themeContrast
-                .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
+        setWidgetConfigContent(userPreferencesDataStore) { appWidgetId, darkTheme ->
             val pinnedRepos by repository.observePinnedRepos()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val allRepos by repository.observeAllRepos()
@@ -121,38 +94,25 @@ class WidgetConfigActivity : ComponentActivity() {
                 )
             }
 
-            val darkTheme = when (themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
-
-            LitHubTheme(
-                darkTheme = darkTheme,
-                dynamicColor = dynamicColor,
-                pureBlackDarkMode = pureBlackDarkMode,
-                themeContrast = ThemeContrast.fromStorageValue(themeContrast),
-            ) {
-                WidgetConfigScreen(
-                    selectedRepoFullName = selectedRepoFullName,
-                    pinnedRepos = pinnedRepos,
-                    allRepos = allRepos,
-                    displayRepos = displayRepos,
-                    isSaving = isSaving,
-                    initialPreviewDark = darkTheme,
-                    onSelectRepo = { selectedRepoFullName = it },
-                    onClose = { finish() },
-                    onSave = { repoToSave ->
-                        if (!isSaving) {
-                            isSaving = true
-                            saveSelectionAndFinish(
-                                appWidgetId = appWidgetId,
-                                selectedRepoFullName = repoToSave,
-                            )
-                        }
-                    },
-                )
-            }
+            WidgetConfigScreen(
+                selectedRepoFullName = selectedRepoFullName,
+                pinnedRepos = pinnedRepos,
+                allRepos = allRepos,
+                displayRepos = displayRepos,
+                isSaving = isSaving,
+                initialPreviewDark = darkTheme,
+                onSelectRepo = { selectedRepoFullName = it },
+                onClose = { finish() },
+                onSave = { repoToSave ->
+                    if (!isSaving) {
+                        isSaving = true
+                        saveSelectionAndFinish(
+                            appWidgetId = appWidgetId,
+                            selectedRepoFullName = repoToSave,
+                        )
+                    }
+                },
+            )
         }
     }
 
