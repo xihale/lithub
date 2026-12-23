@@ -746,21 +746,6 @@ class DiffReviewViewModel @Inject constructor(
         }
     }
 
-    fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
-        val draft = if (replyTo != null) "@$replyTo " else ""
-        draftState.update { it.copy(composerDraft = draft) }
-        localState.update { state ->
-            state.copy(
-                activeComposerLine = lineNumber,
-                composerStartLine = null,
-                composerSide = "RIGHT",
-                isSelectingRange = false,
-                rangeAnchorLine = null,
-                activeReplyThreadId = null,
-            )
-        }
-    }
-
     fun dismissLineComposer() {
         draftState.update { it.copy(composerDraft = "") }
         localState.update {
@@ -994,15 +979,6 @@ class DiffReviewViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    fun toggleResolveComment(commentId: String) {
-        val targetThread = uiState.value.threadsByFile.values
-            .asSequence()
-            .flatten()
-            .firstOrNull { thread -> thread.comments.any { it.id == commentId } }
-            ?: return
-        toggleResolveThread(targetThread.threadId)
     }
 
     fun openFileTreeSheet() {
