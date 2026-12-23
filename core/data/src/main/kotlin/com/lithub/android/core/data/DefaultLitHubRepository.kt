@@ -5271,9 +5271,18 @@ class DefaultLitHubRepository private constructor(
         withContext(Dispatchers.IO) {
             noRedirectClient.newCall(request).execute().use { response ->
                 if (response.code in 300..399) {
-                    response.header("Location")?.takeIf { it.isNotBlank() }
+                    val location = response.header("Location")?.takeIf { it.isNotBlank() }
                         ?: error("Artifact download redirect missing Location header")
+                    val resolvedUrl = response.request.url.resolve(location)
+                        ?: error("Artifact download redirect has invalid Location URL")
+                    if (!resolvedUrl.isHttps) {
+                        error("Artifact download redirect must use HTTPS")
+                    }
+                    resolvedUrl.toString()
                 } else if (response.isSuccessful) {
+                    if (!response.request.url.isHttps) {
+                        error("Artifact download URL must use HTTPS")
+                    }
                     response.request.url.toString()
                 } else {
                     error("Failed to resolve artifact download URL (HTTP ${response.code})")
