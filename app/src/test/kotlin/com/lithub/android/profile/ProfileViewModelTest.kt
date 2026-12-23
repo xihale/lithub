@@ -4,12 +4,14 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.DnsOptimizationSnapshot
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PullRequestDetail
@@ -63,11 +65,13 @@ class ProfileViewModelTest {
         override val authState: StateFlow<AuthState> = stateFlow
         override val configuredClientId: Flow<String> = MutableStateFlow("")
 
-        override suspend fun startDeviceFlow(clientIdOverride: String?) = Unit
+        override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
         override fun cancelDeviceFlow() = Unit
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String) = Unit
-        override suspend fun signInWithPersonalAccessToken(token: String) = Unit
+        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException())
         override suspend fun saveCustomClientId(clientId: String) = Unit
         override suspend fun switchAccount(login: String, host: String?): Boolean = switchResult
         override suspend fun removeAccount(login: String, host: String?): Boolean = removeResult
@@ -238,7 +242,7 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `fetchRemoteProfileData sets formatted activityErrorMessage on failures and retryProfileLoad recovers`() {
+    fun `fetchRemoteProfileData sets formatted LoadState Error on failures and retryProfile recovers`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
@@ -272,17 +276,19 @@ class ProfileViewModelTest {
             val collector = scope.launch { vm.uiState.collect {} }
 
             assertFalse(vm.uiState.value.isLoadingActivity)
-            val error = vm.uiState.value.activityErrorMessage
-            assertNotNull("Expected activityErrorMessage when all profile fetches fail", error)
-            assertFalse("Error message should not expose raw HTTP code", error!!.contains("503"))
-            assertNull("Should not duplicate activityErrorMessage into statusMessage", vm.uiState.value.statusMessage)
+            val calendarError = vm.uiState.value.contributionCalendarLoadState as? LoadState.Error
+            assertNotNull("Expected contributionCalendarLoadState to be LoadState.Error", calendarError)
+            assertFalse("Error message should not expose raw HTTP code", calendarError!!.message.contains("503"))
+            assertTrue(vm.uiState.value.recentEventsLoadState is LoadState.Error)
+            assertTrue(vm.uiState.value.profileDetailLoadState is LoadState.Error)
+            assertNull("Should not duplicate section LoadState.Error into statusMessage", vm.uiState.value.statusMessage)
             assertEquals(1, fakeRepo.fetchCount.get())
 
             shouldFail = false
-            vm.retryProfileLoad()
+            vm.retryProfile()
 
             assertEquals(2, fakeRepo.fetchCount.get())
-            assertNull(vm.uiState.value.activityErrorMessage)
+            assertTrue(vm.uiState.value.contributionCalendarLoadState is LoadState.Content)
             assertEquals(12, vm.uiState.value.contributionCalendar.totalContributions)
 
             collector.cancel()
@@ -292,7 +298,7 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `partial profile fetch failure surfaces statusMessage without replacing loaded activity`() {
+    fun `partial profile fetch failure isolates section error without clearing loaded activity`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
@@ -312,9 +318,9 @@ class ProfileViewModelTest {
             val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
             val collector = scope.launch { vm.uiState.collect {} }
 
-            assertNull(vm.uiState.value.activityErrorMessage)
+            assertTrue(vm.uiState.value.profileDetailLoadState is LoadState.Error)
+            assertTrue(vm.uiState.value.contributionCalendarLoadState is LoadState.Content)
             assertEquals(5, vm.uiState.value.contributionCalendar.totalContributions)
-            assertNotNull("Expected partial failure to surface via statusMessage", vm.uiState.value.statusMessage)
 
             collector.cancel()
         } finally {

@@ -358,6 +358,7 @@ class SearchViewModel private constructor(
     private var topicSearchJob: Job? = null
     private var loadMoreTopicsJob: Job? = null
     private var topicCatalogPage: Int = 1
+    private var lastFailedTopicsAppend: Boolean = false
     private var discoveryStarted: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
@@ -531,6 +532,7 @@ class SearchViewModel private constructor(
         loadMoreTopicsJob?.cancel()
         _uiState.update { it.copy(topicSearchQuery = newQuery, topicsError = null) }
         val trimmed = newQuery.trim()
+        lastFailedTopicsAppend = false
         if (trimmed.isEmpty()) {
             topicSearchJob?.cancel()
             topicCatalogPage = 1
@@ -555,8 +557,13 @@ class SearchViewModel private constructor(
     }
 
     fun retryTopics() {
+        val state = _uiState.value
+        if (lastFailedTopicsAppend && state.hasMoreTopics) {
+            loadMoreTopics()
+            return
+        }
         loadMoreTopicsJob?.cancel()
-        val trimmed = _uiState.value.topicSearchQuery.trim()
+        val trimmed = state.topicSearchQuery.trim()
         if (trimmed.isEmpty()) {
             loadFeaturedTopics()
         } else {
@@ -633,6 +640,7 @@ class SearchViewModel private constructor(
             onSuccess = { paged ->
                 val mapped = paged.items.map { it.toExploreTopic() }
                 topicCatalogPage = paged.page
+                lastFailedTopicsAppend = false
                 _uiState.update { state ->
                     val merged = if (append) {
                         mergeDistinctBy(state.topicCatalogItems, mapped) { it.id }
@@ -663,15 +671,12 @@ class SearchViewModel private constructor(
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
+                lastFailedTopicsAppend = append
                 _uiState.update { state ->
                     state.copy(
                         isTopicsLoading = false,
                         isLoadingMoreTopics = false,
-                        topicsError = if (isFeaturedFeed && state.topicCatalogItems.isNotEmpty()) {
-                            null
-                        } else {
-                            GitHubErrorFormatter.format(error)
-                        },
+                        topicsError = GitHubErrorFormatter.format(error),
                     )
                 }
             },
@@ -923,11 +928,7 @@ class SearchViewModel private constructor(
                     }
                     it.copy(
                         isTrendingLoading = false,
-                        trendingError = if (keepExistingItems) {
-                            it.trendingError
-                        } else {
-                            GitHubErrorFormatter.format(e)
-                        },
+                        trendingError = GitHubErrorFormatter.format(e),
                     )
                 }
             }

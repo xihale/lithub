@@ -1,6 +1,7 @@
 package com.lithub.android.auth
 
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import kotlinx.coroutines.CoroutineScope
@@ -10,7 +11,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -29,20 +29,22 @@ class SignInViewModelTest {
     ) : AuthRepository {
         val stateFlow = MutableStateFlow(initialState)
         val clientIdFlow = MutableStateFlow("Ov23liTest")
-        val messagesFlow = MutableSharedFlow<String>(extraBufferCapacity = 4)
+        val secondaryErrorsFlow = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
         override val authState: StateFlow<AuthState> = stateFlow
         override val configuredClientId: Flow<String> = clientIdFlow
-        override val authMessages: SharedFlow<String> = messagesFlow
+        override val secondaryAuthErrors: Flow<String> = secondaryErrorsFlow
 
-        override suspend fun startDeviceFlow(clientIdOverride: String?) = Unit
+        override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
         override fun cancelDeviceFlow() = Unit
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? {
             onBuildPkceAuthUri?.invoke()
             return pkceUriResult
         }
-        override suspend fun completePkceCallback(code: String, state: String) = Unit
-        override suspend fun signInWithPersonalAccessToken(token: String) = Unit
+        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
+            Result.failure(UnsupportedOperationException())
         override suspend fun saveCustomClientId(clientId: String) = Unit
         override suspend fun signOut() = Unit
     }
@@ -100,7 +102,7 @@ class SignInViewModelTest {
     }
 
     @Test
-    fun `authMessages surfaces OAuth callback errors during add-account flow without overwriting SignedIn`() {
+    fun `secondaryAuthErrors surfaces OAuth callback errors during add-account flow without overwriting SignedIn`() {
         val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val repo = FakeAuthRepository(initialState = AuthState.SignedIn(signedInUser))
@@ -108,10 +110,10 @@ class SignInViewModelTest {
             val vm = SignInViewModel(authRepository = repo, customScope = scope)
             val collector = scope.launch { vm.uiState.collect {} }
 
-            repo.messagesFlow.tryEmit("GitHub sign-in was canceled. Please try again.")
+            repo.secondaryErrorsFlow.tryEmit("GitHub sign-in was canceled. Please try again.")
 
             assertEquals(AuthState.SignedIn(signedInUser), vm.uiState.value.authState)
-            assertEquals("GitHub sign-in was canceled. Please try again.", vm.uiState.value.statusMessage)
+            assertEquals("GitHub sign-in was canceled. Please try again.", vm.uiState.value.errorMessage)
             collector.cancel()
         } finally {
             scope.cancel()

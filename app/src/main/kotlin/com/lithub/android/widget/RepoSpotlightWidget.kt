@@ -107,8 +107,9 @@ class RepoSpotlightWidget : GlanceAppWidget() {
             }
             resolvedSignedIn = true
 
-            val pinned = repo.observePinnedRepos().firstOrNull().orEmpty()
             val all = repo.observeAllRepos().firstOrNull().orEmpty()
+            val pinnedIds = repo.observePinnedRepoIds().firstOrNull().orEmpty()
+            val pinned = LitHubWidgetLogic.resolvePinnedRepos(all = all, pinnedIds = pinnedIds)
 
             val appWidgetId = runCatching {
                 GlanceAppWidgetManager(context).getAppWidgetId(id)

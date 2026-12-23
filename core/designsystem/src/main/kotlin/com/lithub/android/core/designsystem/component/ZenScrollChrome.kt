@@ -2,10 +2,6 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -28,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubMotion
+import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
@@ -45,8 +42,12 @@ private val DefaultShowThreshold = 44.dp
 @Stable
 class ZenScrollChromeState internal constructor(
     initialEnabled: Boolean,
+    initialReducedMotion: Boolean = false,
 ) {
     var enabled: Boolean by mutableStateOf(initialEnabled)
+        private set
+
+    var reducedMotion: Boolean by mutableStateOf(initialReducedMotion)
         private set
 
     var heightLimitPx: Float by mutableFloatStateOf(0f)
@@ -69,6 +70,12 @@ class ZenScrollChromeState internal constructor(
             if (!enabled) {
                 heightOffsetPx = 0f
             }
+        }
+    }
+
+    internal fun updateReducedMotion(reducedMotion: Boolean) {
+        if (this.reducedMotion != reducedMotion) {
+            this.reducedMotion = reducedMotion
         }
     }
 
@@ -125,11 +132,15 @@ class ZenScrollChromeState internal constructor(
         ): Velocity {
             if (enabled && heightLimitPx > 0f && heightOffsetPx < 0f && heightOffsetPx > -heightLimitPx) {
                 val target = if (collapsedFraction < 0.5f) 0f else -heightLimitPx
-                Animatable(heightOffsetPx).animateTo(
-                    targetValue = target,
-                    animationSpec = LitHubMotion.FastFloatSpatialSpec,
-                ) {
-                    heightOffsetPx = value
+                if (reducedMotion) {
+                    heightOffsetPx = target
+                } else {
+                    Animatable(heightOffsetPx).animateTo(
+                        targetValue = target,
+                        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+                    ) {
+                        heightOffsetPx = value
+                    }
                 }
             }
             return Velocity.Zero
@@ -145,10 +156,15 @@ fun rememberZenScrollChromeState(
     @Suppress("UNUSED_PARAMETER")
     showThresholdPx: Float = with(LocalDensity.current) { DefaultShowThreshold.toPx() },
 ): ZenScrollChromeState {
+    val reducedMotion = LitHubTheme.reducedMotion
     val state = remember {
-        ZenScrollChromeState(initialEnabled = enabled)
+        ZenScrollChromeState(
+            initialEnabled = enabled,
+            initialReducedMotion = reducedMotion,
+        )
     }
     state.updateEnabled(enabled)
+    state.updateReducedMotion(reducedMotion)
     return state
 }
 
@@ -214,17 +230,18 @@ fun ZenAutoHideHeader(
         }
     }
 
+    val reducedMotion = LitHubTheme.reducedMotion || state.reducedMotion
     AnimatedVisibility(
         visible = !forceHidden,
         modifier = modifier,
-        enter = expandVertically(
-            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
+        enter = LitHubMotion.expandEnter(
             expandFrom = Alignment.Top,
-        ) + fadeIn(animationSpec = LitHubMotion.FastFloatEffectsSpec),
-        exit = shrinkVertically(
-            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
+            reducedMotion = reducedMotion,
+        ),
+        exit = LitHubMotion.collapseExit(
             shrinkTowards = Alignment.Top,
-        ) + fadeOut(animationSpec = LitHubMotion.ExitFloatEffectsSpec),
+            reducedMotion = reducedMotion,
+        ),
     ) {
         Layout(
             modifier = Modifier.clipToBounds(),
@@ -269,17 +286,18 @@ fun ZenAutoHideHeader(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val reducedMotion = LitHubTheme.reducedMotion
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = expandVertically(
-            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
+        enter = LitHubMotion.expandEnter(
             expandFrom = Alignment.Top,
-        ) + fadeIn(animationSpec = LitHubMotion.FastFloatEffectsSpec),
-        exit = shrinkVertically(
-            animationSpec = LitHubMotion.DefaultSizeSpatialSpec,
+            reducedMotion = reducedMotion,
+        ),
+        exit = LitHubMotion.collapseExit(
             shrinkTowards = Alignment.Top,
-        ) + fadeOut(animationSpec = LitHubMotion.ExitFloatEffectsSpec),
+            reducedMotion = reducedMotion,
+        ),
     ) {
         content()
     }

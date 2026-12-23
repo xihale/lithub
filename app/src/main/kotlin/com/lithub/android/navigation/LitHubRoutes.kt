@@ -47,6 +47,8 @@ sealed interface LitHubRoute : NavKey {
         val repo: String,
         val ref: String,
         val path: String,
+        val startLine: Int? = null,
+        val endLine: Int? = null,
     ) : LitHubRoute
 
     @Serializable
@@ -68,6 +70,18 @@ sealed interface LitHubRoute : NavKey {
     data class RepoActions(val owner: String, val repo: String) : LitHubRoute
 
     @Serializable
+    data class RepoIssues(val owner: String, val repo: String) : LitHubRoute
+
+    @Serializable
+    data class RepoPullRequests(val owner: String, val repo: String) : LitHubRoute
+
+    @Serializable
+    data class RepoCommits(val owner: String, val repo: String) : LitHubRoute
+
+    @Serializable
+    data class RepoDiscussions(val owner: String, val repo: String) : LitHubRoute
+
+    @Serializable
     data class RepoReleases(
         val owner: String,
         val repo: String,
@@ -77,6 +91,12 @@ sealed interface LitHubRoute : NavKey {
 
     @Serializable
     data class Search(val query: String? = null) : LitHubRoute
+
+    @Serializable
+    data object Settings : LitHubRoute
+
+    @Serializable
+    data object SavedReplies : LitHubRoute
 }
 
 @Serializable
