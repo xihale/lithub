@@ -1,6 +1,4 @@
 package com.lithub.android.feature.pr
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -60,7 +58,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -104,7 +101,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -159,6 +156,7 @@ fun DiffReviewScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber, baseSha, headSha) { mutableStateOf(false) }
     val interactionActive = uiState.isSelectingRange ||
         uiState.activeComposerLine != null ||
@@ -474,6 +472,12 @@ fun DiffReviewScreen(
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     onLineClick = viewModel::onDiffLineClicked,
+                                    onCopyFeedback = { message ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    },
                                     onOpenThreadReply = viewModel::openThreadReply,
                                     onDismissThreadReply = viewModel::dismissThreadReply,
                                     onReplyDraftChange = viewModel::updateReplyDraft,
@@ -562,15 +566,12 @@ fun DiffReviewScreen(
             }
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
-        ) { data ->
-            LitHubSnackbar(snackbarData = data)
-        }
+            bottomClearance = if (hideBottomChrome) 0.dp else 72.dp,
+            windowInsets = WindowInsets.navigationBars.union(WindowInsets.ime),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
 
         AnimatedVisibility(
             visible = !hideBottomChrome,
@@ -1025,6 +1026,7 @@ private fun DiffHunkCard(
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
     onOpenThreadReply: (String) -> Unit,
     onDismissThreadReply: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
@@ -1248,6 +1250,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
+                            onCopyFeedback = onCopyFeedback,
                         )
                     } else {
                         SplitCodeRun(
@@ -1260,6 +1263,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
+                            onCopyFeedback = onCopyFeedback,
                         )
                     }
                 }
@@ -1336,6 +1340,7 @@ private fun UnifiedCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
@@ -1407,7 +1412,7 @@ private fun UnifiedCodeRun(
                                 copyResult.truncated -> "$baseLabel (truncated)"
                                 else -> baseLabel
                             }
-                            Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                            onCopyFeedback(label)
                         },
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1466,6 +1471,7 @@ private fun SplitCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val splitRows = remember(lines, highlightedLines) {
@@ -1503,6 +1509,7 @@ private fun SplitCodeRun(
                         rangeAnchorSide = rangeAnchorSide,
                     ),
                     onLineClick = onLineClick,
+                    onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(1.dp))
@@ -1520,6 +1527,7 @@ private fun SplitCodeRun(
                         rangeAnchorSide = rangeAnchorSide,
                     ),
                     onLineClick = onLineClick,
+                    onCopyFeedback = onCopyFeedback,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1537,6 +1545,7 @@ private fun SplitHalfCell(
     horizontalScrollState: ScrollState,
     isSelected: Boolean,
     onLineClick: (Int, String) -> Unit,
+    onCopyFeedback: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1573,7 +1582,7 @@ private fun SplitHalfCell(
                             copyResult.truncated -> "$baseLabel (truncated)"
                             else -> baseLabel
                         }
-                        Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                        onCopyFeedback(label)
                     }
                 },
             )

@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -956,40 +957,18 @@ internal fun LazyListScope.repositoriesTabItems(
                 )
                 UserRepoSort.entries.forEach { sort ->
                     val isSelected = sort == selectedSort
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            Color.Transparent
+                    LitHubFilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectSort(sort) },
+                        label = {
+                            Text(
+                                text = sort.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                            )
                         },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "sortBg_${sort.name}",
                     )
-                    val chipFg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "sortFg_${sort.name}",
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(chipBg)
-                            .clickable { onSelectSort(sort) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = sort.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = chipFg,
-                        )
-                    }
                 }
             }
         }

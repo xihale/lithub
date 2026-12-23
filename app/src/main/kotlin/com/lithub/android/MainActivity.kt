@@ -45,6 +45,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,6 +58,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -76,7 +78,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -153,7 +154,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
-import com.lithub.android.core.designsystem.component.LitHubSnackbar
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTransitionOrigin
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.LocalLitHubTransitionOriginTracker
@@ -1178,12 +1179,10 @@ private fun LitHubAppShell(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
                 if (isPostFirstFrame) {
-                    SnackbarHost(
+                    LitHubSnackbarHost(
                         hostState = shellSnackbarHostState,
-                        modifier = Modifier.navigationBarsPadding(),
-                    ) { data ->
-                        LitHubSnackbar(snackbarData = data)
-                    }
+                        windowInsets = if (showBottomBar) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
+                    )
                 }
             },
             bottomBar = {
@@ -1642,7 +1641,8 @@ private fun LitHubAppShell(
                     Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(topSafeInsets)
-                        .padding(bottom = bottomBarPadding),
+                        .padding(bottom = bottomBarPadding)
+                        .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
                 )
                 if (isNavReady || isShowingDetail) {
                     detailNavDisplay(Modifier.fillMaxSize())

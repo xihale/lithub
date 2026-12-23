@@ -43,8 +43,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -453,11 +453,10 @@ fun OnboardingSetupScreen(
             }
         }
 
-        SnackbarHost(
+        LitHubSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 112.dp, start = 16.dp, end = 16.dp),
+            bottomClearance = 100.dp,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

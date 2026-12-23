@@ -38,6 +38,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +55,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,6 +97,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
@@ -705,6 +709,66 @@ fun LitHubAlertDialog(
             }
         }
     }
+}
+
+/**
+ * Shared confirmation dialog built on [LitHubAlertDialog] with uniform `0.dp` button geometry,
+ * optional destructive error styling ([isDestructive]), and inline loading state ([isLoading]).
+ */
+@Composable
+fun LitHubConfirmationDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissLabel: String = "Cancel",
+    isDestructive: Boolean = false,
+    isLoading: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val confirmContainerColor = if (isDestructive) colorScheme.error else colorScheme.primary
+    val confirmContentColor = if (isDestructive) colorScheme.onError else colorScheme.onPrimary
+
+    LitHubAlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        modifier = modifier,
+        icon = icon,
+        title = { Text(text = title) },
+        text = { Text(text = message) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isLoading,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = confirmContainerColor,
+                    contentColor = confirmContentColor,
+                ),
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = confirmContentColor,
+                    )
+                } else {
+                    Text(text = confirmLabel)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isLoading,
+                shape = LitHubControlShape,
+            ) {
+                Text(text = dismissLabel)
+            }
+        },
+    )
 }
 
 /**

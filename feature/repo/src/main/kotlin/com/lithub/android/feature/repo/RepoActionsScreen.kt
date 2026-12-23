@@ -70,6 +70,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -459,7 +460,7 @@ internal fun RepoActionsScreen(
                 }
 
                 else -> {
-                    RepoSegmentedControl(
+                    LitHubSegmentedControl(
                         options = listOf(
                             "Runs",
                             if (state.workflows.isNotEmpty()) "Workflows (${state.workflows.size})" else "Workflows",

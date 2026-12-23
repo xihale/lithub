@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
@@ -210,49 +211,14 @@ internal fun DeleteGistConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val label = gist.files.firstOrNull()?.filename?.ifBlank { null } ?: "gist:${gist.id.take(8)}"
-    LitHubAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Delete gist?",
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            Text(
-                text = "Are you sure you want to permanently delete \"$label\"? This action cannot be undone.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = !isDeleting,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                if (isDeleting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onError,
-                    )
-                } else {
-                    Text("Delete")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isDeleting,
-            ) {
-                Text("Cancel")
-            }
-        },
+    LitHubConfirmationDialog(
+        title = "Delete gist?",
+        message = "Are you sure you want to permanently delete \"$label\"? This action cannot be undone.",
+        confirmLabel = "Delete",
+        isDestructive = true,
+        isLoading = isDeleting,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
