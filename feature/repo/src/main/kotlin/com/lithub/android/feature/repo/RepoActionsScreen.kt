@@ -138,6 +138,7 @@ internal fun RepoActionsScreen(
     canManageActions: Boolean,
     state: RepoActionsSheetState,
     onRetry: () -> Unit,
+    onRefresh: (selectedTab: Int) -> Unit,
     onLoadMore: () -> Unit = {},
     onWorkflowFilterChange: (Long?) -> Unit = {},
     onBranchFilterChange: (String?) -> Unit = {},
@@ -171,11 +172,10 @@ internal fun RepoActionsScreen(
     val selectedJob = state.selectedJob
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
+        RepoSubpageScaffold(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { onRefresh(selectedActionsTab) },
+            topBar = {
             when {
                 selectedJob != null -> {
                     val jobSubtitle = listOfNotNull(
@@ -398,11 +398,9 @@ internal fun RepoActionsScreen(
                 }
             }
         },
-    ) { innerPadding ->
+    ) { _ ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when {
                 selectedJob != null -> {

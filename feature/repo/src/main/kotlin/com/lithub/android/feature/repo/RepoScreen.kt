@@ -309,10 +309,6 @@ fun RepoOverviewScreen(
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
-    var showDiscussionsSheet by rememberSaveable(owner, name, isDirectDiscussions) {
-        mutableStateOf(isDirectDiscussions)
-    }
-    var showSecuritySheet by rememberSaveable { mutableStateOf(false) }
 
     val repo = uiState.repo?.takeIf {
         it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
@@ -430,6 +426,8 @@ fun RepoOverviewScreen(
             RepoActiveSubpage.PEOPLE -> viewModel.dismissPeopleSheet()
             RepoActiveSubpage.FORKS -> viewModel.dismissForksSheet()
             RepoActiveSubpage.SETTINGS -> viewModel.dismissSettingsPage()
+            RepoActiveSubpage.DISCUSSIONS -> viewModel.dismissDiscussionsPage()
+            RepoActiveSubpage.SECURITY -> viewModel.dismissSecurityPage()
         }
     }
 
@@ -644,8 +642,8 @@ fun RepoOverviewScreen(
                                 onCommitsClick = viewModel::openCommitsSheet,
                                 onActionsClick = viewModel::openActionsSheet,
                                 onReleasesClick = viewModel::openReleasesSheet,
-                                onDiscussionsClick = { showDiscussionsSheet = true },
-                                onSecurityClick = { showSecuritySheet = true },
+                                onDiscussionsClick = viewModel::openDiscussionsPage,
+                                onSecurityClick = viewModel::openSecurityPage,
                                 onPeopleClick = { viewModel.openPeopleSheet(0) },
                                 showSettings = uiState.canManageSettings,
                                 onSettingsClick = viewModel::openSettingsPage,
@@ -816,6 +814,12 @@ fun RepoOverviewScreen(
                                     viewModel.retryCodeBrowser()
                                 }
                             },
+                            onRefresh = {
+                                viewModel.refreshCodeBrowser(
+                                    directFilePath = directCodeViewer?.path,
+                                    directRef = directCodeViewer?.ref,
+                                )
+                            },
                             onCopyFile = { content ->
                                 val result = copySensitiveTextToClipboard(context, "file", content)
                                 coroutineScope.launch {
@@ -851,6 +855,7 @@ fun RepoOverviewScreen(
                                     onSortOptionChange = viewModel::setIssuesSortOption,
                                     onClearFilters = viewModel::clearIssuesFilters,
                                     onRetry = { viewModel.loadIssues() },
+                                    onRefresh = viewModel::refreshIssues,
                                     onLoadMore = viewModel::loadMoreIssues,
                                     onOpenIssue = { issueNumber ->
                                         onIssueClick(resolvedOwner, resolvedName, issueNumber)
@@ -902,6 +907,7 @@ fun RepoOverviewScreen(
                                     onSortOptionChange = viewModel::setPullRequestsSortOption,
                                     onClearFilters = viewModel::clearPullRequestsFilters,
                                     onRetry = { viewModel.loadPullRequests() },
+                                    onRefresh = viewModel::refreshPullRequests,
                                     onLoadMore = viewModel::loadMorePullRequests,
                                     onOpenPr = { repoFullName, prNumber ->
                                         if (!isDirectPullRequests) {
@@ -953,6 +959,7 @@ fun RepoOverviewScreen(
                                     activeBranch = uiState.activeBranch,
                                     state = uiState.commitsSheet,
                                     onRetryCommits = { viewModel.loadCommits() },
+                                    onRefresh = viewModel::refreshCommits,
                                     onLoadMore = viewModel::loadMoreCommits,
                                     onSelectCommit = viewModel::openCommitDetail,
                                     onCloseCommitDetail = {
@@ -1006,6 +1013,7 @@ fun RepoOverviewScreen(
                                     canManageActions = uiState.canManageActions,
                                     state = uiState.actionsSheet,
                                     onRetry = viewModel::loadWorkflowRuns,
+                                    onRefresh = viewModel::refreshActions,
                                     onLoadMore = viewModel::loadMoreWorkflowRuns,
                                     onWorkflowFilterChange = viewModel::updateActionsWorkflowFilter,
                                     onBranchFilterChange = viewModel::updateActionsBranchFilter,
@@ -1139,6 +1147,7 @@ fun RepoOverviewScreen(
                                     canManageReleases = uiState.canManageActions,
                                     downloadsByUrlFlow = viewModel.downloadsByUrl,
                                     onRetry = viewModel::loadReleases,
+                                    onRefresh = viewModel::refreshReleases,
                                     onLoadMore = viewModel::loadMoreReleases,
                                     onDownloadAsset = { asset ->
                                         startManagedDownload(
@@ -1239,6 +1248,7 @@ fun RepoOverviewScreen(
                                     viewModel.loadStargazers()
                                 }
                             },
+                            onRefresh = viewModel::refreshPeople,
                             onUserClick = { login ->
                                 viewModel.dismissPeopleSheet()
                                 onUserClick(login)
@@ -1260,6 +1270,7 @@ fun RepoOverviewScreen(
                                     state = uiState.forksSheet,
                                     onSelectSort = viewModel::selectForksSort,
                                     onRetry = { viewModel.loadForks() },
+                                    onRefresh = viewModel::refreshForks,
                                     onLoadMore = viewModel::loadMoreForks,
                                     onRepoClick = onOpenRepo,
                                     onUserClick = onUserClick,
@@ -1291,6 +1302,32 @@ fun RepoOverviewScreen(
                                     newTopics = newTopics,
                                 )
                             },
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.DISCUSSIONS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoDiscussionsSheet(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onDismiss = viewModel::dismissDiscussionsPage,
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.SECURITY -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoSecuritySheet(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onDismiss = viewModel::dismissSecurityPage,
                         )
                     }
                 }
@@ -1564,28 +1601,6 @@ fun RepoOverviewScreen(
                         }
                     }
                 },
-            )
-        }
-
-        if (showDiscussionsSheet) {
-            RepoDiscussionsSheet(
-                owner = resolvedOwner,
-                repo = resolvedName,
-                onDismiss = {
-                    if (isDirectDiscussions) {
-                        onBack()
-                    } else {
-                        showDiscussionsSheet = false
-                    }
-                },
-            )
-        }
-
-        if (showSecuritySheet) {
-            RepoSecuritySheet(
-                owner = resolvedOwner,
-                repo = resolvedName,
-                onDismiss = { showSecuritySheet = false },
             )
         }
     }
