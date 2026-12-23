@@ -14,6 +14,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
+
 @Entity(
     tableName = "repos",
     indices = [
@@ -123,6 +125,50 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET isUnread = 1 WHERE id = :id")
     suspend fun markUnread(id: String)
+
+    @Query("UPDATE notifications SET isDone = 1, isUnread = 0 WHERE id IN (:ids)")
+    suspend fun markDoneIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isUnread = 0 WHERE id IN (:ids)")
+    suspend fun markReadIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isUnread = 1 WHERE id IN (:ids)")
+    suspend fun markUnreadIds(ids: List<String>)
+
+    @Query("UPDATE notifications SET isSaved = NOT isSaved WHERE id IN (:ids)")
+    suspend fun toggleSavedIds(ids: List<String>)
+
+    @Transaction
+    suspend fun markDoneBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markDoneIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun markReadBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markReadIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun markUnreadBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            markUnreadIds(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun toggleSavedBatch(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+            toggleSavedIds(chunk)
+        }
+    }
 
     @Query("UPDATE notifications SET isUnread = 0")
     suspend fun markAllRead()

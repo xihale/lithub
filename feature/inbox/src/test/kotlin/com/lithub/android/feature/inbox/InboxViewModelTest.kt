@@ -1,6 +1,7 @@
 package com.lithub.android.feature.inbox
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.NotificationBatchResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import kotlinx.coroutines.CoroutineScope
@@ -477,6 +478,114 @@ class InboxViewModelTest {
         assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
     }
 
+    @Test
+    fun batchMarkDone_partialFailure_persistsSucceededLeavesFailedAndShowsPartialSnackbar() {
+        val fiveItems = (1..5).map { idx ->
+            NotificationItem(
+                id = "$idx",
+                repoFullName = "octocat/hello-world",
+                title = "Notification #$idx",
+                subjectType = "Issue",
+                subjectNumber = idx,
+                reason = NotificationReason.MENTION,
+                authorLogin = "alice",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+        }
+        val harness = createHarness(initialItems = fiveItems)
+        try {
+            harness.repo.failingIds = setOf("2", "4")
+            val vm = harness.viewModel
+
+            vm.selectAllVisible()
+            assertEquals(setOf("1", "2", "3", "4", "5"), vm.uiState.value.selectedIds)
+
+            vm.batchMarkDone()
+
+            assertEquals(1, harness.repo.doneRemoteBatchCallCount)
+            assertFalse(vm.uiState.value.isSelectionMode)
+            assertEquals("Marked 3 done; 2 failed", vm.uiState.value.snackbarMessage)
+            assertEquals(listOf("2", "4"), vm.uiState.value.allVisibleIds())
+            assertEquals(3, vm.uiState.value.doneCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun commitBatchInternal_partialFailure_clearsHiddenIdsOnceAndRestoresFailedItems() {
+        val fiveItems = (1..5).map { idx ->
+            NotificationItem(
+                id = "$idx",
+                repoFullName = "octocat/hello-world",
+                title = "Notification #$idx",
+                subjectType = "Issue",
+                subjectNumber = idx,
+                reason = NotificationReason.MENTION,
+                authorLogin = "alice",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+        }
+        val harness = createHarness(initialItems = fiveItems)
+        try {
+            harness.repo.failingIds = setOf("2", "4")
+            val vm = harness.viewModel
+
+            fiveItems.forEach { vm.requestMarkDone(it) }
+            assertEquals(emptyList<String>(), vm.uiState.value.allVisibleIds())
+
+            vm.commitPendingBatch()
+
+            assertEquals(1, harness.repo.doneRemoteBatchCallCount)
+            assertNull(vm.uiState.value.pendingBatch)
+            assertEquals(listOf("2", "4"), vm.uiState.value.allVisibleIds())
+            assertEquals(3, vm.uiState.value.doneCount)
+            assertEquals("2 notifications failed to update", vm.uiState.value.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun batchToggleSaved_and_batchMarkUnread_emitSingleObserveNotificationsUpdate() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            var emissions = 0
+            val emissionCollector = harness.scope.launch {
+                harness.repo.observeNotifications().collect { emissions++ }
+            }
+
+            // Select items 1 and 3 (both unsaved) -> batchToggleSaved should emit once
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("3")
+            val beforeSaved = emissions
+            vm.batchToggleSaved()
+            assertEquals(1, emissions - beforeSaved)
+            assertEquals(1, harness.repo.toggleSavedBatchCallCount)
+            assertEquals("Saved 2 notifications on this device", vm.uiState.value.snackbarMessage)
+
+            // Select items 1 and 2 -> batchMarkUnread should emit once
+            vm.enterSelectionMode("1")
+            vm.toggleSelection("2")
+            val beforeUnread = emissions
+            vm.batchMarkUnread()
+            assertEquals(1, emissions - beforeUnread)
+            assertEquals(1, harness.repo.markUnreadBatchCallCount)
+            assertEquals("Marked 2 notifications unread (this device)", vm.uiState.value.snackbarMessage)
+
+            emissionCollector.cancel()
+        } finally {
+            harness.close()
+        }
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 
@@ -504,22 +613,50 @@ class InboxViewModelTest {
         val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
 
+        var doneRemoteBatchCallCount: Int = 0
+        var unsubscribeBatchCallCount: Int = 0
+        var toggleSavedBatchCallCount: Int = 0
+        var markReadBatchCallCount: Int = 0
+        var markUnreadBatchCallCount: Int = 0
+        var muteBatchCallCount: Int = 0
+        var failingIds: Set<String> = emptySet()
+
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
 
         override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> {
             doneRemoteCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult {
+            doneRemoteBatchCallCount++
+            return runFakeBatch(threadIds, doneRemoteCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
+        }
+
         override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> {
             unsubscribeCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
+        }
+
+        override suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult {
+            unsubscribeBatchCallCount++
+            return runFakeBatch(threadIds, unsubscribeCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
         }
 
         override suspend fun toggleNotificationSaved(notificationId: String) {
@@ -529,28 +666,90 @@ class InboxViewModelTest {
             }
         }
 
+        override suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
+            toggleSavedBatchCallCount++
+            val uniqueIds = notificationIds.distinct()
+            toggleSavedCalls += uniqueIds
+            val idSet = uniqueIds.toSet()
+            itemsFlow.update { list ->
+                list.map { if (it.id in idSet) it.copy(isSaved = !it.isSaved) else it }
+            }
+        }
+
         override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> {
             markReadCalls += notificationId
+            if (notificationId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $notificationId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = false) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult {
+            markReadBatchCallCount++
+            return runFakeBatch(notificationIds, markReadCalls) { item ->
+                item.copy(isUnread = false)
+            }
+        }
+
         override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> {
             markUnreadCalls += notificationId
+            if (notificationId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $notificationId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == notificationId) it.copy(isUnread = true) else it }
             }
             return Result.success(Unit)
         }
 
+        override suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult {
+            markUnreadBatchCallCount++
+            return runFakeBatch(notificationIds, markUnreadCalls) { item ->
+                item.copy(isUnread = true)
+            }
+        }
+
         override suspend fun muteNotificationThread(threadId: String): Result<Unit> {
             muteCalls += threadId
+            if (threadId in failingIds) {
+                return Result.failure(IllegalStateException("Failed $threadId"))
+            }
             itemsFlow.update { list ->
                 list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
             }
             return Result.success(Unit)
+        }
+
+        override suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult {
+            muteBatchCallCount++
+            return runFakeBatch(threadIds, muteCalls) { item ->
+                item.copy(isDone = true, isUnread = false)
+            }
+        }
+
+        private fun runFakeBatch(
+            ids: List<String>,
+            recordedCalls: MutableList<String>,
+            transform: (NotificationItem) -> NotificationItem,
+        ): NotificationBatchResult {
+            val uniqueIds = ids.distinct()
+            recordedCalls += uniqueIds
+            val succeeded = uniqueIds.filter { it !in failingIds }
+            val failed = uniqueIds.filter { it in failingIds }
+            if (succeeded.isNotEmpty()) {
+                val succeededSet = succeeded.toSet()
+                itemsFlow.update { list ->
+                    list.map { if (it.id in succeededSet) transform(it) else it }
+                }
+            }
+            return NotificationBatchResult(
+                succeededIds = succeeded,
+                failedCount = failed.size,
+                lastError = failed.lastOrNull()?.let { IllegalStateException("Failed $it") },
+            )
         }
 
         override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)

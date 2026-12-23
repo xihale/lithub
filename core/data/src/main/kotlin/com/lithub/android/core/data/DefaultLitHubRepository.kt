@@ -148,7 +148,10 @@ import kotlinx.serialization.json.put
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1395,6 +1398,12 @@ class DefaultLitHubRepository private constructor(
         notificationDao.toggleSaved(notificationId)
     }
 
+    override suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
+        val uniqueIds = notificationIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        notificationDao.toggleSavedBatch(uniqueIds)
+    }
+
     override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatching {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
@@ -1405,12 +1414,43 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to mark notification %s read", notificationId)
     }
 
+    override suspend fun markNotificationsReadResult(
+        notificationIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = notificationIds,
+        remoteAction = { id -> apiService.markNotificationThreadRead(id) },
+        localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
+        errorLogLabel = "mark read",
+    )
+
     override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = runCatching {
         // GitHub's REST API does not expose an endpoint to mark a single thread as unread,
         // so update local state only.
         notificationDao.markUnread(notificationId)
     }.onFailure { error ->
         Timber.w(error, "Failed to mark notification %s unread", notificationId)
+    }
+
+    override suspend fun markNotificationsUnreadResult(
+        notificationIds: List<String>,
+    ): NotificationBatchResult {
+        val uniqueIds = notificationIds.distinct()
+        if (uniqueIds.isEmpty()) return NotificationBatchResult()
+        return try {
+            // GitHub's REST API does not expose an endpoint to mark threads as unread,
+            // so update local state only in one batch query.
+            notificationDao.markUnreadBatch(uniqueIds)
+            NotificationBatchResult(succeededIds = uniqueIds)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Timber.w(error, "Failed to mark %d notifications unread", uniqueIds.size)
+            NotificationBatchResult(
+                succeededIds = emptyList(),
+                failedCount = uniqueIds.size,
+                lastError = error,
+            )
+        }
     }
 
     override suspend fun markAllNotificationsRead(): Result<Unit> = runCatching {
@@ -2890,6 +2930,23 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to mute notification thread %s", threadId)
     }
 
+    override suspend fun muteNotificationThreads(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.setNotificationThreadSubscription(
+                threadId = id,
+                request = GitHubThreadSubscriptionRequestDto(ignored = true),
+            )
+            if (!response.isSuccessful) {
+                error("Failed to mute notification thread (HTTP ${response.code()})")
+            }
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "mute",
+    )
+
     // --- Triage Metadata & PR Draft / Review Threads ---
 
     override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> {
@@ -4136,6 +4193,24 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to mark notification %s done remotely", threadId)
     }
 
+    override suspend fun markNotificationsDoneRemote(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.markNotificationThreadDone(id)
+            when {
+                response.isSuccessful -> Unit
+                response.code() == 404 || response.code() == 405 -> {
+                    apiService.markNotificationThreadRead(id)
+                }
+                else -> throw HttpException(response)
+            }
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "mark done remotely",
+    )
+
     override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatching {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {
@@ -4148,6 +4223,77 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to unsubscribe notification thread %s", threadId)
+    }
+
+    override suspend fun unsubscribeNotificationThreads(
+        threadIds: List<String>,
+    ): NotificationBatchResult = executeRemoteNotificationBatch(
+        ids = threadIds,
+        remoteAction = { id ->
+            val response = apiService.unsubscribeNotificationThread(id)
+            if (!response.isSuccessful && response.code() != 404) {
+                throw HttpException(response)
+            }
+        },
+        localBatchPersist = { succeededIds -> notificationDao.markDoneBatch(succeededIds) },
+        errorLogLabel = "unsubscribe",
+    )
+
+    private suspend fun executeRemoteNotificationBatch(
+        ids: List<String>,
+        remoteAction: suspend (String) -> Unit,
+        localBatchPersist: suspend (List<String>) -> Unit,
+        errorLogLabel: String,
+    ): NotificationBatchResult {
+        val uniqueIds = ids.distinct()
+        if (uniqueIds.isEmpty()) return NotificationBatchResult()
+
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        if (!hasToken) {
+            localBatchPersist(uniqueIds)
+            return NotificationBatchResult(succeededIds = uniqueIds)
+        }
+
+        val semaphore = Semaphore(MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS)
+        val outcomes = coroutineScope {
+            uniqueIds.map { id ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            remoteAction(id)
+                            id to null
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Throwable) {
+                            Timber.w(error, "Failed to %s notification %s", errorLogLabel, id)
+                            id to error
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val succeededIds = ArrayList<String>(outcomes.size)
+        var failedCount = 0
+        var lastError: Throwable? = null
+        for ((id, error) in outcomes) {
+            if (error == null) {
+                succeededIds += id
+            } else {
+                failedCount++
+                lastError = error
+            }
+        }
+
+        if (succeededIds.isNotEmpty()) {
+            localBatchPersist(succeededIds)
+        }
+
+        return NotificationBatchResult(
+            succeededIds = succeededIds,
+            failedCount = failedCount,
+            lastError = lastError,
+        )
     }
 
     override suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> = runCatching {
@@ -6335,6 +6481,7 @@ private const val DIFF_FILES_TTL_MS = 3L * 60_000L
 private const val REFRESH_ALL_COOLDOWN_MS = 45_000L
 private const val META_REFRESH_ALL = "refresh_all"
 private const val MAX_OFFLINE_ACTION_RETRIES = 5
+internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
 
 private fun <K, V> Map<K, V>.trimToTailRatio(ratio: Double): Map<K, V> {
     val safeRatio = ratio.coerceIn(0.0, 1.0)

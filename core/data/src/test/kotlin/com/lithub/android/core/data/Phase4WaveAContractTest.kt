@@ -117,6 +117,10 @@ class Phase4WaveAContractTest {
         override suspend fun toggleSaved(id: String) = Unit
         override suspend fun markRead(id: String) = Unit
         override suspend fun markUnread(id: String) = Unit
+        override suspend fun markDoneIds(ids: List<String>) = Unit
+        override suspend fun markReadIds(ids: List<String>) = Unit
+        override suspend fun markUnreadIds(ids: List<String>) = Unit
+        override suspend fun toggleSavedIds(ids: List<String>) = Unit
         override suspend fun markAllRead() = Unit
         override suspend fun count(): Int = state.value.size
         override suspend fun deleteAll() { state.value = emptyList() }

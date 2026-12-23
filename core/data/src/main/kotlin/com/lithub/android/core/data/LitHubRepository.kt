@@ -74,6 +74,14 @@ data class TrackedItemsCacheSnapshot(
     val isFresh: Boolean,
 )
 
+data class NotificationBatchResult(
+    val succeededIds: List<String> = emptyList(),
+    val failedCount: Int = 0,
+    val lastError: Throwable? = null,
+) {
+    val succeededCount: Int get() = succeededIds.size
+}
+
 interface LitHubRepository {
     fun observePinnedRepos(): Flow<List<RepoSummary>>
     fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
@@ -164,8 +172,15 @@ interface LitHubRepository {
     ): Result<UserStarList> = Result.failure(UnsupportedOperationException("Creating star lists not supported"))
     suspend fun markNotificationDoneResult(notificationId: String): Result<Unit>
     suspend fun toggleNotificationSaved(notificationId: String)
+    suspend fun toggleNotificationsSaved(notificationIds: List<String>) {
+        notificationIds.distinct().forEach { toggleNotificationSaved(it) }
+    }
     suspend fun markNotificationReadResult(notificationId: String): Result<Unit>
+    suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(notificationIds) { markNotificationReadResult(it) }
     suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> = Result.success(Unit)
+    suspend fun markNotificationsUnreadResult(notificationIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(notificationIds) { markNotificationUnreadResult(it) }
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun toggleDiffFileViewed(repoFullName: String, prNumber: Int, filePath: String)
     suspend fun postPullRequestComment(repoFullName: String, prNumber: Int, body: String): Result<TimelineComment>
@@ -297,6 +312,8 @@ interface LitHubRepository {
         side: String = "RIGHT",
     ): Result<InlineReviewComment>
     suspend fun muteNotificationThread(threadId: String): Result<Unit>
+    suspend fun muteNotificationThreads(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { muteNotificationThread(it) }
 
     // --- Triage Metadata & PR Draft / Review Threads ---
     suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>>
@@ -550,8 +567,14 @@ interface LitHubRepository {
     suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> =
         markNotificationDoneResult(threadId)
 
+    suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { markNotificationDoneRemote(it) }
+
     suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unsubscribe notification thread not supported"))
+
+    suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
+        runFallbackNotificationBatch(threadIds) { unsubscribeNotificationThread(it) }
 
     suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
         Result.failure(UnsupportedOperationException("Background notification sync not supported"))
@@ -929,4 +952,28 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Offline pending actions not supported"))
 
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
+}
+
+private suspend fun runFallbackNotificationBatch(
+    ids: List<String>,
+    action: suspend (String) -> Result<Unit>,
+): NotificationBatchResult {
+    val uniqueIds = ids.distinct()
+    if (uniqueIds.isEmpty()) return NotificationBatchResult()
+    val succeeded = ArrayList<String>(uniqueIds.size)
+    var failedCount = 0
+    var lastError: Throwable? = null
+    uniqueIds.forEach { id ->
+        action(id)
+            .onSuccess { succeeded += id }
+            .onFailure { error ->
+                failedCount++
+                lastError = error
+            }
+    }
+    return NotificationBatchResult(
+        succeededIds = succeeded,
+        failedCount = failedCount,
+        lastError = lastError,
+    )
 }

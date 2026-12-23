@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.NotificationBatchResult
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
@@ -480,29 +481,17 @@ class InboxViewModel @VisibleForTesting internal constructor(
         if (ids.isEmpty()) return
 
         scope.launch {
-            var failedCount = 0
-            var lastError: Throwable? = null
-            ids.forEach { notificationId ->
-                val result = when (batch.type) {
-                    PendingInboxActionType.DONE -> repository.markNotificationDoneRemote(notificationId)
-                    PendingInboxActionType.MUTE -> repository.muteNotificationThread(notificationId)
-                    PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThread(notificationId)
-                }
-                result
-                    .onSuccess {
-                        pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
-                    }
-                    .onFailure { error ->
-                        failedCount++
-                        lastError = error
-                        pendingState.update { it.copy(hiddenIds = it.hiddenIds - notificationId) }
-                    }
+            val result = when (batch.type) {
+                PendingInboxActionType.DONE -> repository.markNotificationsDoneRemote(ids)
+                PendingInboxActionType.MUTE -> repository.muteNotificationThreads(ids)
+                PendingInboxActionType.UNSUBSCRIBE -> repository.unsubscribeNotificationThreads(ids)
             }
-            if (failedCount > 0) {
-                val message = if (failedCount == 1) {
-                    lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
+            pendingState.update { it.copy(hiddenIds = it.hiddenIds - ids.toSet()) }
+            if (result.failedCount > 0) {
+                val message = if (result.failedCount == 1) {
+                    result.lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
                 } else {
-                    "$failedCount ${plural(failedCount)} failed to update"
+                    "${result.failedCount} ${plural(result.failedCount)} failed to update"
                 }
                 emitTransientSnackbar(message)
             }
@@ -564,7 +553,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun batchMarkRead() {
         runBatchAction(
-            action = { id -> repository.markNotificationReadResult(id) },
+            action = { ids -> repository.markNotificationsReadResult(ids) },
             successMessage = { count -> "Marked $count ${plural(count)} read" },
             partialMessage = { ok, failed -> "Marked $ok read; $failed failed" },
         )
@@ -572,7 +561,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun batchMarkUnread() {
         runBatchAction(
-            action = { id -> repository.markNotificationUnreadResult(id) },
+            action = { ids -> repository.markNotificationsUnreadResult(ids) },
             successMessage = { count -> "Marked $count ${plural(count)} unread (this device)" },
             partialMessage = { ok, failed -> "Marked $ok unread; $failed failed" },
         )
@@ -580,7 +569,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun batchMarkDone() {
         runBatchAction(
-            action = { id -> repository.markNotificationDoneRemote(id) },
+            action = { ids -> repository.markNotificationsDoneRemote(ids) },
             successMessage = { count -> "Marked $count ${plural(count)} done" },
             partialMessage = { ok, failed -> "Marked $ok done; $failed failed" },
         )
@@ -588,7 +577,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
     fun batchUnsubscribe() {
         runBatchAction(
-            action = { id -> repository.unsubscribeNotificationThread(id) },
+            action = { ids -> repository.unsubscribeNotificationThreads(ids) },
             successMessage = { count -> "Unsubscribed from $count ${plural(count, "thread", "threads")}" },
             partialMessage = { ok, failed -> "Unsubscribed from $ok; $failed failed" },
         )
@@ -605,9 +594,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         scope.launch {
             selectionState.update { it.copy(isBatchActionInProgress = true) }
-            targetIds.forEach { id ->
-                repository.toggleNotificationSaved(id)
-            }
+            repository.toggleNotificationsSaved(targetIds)
             selectionState.value = InboxSelectionState()
             statusState.update {
                 it.copy(
@@ -622,7 +609,7 @@ class InboxViewModel @VisibleForTesting internal constructor(
     }
 
     private fun runBatchAction(
-        action: suspend (String) -> Result<Unit>,
+        action: suspend (List<String>) -> NotificationBatchResult,
         successMessage: (Int) -> String,
         partialMessage: (Int, Int) -> String,
     ) {
@@ -631,22 +618,12 @@ class InboxViewModel @VisibleForTesting internal constructor(
 
         scope.launch {
             selectionState.update { it.copy(isBatchActionInProgress = true) }
-            var succeeded = 0
-            var failed = 0
-            var lastError: Throwable? = null
-            ids.forEach { id ->
-                action(id)
-                    .onSuccess { succeeded++ }
-                    .onFailure { error ->
-                        failed++
-                        lastError = error
-                    }
-            }
+            val result = action(ids)
             selectionState.value = InboxSelectionState()
             val message = when {
-                failed == 0 -> successMessage(succeeded)
-                succeeded == 0 -> lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
-                else -> partialMessage(succeeded, failed)
+                result.failedCount == 0 -> successMessage(result.succeededCount)
+                result.succeededCount == 0 -> result.lastError?.let(GitHubErrorFormatter::format) ?: "Action failed"
+                else -> partialMessage(result.succeededCount, result.failedCount)
             }
             statusState.update { it.copy(snackbarMessage = message) }
         }
