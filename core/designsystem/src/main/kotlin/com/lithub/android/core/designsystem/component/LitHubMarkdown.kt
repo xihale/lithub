@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -909,9 +910,10 @@ private fun MarkdownDetailsHeader(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val iconPx = with(LocalDensity.current) { 16.dp.roundToPx().coerceAtLeast(16) }
+    val reducedMotion = LitHubTheme.reducedMotion
     val chevronRotation = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = LitHubMotion.FastFloatSpatialSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatSpatialSpec,
         label = "detailsChevron",
     )
 
