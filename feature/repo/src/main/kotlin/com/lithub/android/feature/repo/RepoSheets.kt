@@ -81,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
@@ -102,6 +103,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -1948,27 +1950,7 @@ internal fun RepoIssuesScreen(
                             }
                             if (state.isLoadingMore) {
                                 item(key = "issues_loading_more") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Text(
-                                                text = "Loading more…",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    LitHubPaginationLoadingFooter()
                                 }
                             }
                         }
@@ -2616,27 +2598,7 @@ internal fun RepoPullRequestsScreen(
                         }
                         if (state.isLoadingMore) {
                             item(key = "prs_loading_more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Text(
-                                            text = "Loading more…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubPaginationLoadingFooter()
                             }
                         }
                     }
@@ -3350,29 +3312,18 @@ internal fun RepoReleasesScreen(
                         }
                         if (state.isLoadingMore || state.loadMoreError != null) {
                             item(key = "releases-pagination-footer", contentType = "pagination-footer") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (state.isLoadingMore) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = "Loading more…",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    } else if (state.loadMoreError != null) {
+                                if (state.isLoadingMore) {
+                                    LitHubPaginationLoadingFooter(
+                                        textStyle = MaterialTheme.typography.labelMedium,
+                                        indicatorColor = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else if (state.loadMoreError != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3477,45 +3428,12 @@ private fun ReleaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
+                ReleaseTagBadgesRow(
+                    release = release,
+                    isLatest = isLatest,
+                    horizontalSpacing = 8.dp,
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RepoMicroTag(
-                        label = release.tagName,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f, fill = false),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.LocalOffer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        },
-                    )
-                    if (isLatest) {
-                        RepoMicroTag(
-                            label = "Latest",
-                            containerColor = extended.emeraldContainer,
-                            contentColor = extended.emerald,
-                        )
-                    } else if (release.isPrerelease) {
-                        RepoMicroTag(
-                            label = "Pre-release",
-                            containerColor = extended.amberContainer,
-                            contentColor = extended.amber,
-                        )
-                    } else if (release.isDraft) {
-                        RepoMicroTag(
-                            label = "Draft",
-                            containerColor = extended.surfaceInset,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
                 if (release.htmlUrl.isNotBlank()) {
                     val externalUrlOpener = LocalExternalUrlOpener.current
                     IconButton(
@@ -3998,45 +3916,12 @@ private fun ReleaseDetailSheet(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
+                        ReleaseTagBadgesRow(
+                            release = release,
+                            isLatest = isLatest,
+                            horizontalSpacing = 6.dp,
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            RepoMicroTag(
-                                label = release.tagName,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f, fill = false),
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.LocalOffer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                },
-                            )
-                            if (isLatest) {
-                                RepoMicroTag(
-                                    label = "Latest",
-                                    containerColor = extended.emeraldContainer,
-                                    contentColor = extended.emerald,
-                                )
-                            } else if (release.isPrerelease) {
-                                RepoMicroTag(
-                                    label = "Pre-release",
-                                    containerColor = extended.amberContainer,
-                                    contentColor = extended.amber,
-                                )
-                            } else if (release.isDraft) {
-                                RepoMicroTag(
-                                    label = "Draft",
-                                    containerColor = extended.surfaceInset,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        )
 
                         val metaLine = listOf(release.authorLogin, publishedRelative)
                             .filter { it.isNotBlank() }
@@ -4692,32 +4577,61 @@ internal fun RepoForksScreen(
                         }
                         if (state.isLoadingMore) {
                             item(key = "forks_loading_more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Text(
-                                            text = "Loading more…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubPaginationLoadingFooter()
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseTagBadgesRow(
+    release: ReleaseItem,
+    isLatest: Boolean,
+    horizontalSpacing: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+    ) {
+        RepoMicroTag(
+            label = release.tagName,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false),
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.LocalOffer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(12.dp),
+                )
+            },
+        )
+        if (isLatest) {
+            RepoMicroTag(
+                label = "Latest",
+                containerColor = extended.emeraldContainer,
+                contentColor = extended.emerald,
+            )
+        } else if (release.isPrerelease) {
+            RepoMicroTag(
+                label = "Pre-release",
+                containerColor = extended.amberContainer,
+                contentColor = extended.amber,
+            )
+        } else if (release.isDraft) {
+            RepoMicroTag(
+                label = "Draft",
+                containerColor = extended.surfaceInset,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
