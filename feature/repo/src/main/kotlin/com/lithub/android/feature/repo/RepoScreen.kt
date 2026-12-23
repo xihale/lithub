@@ -138,7 +138,12 @@ private data class PendingDownloadConflict(
 sealed interface RepoInitialDestination {
     data object Overview : RepoInitialDestination
     data class CodeBrowser(val ref: String? = null, val path: String? = null) : RepoInitialDestination
-    data class CodeViewer(val ref: String, val path: String) : RepoInitialDestination
+    data class CodeViewer(
+        val ref: String,
+        val path: String,
+        val startLine: Int? = null,
+        val endLine: Int? = null,
+    ) : RepoInitialDestination
     data class CommitDetail(val sha: String) : RepoInitialDestination
     data class Actions(val runId: Long? = null) : RepoInitialDestination
     data class Releases(val tag: String? = null, val releaseId: Long? = null) : RepoInitialDestination
@@ -353,6 +358,8 @@ fun RepoOverviewScreen(
         (uiState.releasesSheet.selectedRelease == null ||
             (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()))
     val activeSubpage = when {
+        uiState.commitsSheet.selectedCommitSha != null && uiState.activeSubpage == RepoActiveSubpage.COMMITS ->
+            RepoActiveSubpage.COMMITS
         isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
         isDirectIssues -> RepoActiveSubpage.ISSUES
         isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
@@ -789,11 +796,21 @@ fun RepoOverviewScreen(
                             },
                             onNavigateToPath = viewModel::loadDirectory,
                             onOpenItem = viewModel::openContentItem,
+                            onOpenFileAtLine = { path, lineNumber ->
+                                viewModel.openCodeFile(
+                                    path = path,
+                                    startLine = lineNumber,
+                                )
+                            },
+                            onOpenBranchSwitcher = viewModel::openBranchSheet,
+                            onOpenCommit = viewModel::openCommitDetail,
                             onRetry = {
                                 if (directCodeViewer != null && uiState.codeBrowser.selectedFile == null) {
                                     viewModel.openCodeFile(
                                         path = directCodeViewer.path,
                                         refOverride = directCodeViewer.ref,
+                                        startLine = directCodeViewer.startLine,
+                                        endLine = directCodeViewer.endLine,
                                     )
                                 } else {
                                     viewModel.retryCodeBrowser()
@@ -1403,11 +1420,11 @@ fun RepoOverviewScreen(
             )
         }
 
-        if (uiState.branchSheet.isOpen && repo != null) {
+        if (uiState.branchSheet.isOpen && (repo != null || isDirectCodeBrowser || isDirectCodeViewer)) {
             BranchTagSwitcherSheet(
                 state = uiState.branchSheet,
                 activeBranch = uiState.activeBranch,
-                defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
                 canManageBranches = uiState.canManageActions,
                 onSelectTab = viewModel::selectBranchSheetTab,
                 onSelectRef = { ref ->

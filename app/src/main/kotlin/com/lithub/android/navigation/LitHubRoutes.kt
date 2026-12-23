@@ -47,6 +47,8 @@ sealed interface LitHubRoute : NavKey {
         val repo: String,
         val ref: String,
         val path: String,
+        val startLine: Int? = null,
+        val endLine: Int? = null,
     ) : LitHubRoute
 
     @Serializable

@@ -190,8 +190,54 @@ class GitHubDeepLinkParserTest {
                 repo = "repo",
                 ref = "main",
                 path = "src/main/kotlin/App.kt",
+                startLine = 10,
+                endLine = 20,
             ),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#L10-L20"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/main/kotlin/App.kt",
+                startLine = 42,
+                endLine = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#L42"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/main/kotlin/App.kt",
+                startLine = 10,
+                endLine = 25,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#L25-L10"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/main/kotlin/App.kt",
+                startLine = null,
+                endLine = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#L0"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "owner",
+                repo = "repo",
+                ref = "main",
+                path = "src/main/kotlin/App.kt",
+                startLine = null,
+                endLine = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/main/kotlin/App.kt#readme"),
         )
         assertEquals(
             LitHubRoute.CodeViewer(

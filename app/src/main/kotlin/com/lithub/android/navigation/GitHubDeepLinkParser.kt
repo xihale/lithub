@@ -206,7 +206,15 @@ object GitHubDeepLinkParser {
                 if (segments.size < 5) return null
                 val path = segments.drop(4).joinToString("/")
                 if (path.isBlank()) return null
-                LitHubRoute.CodeViewer(owner = owner, repo = repo, ref = ref, path = path)
+                val lineRange = parseLineAnchor(uri.fragment)
+                LitHubRoute.CodeViewer(
+                    owner = owner,
+                    repo = repo,
+                    ref = ref,
+                    path = path,
+                    startLine = lineRange?.first,
+                    endLine = lineRange?.second,
+                )
             }
 
             "tree" -> {
@@ -260,6 +268,19 @@ object GitHubDeepLinkParser {
         }
         if (idPart.isEmpty() || !idPart.all { it.isDigit() }) return null
         return idPart.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    private val LINE_ANCHOR_REGEX = Regex("^L(\\d+)(?:-L(\\d+))?$", RegexOption.IGNORE_CASE)
+
+    private fun parseLineAnchor(fragment: String?): Pair<Int, Int?>? {
+        val cleaned = fragment?.trim()?.removePrefix("#")?.trim().orEmpty()
+        if (cleaned.isEmpty()) return null
+        val match = LINE_ANCHOR_REGEX.matchEntire(cleaned) ?: return null
+        val start = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val rawEnd = match.groupValues[2]
+        if (rawEnd.isEmpty()) return start to null
+        val end = rawEnd.toIntOrNull()?.takeIf { it > 0 } ?: return start to null
+        return minOf(start, end) to maxOf(start, end)
     }
 
     private fun parseCommitRange(segment: String): Pair<String, String>? {

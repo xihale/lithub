@@ -911,7 +911,17 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     is IssueDetailRoute -> "https://github.com/${key.owner}/${key.repo}/issues/${key.number}"
     is UserProfileRoute -> "https://github.com/${key.username}"
     is LitHubRoute.CommitDetail -> "https://github.com/${key.owner}/${key.repo}/commit/${key.sha}"
-    is LitHubRoute.CodeViewer -> "https://github.com/${key.owner}/${key.repo}/blob/${key.ref.ifBlank { "HEAD" }}/${key.path}"
+    is LitHubRoute.CodeViewer -> buildString {
+        append("https://github.com/${key.owner}/${key.repo}/blob/${key.ref.ifBlank { "HEAD" }}/${key.path}")
+        val start = key.startLine?.takeIf { it > 0 }
+        if (start != null) {
+            append("#L$start")
+            val end = key.endLine?.takeIf { it > 0 && it != start }
+            if (end != null) {
+                append("-L$end")
+            }
+        }
+    }
     is LitHubRoute.CodeBrowser -> buildString {
         append("https://github.com/${key.owner}/${key.repo}")
         if (key.ref.isNotBlank()) {
@@ -1520,6 +1530,8 @@ private fun LitHubAppShell(
                                 initialDestination = RepoInitialDestination.CodeViewer(
                                     ref = route.ref,
                                     path = route.path,
+                                    startLine = route.startLine,
+                                    endLine = route.endLine,
                                 ),
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
