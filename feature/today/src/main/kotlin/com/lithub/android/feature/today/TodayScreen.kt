@@ -77,6 +77,8 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -1577,9 +1579,8 @@ private fun TrackedItemRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
+        LitHubIconButton(
             onClick = onTogglePin,
-            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = LitHubIcons.PushPin,
@@ -2895,38 +2896,40 @@ private fun PinnedReposSheetContent(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { onMoveUp(repo.id) },
-                            enabled = index > 0,
-                            modifier = Modifier.size(34.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                         ) {
-                            Icon(
-                                imageVector = LitHubIcons.KeyboardArrowUp,
-                                contentDescription = "Move up",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveDown(repo.id) },
-                            enabled = index < pinnedRepos.lastIndex,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                contentDescription = "Move down",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onUnpinRepo(repo.id) },
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Unpin",
-                                tint = extended.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            LitHubIconButton(
+                                onClick = { onMoveUp(repo.id) },
+                                enabled = index > 0,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.KeyboardArrowUp,
+                                    contentDescription = "Move up",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            LitHubIconButton(
+                                onClick = { onMoveDown(repo.id) },
+                                enabled = index < pinnedRepos.lastIndex,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.KeyboardArrowDown,
+                                    contentDescription = "Move down",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            LitHubIconButton(
+                                onClick = { onUnpinRepo(repo.id) },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Close,
+                                    contentDescription = "Unpin",
+                                    tint = extended.textTertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                     if (index < pinnedRepos.lastIndex) {
@@ -3153,10 +3156,9 @@ private fun TrackedMaintainedReposSheet(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                IconButton(
+                LitHubIconButton(
                     onClick = { onLoadMaintainedRepos(true) },
                     enabled = !isLoading,
-                    modifier = Modifier.size(30.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Sync,

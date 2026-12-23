@@ -62,6 +62,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -1591,14 +1592,16 @@ private fun DiscussionCommentComposer(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = "Cancel reply",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable(onClick = onCancelReply),
-                    )
+                    LitHubIconButton(
+                        onClick = onCancelReply,
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Close,
+                            contentDescription = "Cancel reply",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         } else {
@@ -1824,14 +1827,16 @@ private fun DiscussionErrorBanner(
                 modifier = Modifier.weight(1f),
             )
             if (onDismiss != null) {
-                Icon(
-                    imageVector = LitHubIcons.Close,
-                    contentDescription = "Dismiss",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable(onClick = onDismiss),
-                )
+                LitHubIconButton(
+                    onClick = onDismiss,
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Dismiss",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
