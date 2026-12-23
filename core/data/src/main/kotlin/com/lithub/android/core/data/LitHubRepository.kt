@@ -570,6 +570,9 @@ interface LitHubRepository {
     suspend fun markNotificationsDoneRemote(threadIds: List<String>): NotificationBatchResult =
         runFallbackNotificationBatch(threadIds) { markNotificationDoneRemote(it) }
 
+    suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Unmark notification done not supported"))
+
     suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unsubscribe notification thread not supported"))
 

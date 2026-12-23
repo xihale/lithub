@@ -679,9 +679,14 @@ class TrackedItemsTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = emptyList()
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}
+        override suspend fun unmarkDone(id: String) {}
         override suspend fun toggleSaved(id: String) {}
         override suspend fun markRead(id: String) {}
         override suspend fun markUnread(id: String) {}
+        override suspend fun markDoneIds(ids: List<String>) {}
+        override suspend fun markReadIds(ids: List<String>) {}
+        override suspend fun markUnreadIds(ids: List<String>) {}
+        override suspend fun toggleSavedIds(ids: List<String>) {}
         override suspend fun markAllRead() {}
         override suspend fun count(): Int = 0
         override suspend fun deleteAll() {}

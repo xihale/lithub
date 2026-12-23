@@ -4249,6 +4249,15 @@ class DefaultLitHubRepository private constructor(
         errorLogLabel = "mark done remotely",
     )
 
+    override suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> = runCatching {
+        // GitHub's REST API does not expose an endpoint to restore a done notification thread,
+        // so update local state only.
+        notificationDao.unmarkDone(notificationId)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to unmark notification %s done", notificationId)
+    }
+
     override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> = runCatching {
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         if (hasToken) {

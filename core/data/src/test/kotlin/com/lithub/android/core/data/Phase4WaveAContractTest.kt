@@ -114,6 +114,7 @@ class Phase4WaveAContractTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) { state.value = notifications }
         override suspend fun markDone(id: String) = Unit
+        override suspend fun unmarkDone(id: String) = Unit
         override suspend fun toggleSaved(id: String) = Unit
         override suspend fun markRead(id: String) = Unit
         override suspend fun markUnread(id: String) = Unit
