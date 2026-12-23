@@ -1465,6 +1465,23 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 25,
         @Query("page") page: Int = 1,
+        @Query("actor") actor: String? = null,
+        @Query("branch") branch: String? = null,
+        @Query("event") event: String? = null,
+        @Query("status") status: String? = null,
+    ): Response<GitHubWorkflowRunsResponseDto>
+
+    @GET("repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs")
+    suspend fun getWorkflowRunsByWorkflowPaged(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("workflow_id") workflowId: Long,
+        @Query("per_page") perPage: Int = 25,
+        @Query("page") page: Int = 1,
+        @Query("actor") actor: String? = null,
+        @Query("branch") branch: String? = null,
+        @Query("event") event: String? = null,
+        @Query("status") status: String? = null,
     ): Response<GitHubWorkflowRunsResponseDto>
 
     @GET("repos/{owner}/{repo}/actions/runs/{runId}/jobs")

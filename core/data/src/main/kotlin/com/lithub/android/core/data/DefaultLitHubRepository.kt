@@ -3637,23 +3637,52 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<WorkflowRunItem>> = fetchPagedBody(
-        page = page,
-        perPage = perPage,
-        failureMessage = "Failed to fetch paged workflow runs for %s/%s",
-        owner,
-        repo,
-        request = { safePage ->
-            apiService.getRepoWorkflowRunsPaged(
-                owner = owner,
-                repo = repo,
-                perPage = perPage,
-                page = safePage,
-            )
-        },
-        extractItems = { it.workflowRuns },
-        mapItems = { dtos -> dtos.map { it.toWorkflowRunItem() } },
-    )
+        workflowId: Long?,
+        branch: String?,
+        status: String?,
+        event: String?,
+        actor: String?,
+    ): Result<PagedResult<WorkflowRunItem>> {
+        val cleanActor = actor?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanBranch = branch?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanEvent = event?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStatus = status?.trim()?.takeIf { it.isNotEmpty() }
+        return fetchPagedBody(
+            page = page,
+            perPage = perPage,
+            failureMessage = "Failed to fetch paged workflow runs for %s/%s",
+            owner,
+            repo,
+            request = { safePage ->
+                if (workflowId != null) {
+                    apiService.getWorkflowRunsByWorkflowPaged(
+                        owner = owner,
+                        repo = repo,
+                        workflowId = workflowId,
+                        perPage = perPage,
+                        page = safePage,
+                        actor = cleanActor,
+                        branch = cleanBranch,
+                        event = cleanEvent,
+                        status = cleanStatus,
+                    )
+                } else {
+                    apiService.getRepoWorkflowRunsPaged(
+                        owner = owner,
+                        repo = repo,
+                        perPage = perPage,
+                        page = safePage,
+                        actor = cleanActor,
+                        branch = cleanBranch,
+                        event = cleanEvent,
+                        status = cleanStatus,
+                    )
+                }
+            },
+            extractItems = { it.workflowRuns },
+            mapItems = { dtos -> dtos.map { it.toWorkflowRunItem() } },
+        )
+    }
 
     override suspend fun getCommitRangeDiffFiles(
         repoFullName: String,

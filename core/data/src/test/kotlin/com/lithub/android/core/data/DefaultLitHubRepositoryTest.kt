@@ -81,6 +81,8 @@ import retrofit2.Response
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
+import com.lithub.android.core.network.GitHubWorkflowRunDto
+import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 
 class DefaultLitHubRepositoryTest {
 
@@ -2116,6 +2118,111 @@ class DefaultLitHubRepositoryTest {
         assertTrue(stored["older-p2"]?.isSaved == true)
     }
 
+
+    @Test
+    fun `getRepoWorkflowRunsPaged forwards server-side filters and routes workflow-scoped requests`() = runBlocking {
+        val capturedCalls = mutableListOf<Pair<String, List<Any?>>>()
+
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoWorkflowRunsPaged" -> {
+                    capturedCalls += methodName to args.orEmpty().dropLast(1)
+                    Response.success(
+                        GitHubWorkflowRunsResponseDto(
+                            totalCount = 1,
+                            workflowRuns = listOf(
+                                GitHubWorkflowRunDto(
+                                    id = 501L,
+                                    name = "CI",
+                                    headBranch = "feat/filters",
+                                    event = "push",
+                                    status = "completed",
+                                    conclusion = "failure",
+                                    actor = GitHubOwnerDto(login = "octocat"),
+                                ),
+                            ),
+                        ),
+                        Headers.headersOf(
+                            "Link",
+                            "<https://api.github.com/repos/square/okhttp/actions/runs?page=2>; rel=\"next\"",
+                        ),
+                    )
+                }
+                "getWorkflowRunsByWorkflowPaged" -> {
+                    capturedCalls += methodName to args.orEmpty().dropLast(1)
+                    Response.success(
+                        GitHubWorkflowRunsResponseDto(
+                            totalCount = 1,
+                            workflowRuns = listOf(
+                                GitHubWorkflowRunDto(
+                                    id = 502L,
+                                    name = "Release",
+                                    headBranch = "main",
+                                    event = "workflow_dispatch",
+                                    status = "completed",
+                                    conclusion = "success",
+                                    actor = GitHubOwnerDto(login = "alice"),
+                                ),
+                            ),
+                        ),
+                    )
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val repoRunsPage1 = repository.getRepoWorkflowRunsPaged(
+            owner = "square",
+            repo = "okhttp",
+            page = 1,
+            perPage = 25,
+            branch = " feat/filters ",
+            status = "failure",
+            event = "push",
+            actor = "   ",
+        ).getOrThrow()
+
+        assertEquals(1, repoRunsPage1.items.size)
+        assertEquals("501", repoRunsPage1.items.first().id)
+        assertTrue(repoRunsPage1.hasNextPage)
+
+        val workflowRunsPage2 = repository.getRepoWorkflowRunsPaged(
+            owner = "square",
+            repo = "okhttp",
+            page = 2,
+            perPage = 25,
+            workflowId = 301L,
+            branch = "main",
+            status = "success",
+            event = "workflow_dispatch",
+            actor = "alice",
+        ).getOrThrow()
+
+        assertEquals(1, workflowRunsPage2.items.size)
+        assertEquals("502", workflowRunsPage2.items.first().id)
+        assertFalse(workflowRunsPage2.hasNextPage)
+
+        assertEquals(2, capturedCalls.size)
+        // getRepoWorkflowRunsPaged(owner, repo, perPage, page, actor, branch, event, status)
+        assertEquals("getRepoWorkflowRunsPaged", capturedCalls[0].first)
+        assertEquals(
+            listOf("square", "okhttp", 25, 1, null, "feat/filters", "push", "failure"),
+            capturedCalls[0].second,
+        )
+        // getWorkflowRunsByWorkflowPaged(owner, repo, workflowId, perPage, page, actor, branch, event, status)
+        assertEquals("getWorkflowRunsByWorkflowPaged", capturedCalls[1].first)
+        assertEquals(
+            listOf("square", "okhttp", 301L, 25, 2, "alice", "main", "workflow_dispatch", "success"),
+            capturedCalls[1].second,
+        )
+    }
 }
 
 internal fun RepoEntity.toSummaryProjection(): RepoSummaryProjection = RepoSummaryProjection(

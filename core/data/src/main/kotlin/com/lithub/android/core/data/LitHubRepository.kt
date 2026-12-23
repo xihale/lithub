@@ -488,6 +488,11 @@ interface LitHubRepository {
         repo: String,
         page: Int = 1,
         perPage: Int = 25,
+        workflowId: Long? = null,
+        branch: String? = null,
+        status: String? = null,
+        event: String? = null,
+        actor: String? = null,
     ): Result<PagedResult<WorkflowRunItem>> =
         Result.failure(UnsupportedOperationException("Paged repo workflow runs not supported"))
 
