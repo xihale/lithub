@@ -55,7 +55,6 @@ import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -101,7 +100,6 @@ import com.lithub.android.core.network.GitHubCreateCommitCommentRequestDto
 import com.lithub.android.core.network.GitHubCreateGistRequestDto
 import com.lithub.android.core.network.GitHubCreateGitRefRequestDto
 import com.lithub.android.core.network.GitHubCreateIssueRequestDto
-import com.lithub.android.core.network.GitHubCreatePullRequestCommentRequestDto
 import com.lithub.android.core.network.GitHubCreatePullRequestRequestDto
 import com.lithub.android.core.network.GitHubCreateReactionRequestDto
 import com.lithub.android.core.network.GitHubCreateReleaseRequestDto
@@ -1133,8 +1131,6 @@ class DefaultLitHubRepository private constructor(
         return files
     }
 
-    override fun observeThemeMode(): Flow<ThemeMode> = preferences.themeMode
-
     override suspend fun setThemeMode(mode: ThemeMode) {
         preferences.setThemeMode(mode)
     }
@@ -1849,8 +1845,6 @@ class DefaultLitHubRepository private constructor(
         if (error is CancellationException) throw error
         Timber.w(error, "GitHub sync failed; serving cached data")
     }
-
-    override suspend fun syncWithGitHub(): Result<Unit> = refreshAll(force = false)
 
     override suspend fun clearLocalData() {
         val clearTables = clearDatabaseTables
@@ -2599,29 +2593,6 @@ class DefaultLitHubRepository private constructor(
             Timber.w(error, "Failed to fetch issues")
         }
 
-    override suspend fun getRepoPullRequests(
-        owner: String,
-        repo: String,
-        state: String,
-    ): Result<List<PullRequestDetail>> =
-        memoryCache.getOrFetchResult(
-            namespace = "repo_prs",
-            cache = memoryCache.repoPullRequests,
-            key = "${owner.lowercase()}/${repo.lowercase()}:${state.lowercase()}",
-            forceRefresh = httpCacheController.isForceRefreshActive,
-        ) {
-            apiService.getPullRequests(owner = owner, repo = repo, state = state, perPage = 30)
-                .map { dto ->
-                    dto.toPullRequestDetail(
-                        repoFullName = "$owner/$repo",
-                        comments = emptyList(),
-                        checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING),
-                    )
-                }
-        }.onFailure { error ->
-            Timber.w(error, "Failed to fetch pull requests")
-        }
-
     // --- Issues & PR Write Actions ---
 
     override suspend fun getIssueDetail(
@@ -2832,45 +2803,6 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch commits for PR")
-    }
-
-    override suspend fun createPullRequestInlineComment(
-        repoFullName: String,
-        prNumber: Int,
-        body: String,
-        commitId: String,
-        path: String,
-        line: Int,
-        side: String,
-    ): Result<InlineReviewComment> = runCatching {
-        val trimmedBody = body.trim()
-        require(trimmedBody.isNotEmpty()) { "Comment cannot be empty" }
-        val (owner, repo) = splitRepoFullName(repoFullName)
-            ?: error("Invalid repository name: $repoFullName")
-        val token = preferences.getAccessToken()
-        require(!token.isNullOrBlank()) { "Sign in to GitHub to post review comments" }
-        val dto = apiService.createPullRequestComment(
-            owner = owner,
-            repo = repo,
-            pullNumber = prNumber,
-            request = GitHubCreatePullRequestCommentRequestDto(
-                body = trimmedBody,
-                commitId = commitId,
-                path = path,
-                line = line,
-                side = side,
-            ),
-        )
-        InlineReviewComment(
-            id = dto.id.toString(),
-            lineNumber = dto.line ?: line,
-            authorLogin = dto.user.login,
-            body = dto.body.ifBlank { trimmedBody },
-            createdAtRelative = formatRelativeIsoTime(dto.createdAt).ifBlank { "Just now" },
-        )
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to post inline review comment")
     }
 
     override suspend fun muteNotificationThread(threadId: String): Result<Unit> = runCatching {
@@ -3212,26 +3144,6 @@ class DefaultLitHubRepository private constructor(
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to fetch reactions for comment %d", commentId)
-    }
-
-    override suspend fun addIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        content: String,
-    ): Result<CommentReaction> = runCatching {
-        val trimmed = content.trim()
-        require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
-        requireSignedIn("add reactions")
-        apiService.createIssueCommentReaction(
-            owner = owner,
-            repo = repo,
-            commentId = commentId,
-            request = GitHubCreateReactionRequestDto(content = trimmed),
-        ).toCommentReaction()
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
-        Timber.w(error, "Failed to add reaction to comment %d", commentId)
     }
 
     override suspend fun deleteIssueCommentReaction(

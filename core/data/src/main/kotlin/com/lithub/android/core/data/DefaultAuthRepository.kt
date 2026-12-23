@@ -443,12 +443,6 @@ class DefaultAuthRepository private constructor(
         return TokenRefreshResult.Refreshed
     }
 
-    private suspend fun handleUnauthorizedSession() {
-        sessionMutex.withLock {
-            clearSessionAsExpiredLocked()
-        }
-    }
-
     private suspend fun clearSessionAsExpiredLocked() {
         cancelPollingInternal()
         preferences.setPendingPkceSession(null)
@@ -803,12 +797,6 @@ class DefaultAuthRepository private constructor(
             launchAccountRefresh(nextActiveKeyToRefresh)
         }
         return true
-    }
-
-    override suspend fun clearAccountData() {
-        sessionMutex.withLock {
-            litHubRepository.clearLocalData()
-        }
     }
 
     override suspend fun signOut() {

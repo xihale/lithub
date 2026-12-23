@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -716,28 +715,12 @@ class UserPreferencesDataStore internal constructor(
         )
     }.distinctUntilChanged()
 
-    fun observeCachedContributionCalendar(login: String): Flow<ContributionCalendar?> {
-        val normalized = login.trim()
-        if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data.map { prefs ->
-            ContributionCalendarCacheCodec.decode(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
-        }.distinctUntilChanged()
-    }
-
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
         val normalized = login.trim()
         if (normalized.isEmpty()) return
         val accountKey = _activeAccountKey.value?.takeIf { it.isNotBlank() }
             ?: StoredAccount.buildAccountKey(cachedHost, normalized)
         saveCachedContributionCalendarEntry(accountKey, calendar)
-    }
-
-    override fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> {
-        val normalized = accountKey.trim()
-        if (normalized.isEmpty()) return flowOf(null)
-        return dataStore.data.map { prefs ->
-            ContributionCalendarCacheCodec.decodeEntry(prefs[Keys.WIDGET_CONTRIBUTION_CACHE], normalized)
-        }.distinctUntilChanged()
     }
 
     override suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? {

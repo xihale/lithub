@@ -530,8 +530,6 @@ interface UserPreferencesStore : AuthSessionStore {
         repo: com.lithub.android.core.model.RepoSummary,
         updatedAtEpochMs: Long = System.currentTimeMillis(),
     ) {}
-    fun observeCachedContributionCalendarEntry(accountKey: String): Flow<ContributionCalendarCacheEntry?> =
-        kotlinx.coroutines.flow.flowOf(null)
     suspend fun getCachedContributionCalendarEntry(accountKey: String): ContributionCalendarCacheEntry? = null
     suspend fun saveCachedContributionCalendarEntry(
         accountKey: String,

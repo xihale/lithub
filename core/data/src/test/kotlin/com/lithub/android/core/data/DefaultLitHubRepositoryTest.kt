@@ -73,7 +73,6 @@ class DefaultLitHubRepositoryTest {
         val state = MutableStateFlow<List<RepoEntity>>(emptyList())
 
         override fun observeAll(): Flow<List<RepoEntity>> = state
-        override fun observePinned(): Flow<List<RepoEntity>> = state.map { list -> list.filter { it.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> =
             state.map { list -> list.firstOrNull { it.owner == owner && it.name == name } }
         override suspend fun getAllOnce(): List<RepoEntity> = state.value

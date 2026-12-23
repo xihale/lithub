@@ -46,7 +46,6 @@ class CacheAdaptationTest {
     private class NoOpRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
-        override fun observePinned(): Flow<List<RepoEntity>> = state.map { it.filter { r -> r.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null

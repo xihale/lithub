@@ -16,7 +16,6 @@ import com.lithub.android.core.model.CreatedRepo
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
-import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
@@ -875,7 +874,6 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? = null
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = null
     override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = emptyList()
-    override fun observeThemeMode(): Flow<ThemeMode> = flowOf(ThemeMode.SYSTEM)
     override suspend fun setThemeMode(mode: ThemeMode) {}
     override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
     override suspend fun setCodeTheme(theme: CodeTheme) {}
@@ -892,7 +890,6 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun getRepoDirectoryContents(owner: String, repo: String, path: String, ref: String?): Result<List<RepoContentItem>> = TODO()
     override suspend fun getRepoFileContent(owner: String, repo: String, path: String, ref: String?): Result<CodeFile> = TODO()
     override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
-    override suspend fun syncWithGitHub(): Result<Unit> = Result.success(Unit)
     override suspend fun clearLocalData() {}
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
     override suspend fun getUserRepos(username: String, sort: String): Result<List<RepoSummary>> = TODO()
@@ -921,14 +918,12 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun setRepoWatchState(owner: String, repo: String, state: RepoWatchState): Result<RepoWatchState> = TODO()
     override suspend fun forkRepository(owner: String, repo: String): Result<RepoSummary> = TODO()
     override suspend fun getRepoIssues(owner: String, repo: String, state: String, includePullRequests: Boolean): Result<List<IssueSummary>> = TODO()
-    override suspend fun getRepoPullRequests(owner: String, repo: String, state: String): Result<List<PullRequestDetail>> = TODO()
     override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> = TODO()
     override suspend fun updateIssue(owner: String, repo: String, number: Int, title: String?, body: String?, state: String?, stateReason: String?, assignees: List<String>?, milestone: Int?): Result<IssueDetail> = TODO()
     override suspend fun postIssueComment(owner: String, repo: String, number: Int, body: String): Result<TimelineComment> = TODO()
     override suspend fun addIssueReaction(owner: String, repo: String, number: Int, content: String): Result<Unit> = TODO()
     override suspend fun updatePullRequest(repoFullName: String, prNumber: Int, title: String?, body: String?, state: String?): Result<PullRequestDetail> = TODO()
     override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> = TODO()
-    override suspend fun createPullRequestInlineComment(repoFullName: String, prNumber: Int, body: String, commitId: String, path: String, line: Int, side: String): Result<InlineReviewComment> = TODO()
     override suspend fun muteNotificationThread(threadId: String): Result<Unit> = TODO()
     override suspend fun getRepoLabels(owner: String, repo: String): Result<List<RepoLabel>> = TODO()
     override suspend fun getRepoAssignees(owner: String, repo: String): Result<List<SimpleUser>> = TODO()
@@ -946,7 +941,6 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun updateIssueComment(owner: String, repo: String, commentId: Long, body: String): Result<TimelineComment> = TODO()
     override suspend fun deleteIssueComment(owner: String, repo: String, commentId: Long): Result<Unit> = TODO()
     override suspend fun getIssueCommentReactions(owner: String, repo: String, commentId: Long): Result<List<CommentReaction>> = TODO()
-    override suspend fun addIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<CommentReaction> = TODO()
     override suspend fun deleteIssueCommentReaction(owner: String, repo: String, commentId: Long, reactionId: Long): Result<Unit> = TODO()
     override suspend fun toggleIssueCommentReaction(owner: String, repo: String, commentId: Long, content: String): Result<Boolean> = TODO()
     override suspend fun createPullRequest(owner: String, repo: String, title: String, body: String?, head: String, base: String, draft: Boolean): Result<PullRequestDetail> = TODO()
