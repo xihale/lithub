@@ -94,6 +94,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -213,6 +214,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -258,6 +260,9 @@ class MainActivity : AppCompatActivity() {
 
     private val _pendingDeepLinkRoute = MutableStateFlow<LitHubRoute?>(null)
     private val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = _pendingDeepLinkRoute.asStateFlow()
+
+    private val _pendingSnackbarMessage = MutableStateFlow<String?>(null)
+    private val pendingSnackbarMessage: StateFlow<String?> = _pendingSnackbarMessage.asStateFlow()
 
     private val _screenshotEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val screenshotEvents: SharedFlow<Unit> = _screenshotEvents.asSharedFlow()
@@ -475,6 +480,17 @@ class MainActivity : AppCompatActivity() {
                     LocalZenMode provides themeState.zenMode,
                     LocalZenStatusBarHidden provides themeState.hideStatusBar,
                 ) {
+                    val rootSnackbarHostState = remember { SnackbarHostState() }
+                    LaunchedEffect(pendingSnackbarMessage) {
+                        pendingSnackbarMessage.collect { message ->
+                            if (message == null) return@collect
+                            _pendingSnackbarMessage.value = null
+                            rootSnackbarHostState.showSnackbar(
+                                message = message,
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -500,6 +516,14 @@ class MainActivity : AppCompatActivity() {
                             hasLoadedPrefs = themeState.isLoaded,
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                         )
+                        SnackbarHost(
+                            hostState = rootSnackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding(),
+                        ) { data ->
+                            LitHubSnackbar(snackbarData = data)
+                        }
                         AppLockOverlayHost(
                             isAppLockedFlow = appLockManager.isLocked,
                             activity = this@MainActivity,
@@ -559,15 +583,36 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        val parsedRoute = GitHubDeepLinkParser.parse(uri.toString()) ?: return
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return
+        val rawUrl = uri.toString()
         intent.data = null
-        _pendingDeepLinkRoute.value = parsedRoute
+        val parsedRoute = GitHubDeepLinkParser.parse(rawUrl)
+        if (parsedRoute != null) {
+            _pendingDeepLinkRoute.value = parsedRoute
+            return
+        }
+        lifecycleScope.launch {
+            val useCustomTabs = runCatching {
+                userPreferencesDataStore.get().openLinksInCustomTabs.first()
+            }.getOrDefault(true)
+            val opened = openUrl(
+                context = this@MainActivity,
+                rawUrl = rawUrl,
+                useCustomTabs = useCustomTabs,
+            )
+            if (!opened) {
+                _pendingSnackbarMessage.value = NO_EXTERNAL_BROWSER_MESSAGE
+            }
+        }
     }
 
     private companion object {
         const val DEBUG_EXTRA_SHOW_ONBOARDING = "debug_show_onboarding"
     }
 }
+
+private const val NO_EXTERNAL_BROWSER_MESSAGE = "No external browser available to open this link"
 
 private enum class TopLevelTab(
     val label: String,
@@ -764,49 +809,42 @@ private fun openUrl(
     context: Context,
     rawUrl: String,
     useCustomTabs: Boolean = true,
-) {
+): Boolean {
     val trimmed = rawUrl.trim()
-    if (trimmed.isEmpty() || trimmed.startsWith("#")) return
+    if (trimmed.isEmpty() || trimmed.startsWith("#")) return false
     if (trimmed.startsWith("mailto:", ignoreCase = true)) {
-        runCatching {
+        return runCatching {
             val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(emailIntent)
-        }
-        return
+        }.isSuccess
     }
     val normalized = when {
         trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true) -> trimmed
         !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
-        else -> return
+        else -> return false
     }
-    val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return
+    val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return false
 
-    fun openInExternalBrowser() {
-        val browserPkg = resolveExternalBrowserPackage(context, preferCustomTabs = false)
+    fun openInExternalBrowser(): Boolean {
+        val browserPkg = resolveExternalBrowserPackage(context, preferCustomTabs = false) ?: return false
         val viewIntent = Intent(Intent.ACTION_VIEW, uri)
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .apply {
-                if (browserPkg != null) {
-                    setPackage(browserPkg)
-                }
-            }
-        runCatching { context.startActivity(viewIntent) }
+            .setPackage(browserPkg)
+        return runCatching { context.startActivity(viewIntent) }.isSuccess
     }
 
     if (!useCustomTabs) {
-        openInExternalBrowser()
-        return
+        return openInExternalBrowser()
     }
     val customTabsPkg = resolveExternalBrowserPackage(context, preferCustomTabs = true)
     if (customTabsPkg == null) {
-        openInExternalBrowser()
-        return
+        return openInExternalBrowser()
     }
     val sheetHeightPx = (context.resources.displayMetrics.heightPixels * 0.78f).toInt().coerceAtLeast(600)
-    try {
+    return try {
         val customTabsIntent = CustomTabsIntent.Builder()
             .setShowTitle(true)
             .setUrlBarHidingEnabled(true)
@@ -817,6 +855,7 @@ private fun openUrl(
             .build()
         customTabsIntent.intent.setPackage(customTabsPkg)
         customTabsIntent.launchUrl(context, uri)
+        true
     } catch (_: ActivityNotFoundException) {
         openInExternalBrowser()
     } catch (_: Exception) {
@@ -847,6 +886,10 @@ private fun shareableGitHubUrlFor(key: NavKey?): String? = when (key) {
     }
     is LitHubRoute.WorkflowRunDetail -> "https://github.com/${key.owner}/${key.repo}/actions/runs/${key.runId}"
     is LitHubRoute.RepoActions -> "https://github.com/${key.owner}/${key.repo}/actions"
+    is LitHubRoute.RepoIssues -> "https://github.com/${key.owner}/${key.repo}/issues"
+    is LitHubRoute.RepoPullRequests -> "https://github.com/${key.owner}/${key.repo}/pulls"
+    is LitHubRoute.RepoCommits -> "https://github.com/${key.owner}/${key.repo}/commits"
+    is LitHubRoute.RepoDiscussions -> "https://github.com/${key.owner}/${key.repo}/discussions"
     is LitHubRoute.RepoReleases -> if (key.tag.isNullOrBlank()) {
         "https://github.com/${key.owner}/${key.repo}/releases"
     } else {
@@ -884,6 +927,7 @@ private fun LitHubAppShell(
     }
     val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
     val shellSnackbarHostState = remember { SnackbarHostState() }
+    val shellCoroutineScope = rememberCoroutineScope()
     var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(hasLoadedPrefs) }
     var selectedTabName by rememberSaveable {
         mutableStateOf(
@@ -1026,10 +1070,19 @@ private fun LitHubAppShell(
     val openImagePreview: (MediaPreviewRequest) -> Unit = remember {
         { request -> activeImagePreview = request }
     }
-    val openExternalUrl: (String) -> Unit = remember(context, openLinksInCustomTabs) {
-        { url: String -> openUrl(context, url, useCustomTabs = openLinksInCustomTabs) }
+    val openExternalUrl: (String) -> Unit = remember(context, openLinksInCustomTabs, shellCoroutineScope, shellSnackbarHostState) {
+        { url: String ->
+            if (!openUrl(context, url, useCustomTabs = openLinksInCustomTabs)) {
+                shellCoroutineScope.launch {
+                    shellSnackbarHostState.showSnackbar(
+                        message = NO_EXTERNAL_BROWSER_MESSAGE,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        }
     }
-    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute, openLinksInCustomTabs, openImagePreview) {
+    val onOpenUrl: (String) -> Unit = remember(context, navigateToRoute, openLinksInCustomTabs, openImagePreview, shellCoroutineScope, shellSnackbarHostState) {
         { rawUrl: String ->
             val trimmed = rawUrl.trim()
             val normalized = when {
@@ -1060,8 +1113,15 @@ private fun LitHubAppShell(
                 val parsedRoute = normalized?.let(GitHubDeepLinkParser::parse)
                 if (parsedRoute != null) {
                     navigateToRoute(parsedRoute)
-                } else {
-                    openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)
+                } else if (normalized != null || trimmed.startsWith("mailto:", ignoreCase = true)) {
+                    if (!openUrl(context, rawUrl, useCustomTabs = openLinksInCustomTabs)) {
+                        shellCoroutineScope.launch {
+                            shellSnackbarHostState.showSnackbar(
+                                message = NO_EXTERNAL_BROWSER_MESSAGE,
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1458,6 +1518,70 @@ private fun LitHubAppShell(
                                 owner = route.owner,
                                 name = route.repo,
                                 initialDestination = RepoInitialDestination.Actions(),
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoIssues> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Issues,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoPullRequests> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.PullRequests,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoCommits> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Commits,
+                                onBack = popBack,
+                                onOpenPr = onOpenPr,
+                                onOpenCode = onOpenCode,
+                                onUserClick = onOpenUser,
+                                onIssueClick = onOpenIssue,
+                                onOpenRepo = onOpenRepo,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                    entry<LitHubRoute.RepoDiscussions> { route ->
+                        DetailScreenContainer(routeKey = route) {
+                            RepoScreen(
+                                owner = route.owner,
+                                name = route.repo,
+                                initialDestination = RepoInitialDestination.Discussions,
                                 onBack = popBack,
                                 onOpenPr = onOpenPr,
                                 onOpenCode = onOpenCode,
