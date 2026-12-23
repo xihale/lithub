@@ -71,7 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -1701,7 +1701,6 @@ internal fun GistDetailScreen(
 ) {
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
-    val clipboard = LocalClipboardManager.current
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
     val isSingleFile = gist.files.size == 1
@@ -1778,8 +1777,9 @@ internal fun GistDetailScreen(
                         if (isSingleFile && primaryFile?.content != null && !isLoading && errorMessage == null) {
                             IconButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(primaryFile.content.orEmpty()))
-                                    singleFileCopied = true
+                                    if (copyTextToClipboard(context, primaryTitle, primaryFile.content.orEmpty()).copied) {
+                                        singleFileCopied = true
+                                    }
                                 },
                             ) {
                                 Icon(
@@ -1833,7 +1833,7 @@ internal fun GistDetailScreen(
                                         leadingIcon = LitHubIcons.ContentCopy,
                                         onClick = {
                                             menuExpanded = false
-                                            clipboard.setText(AnnotatedString(gist.htmlUrl))
+                                            copyTextToClipboard(context, "Gist URL", gist.htmlUrl)
                                         },
                                     )
                                 }
@@ -2130,7 +2130,6 @@ private fun GistInlineCodeBlock(
     onSelectLine: (Int, List<String>) -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
@@ -2235,8 +2234,9 @@ private fun GistInlineCodeBlock(
                 if (content != null) {
                     IconButton(
                         onClick = {
-                            clipboard.setText(AnnotatedString(content))
-                            copied = true
+                            if (copyTextToClipboard(context, file.filename.ifBlank { "Gist file" }, content).copied) {
+                                copied = true
+                            }
                         },
                         modifier = Modifier.size(32.dp),
                     ) {

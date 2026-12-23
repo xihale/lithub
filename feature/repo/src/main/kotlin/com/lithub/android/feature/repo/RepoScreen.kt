@@ -76,11 +76,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -107,6 +105,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -201,8 +200,6 @@ fun RepoOverviewScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    @Suppress("DEPRECATION")
-    val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
@@ -418,9 +415,10 @@ fun RepoOverviewScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            clipboardManager.setText(AnnotatedString(repoUrl))
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Copied $repoUrl")
+                            if (copyTextToClipboard(context, "Repository URL", repoUrl).copied) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Copied $repoUrl")
+                                }
                             }
                         },
                     ) {
@@ -457,9 +455,10 @@ fun RepoOverviewScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     val cloneUrl = "$repoUrl.git"
-                                    clipboardManager.setText(AnnotatedString(cloneUrl))
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Copied $cloneUrl")
+                                    if (copyTextToClipboard(context, "Clone URL", cloneUrl).copied) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("Copied $cloneUrl")
+                                        }
                                     }
                                 },
                             )
@@ -901,9 +900,10 @@ fun RepoOverviewScreen(
                                         uiState.commitsSheet.selectedCommitSha?.let(viewModel::openCommitDetail)
                                     },
                                     onCopySha = { sha ->
-                                        clipboardManager.setText(AnnotatedString(sha))
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                                        if (copyTextToClipboard(context, "Commit SHA", sha).copied) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                                            }
                                         }
                                     },
                                     onUserClick = { login ->
