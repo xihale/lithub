@@ -1246,6 +1246,47 @@ fun AccountsSettingsScreen(
     onBack: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
+    var showSignOutDialog by remember { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        val accountLabel = state.activeAccountLogin?.takeIf { it.isNotBlank() }?.let { "@$it" }
+        LitHubAlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = {
+                Text(
+                    if (accountLabel != null) "Sign out of $accountLabel?" else "Sign out?",
+                )
+            },
+            text = {
+                Text(
+                    if (state.accountCount > 1) {
+                        val target = accountLabel ?: "this account"
+                        "Sign out of $target? LitHub will switch to another signed-in account."
+                    } else {
+                        val target = accountLabel ?: "this account"
+                        "Sign out of $target? This will sign you out of LitHub on this device."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutDialog = false
+                        haptics.segmentTick()
+                        callbacks.onSignOut()
+                    },
+                ) {
+                    Text("Sign out", color = extended.coral)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.ACCOUNTS.title,
@@ -1317,7 +1358,7 @@ fun AccountsSettingsScreen(
                     title = "Sign out",
                     titleColor = extended.coral,
                     subtitle = state.activeAccountLogin?.let { "Sign out of @$it" },
-                    onClick = callbacks.onSignOut,
+                    onClick = { showSignOutDialog = true },
                 )
             }
         }

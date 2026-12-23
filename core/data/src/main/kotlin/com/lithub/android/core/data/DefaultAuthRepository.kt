@@ -27,8 +27,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -124,6 +127,17 @@ class DefaultAuthRepository private constructor(
         },
     )
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val _authMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    override val authMessages: SharedFlow<String> = _authMessages.asSharedFlow()
+
+    private fun emitPkceError(message: String) {
+        if (_authState.value is AuthState.SignedIn) {
+            _authMessages.tryEmit(message)
+        } else {
+            _authState.value = AuthState.Error(message)
+        }
+    }
 
     override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->
         custom?.trim()?.takeIf { it.isNotEmpty() }
@@ -575,7 +589,7 @@ class DefaultAuthRepository private constructor(
     override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? {
         val clientId = resolveClientId(clientIdOverride)
         if (clientId.isNullOrBlank()) {
-            _authState.value = AuthState.Error(
+            emitPkceError(
                 "GitHub OAuth Client ID is not configured. Add one in Settings or sign in with a Personal Access Token.",
             )
             return null
@@ -605,19 +619,40 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "Failed to build PKCE authorization URI")
-            _authState.value = AuthState.Error("Unable to start GitHub sign-in. Please try again.")
+            emitPkceError("Unable to start GitHub sign-in. Please try again.")
             null
         }
     }
 
+    override suspend fun reportPkceCallbackError(
+        error: String?,
+        errorDescription: String?,
+    ) {
+        val cleanDescription = errorDescription
+            ?.trim()
+            ?.replace('+', ' ')
+            ?.takeIf { it.isNotEmpty() }
+        val message = when {
+            error.equals("access_denied", ignoreCase = true) ->
+                "GitHub sign-in was canceled. Please try again."
+            error.equals("invalid_callback", ignoreCase = true) ->
+                "GitHub sign-in callback was incomplete. Please try signing in again."
+            cleanDescription != null -> cleanDescription
+            else -> "GitHub sign-in could not be completed. Please try again."
+        }
+        emitPkceError(message)
+    }
+
     override suspend fun completePkceCallback(code: String, state: String) {
-        val session = preferences.getPendingPkceSession() ?: return
+        val session = preferences.getPendingPkceSession()
+        if (session == null) {
+            emitPkceError("GitHub sign-in session expired or could not be found. Please try signing in again.")
+            return
+        }
         val isExpired = (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
         if (isExpired) {
             preferences.setPendingPkceSession(null)
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
-            }
+            emitPkceError("GitHub sign-in session expired. Please try signing in again.")
             return
         }
         val stateMatches = MessageDigest.isEqual(
@@ -625,13 +660,14 @@ class DefaultAuthRepository private constructor(
             state.toByteArray(Charsets.UTF_8),
         )
         if (!stateMatches) {
-            if (_authState.value !is AuthState.SignedIn) {
-                _authState.value = AuthState.Error("OAuth state verification failed. Please try signing in again.")
-            }
+            emitPkceError("OAuth state verification failed. Please try signing in again.")
             return
         }
         preferences.setPendingPkceSession(null)
-        _authState.value = AuthState.SigningIn
+        val wasSignedIn = _authState.value is AuthState.SignedIn
+        if (!wasSignedIn) {
+            _authState.value = AuthState.SigningIn
+        }
 
         val tokenResponse = runCatching {
             oauthApi.get().exchangePkceCode(
@@ -643,13 +679,13 @@ class DefaultAuthRepository private constructor(
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             Timber.w(error, "PKCE token exchange failed")
-            _authState.value = AuthState.Error(GitHubErrorFormatter.format(error))
+            emitPkceError(GitHubErrorFormatter.format(error))
             return
         }
 
         val accessToken = tokenResponse.accessToken
         if (accessToken.isNullOrBlank()) {
-            _authState.value = AuthState.Error(
+            emitPkceError(
                 tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token.",
             )
             return

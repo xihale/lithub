@@ -39,8 +39,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +72,7 @@ import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
 import com.lithub.android.core.designsystem.component.LitHubContributionHeatmap
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -77,6 +80,8 @@ import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubShimmerBox
+import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
@@ -226,15 +231,35 @@ fun ProfileScreen(
                         )
                     }
 
-                    if (!uiState.contributionCalendar.isEmpty || uiState.recentEvents.isNotEmpty()) {
+                    val hasActivityData = !uiState.contributionCalendar.isEmpty || uiState.recentEvents.isNotEmpty()
+                    val showActivityLoading = uiState.isLoadingActivity && !hasActivityData
+                    val activityError = uiState.activityErrorMessage?.takeIf { !hasActivityData && !uiState.isLoadingActivity }
+
+                    if (hasActivityData || showActivityLoading || activityError != null) {
                         item(key = "activity-section", contentType = "activity") {
                             Spacer(modifier = Modifier.height(18.dp))
                             LitHubSectionHeader(title = "Contributions")
-                            ProfileActivityBand(
-                                calendar = uiState.contributionCalendar,
-                                recentEvents = uiState.recentEvents,
-                                onOpenRepo = onOpenRepo,
-                            )
+                            when {
+                                hasActivityData -> {
+                                    ProfileActivityBand(
+                                        calendar = uiState.contributionCalendar,
+                                        recentEvents = uiState.recentEvents,
+                                        onOpenRepo = onOpenRepo,
+                                    )
+                                }
+                                showActivityLoading -> {
+                                    ProfileActivityShimmerPlaceholder()
+                                }
+                                activityError != null -> {
+                                    LitHubErrorState(
+                                        title = "Couldn't load activity",
+                                        message = activityError,
+                                        retryLabel = "Retry",
+                                        onRetry = viewModel::retryProfileLoad,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -429,11 +454,17 @@ fun ProfileScreen(
         if (showSavedRepliesSheet) {
             SavedRepliesScreen(
                 savedReplies = uiState.savedReplies,
+                pendingUndoSavedReply = uiState.pendingUndoSavedReply,
                 onSaveReply = { title, body ->
                     viewModel.saveSavedReply(title = title, body = body)
                 },
                 onDeleteReply = viewModel::deleteSavedReply,
-                onDismiss = { showSavedRepliesSheet = false },
+                onUndoDeleteReply = viewModel::undoDeleteSavedReply,
+                onDismissUndoReply = viewModel::clearPendingUndoSavedReply,
+                onDismiss = {
+                    viewModel.clearPendingUndoSavedReply()
+                    showSavedRepliesSheet = false
+                },
             )
         }
 
@@ -814,6 +845,58 @@ private fun StarredReposRow(
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun ProfileActivityShimmerPlaceholder() {
+    LitHubShimmerGroup {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp),
+            )
+            repeat(3) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier.size(7.dp),
+                        shape = CircleShape,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .height(13.dp),
+                        )
+                        LitHubShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.42f)
+                                .height(10.dp),
+                        )
+                    }
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileActivityBand(
     calendar: ContributionCalendar,
     recentEvents: List<GitHubEventItem>,
@@ -1057,13 +1140,32 @@ private fun RecentRepositoriesBand(
 @Composable
 private fun SavedRepliesScreen(
     savedReplies: List<SavedReply>,
+    pendingUndoSavedReply: SavedReply?,
     onSaveReply: (title: String, body: String) -> Unit,
     onDeleteReply: (Long) -> Unit,
+    onUndoDeleteReply: () -> Unit,
+    onDismissUndoReply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val snackbarHostState = remember { SnackbarHostState() }
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(pendingUndoSavedReply) {
+        val deleted = pendingUndoSavedReply ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val result = snackbarHostState.showSnackbar(
+            message = "Deleted \"${deleted.title}\"",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            onUndoDeleteReply()
+        } else {
+            onDismissUndoReply()
+        }
+    }
 
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -1072,6 +1174,11 @@ private fun SavedRepliesScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    LitHubSnackbar(snackbarData = data)
+                }
+            },
             topBar = {
                 LitHubTopAppBar(
                     title = "Saved Replies",

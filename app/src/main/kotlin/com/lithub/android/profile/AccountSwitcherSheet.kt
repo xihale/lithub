@@ -22,14 +22,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -49,6 +55,63 @@ fun AccountSwitcherSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extended = LitHubTheme.extendedColors
+    var accountPendingRemoval by remember { mutableStateOf<StoredAccount?>(null) }
+
+    val pendingAccount = accountPendingRemoval
+    if (pendingAccount != null) {
+        val isLastAccount = accounts.size <= 1
+        val isPendingActive = if (!activeAccountKey.isNullOrBlank()) {
+            pendingAccount.accountKey == activeAccountKey
+        } else {
+            pendingAccount.login.equals(activeAccountLogin, ignoreCase = true)
+        }
+        LitHubAlertDialog(
+            onDismissRequest = { accountPendingRemoval = null },
+            title = {
+                Text(
+                    if (isLastAccount) {
+                        "Sign out of @${pendingAccount.login}?"
+                    } else {
+                        "Remove @${pendingAccount.login}?"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    when {
+                        isLastAccount ->
+                            "@${pendingAccount.login} is your only signed-in account. Removing it will sign you out of LitHub."
+                        isPendingActive ->
+                            "Remove @${pendingAccount.login} from this device? LitHub will switch to another signed-in account."
+                        else ->
+                            "Remove @${pendingAccount.login} from this device? You can sign in again anytime."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = pendingAccount
+                        accountPendingRemoval = null
+                        if (isLastAccount) {
+                            onDismiss()
+                        }
+                        onRemoveAccount(target.login, target.host)
+                    },
+                ) {
+                    Text(
+                        text = if (isLastAccount) "Sign out" else "Remove",
+                        color = extended.coral,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountPendingRemoval = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -163,12 +226,7 @@ fun AccountSwitcherSheet(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            if (accounts.size <= 1) {
-                                onDismiss()
-                            }
-                            onRemoveAccount(account.login, account.host)
-                        },
+                        onClick = { accountPendingRemoval = account },
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Logout,

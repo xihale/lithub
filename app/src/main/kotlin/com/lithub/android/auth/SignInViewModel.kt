@@ -1,10 +1,12 @@
 package com.lithub.android.auth
 
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.model.AuthState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,11 +22,33 @@ data class SignInUiState(
 )
 
 @HiltViewModel
-class SignInViewModel @Inject constructor(
+class SignInViewModel @VisibleForTesting internal constructor(
     private val authRepository: AuthRepository,
+    private val customScope: CoroutineScope?,
 ) : ViewModel() {
 
+    @Inject
+    constructor(
+        authRepository: AuthRepository,
+    ) : this(
+        authRepository = authRepository,
+        customScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
+
     private val statusMessage = MutableStateFlow<String?>(null)
+
+    init {
+        scope.launch {
+            authRepository.authMessages.collect { message ->
+                if (authRepository.authState.value !is AuthState.Error) {
+                    statusMessage.value = message
+                }
+            }
+        }
+    }
 
     val uiState: StateFlow<SignInUiState> = combine(
         authRepository.authState,
@@ -37,13 +61,13 @@ class SignInViewModel @Inject constructor(
             statusMessage = message,
         )
     }.stateIn(
-        scope = viewModelScope,
+        scope = scope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SignInUiState(authState = authRepository.authState.value),
     )
 
     fun startDeviceFlow(clientIdOverride: String? = null) {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.startDeviceFlow(clientIdOverride)
         }
     }
@@ -56,22 +80,25 @@ class SignInViewModel @Inject constructor(
         clientIdOverride: String? = null,
         onUriReady: (String) -> Unit,
     ) {
-        viewModelScope.launch {
+        scope.launch {
+            statusMessage.value = null
             val uri = authRepository.buildPkceAuthUri(clientIdOverride)
             if (uri != null) {
                 onUriReady(uri)
+            } else if (authRepository.authState.value !is AuthState.Error && statusMessage.value == null) {
+                statusMessage.value = "Unable to start GitHub sign-in. Please try again."
             }
         }
     }
 
     fun signInWithPersonalAccessToken(token: String) {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.signInWithPersonalAccessToken(token)
         }
     }
 
     fun signInWithEnterprisePat(host: String, token: String) {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.signInWithEnterprisePat(host = host, token = token)
         }
     }
@@ -80,7 +107,7 @@ class SignInViewModel @Inject constructor(
         clientId: String,
         onSaved: (() -> Unit)? = null,
     ) {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.saveCustomClientId(clientId)
             onSaved?.invoke()
         }
