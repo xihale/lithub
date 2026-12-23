@@ -1437,22 +1437,35 @@ private fun LitHubMarkdownCodeBlock(
             LitHubSyntaxHighlighter.inferLanguage(lang).ifEmpty { lang }
         }
     }
-    val cachedHighlight = remember(parsed.code, resolvedLanguage, extended.isDark, codeTheme) {
-        if (parsed.code.isEmpty()) {
+    val previewInfo = remember(parsed.code) {
+        computeCodeBlockPreviewInfo(parsed.code)
+    }
+    val totalLineCount = previewInfo.totalLineCount
+    val isTruncatable = previewInfo.isTruncatable
+    var showAllLines by remember(parsed.code) { mutableStateOf(false) }
+    val activeCode = remember(parsed.code, previewInfo, showAllLines) {
+        selectCodeBlockSliceForHighlighting(
+            code = parsed.code,
+            previewInfo = previewInfo,
+            showAllLines = showAllLines,
+        )
+    }
+    val cachedHighlight = remember(activeCode, resolvedLanguage, extended.isDark, codeTheme) {
+        if (activeCode.isEmpty()) {
             AnnotatedString("")
         } else {
             LitHubSyntaxHighlighter.getCachedHighlightedCode(
-                code = parsed.code,
+                code = activeCode,
                 language = resolvedLanguage,
                 isDark = extended.isDark,
                 codeTheme = codeTheme,
             )
         }
     }
-    val plainText = remember(parsed.code) { AnnotatedString(parsed.code) }
+    val plainText = remember(activeCode) { AnnotatedString(activeCode) }
     val highlighted by produceState(
         initialValue = cachedHighlight ?: plainText,
-        parsed.code,
+        activeCode,
         resolvedLanguage,
         extended.isDark,
         codeTheme,
@@ -1462,10 +1475,10 @@ private fun LitHubMarkdownCodeBlock(
             return@produceState
         }
         value = plainText
-        if (parsed.code.isNotEmpty()) {
+        if (activeCode.isNotEmpty()) {
             value = withContext(Dispatchers.Default) {
                 LitHubSyntaxHighlighter.highlightCode(
-                    code = parsed.code,
+                    code = activeCode,
                     language = resolvedLanguage,
                     isDark = extended.isDark,
                     codeTheme = codeTheme,
@@ -1478,35 +1491,7 @@ private fun LitHubMarkdownCodeBlock(
     val contentHorizontalPad = if (isFullBleed) edgeHorizontalPadding else 12.dp
     val hasLanguage = !parsed.language.isNullOrBlank()
     val isSingleLine = !parsed.code.contains('\n')
-    val (totalLineCount, previewEndOffset) = remember(parsed.code) {
-        val code = parsed.code
-        if (code.isEmpty()) {
-            0 to -1
-        } else {
-            var lineCount = 1
-            var cutOffset = -1
-            var idx = 0
-            while (idx < code.length) {
-                if (code[idx] == '\n') {
-                    if (lineCount == CODE_BLOCK_INITIAL_MAX_LINES) {
-                        cutOffset = idx
-                    }
-                    lineCount++
-                }
-                idx++
-            }
-            lineCount to cutOffset
-        }
-    }
-    val isTruncatable = previewEndOffset >= 0 && totalLineCount > CODE_BLOCK_INITIAL_MAX_LINES
-    var showAllLines by remember(parsed.code) { mutableStateOf(false) }
-    val displayedText = remember(highlighted, isTruncatable, showAllLines, previewEndOffset) {
-        if (isTruncatable && !showAllLines && previewEndOffset < highlighted.length) {
-            highlighted.subSequence(0, previewEndOffset)
-        } else {
-            highlighted
-        }
-    }
+    val displayedText = cachedHighlight ?: highlighted
 
     val containerModifier = if (isFullBleed) {
         Modifier
@@ -1651,7 +1636,54 @@ private fun LitHubMarkdownCodeBlock(
     }
 }
 
-private const val CODE_BLOCK_INITIAL_MAX_LINES = 120
+internal const val CODE_BLOCK_INITIAL_MAX_LINES = 120
+
+internal data class CodeBlockPreviewInfo(
+    val totalLineCount: Int,
+    val previewEndOffset: Int,
+    val isTruncatable: Boolean,
+)
+
+internal fun computeCodeBlockPreviewInfo(
+    code: String,
+    maxLines: Int = CODE_BLOCK_INITIAL_MAX_LINES,
+): CodeBlockPreviewInfo {
+    if (code.isEmpty()) {
+        return CodeBlockPreviewInfo(
+            totalLineCount = 0,
+            previewEndOffset = -1,
+            isTruncatable = false,
+        )
+    }
+    var lineCount = 1
+    var cutOffset = -1
+    var idx = 0
+    while (idx < code.length) {
+        if (code[idx] == '\n') {
+            if (lineCount == maxLines) {
+                cutOffset = idx
+            }
+            lineCount++
+        }
+        idx++
+    }
+    val isTruncatable = cutOffset >= 0 && lineCount > maxLines
+    return CodeBlockPreviewInfo(
+        totalLineCount = lineCount,
+        previewEndOffset = cutOffset,
+        isTruncatable = isTruncatable,
+    )
+}
+
+internal fun selectCodeBlockSliceForHighlighting(
+    code: String,
+    previewInfo: CodeBlockPreviewInfo,
+    showAllLines: Boolean,
+): String = if (previewInfo.isTruncatable && !showAllLines) {
+    code.substring(0, previewInfo.previewEndOffset)
+} else {
+    code
+}
 private const val TABLE_WIDTH_SAMPLE_ROWS = 6
 private const val TABLE_INITIAL_MAX_ROWS = 50
 private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
