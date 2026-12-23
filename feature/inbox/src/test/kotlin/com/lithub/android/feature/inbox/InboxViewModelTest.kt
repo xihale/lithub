@@ -3,6 +3,7 @@ package com.lithub.android.feature.inbox
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.PagedResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -477,6 +478,167 @@ class InboxViewModelTest {
         assertEquals(listOf("c1", "s1", "cm1"), other.map { it.id })
     }
 
+    @Test
+    fun unreadFilter_hidesReadAndDoneNotifications_andUpdatesEmptyState() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            vm.selectFilter(InboxFilter.UNREAD)
+            assertEquals(listOf("1", "3"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.earlierNotifications.isEmpty())
+            assertFalse(vm.uiState.value.isEmpty)
+
+            // Marking both unread items read leaves UNREAD empty
+            vm.markRead("1")
+            vm.markRead("3")
+            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(vm.uiState.value.isEmpty)
+            assertEquals(0, vm.uiState.value.unreadCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun localSearch_filtersCaseInsensitivelyAcrossFields_andCombinesWithFilters() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+
+            // By title (case-insensitive)
+            vm.updateSearchQuery("ASSIGNED BUG")
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // By repository full name
+            vm.updateSearchQuery("octocat/hello")
+            assertEquals(listOf("1", "2"), vm.uiState.value.allVisibleIds())
+
+            // Combine with UNREAD filter
+            vm.selectFilter(InboxFilter.UNREAD)
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+
+            // By author login
+            vm.selectFilter(InboxFilter.ALL)
+            vm.updateSearchQuery("BOB")
+            assertEquals(listOf("2"), vm.uiState.value.allVisibleIds())
+
+            // By subject number with and without '#'
+            vm.updateSearchQuery("#10")
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+
+            vm.updateSearchQuery("30")
+            assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+
+            // Combined repo + reason + search
+            vm.selectRepoFilter("octocat/hello-world")
+            vm.selectReasonFilter(NotificationReason.REVIEW_REQUESTED)
+            vm.updateSearchQuery("review")
+            assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.hasActiveFilters)
+
+            // One-tap clearAllFilters restores full active list
+            vm.clearAllFilters()
+            assertEquals("", vm.uiState.value.searchQuery)
+            assertEquals(InboxFilter.ALL, vm.uiState.value.selectedFilter)
+            assertNull(vm.uiState.value.selectedRepo)
+            assertNull(vm.uiState.value.selectedReason)
+            assertFalse(vm.uiState.value.hasActiveFilters)
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun pagination_loadsNextPages_handlesRetryOnFailure_stopsAtEnd_andResetsOnRefresh() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val page2Item = NotificationItem(
+                id = "5",
+                repoFullName = "acme/backend",
+                title = "Older unread review #50",
+                subjectType = "PullRequest",
+                subjectNumber = 50,
+                reason = NotificationReason.REVIEW_REQUESTED,
+                authorLogin = "erin",
+                updatedAtRelative = "2d ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+            val page3Item = NotificationItem(
+                id = "6",
+                repoFullName = "acme/backend",
+                title = "Oldest mention #60",
+                subjectType = "Issue",
+                subjectNumber = 60,
+                reason = NotificationReason.MENTION,
+                authorLogin = "frank",
+                updatedAtRelative = "5d ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+
+            // First attempt for page 2 fails -> cached rows remain visible, loadMoreError is set
+            harness.repo.nextLoadMoreResult = { Result.failure(java.io.IOException("Offline")) }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2), harness.repo.loadMorePagesRequested)
+            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
+            assertTrue(vm.uiState.value.loadMoreError != null)
+            assertFalse(vm.uiState.value.isLoadingMore)
+
+            // Passive scroll while in error state does not auto-spam network
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2), harness.repo.loadMorePagesRequested)
+
+            // Explicit retry re-requests page 2 and succeeds with hasNextPage = true
+            harness.repo.nextLoadMoreResult = { page ->
+                harness.repo.upsertNotifications(listOf(page2Item))
+                Result.success(PagedResult(items = listOf(page2Item), page = page, hasNextPage = true))
+            }
+            vm.retryLoadMore()
+            assertEquals(listOf(2, 2), harness.repo.loadMorePagesRequested)
+            assertNull(vm.uiState.value.loadMoreError)
+            assertTrue(vm.uiState.value.hasMorePages)
+            assertTrue("5" in vm.uiState.value.allVisibleIds())
+
+            // Local search matches newly loaded page 2 item
+            vm.updateSearchQuery("#50")
+            assertEquals(listOf("5"), vm.uiState.value.allVisibleIds())
+            vm.clearSearchQuery()
+
+            // Page 3 succeeds with hasNextPage = false -> stops further requests
+            harness.repo.nextLoadMoreResult = { page ->
+                harness.repo.upsertNotifications(listOf(page3Item))
+                Result.success(PagedResult(items = listOf(page3Item), page = page, hasNextPage = false))
+            }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3), harness.repo.loadMorePagesRequested)
+            assertFalse(vm.uiState.value.hasMorePages)
+            assertTrue(vm.uiState.value.hasLoadedAdditionalPage)
+            assertTrue("6" in vm.uiState.value.allVisibleIds())
+
+            // Additional loadMore call is a no-op once end is reached
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3), harness.repo.loadMorePagesRequested)
+
+            // Pull-to-refresh resets pagination so page 2 can be fetched again
+            vm.refresh()
+            assertTrue(vm.uiState.value.hasMorePages)
+            assertNull(vm.uiState.value.loadMoreError)
+            harness.repo.nextLoadMoreResult = { page ->
+                Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+            }
+            vm.loadMoreNotifications()
+            assertEquals(listOf(2, 2, 3, 2), harness.repo.loadMorePagesRequested)
+        } finally {
+            harness.close()
+        }
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 
@@ -503,6 +665,18 @@ class InboxViewModelTest {
         val markReadCalls = mutableListOf<String>()
         val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
+        val loadMorePagesRequested = mutableListOf<Int>()
+        var nextLoadMoreResult: (Int) -> Result<PagedResult<NotificationItem>> = { page ->
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
+        }
+
+        fun upsertNotifications(items: List<NotificationItem>) {
+            itemsFlow.update { current ->
+                val byId = current.associateBy { it.id }.toMutableMap()
+                items.forEach { byId[it.id] = it }
+                byId.values.toList()
+            }
+        }
 
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
 
@@ -554,6 +728,14 @@ class InboxViewModelTest {
         }
 
         override suspend fun refreshAll(): Result<Unit> = Result.success(Unit)
+
+        override suspend fun loadMoreNotifications(
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<NotificationItem>> {
+            loadMorePagesRequested += page
+            return nextLoadMoreResult(page)
+        }
     }
 
     companion object {

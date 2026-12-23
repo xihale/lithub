@@ -998,7 +998,8 @@ interface GitHubApiService {
     @GET("notifications")
     suspend fun getNotifications(
         @Query("all") all: Boolean = false,
-        @Query("per_page") perPage: Int = 30,
+        @Query("per_page") perPage: Int = 50,
+        @Query("page") page: Int = 1,
     ): List<GitHubNotificationDto>
 
     @GET("user/repos")
