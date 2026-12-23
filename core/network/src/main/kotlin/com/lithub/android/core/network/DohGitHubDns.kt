@@ -27,10 +27,12 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
@@ -199,7 +201,7 @@ class DohGitHubDns(
     private fun scheduleBackgroundRefresh(normalized: String) {
         if (!refreshingHosts.add(normalized)) return
         val submitted = runCatching {
-            dohExecutor.execute {
+            refreshExecutor.execute {
                 try {
                     resolveAndCache(normalized)
                 } catch (_: Throwable) {
@@ -307,7 +309,7 @@ class DohGitHubDns(
         if (normalized.isEmpty() || dohEndpoints.isEmpty()) return emptyList()
         val now = clockMs()
         val futures = dohEndpoints.map { endpoint ->
-            submitDohEndpoint(endpoint, normalized, now)
+            bulkQueryExecutor.submit(Callable { fetchDohEndpoint(endpoint, normalized, now) })
         }
         val merged = LinkedHashSet<String>()
         val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DOH_ALL_DEADLINE_MS)
@@ -355,9 +357,11 @@ class DohGitHubDns(
                 runCatching { InetAddress.getByName(ip) }.getOrNull()
             }.distinctBy { it.hostAddress }
             if (orderedInet.isNotEmpty()) {
+                val ttlMs = (MAX_TTL_SECONDS * 1000L - snapshotTtlJitterMs(normalized))
+                    .coerceIn(MIN_TTL_SECONDS * 1000L, MAX_TTL_SECONDS * 1000L)
                 cache[normalized] = CacheEntry(
                     addresses = orderedInet,
-                    expiresAtMs = now + MAX_TTL_SECONDS * 1000L,
+                    expiresAtMs = now + ttlMs,
                 )
                 if (usePreferred) {
                     preferredAddresses[normalized] = orderedInet
@@ -471,69 +475,75 @@ class DohGitHubDns(
         )
     }
 
+    internal fun cachedExpiresAtMs(hostname: String): Long? =
+        cache[GitHubAccelerationPolicy.normalizeHost(hostname)]?.expiresAtMs
+
     private fun queryDoh(hostname: String, nowMs: Long, deadlineMs: Long): CacheEntry? {
         val endpoints = dohEndpoints.take(DOH_RACED_ENDPOINT_COUNT)
         if (endpoints.isEmpty()) return null
 
+        val completionService = ExecutorCompletionService<CacheEntry?>(foregroundQueryExecutor)
         val startNanos = System.nanoTime()
-        val hedgeNanos = TimeUnit.MILLISECONDS.toNanos(DOH_HEDGE_DELAY_MS)
+        val hedgeDeadlineNanos = startNanos + TimeUnit.MILLISECONDS.toNanos(DOH_HEDGE_DELAY_MS)
         val hardDeadlineNanos = startNanos + TimeUnit.MILLISECONDS.toNanos(DOH_OVERALL_DEADLINE_MS)
-        val first = submitDohEndpoint(endpoints[0], hostname, nowMs)
+        val first = completionService.submit(Callable { fetchDohEndpoint(endpoints[0], hostname, nowMs) })
         var second: Future<CacheEntry?>? = null
-        var firstConsumed = false
-        var secondConsumed = false
-        var firstFailed = false
-        var secondFailed = false
+        var inFlight = 1
         var winningEntry: CacheEntry? = null
         var mergeDeadlineNanos = 0L
 
         try {
-            while (true) {
+            while (inFlight > 0) {
                 val nowNanos = System.nanoTime()
-                if (clockMs() >= deadlineMs || nowNanos >= hardDeadlineNanos) return winningEntry
+                val remainingClockMs = deadlineMs - clockMs()
+                if (remainingClockMs <= 0L || nowNanos >= hardDeadlineNanos) return winningEntry
                 if (winningEntry != null && nowNanos >= mergeDeadlineNanos) return winningEntry
 
-                if (!firstConsumed && first.isDone) {
-                    firstConsumed = true
-                    val result = runCatching { first.get() }.getOrNull()
-                    if (result != null && result.addresses.isNotEmpty()) {
-                        winningEntry = mergeEntries(winningEntry, result)
-                        if (endpoints.size <= 1 || second == null) return winningEntry
-                        mergeDeadlineNanos = nowNanos + TimeUnit.MILLISECONDS.toNanos(DOH_MERGE_GRACE_MS)
-                    } else {
-                        firstFailed = true
-                        if (endpoints.size > 1 && second == null) {
-                            second = submitDohEndpoint(endpoints[1], hostname, nowMs)
-                        } else if (second == null) {
-                            return winningEntry
-                        }
-                    }
+                val overallDeadlineNanos = minOf(
+                    hardDeadlineNanos,
+                    nowNanos + TimeUnit.MILLISECONDS.toNanos(remainingClockMs),
+                )
+
+                if (second == null && winningEntry == null && endpoints.size > 1 && nowNanos >= hedgeDeadlineNanos) {
+                    second = completionService.submit(Callable { fetchDohEndpoint(endpoints[1], hostname, nowMs) })
+                    inFlight += 1
                 }
 
-                if (second == null && winningEntry == null && endpoints.size > 1 && nowNanos - startNanos >= hedgeNanos) {
-                    second = submitDohEndpoint(endpoints[1], hostname, nowMs)
+                val nextDeadlineNanos = when {
+                    winningEntry != null -> minOf(overallDeadlineNanos, mergeDeadlineNanos)
+                    second == null && endpoints.size > 1 -> minOf(overallDeadlineNanos, hedgeDeadlineNanos)
+                    else -> overallDeadlineNanos
                 }
 
-                if (second != null && !secondConsumed && second.isDone) {
-                    secondConsumed = true
-                    val result = runCatching { second.get() }.getOrNull()
-                    if (result != null && result.addresses.isNotEmpty()) {
-                        winningEntry = mergeEntries(winningEntry, result)
+                val waitNanos = nextDeadlineNanos - nowNanos
+                if (waitNanos <= 0L) {
+                    if (winningEntry != null || second != null || endpoints.size <= 1) {
                         return winningEntry
                     }
-                    secondFailed = true
-                    if (winningEntry != null) return winningEntry
+                    continue
                 }
 
-                if (firstFailed && (second == null || secondFailed)) return winningEntry
-
-                try {
-                    Thread.sleep(DOH_RACE_POLL_MS)
+                val completed = try {
+                    completionService.poll(waitNanos, TimeUnit.NANOSECONDS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     return winningEntry
+                } ?: continue
+
+                inFlight -= 1
+                val result = runCatching { completed.get() }.getOrNull()
+                if (result != null && result.addresses.isNotEmpty()) {
+                    winningEntry = mergeEntries(winningEntry, result)
+                    if (inFlight == 0 || completed === second) {
+                        return winningEntry
+                    }
+                    mergeDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DOH_MERGE_GRACE_MS)
+                } else if (completed === first && second == null && endpoints.size > 1) {
+                    second = completionService.submit(Callable { fetchDohEndpoint(endpoints[1], hostname, nowMs) })
+                    inFlight += 1
                 }
             }
+            return winningEntry
         } finally {
             first.cancel(true)
             second?.cancel(true)
@@ -562,12 +572,11 @@ class DohGitHubDns(
         return out
     }
 
-    private fun submitDohEndpoint(endpoint: String, hostname: String, nowMs: Long): Future<CacheEntry?> =
-        dohExecutor.submit(Callable {
-            val url = "$endpoint?name=$hostname&type=A"
-            val body = runCatching { dohFetcher(url) }.getOrNull() ?: return@Callable null
-            parseDohJson(body, nowMs)
-        })
+    private fun fetchDohEndpoint(endpoint: String, hostname: String, nowMs: Long): CacheEntry? {
+        val url = "$endpoint?name=$hostname&type=A"
+        val body = runCatching { dohFetcher(url) }.getOrNull() ?: return null
+        return parseDohJson(body, nowMs)
+    }
 
     internal fun parseDohJson(rawJson: String, nowMs: Long): CacheEntry? {
         val response = runCatching { json.decodeFromString<DohJsonResponse>(rawJson) }.getOrNull()
@@ -639,23 +648,48 @@ class DohGitHubDns(
 
         private fun rttKey(host: String, hostAddress: String): String =
             host.lowercase().trimEnd('.') + "|" + hostAddress
-        private const val MIN_TTL_SECONDS = 30L
-        private const val MAX_TTL_SECONDS = 600L
+        internal const val MIN_TTL_SECONDS = 30L
+        internal const val MAX_TTL_SECONDS = 600L
+        private const val SNAPSHOT_TTL_JITTER_MS = 60_000L
         private const val FAILED_IP_COOLDOWN_MS = 120_000L
         internal const val FAILED_HOST_IP_COOLDOWN_MS = 180_000L
         private const val DOH_OVERALL_DEADLINE_MS = 4_000L
         private const val DOH_ALL_DEADLINE_MS = 3_500L
-        private const val DOH_HEDGE_DELAY_MS = 150L
-        private const val DOH_MERGE_GRACE_MS = 120L
-        private const val DOH_RACE_POLL_MS = 5L
+        internal const val DOH_HEDGE_DELAY_MS = 150L
+        internal const val DOH_MERGE_GRACE_MS = 120L
         private const val DOH_RACED_ENDPOINT_COUNT = 2
         private const val DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS = 1_500L
         private const val DOH_PER_ENDPOINT_READ_TIMEOUT_MS = 1_500L
         private const val DOH_PER_ENDPOINT_CALL_TIMEOUT_MS = 2_000L
         internal const val DOH_FAILURE_BACKOFF_MS = 60_000L
+        internal const val DOH_BOOTSTRAP_MAX_IDLE_CONNECTIONS = 4
 
-        private val dohExecutor: ExecutorService = Executors.newFixedThreadPool(6) { runnable ->
-            Thread(runnable, "lithub-doh").apply { isDaemon = true }
+        private const val REFRESH_EXECUTOR_THREADS = 4
+        private const val FOREGROUND_QUERY_EXECUTOR_THREADS = 8
+        private const val BULK_QUERY_EXECUTOR_THREADS = 6
+
+        private val refreshExecutor: ExecutorService =
+            newDaemonPool(REFRESH_EXECUTOR_THREADS, "lithub-doh-refresh")
+        private val foregroundQueryExecutor: ExecutorService =
+            newDaemonPool(FOREGROUND_QUERY_EXECUTOR_THREADS, "lithub-doh-query")
+        private val bulkQueryExecutor: ExecutorService =
+            newDaemonPool(BULK_QUERY_EXECUTOR_THREADS, "lithub-doh-bulk")
+
+        private fun newDaemonPool(threads: Int, namePrefix: String): ExecutorService {
+            val counter = AtomicInteger(0)
+            return Executors.newFixedThreadPool(threads) { runnable ->
+                Thread(runnable, "$namePrefix-${counter.incrementAndGet()}").apply { isDaemon = true }
+            }
+        }
+
+        internal fun snapshotTtlJitterMs(normalizedHost: String): Long {
+            var hash = normalizedHost.hashCode()
+            hash = hash xor (hash ushr 16)
+            hash *= 0x7feb352d
+            hash = hash xor (hash ushr 15)
+            hash *= 0x846ca68b.toInt()
+            hash = hash xor (hash ushr 16)
+            return Math.floorMod(hash, SNAPSHOT_TTL_JITTER_MS.toInt() + 1).toLong()
         }
 
         val DEFAULT_DOH_ENDPOINTS = listOf(
@@ -669,7 +703,7 @@ class DohGitHubDns(
             val bootstrapClient by lazy {
                 OkHttpClient.Builder()
                     .dns(Dns.SYSTEM)
-                    .connectionPool(ConnectionPool(2, 5, TimeUnit.MINUTES))
+                    .connectionPool(ConnectionPool(DOH_BOOTSTRAP_MAX_IDLE_CONNECTIONS, 5, TimeUnit.MINUTES))
                     .pingInterval(30, TimeUnit.SECONDS)
                     .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
                     .connectTimeout(DOH_PER_ENDPOINT_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
