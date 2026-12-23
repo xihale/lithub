@@ -12,7 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -218,7 +217,6 @@ internal fun CommentOverflowMenu(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CommentReactionBar(
     reactions: Map<String, Int>,
@@ -334,7 +332,6 @@ internal fun CommentReactionBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TriageMetadataSection(
     labels: List<String>,
@@ -1245,7 +1242,6 @@ internal fun LockConversationDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PrReviewersSummaryStrip(
     reviews: List<PrReviewSummary>,
@@ -1326,7 +1322,6 @@ internal fun PrReviewersSummaryStrip(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PrTimelineEventRow(
     event: PrTimelineEvent,
