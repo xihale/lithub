@@ -29,6 +29,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -199,6 +200,7 @@ import com.lithub.android.navigation.UserProfileRoute
 import com.lithub.android.profile.ProfileScreen
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
+import com.lithub.android.security.AppLockState
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
@@ -488,6 +490,7 @@ class MainActivity : AppCompatActivity() {
                                 },
                             ),
                     ) {
+                        val appLockState by appLockManager.lockState.collectAsStateWithLifecycle()
                         LitHubApp(
                             authRepository = authRepository,
                             repository = repository,
@@ -498,10 +501,11 @@ class MainActivity : AppCompatActivity() {
                             defaultStartTab = themeState.defaultStartTab,
                             onboardingCompleted = themeState.onboardingCompleted,
                             hasLoadedPrefs = themeState.isLoaded,
+                            hasLoadedLockConfig = appLockState !is AppLockState.Loading,
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
                         )
                         AppLockOverlayHost(
-                            isAppLockedFlow = appLockManager.isLocked,
+                            lockState = appLockState,
                             activity = this@MainActivity,
                             onUnlocked = { appLockManager.unlock() },
                         )
@@ -586,14 +590,13 @@ private fun Scene<NavKey>.isTabsHost(): Boolean {
 
 @Composable
 private fun AppLockOverlayHost(
-    isAppLockedFlow: StateFlow<Boolean>,
+    lockState: AppLockState,
     activity: AppCompatActivity,
     onUnlocked: () -> Unit,
 ) {
-    val isAppLocked by isAppLockedFlow.collectAsStateWithLifecycle()
     AnimatedVisibility(
-        visible = isAppLocked,
-        enter = LitHubMotion.overlayEnter(),
+        visible = lockState is AppLockState.Locked,
+        enter = EnterTransition.None,
         exit = LitHubMotion.overlayExit(),
     ) {
         AppLockOverlay(
@@ -615,6 +618,7 @@ private fun LitHubApp(
     defaultStartTab: String,
     onboardingCompleted: Boolean,
     hasLoadedPrefs: Boolean,
+    hasLoadedLockConfig: Boolean,
     onConsumeDeepLink: () -> Unit,
 ) {
     val resolvedAuthRepository = remember(authRepository) { authRepository.get() }
@@ -622,7 +626,7 @@ private fun LitHubApp(
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
 
-    ReportDrawnWhen { authState !is AuthState.Restoring }
+    ReportDrawnWhen { authState !is AuthState.Restoring && hasLoadedLockConfig }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
     var startingAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -654,7 +658,7 @@ private fun LitHubApp(
     }
 
     val screenKey = when {
-        !hasLoadedPrefs -> "restoring"
+        !hasLoadedPrefs || !hasLoadedLockConfig -> "restoring"
         isAddingAccount -> "add-account"
         authState is AuthState.Restoring -> "restoring"
         authState !is AuthState.SignedIn -> "signed-out"
