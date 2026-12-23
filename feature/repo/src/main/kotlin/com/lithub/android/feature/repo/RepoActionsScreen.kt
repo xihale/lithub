@@ -67,6 +67,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -1761,9 +1762,8 @@ private fun DispatchWorkflowSheetContent(
                                 }
                             }
                             if (workflow.path.isNotBlank()) {
-                                IconButton(
+                                LitHubIconButton(
                                     onClick = { onViewWorkflowYaml(workflow.path) },
-                                    modifier = Modifier.size(32.dp),
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.Code,

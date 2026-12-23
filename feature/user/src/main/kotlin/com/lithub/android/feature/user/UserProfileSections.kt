@@ -90,6 +90,8 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
@@ -2234,38 +2236,41 @@ private fun GistInlineCodeBlock(
                     )
                 }
                 if (content != null) {
-                    IconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(content))
-                            copied = true
-                        },
-                        modifier = Modifier.size(32.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                            contentDescription = "Copy file",
-                            tint = if (copied) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                        LitHubIconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(content))
+                                copied = true
                             },
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { localWrap = !localWrap },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.WrapText,
-                            contentDescription = if (localWrap) "Disable line wrap" else "Wrap lines",
-                            tint = if (localWrap) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(17.dp),
-                        )
+                        ) {
+                            Icon(
+                                imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                                contentDescription = "Copy file",
+                                tint = if (copied) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { localWrap = !localWrap },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.WrapText,
+                                contentDescription = if (localWrap) "Disable line wrap" else "Wrap lines",
+                                tint = if (localWrap) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -2473,9 +2478,8 @@ private fun GistQuoteContextBanner(
                     )
                 }
             }
-            IconButton(
+            LitHubIconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(30.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.Close,

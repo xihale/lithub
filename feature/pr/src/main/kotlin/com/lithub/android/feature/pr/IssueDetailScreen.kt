@@ -99,6 +99,8 @@ import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -813,13 +815,12 @@ private fun IssueDetailTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
         ) {
-            IconButton(
+            LitHubIconButton(
                 onClick = onBack,
-                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
@@ -863,9 +864,8 @@ private fun IssueDetailTopBar(
             }
 
             if (showImmersiveToggle) {
-                IconButton(
+                LitHubIconButton(
                     onClick = onEnterImmersive,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Zen,
@@ -877,9 +877,8 @@ private fun IssueDetailTopBar(
             }
 
             if (hasIssue) {
-                IconButton(
+                LitHubIconButton(
                     onClick = onToggleTracked,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.PushPin,
@@ -894,9 +893,8 @@ private fun IssueDetailTopBar(
                 }
 
                 Box {
-                    IconButton(
+                    LitHubIconButton(
                         onClick = { menuExpanded = true },
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.MoreVert,

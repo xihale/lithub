@@ -106,6 +106,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -1053,9 +1054,8 @@ private fun PrDetailTopBar(
                 }
             }
 
-            IconButton(
+            LitHubIconButton(
                 onClick = onToggleTracked,
-                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.PushPin,

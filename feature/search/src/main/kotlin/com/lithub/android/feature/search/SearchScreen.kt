@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
@@ -834,9 +835,8 @@ private fun SearchInputBar(
                 enter = fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(animationSpec = motionScheme.fastSpatialSpec()),
                 exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(animationSpec = motionScheme.fastSpatialSpec()),
             ) {
-                IconButton(
+                LitHubIconButton(
                     onClick = onClear,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Close,
@@ -1437,9 +1437,8 @@ private fun SearchFocusPane(
                                     )
                                 }
                             }
-                            IconButton(
+                            LitHubIconButton(
                                 onClick = { onRemoveHistory(entry.id) },
-                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Close,
@@ -1874,15 +1873,16 @@ private fun ExploreTopicPickerSheet(
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Clear topic search",
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onSearchQueryChange("") },
-                                tint = extended.textTertiary,
-                            )
+                            LitHubIconButton(
+                                onClick = { onSearchQueryChange("") },
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.Close,
+                                    contentDescription = "Clear topic search",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = extended.textTertiary,
+                                )
+                            }
                         }
                     }
                 }

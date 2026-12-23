@@ -98,6 +98,8 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -1683,11 +1685,10 @@ private fun NotificationRowContent(
             if (!isSelectionMode) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                 ) {
-                    IconButton(
+                    LitHubIconButton(
                         onClick = onToggleSaved,
-                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = if (item.isSaved) InboxBookmarkFilledIcon else InboxBookmarkOutlineIcon,
@@ -1706,9 +1707,8 @@ private fun NotificationRowContent(
                     }
 
                     Box {
-                        IconButton(
+                        LitHubIconButton(
                             onClick = { menuExpanded = true },
-                            modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.MoreVert,

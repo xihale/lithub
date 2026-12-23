@@ -102,6 +102,8 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
@@ -2110,12 +2112,11 @@ private fun DiffReviewFloatingDock(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                 ) {
-                    IconButton(
+                    LitHubIconButton(
                         onClick = onPrevClick,
                         enabled = canGoPrev,
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
@@ -2150,10 +2151,9 @@ private fun DiffReviewFloatingDock(
                             maxLines = 1,
                         )
                     }
-                    IconButton(
+                    LitHubIconButton(
                         onClick = onNextClick,
                         enabled = canGoNext,
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.ArrowForward,

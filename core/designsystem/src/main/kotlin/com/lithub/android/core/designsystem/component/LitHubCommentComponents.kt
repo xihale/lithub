@@ -337,24 +337,34 @@ fun LitHubCommentComposerBar(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                 ) {
-                    Text(
-                        text = "Write",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = false },
-                    )
-                    Text(
-                        text = "Preview",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
-                        modifier = Modifier.clickable(role = Role.Tab) { isPreview = true },
-                    )
+                    LitHubTouchTarget(
+                        onClick = { isPreview = false },
+                        role = Role.Tab,
+                    ) {
+                        Text(
+                            text = "Write",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (!effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (!effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    LitHubTouchTarget(
+                        onClick = { isPreview = true },
+                        role = Role.Tab,
+                    ) {
+                        Text(
+                            text = "Preview",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (effectivePreview) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (effectivePreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
             }
 
@@ -423,16 +433,10 @@ fun LitHubCommentComposerBar(
                 }
 
                 if (onExpand != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clickable(
-                                enabled = !isPosting,
-                                role = Role.Button,
-                                onClickLabel = "Expand comment editor",
-                                onClick = onExpand,
-                            ),
-                        contentAlignment = Alignment.Center,
+                    LitHubIconButton(
+                        onClick = onExpand,
+                        enabled = !isPosting,
+                        onClickLabel = "Expand comment editor",
                     ) {
                         Icon(
                             imageVector = LitHubIcons.OpenInFull,
@@ -443,19 +447,15 @@ fun LitHubCommentComposerBar(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clickable(
-                            enabled = canSubmit,
-                            role = Role.Button,
-                            onClickLabel = submitContentDescription,
-                        ) {
-                            haptics.confirm()
-                            isPreview = false
-                            onSubmit()
-                        }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                    contentAlignment = Alignment.Center,
+                LitHubTouchTarget(
+                    onClick = {
+                        haptics.confirm()
+                        isPreview = false
+                        onSubmit()
+                    },
+                    enabled = canSubmit,
+                    role = Role.Button,
+                    onClickLabel = submitContentDescription,
                 ) {
                     if (isPosting) {
                         CircularProgressIndicator(
@@ -468,6 +468,7 @@ fun LitHubCommentComposerBar(
                             text = "Send",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = sendColor,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }

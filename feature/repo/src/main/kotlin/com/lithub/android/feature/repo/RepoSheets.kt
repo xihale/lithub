@@ -88,6 +88,8 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -608,10 +610,9 @@ private fun StarListOptionRow(
                 strokeWidth = 2.dp,
             )
         } else {
-            IconButton(
+            LitHubIconButton(
                 onClick = onDeleteClick,
                 enabled = enabled,
-                modifier = Modifier.size(32.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.DeleteOutline,
@@ -1112,9 +1113,8 @@ private fun BranchTagRow(
                     strokeWidth = 2.dp,
                 )
             } else {
-                IconButton(
+                LitHubIconButton(
                     onClick = onDeleteClick,
-                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.DeleteOutline,
@@ -1260,14 +1260,16 @@ private fun RepoListFilterBar(
                 )
             }
             if (searchQuery.isNotEmpty()) {
-                Icon(
-                    imageVector = LitHubIcons.Close,
-                    contentDescription = "Clear search",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable { onSearchQueryChange("") },
-                )
+                LitHubIconButton(
+                    onClick = { onSearchQueryChange("") },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
 
@@ -3722,75 +3724,84 @@ private fun ReleaseAssetRow(
             }
             when (activeTask?.status) {
                 DownloadStatus.QUEUED, DownloadStatus.RUNNING -> {
-                    IconButton(
-                        onClick = { onPauseDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.Pause,
-                            contentDescription = "Pause ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onPauseDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Pause,
+                                contentDescription = "Pause ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 DownloadStatus.PAUSED -> {
-                    IconButton(
-                        onClick = { onResumeDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.PlayCircle,
-                            contentDescription = "Resume ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onResumeDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.PlayCircle,
+                                contentDescription = "Resume ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 DownloadStatus.FAILED -> {
-                    IconButton(
-                        onClick = { onRetryDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
                     ) {
-                        Icon(
-                            imageVector = LitHubIcons.PlayCircle,
-                            contentDescription = "Retry ${asset.name}",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCancelDownload(activeTask.id) },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = "Cancel ${asset.name}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        LitHubIconButton(
+                            onClick = { onRetryDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.PlayCircle,
+                                contentDescription = "Retry ${asset.name}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        LitHubIconButton(
+                            onClick = { onCancelDownload(activeTask.id) },
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Close,
+                                contentDescription = "Cancel ${asset.name}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -3817,9 +3828,8 @@ private fun ReleaseAssetRow(
                         }
                     }
                     if (asset.downloadUrl.isNotBlank()) {
-                        IconButton(
+                        LitHubIconButton(
                             onClick = { onOpenUrl(asset.downloadUrl) },
-                            modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,

@@ -339,85 +339,92 @@ fun LitHubRepoRow(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (minimalistUi) 4.dp else 6.dp),
-    ) {
-        if (showOwner && titleText != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = ownerAvatarUrl,
-                    fallbackName = owner,
-                    size = 18.dp,
-                    onClick = onOwnerClick,
-                )
+    val hasClickableOwner = showOwner && titleText != null && onOwnerClick != null
+
+    val rowContent: @Composable (Modifier) -> Unit = { columnModifier ->
+        Column(
+            modifier = columnModifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (minimalistUi) 4.dp else 6.dp),
+        ) {
+            if (showOwner && titleText != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (hasClickableOwner) {
+                        Spacer(modifier = Modifier.size(18.dp))
+                    } else {
+                        LitHubAvatar(
+                            avatarUrl = ownerAvatarUrl,
+                            fallbackName = owner,
+                            size = 18.dp,
+                            onClick = null,
+                        )
+                    }
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
                 Text(
-                    text = titleText,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = name,
+                    style = standaloneRepoTitleStyle,
+                    color = onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        } else {
-            Text(
-                text = name,
-                style = standaloneRepoTitleStyle,
-                color = onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
 
-        if (!description.isNullOrBlank()) {
-            Text(
-                text = description.trim(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = onSurfaceVariant,
-                maxLines = if (minimalistUi) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            if (!description.isNullOrBlank()) {
+                Text(
+                    text = description.trim(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onSurfaceVariant,
+                    maxLines = if (minimalistUi) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (showLanguage) {
-                    Row(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        LitHubLanguageDot(language = language, size = 8.dp)
-                        Text(
-                            text = language,
-                            style = LitHubMetaTextStyle,
-                            color = onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (showLanguage) {
+                        Row(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            LitHubLanguageDot(language = language, size = 8.dp)
+                            Text(
+                                text = language,
+                                style = LitHubMetaTextStyle,
+                                color = onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
 
-                if (!hideSocialMetrics) {
-                    Row(
+                    if (!hideSocialMetrics) {
+                        Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
@@ -470,6 +477,24 @@ fun LitHubRepoRow(
                 )
             }
         }
+        }
+    }
+
+    if (hasClickableOwner) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            rowContent(Modifier)
+            LitHubAvatar(
+                avatarUrl = ownerAvatarUrl,
+                fallbackName = owner,
+                size = 18.dp,
+                onClick = onOwnerClick,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 1.dp),
+            )
+        }
+    } else {
+        rowContent(modifier)
     }
 }
 

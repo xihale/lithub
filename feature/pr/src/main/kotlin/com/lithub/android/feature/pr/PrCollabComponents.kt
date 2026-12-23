@@ -84,6 +84,8 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
+import com.lithub.android.core.designsystem.component.LitHubIconButton
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -172,9 +174,8 @@ internal fun CommentOverflowMenu(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        IconButton(
+        LitHubIconButton(
             onClick = { expanded = true },
-            modifier = Modifier.size(32.dp),
         ) {
             Icon(
                 imageVector = LitHubIcons.MoreVert,
@@ -406,79 +407,54 @@ internal fun TriageMetadataSection(
             } else {
                 Color.Unspecified
             }
-            Surface(
-                shape = LitHubControlShape,
-                color = if (hasCustomColor) labelTint.copy(alpha = 0.16f) else extended.subtlePill,
-                modifier = if (canTriage) {
-                    Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(role = Role.Button) { onEditTriage(TriagePickerKind.LABELS) }
-                } else {
-                    Modifier
-                },
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+            val labelChip: @Composable () -> Unit = {
+                Surface(
+                    shape = LitHubControlShape,
+                    color = if (hasCustomColor) labelTint.copy(alpha = 0.16f) else extended.subtlePill,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.LocalOffer,
-                        contentDescription = null,
-                        tint = if (hasCustomColor) labelTint else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.LocalOffer,
+                            contentDescription = null,
+                            tint = if (hasCustomColor) labelTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            }
+            if (canTriage) {
+                LitHubTouchTarget(
+                    onClick = { onEditTriage(TriagePickerKind.LABELS) },
+                    role = Role.Button,
+                ) {
+                    labelChip()
+                }
+            } else {
+                labelChip()
             }
         }
 
         assignees.forEach { assignee ->
-            Surface(
-                shape = LitHubControlShape,
-                color = extended.subtlePill,
-                modifier = Modifier
-                    .clip(LitHubControlShape)
-                    .clickable { onUserClick(assignee) },
+            LitHubTouchTarget(
+                onClick = { onUserClick(assignee) },
+                role = Role.Button,
             ) {
-                Row(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .padding(start = 5.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    LitHubAvatar(
-                        avatarUrl = githubAvatarUrl(assignee),
-                        fallbackName = assignee,
-                        size = 16.dp,
-                    )
-                    Text(
-                        text = assignee,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        if (showReviewers) {
-            reviewers.forEach { reviewer ->
                 Surface(
                     shape = LitHubControlShape,
                     color = extended.subtlePill,
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable { onUserClick(reviewer) },
                 ) {
                     Row(
                         modifier = Modifier
@@ -488,14 +464,14 @@ internal fun TriageMetadataSection(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         LitHubAvatar(
-                            avatarUrl = githubAvatarUrl(reviewer),
-                            fallbackName = reviewer,
+                            avatarUrl = githubAvatarUrl(assignee),
+                            fallbackName = assignee,
                             size = 16.dp,
                         )
                         Text(
-                            text = "Review: $reviewer",
+                            text = assignee,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
                     }
@@ -503,39 +479,78 @@ internal fun TriageMetadataSection(
             }
         }
 
-        milestone?.takeIf { it.isNotBlank() }?.let { ms ->
-            Surface(
-                shape = LitHubControlShape,
-                color = extended.subtlePill,
-                modifier = if (canTriage) {
-                    Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(role = Role.Button) { onEditTriage(TriagePickerKind.MILESTONE) }
-                } else {
-                    Modifier
-                },
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+        if (showReviewers) {
+            reviewers.forEach { reviewer ->
+                LitHubTouchTarget(
+                    onClick = { onUserClick(reviewer) },
+                    role = Role.Button,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = ms,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Surface(
+                        shape = LitHubControlShape,
+                        color = extended.subtlePill,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(26.dp)
+                                .padding(start = 5.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            LitHubAvatar(
+                                avatarUrl = githubAvatarUrl(reviewer),
+                                fallbackName = reviewer,
+                                size = 16.dp,
+                            )
+                            Text(
+                                text = "Review: $reviewer",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
+            }
+        }
+
+        milestone?.takeIf { it.isNotBlank() }?.let { ms ->
+            val milestoneChip: @Composable () -> Unit = {
+                Surface(
+                    shape = LitHubControlShape,
+                    color = extended.subtlePill,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = ms,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (canTriage) {
+                LitHubTouchTarget(
+                    onClick = { onEditTriage(TriagePickerKind.MILESTONE) },
+                    role = Role.Button,
+                ) {
+                    milestoneChip()
+                }
+            } else {
+                milestoneChip()
             }
         }
 
@@ -589,34 +604,36 @@ private fun TriageActionTrigger(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    Surface(
-        shape = LitHubControlShape,
-        color = extended.subtlePill.copy(alpha = 0.65f),
-        modifier = Modifier
-            .clip(LitHubControlShape)
-            .clickable(role = Role.Button, onClick = onClick),
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
     ) {
-        Row(
-            modifier = Modifier
-                .height(26.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        Surface(
+            shape = LitHubControlShape,
+            color = extended.subtlePill.copy(alpha = 0.65f),
         ) {
-            if (showPlusIcon) {
-                Icon(
-                    imageVector = LitHubIcons.Add,
-                    contentDescription = null,
-                    tint = extended.textTertiary,
-                    modifier = Modifier.size(12.dp),
+            Row(
+                modifier = Modifier
+                    .height(26.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (showPlusIcon) {
+                    Icon(
+                        imageVector = LitHubIcons.Add,
+                        contentDescription = null,
+                        tint = extended.textTertiary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = extended.textTertiary,
+                    maxLines = 1,
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = extended.textTertiary,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -628,25 +645,28 @@ private fun TriageIconTrigger(
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    Surface(
-        shape = LitHubControlShape,
-        color = extended.subtlePill.copy(alpha = 0.65f),
-        modifier = Modifier
-            .clip(LitHubControlShape)
-            .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
+    LitHubTouchTarget(
+        onClick = onClick,
+        role = Role.Button,
+        onClickLabel = contentDescription,
     ) {
-        Box(
-            modifier = Modifier
-                .height(26.dp)
-                .padding(horizontal = 7.dp),
-            contentAlignment = Alignment.Center,
+        Surface(
+            shape = LitHubControlShape,
+            color = extended.subtlePill.copy(alpha = 0.65f),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = extended.textTertiary,
-                modifier = Modifier.size(13.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .height(26.dp)
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = extended.textTertiary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }
