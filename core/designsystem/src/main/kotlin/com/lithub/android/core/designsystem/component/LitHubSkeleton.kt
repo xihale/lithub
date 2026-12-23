@@ -58,6 +58,10 @@ private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
 fun LitHubShimmerGroup(
     content: @Composable () -> Unit,
 ) {
+    if (LitHubTheme.reducedMotion) {
+        CompositionLocalProvider(LocalShimmerProgress provides null, content = content)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "lithubShimmerGroup")
     val progressState = transition.animateFloat(
         initialValue = 0f,
@@ -82,6 +86,14 @@ fun LitHubShimmerBox(
 ) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
+    if (LitHubTheme.reducedMotion) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(baseColor),
+        )
+        return
+    }
     val highlightColor = extended.shimmerHighlight
 
     val progressState: State<Float> = LocalShimmerProgress.current ?: run {

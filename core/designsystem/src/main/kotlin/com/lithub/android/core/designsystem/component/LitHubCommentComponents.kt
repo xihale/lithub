@@ -1,6 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -272,12 +273,13 @@ fun LitHubCommentComposerBar(
         isPreview = false
     }
 
+    val reducedMotion = LitHubTheme.reducedMotion
     val sendColor by animateColorAsState(
         targetValue = when {
             canSubmit || isPosting -> MaterialTheme.colorScheme.primary
             else -> extended.textTertiary
         },
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
         label = "comment_send_fg",
     )
 
@@ -495,13 +497,14 @@ fun LitHubCommentTextArea(
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LitHubTheme.reducedMotion
     val borderColor by animateColorAsState(
         targetValue = when {
             isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
             contrast != ThemeContrast.STANDARD -> extended.cardBorder
             else -> Color.Transparent
         },
-        animationSpec = LitHubMotion.ColorSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
         label = "comment_textarea_border",
     )
 

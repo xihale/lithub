@@ -2,6 +2,7 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,8 +60,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -78,6 +81,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -121,7 +125,7 @@ private data class PressScaleElement(
 private class PressScaleNode(
     private var interactionSource: InteractionSource,
     private var pressedScale: Float,
-) : Modifier.Node(), LayoutModifierNode {
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
     private val scale = Animatable(1f)
     private var collectJob: Job? = null
 
@@ -151,12 +155,25 @@ private class PressScaleNode(
                 scale.snapTo(1f)
             }
             interactionSource.interactions.collect { interaction ->
+                val reducedMotion = isAttached && currentValueOf(LocalReducedMotion)
                 when (interaction) {
                     is PressInteraction.Press -> {
-                        launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
+                        if (reducedMotion) {
+                            if (scale.value != 1f) {
+                                launch { scale.snapTo(1f) }
+                            }
+                        } else {
+                            launch { scale.animateTo(pressedScale, LitHubMotion.PressScaleSpec) }
+                        }
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        launch { scale.animateTo(1f, LitHubMotion.PressScaleSpec) }
+                        if (reducedMotion) {
+                            if (scale.value != 1f) {
+                                launch { scale.snapTo(1f) }
+                            }
+                        } else {
+                            launch { scale.animateTo(1f, LitHubMotion.PressScaleSpec) }
+                        }
                     }
                 }
             }
@@ -167,10 +184,11 @@ private class PressScaleNode(
         measurable: Measurable,
         constraints: Constraints,
     ): MeasureResult {
+        val reducedMotion = currentValueOf(LocalReducedMotion)
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
-                val currentScale = scale.value
+                val currentScale = if (reducedMotion) 1f else scale.value
                 scaleX = currentScale
                 scaleY = currentScale
             }
@@ -642,9 +660,10 @@ fun LitHubZenDisclosureRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val zenMode = LitHubTheme.zenMode
+    val reducedMotion = LitHubTheme.reducedMotion
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = LitHubMotion.FastFloatEffectsSpec,
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatEffectsSpec,
         label = "zenDisclosureChevron",
     )
     val shouldShowCount = !countText.isNullOrBlank() &&

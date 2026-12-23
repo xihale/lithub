@@ -34,6 +34,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -463,12 +464,18 @@ class MainActivity : AppCompatActivity() {
                 onDispose {}
             }
 
+            val systemAnimatorScaleZero = rememberSystemAnimatorScaleZero()
+            val effectiveReducedMotion = resolveEffectiveReducedMotion(
+                inAppReducedMotion = themeState.reducedMotionEnabled,
+                systemAnimatorScaleZero = systemAnimatorScaleZero,
+            )
+
             LitHubTheme(
                 darkTheme = isDark,
                 dynamicColor = themeState.dynamicColor,
                 pureBlackDarkMode = themeState.pureBlackDarkMode,
                 themeContrast = ThemeContrast.fromStorageValue(themeState.themeContrast),
-                reducedMotion = themeState.reducedMotionEnabled,
+                reducedMotion = effectiveReducedMotion,
                 hapticFeedbackEnabled = themeState.hapticFeedbackEnabled,
                 codeTheme = themeState.codeTheme,
                 zenMode = themeState.zenMode,
@@ -597,10 +604,11 @@ private fun AppLockOverlayHost(
     activity: AppCompatActivity,
     onUnlocked: () -> Unit,
 ) {
+    val reducedMotion = LitHubTheme.reducedMotion
     AnimatedVisibility(
         visible = lockState is AppLockState.Locked,
         enter = EnterTransition.None,
-        exit = LitHubMotion.overlayExit(),
+        exit = LitHubMotion.overlayExit(reducedMotion = reducedMotion),
     ) {
         AppLockOverlay(
             activity = activity,
@@ -693,7 +701,7 @@ private fun LitHubApp(
                     sizeTransform = null,
                 )
             } else {
-                LitHubMotion.skeletonToContentTransform()
+                LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
             }
         },
         label = "root-screen-transition",
@@ -1216,6 +1224,7 @@ private fun LitHubAppShell(
                 }
             },
     ) {
+        val reducedMotion = LitHubTheme.reducedMotion
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1230,8 +1239,8 @@ private fun LitHubAppShell(
             bottomBar = {
             AnimatedVisibility(
                 visible = showBottomBar,
-                enter = LitHubMotion.bottomBarEnter(),
-                exit = LitHubMotion.bottomBarExit(),
+                enter = LitHubMotion.bottomBarEnter(reducedMotion = reducedMotion),
+                exit = LitHubMotion.bottomBarExit(reducedMotion = reducedMotion),
             ) {
                 Surface(
                     color = extended.cardSurface,
@@ -1258,7 +1267,7 @@ private fun LitHubAppShell(
                                     } else {
                                         extended.textTertiary
                                     },
-                                    animationSpec = LitHubMotion.ColorSpec,
+                                    animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
                                     label = "bottom-nav-item-color",
                                 )
                                 val tabContentDescription = navTabContentDescription(
@@ -1313,7 +1322,6 @@ private fun LitHubAppShell(
     ) { innerPadding ->
         val bottomBarPadding = innerPadding.calculateBottomPadding()
         val navTransitionKindHolder = remember { NavTransitionKindHolder() }
-        val reducedMotion = LitHubTheme.reducedMotion
 
         val tabsPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
             KeepAliveTopLevelTabs(
@@ -1390,11 +1398,17 @@ private fun LitHubAppShell(
                 ),
                 transitionSpec = {
                     navTransitionKindHolder.kind = NavTransitionKind.PUSH
-                    LitHubMotion.screenPushTransform(fromTabsHost = initialState.isTabsHost())
+                    LitHubMotion.screenPushTransform(
+                        fromTabsHost = initialState.isTabsHost(),
+                        reducedMotion = reducedMotion,
+                    )
                 },
                 popTransitionSpec = {
                     navTransitionKindHolder.kind = NavTransitionKind.POP
-                    LitHubMotion.screenPopTransform(toTabsHost = targetState.isTabsHost())
+                    LitHubMotion.screenPopTransform(
+                        toTabsHost = targetState.isTabsHost(),
+                        reducedMotion = reducedMotion,
+                    )
                 },
                 predictivePopTransitionSpec = { swipeEdge ->
                     navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP
