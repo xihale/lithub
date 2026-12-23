@@ -566,6 +566,22 @@ interface LitHubRepository {
     ): Result<List<PrTimelineEvent>> =
         Result.failure(UnsupportedOperationException("Issue timeline not supported"))
 
+    suspend fun getIssueTimelinePaged(
+        owner: String,
+        repo: String,
+        number: Int,
+        page: Int = 1,
+    ): Result<PagedResult<PrTimelineEvent>> =
+        getIssueTimeline(owner = owner, repo = repo, number = number, page = page).map { events ->
+            val safePage = page.coerceAtLeast(1)
+            PagedResult(
+                items = events,
+                page = safePage,
+                hasNextPage = false,
+                lastPage = safePage,
+            )
+        }
+
     suspend fun getPullRequestReviews(
         owner: String,
         repo: String,

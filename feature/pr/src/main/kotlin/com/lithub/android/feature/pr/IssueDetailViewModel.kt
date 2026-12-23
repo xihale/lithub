@@ -24,6 +24,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +76,10 @@ data class IssueDetailUiState(
     val isUpdatingLock: Boolean = false,
     val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
     val isLoadingTimeline: Boolean = false,
+    val timelineCurrentPage: Int = 0,
+    val timelineLastPage: Int? = null,
+    val timelineHasMore: Boolean = false,
+    val isLoadingMoreTimeline: Boolean = false,
     val isTracked: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
@@ -83,10 +88,24 @@ data class IssueDetailUiState(
 }
 
 @HiltViewModel
-class IssueDetailViewModel @Inject constructor(
+class IssueDetailViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        externalScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = externalScope ?: viewModelScope
 
     private val _uiState = MutableStateFlow(
         IssueDetailUiState(
@@ -97,10 +116,11 @@ class IssueDetailViewModel @Inject constructor(
 
     private var loadJob: Job? = null
     private var timelineJob: Job? = null
+    private var loadMoreTimelineJob: Job? = null
     private var triageLoadJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.authState.collect { auth ->
                 val login = (auth as? AuthState.SignedIn)?.user?.login
                 _uiState.update { it.copy(currentUserLogin = login) }
@@ -117,6 +137,7 @@ class IssueDetailViewModel @Inject constructor(
         if (!sameIssue) {
             loadJob?.cancel()
             timelineJob?.cancel()
+            loadMoreTimelineJob?.cancel()
             triageLoadJob?.cancel()
             val sameRepo = current.owner == owner && current.repo == repo
             _uiState.update {
@@ -156,6 +177,10 @@ class IssueDetailViewModel @Inject constructor(
                     isUpdatingLock = false,
                     timelineEvents = persistentListOf(),
                     isLoadingTimeline = false,
+                    timelineCurrentPage = 0,
+                    timelineLastPage = null,
+                    timelineHasMore = false,
+                    isLoadingMoreTimeline = false,
                 )
             }
         } else {
@@ -168,7 +193,7 @@ class IssueDetailViewModel @Inject constructor(
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
-        viewModelScope.launch {
+        scope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
             repository.observeManualTrackedItems().collect { tracked ->
                 _uiState.update { it.copy(isTracked = tracked.any { item -> item.stableKey == targetKey }) }
@@ -203,24 +228,67 @@ class IssueDetailViewModel @Inject constructor(
         loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
     }
 
+    fun loadNextTimelinePage() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
+        if (!state.timelineHasMore || state.isLoadingTimeline || state.isLoadingMoreTimeline) return
+        val nextPage = state.timelineCurrentPage.coerceAtLeast(1) + 1
+        val owner = state.owner
+        val repo = state.repo
+        val issueNumber = state.issueNumber
+
+        loadMoreTimelineJob?.cancel()
+        loadMoreTimelineJob = scope.launch {
+            _uiState.update { it.copy(isLoadingMoreTimeline = true) }
+            repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
+                .onSuccess { pageResult ->
+                    _uiState.update { current ->
+                        if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                            return@update current
+                        }
+                        current.copy(
+                            timelineEvents = mergeTimelineEvents(current.timelineEvents, pageResult.items).toImmutableList(),
+                            timelineCurrentPage = pageResult.page,
+                            timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
+                            timelineHasMore = pageResult.hasNextPage,
+                            isLoadingMoreTimeline = false,
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { current ->
+                        if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                            return@update current
+                        }
+                        current.copy(isLoadingMoreTimeline = false)
+                    }
+                }
+        }
+    }
+
     private fun loadTimeline(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingTimeline = true) }
+        loadMoreTimelineJob?.cancel()
+        timelineJob = scope.launch {
+            _uiState.update { it.copy(isLoadingTimeline = true, isLoadingMoreTimeline = false) }
             val result = if (isRefresh) {
-                repository.withForceRefresh { repository.getIssueTimeline(owner, repo, issueNumber) }
+                repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1) }
             } else {
-                repository.getIssueTimeline(owner, repo, issueNumber)
+                repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1)
             }
             result
-                .onSuccess { events ->
+                .onSuccess { pageResult ->
                     _uiState.update { state ->
                         if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
                             return@update state
                         }
                         state.copy(
-                            timelineEvents = events.toImmutableList(),
+                            timelineEvents = pageResult.items.toImmutableList(),
                             isLoadingTimeline = false,
+                            timelineCurrentPage = pageResult.page,
+                            timelineLastPage = pageResult.lastPage,
+                            timelineHasMore = pageResult.hasNextPage,
+                            isLoadingMoreTimeline = false,
                         )
                     }
                 }
@@ -235,9 +303,39 @@ class IssueDetailViewModel @Inject constructor(
         }
     }
 
+    private fun refreshTimelineTail(owner: String, repo: String, issueNumber: Int) {
+        val current = _uiState.value
+        val targetPage = current.timelineLastPage ?: current.timelineCurrentPage.coerceAtLeast(1)
+        timelineJob?.cancel()
+        timelineJob = scope.launch {
+            repository.withForceRefresh {
+                repository.getIssueTimelinePaged(owner, repo, issueNumber, page = targetPage)
+            }.onSuccess { pageResult ->
+                _uiState.update { state ->
+                    if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                        return@update state
+                    }
+                    val updatedLastPage = pageResult.lastPage
+                        ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(state.timelineLastPage ?: 1, targetPage)
+                    val fetchedCurrentTail = targetPage <= state.timelineCurrentPage || state.timelineCurrentPage == 0
+                    state.copy(
+                        timelineEvents = mergeTimelineEvents(state.timelineEvents, pageResult.items).toImmutableList(),
+                        timelineCurrentPage = if (fetchedCurrentTail) {
+                            maxOf(state.timelineCurrentPage, pageResult.page)
+                        } else {
+                            state.timelineCurrentPage
+                        },
+                        timelineLastPage = updatedLastPage,
+                        timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else state.timelineHasMore,
+                    )
+                }
+            }
+        }
+    }
+
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        loadJob = scope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = !isRefresh && it.issue == null,
@@ -572,7 +670,7 @@ class IssueDetailViewModel @Inject constructor(
         val owner = state.owner
         val repo = state.repo
         triageLoadJob?.cancel()
-        triageLoadJob = viewModelScope.launch {
+        triageLoadJob = scope.launch {
             _uiState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
             when (kind) {
                 TriagePickerKind.LABELS -> {
@@ -686,7 +784,7 @@ class IssueDetailViewModel @Inject constructor(
                         isSavingTriage = true,
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueLabels(state.owner, state.repo, state.issueNumber, nextLabels)
                         .onSuccess { updated ->
                             _uiState.update { current ->
@@ -697,7 +795,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = "Updated labels",
                                 )
                             }
-                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                            refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -720,7 +818,7 @@ class IssueDetailViewModel @Inject constructor(
                         isSavingTriage = true,
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueAssignees(state.owner, state.repo, state.issueNumber, nextAssignees)
                         .onSuccess { updated ->
                             _uiState.update { current ->
@@ -731,7 +829,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = "Updated assignees",
                                 )
                             }
-                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                            refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -758,7 +856,7 @@ class IssueDetailViewModel @Inject constructor(
                         isSavingTriage = true,
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueMilestone(state.owner, state.repo, state.issueNumber, nextNumber)
                         .onSuccess { updated ->
                             _uiState.update { current ->
@@ -772,7 +870,7 @@ class IssueDetailViewModel @Inject constructor(
                                     snackbarMessage = if (nextNumber == null) "Cleared milestone" else "Updated milestone",
                                 )
                             }
-                            loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                            refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                         }
                         .onFailure { error ->
                             _uiState.update { current ->
@@ -796,7 +894,7 @@ class IssueDetailViewModel @Inject constructor(
         val body = state.commentDraft.trim()
         if (body.isEmpty() || state.isPostingComment || state.owner.isBlank() || state.repo.isBlank()) return
 
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isPostingComment = true) }
             repository.postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
@@ -814,7 +912,7 @@ class IssueDetailViewModel @Inject constructor(
                             snackbarMessage = "Comment posted to #${current.issueNumber}",
                         )
                     }
-                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -937,7 +1035,7 @@ class IssueDetailViewModel @Inject constructor(
 
         val nextState = if (state.isOpen) "closed" else "open"
         val effectiveReason = if (nextState == "closed") stateReason else null
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isUpdatingState = true) }
             repository.updateIssue(
                 owner = state.owner,
@@ -969,7 +1067,7 @@ class IssueDetailViewModel @Inject constructor(
                         },
                     )
                 }
-                loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                refreshTimelineTail(state.owner, state.repo, state.issueNumber)
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(
@@ -998,7 +1096,7 @@ class IssueDetailViewModel @Inject constructor(
         val issue = state.issue ?: return
         if (!issue.viewerCanEdit || state.isUpdatingLock || state.owner.isBlank() || state.repo.isBlank()) return
 
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isUpdatingLock = true) }
             repository.lockIssue(state.owner, state.repo, state.issueNumber, lockReason = reason)
                 .onSuccess {
@@ -1015,7 +1113,7 @@ class IssueDetailViewModel @Inject constructor(
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
-                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -1033,7 +1131,7 @@ class IssueDetailViewModel @Inject constructor(
         val issue = state.issue ?: return
         if (!issue.viewerCanEdit || state.isUpdatingLock || state.owner.isBlank() || state.repo.isBlank()) return
 
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isUpdatingLock = true) }
             repository.unlockIssue(state.owner, state.repo, state.issueNumber)
                 .onSuccess {
@@ -1049,7 +1147,7 @@ class IssueDetailViewModel @Inject constructor(
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
-                    loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -1064,5 +1162,17 @@ class IssueDetailViewModel @Inject constructor(
 
     fun clearSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    companion object {
+        internal fun createForTest(
+            repository: LitHubRepository,
+            authRepository: AuthRepository,
+            scope: CoroutineScope,
+        ): IssueDetailViewModel = IssueDetailViewModel(
+            repository = repository,
+            authRepository = authRepository,
+            externalScope = scope,
+        )
     }
 }

@@ -4198,38 +4198,52 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         page: Int,
-    ): Result<List<PrTimelineEvent>> = runCatching {
+    ): Result<List<PrTimelineEvent>> = getIssueTimelinePaged(
+        owner = owner,
+        repo = repo,
+        number = number,
+        page = page,
+    ).map { it.items }
+
+    override suspend fun getIssueTimelinePaged(
+        owner: String,
+        repo: String,
+        number: Int,
+        page: Int,
+    ): Result<PagedResult<PrTimelineEvent>> = runCatching {
         val safePage = page.coerceAtLeast(1)
         val perPage = 100
-        if (safePage > 1) {
-            return@runCatching apiService.getIssueTimeline(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                perPage = perPage,
-                page = safePage,
-            ).mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(index) }
+        val response = apiService.getIssueTimeline(
+            owner = owner,
+            repo = repo,
+            issueNumber = number,
+            perPage = perPage,
+            page = safePage,
+        )
+        val rawPage = response.requireBody()
+        val offset = (safePage - 1) * perPage
+        val events = rawPage.mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(offset + index) }
+        val linkHeader = response.headers()["Link"]
+        val hasNext = GitHubLinkHeaderParser.hasNextPage(
+            linkHeader = linkHeader,
+            itemCount = rawPage.size,
+            perPage = perPage,
+        )
+        val parsedLastPage = GitHubLinkHeaderParser.parseLastPageNumber(linkHeader)
+        val lastPage = when {
+            parsedLastPage != null -> parsedLastPage.coerceAtLeast(safePage)
+            !hasNext -> safePage
+            else -> null
         }
-        val collected = mutableListOf<PrTimelineEvent>()
-        var currentPage = 1
-        val maxPages = 5
-        while (currentPage <= maxPages) {
-            val rawPage = apiService.getIssueTimeline(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                perPage = perPage,
-                page = currentPage,
-            )
-            val offset = (currentPage - 1) * perPage
-            collected += rawPage.mapIndexedNotNull { index, obj -> obj.toPrTimelineEvent(offset + index) }
-            if (rawPage.size < perPage) break
-            currentPage += 1
-        }
-        collected
+        PagedResult(
+            items = events,
+            page = safePage,
+            hasNextPage = hasNext,
+            lastPage = lastPage,
+        )
     }.onFailure { error ->
         if (error is CancellationException) throw error
-        Timber.w(error, "Failed to fetch timeline for %s/%s#%d", owner, repo, number)
+        Timber.w(error, "Failed to fetch timeline for %s/%s#%d (page %d)", owner, repo, number, page)
     }
 
     override suspend fun getPullRequestReviews(
