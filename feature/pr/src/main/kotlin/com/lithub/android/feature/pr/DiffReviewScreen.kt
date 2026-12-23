@@ -996,6 +996,57 @@ private fun isDiffLineHighlighted(
     return false
 }
 
+internal const val DIFF_HUNK_MAX_INITIAL_LINES = 200
+
+internal fun buildThreadsBySideLine(
+    hunkThreads: List<PullRequestReviewThread>,
+): Map<Pair<String, Int>, List<PullRequestReviewThread>> =
+    buildMap<Pair<String, Int>, MutableList<PullRequestReviewThread>> {
+        hunkThreads.forEach { thread ->
+            val targetLine = thread.line ?: return@forEach
+            val sideKey = if (thread.diffSide.equals("LEFT", ignoreCase = true)) "LEFT" else "RIGHT"
+            getOrPut(sideKey to targetLine) { mutableListOf() }.add(thread)
+        }
+    }
+
+internal fun hasDiffHunkActivityBeyondCap(
+    lines: List<DiffLine>,
+    threadsBySideLine: Map<Pair<String, Int>, List<PullRequestReviewThread>>,
+    activeComposerLine: Int?,
+    composerSide: String,
+    maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
+): Boolean {
+    if (lines.size <= maxInitialLines) {
+        return false
+    }
+    return (maxInitialLines until lines.size).any { idx ->
+        val line = lines[idx]
+        val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
+        val rightLineNum = line.newLineNumber ?: line.oldLineNumber
+        val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
+        val (lineSide, lineNumber) = diffLineSideAndNumber(line)
+        val hasComposerHere = activeComposerLine != null &&
+            lineNumber == activeComposerLine &&
+            lineSide.equals(composerSide, ignoreCase = true)
+        leftHasThread || rightHasThread || hasComposerHere
+    }
+}
+
+internal fun sliceVisibleDiffLines(
+    lines: List<DiffLine>,
+    isCapped: Boolean,
+    maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
+): List<DiffLine> = if (isCapped) lines.subList(0, maxInitialLines) else lines
+
+internal fun normalizeDiffLinesForHighlighting(lines: List<DiffLine>): List<String> =
+    lines.map {
+        it.content
+            .replace("\t", "    ")
+            .replace("\r\n", " ")
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+    }
+
 private sealed interface HunkSegment {
     data class CodeRun(val lines: List<DiffLine>, val startIndex: Int) : HunkSegment
     data class ReviewThreads(val threads: List<PullRequestReviewThread>) : HunkSegment
@@ -1042,14 +1093,32 @@ private fun DiffHunkCard(
     val isDark = extended.isDark
     val codeTheme = LocalCodeTheme.current
 
-    val normalizedLines = remember(hunk.lines) {
-        hunk.lines.map {
-            it.content
-                .replace("\t", "    ")
-                .replace("\r\n", " ")
-                .replace('\r', ' ')
-                .replace('\n', ' ')
-        }
+    val threadsBySideLine = remember(hunkThreads) {
+        buildThreadsBySideLine(hunkThreads)
+    }
+
+    val maxInitialLines = DIFF_HUNK_MAX_INITIAL_LINES
+    var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
+    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
+        hasDiffHunkActivityBeyondCap(
+            lines = hunk.lines,
+            threadsBySideLine = threadsBySideLine,
+            activeComposerLine = activeComposerLine,
+            composerSide = composerSide,
+            maxInitialLines = maxInitialLines,
+        )
+    }
+    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
+    val visibleLines = remember(hunk.lines, isCapped) {
+        sliceVisibleDiffLines(
+            lines = hunk.lines,
+            isCapped = isCapped,
+            maxInitialLines = maxInitialLines,
+        )
+    }
+
+    val normalizedLines = remember(visibleLines) {
+        normalizeDiffLinesForHighlighting(visibleLines)
     }
     val joinedCode = remember(normalizedLines) { normalizedLines.joinToString("\n") }
     val inferredLanguage = remember(fileName) { LitHubSyntaxHighlighter.inferLanguage(fileName) }
@@ -1107,40 +1176,6 @@ private fun DiffHunkCard(
                 }
                 .map { it.content }
         }
-    }
-
-    val threadsBySideLine = remember(hunkThreads) {
-        buildMap<Pair<String, Int>, MutableList<PullRequestReviewThread>> {
-            hunkThreads.forEach { thread ->
-                val targetLine = thread.line ?: return@forEach
-                val sideKey = if (thread.diffSide.equals("LEFT", ignoreCase = true)) "LEFT" else "RIGHT"
-                getOrPut(sideKey to targetLine) { mutableListOf() }.add(thread)
-            }
-        }
-    }
-
-    val maxInitialLines = 200
-    var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
-    val hasActivityBeyondCap = remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
-        if (hunk.lines.size <= maxInitialLines) {
-            false
-        } else {
-            (maxInitialLines until hunk.lines.size).any { idx ->
-                val line = hunk.lines[idx]
-                val leftHasThread = line.oldLineNumber != null && threadsBySideLine.containsKey("LEFT" to line.oldLineNumber)
-                val rightLineNum = line.newLineNumber ?: line.oldLineNumber
-                val rightHasThread = rightLineNum != null && threadsBySideLine.containsKey("RIGHT" to rightLineNum)
-                val (lineSide, lineNumber) = diffLineSideAndNumber(line)
-                val hasComposerHere = activeComposerLine != null &&
-                    lineNumber == activeComposerLine &&
-                    lineSide.equals(composerSide, ignoreCase = true)
-                leftHasThread || rightHasThread || hasComposerHere
-            }
-        }
-    }
-    val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
-    val visibleLines = remember(hunk.lines, isCapped) {
-        if (isCapped) hunk.lines.subList(0, maxInitialLines) else hunk.lines
     }
 
     val segments = remember(visibleLines, threadsBySideLine, activeComposerLine, composerStartLine, composerSide) {
