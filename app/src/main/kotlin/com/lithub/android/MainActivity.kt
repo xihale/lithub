@@ -567,12 +567,26 @@ class MainActivity : AppCompatActivity() {
         }
         val uri = intent?.data ?: return
         if (uri.scheme == "lithub" && uri.host == "oauth" && uri.path?.startsWith("/callback") == true) {
+            val error = uri.getQueryParameter("error")
+            val errorDescription = uri.getQueryParameter("error_description")
             val code = uri.getQueryParameter("code")
             val state = uri.getQueryParameter("state")
             intent.data = null
-            if (!code.isNullOrBlank() && !state.isNullOrBlank()) {
-                lifecycleScope.launch {
-                    if (userPreferencesDataStore.get().getPendingPkceSession() != null) {
+            lifecycleScope.launch {
+                when {
+                    !error.isNullOrBlank() -> {
+                        authRepository.get().reportPkceCallbackError(
+                            error = error,
+                            errorDescription = errorDescription,
+                        )
+                    }
+                    code.isNullOrBlank() || state.isNullOrBlank() -> {
+                        authRepository.get().reportPkceCallbackError(
+                            error = "invalid_callback",
+                            errorDescription = null,
+                        )
+                    }
+                    else -> {
                         authRepository.get().completePkceCallback(code = code, state = state)
                     }
                 }

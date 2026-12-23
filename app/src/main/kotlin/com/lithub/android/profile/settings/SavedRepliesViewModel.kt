@@ -18,6 +18,7 @@ import javax.inject.Inject
 data class SavedRepliesUiState(
     val savedReplies: List<SavedReply> = emptyList(),
     val statusMessage: String? = null,
+    val pendingUndoSavedReply: SavedReply? = null,
 )
 
 @HiltViewModel
@@ -26,14 +27,19 @@ class SavedRepliesViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val pendingUndoSavedReply = MutableStateFlow<SavedReply?>(null)
+    private val latestSavedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
 
     val uiState: StateFlow<SavedRepliesUiState> = combine(
         repository.observeSavedReplies(),
         statusMessage,
-    ) { replies, message ->
+        pendingUndoSavedReply,
+    ) { replies, message, undoReply ->
+        latestSavedReplies.value = replies
         SavedRepliesUiState(
             savedReplies = replies,
             statusMessage = message,
+            pendingUndoSavedReply = undoReply,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -57,15 +63,31 @@ class SavedRepliesViewModel @Inject constructor(
     }
 
     fun deleteSavedReply(id: Long) {
+        val deletedReply = latestSavedReplies.value.firstOrNull { it.id == id }
+            ?: uiState.value.savedReplies.firstOrNull { it.id == id }
         viewModelScope.launch {
             repository.deleteSavedReply(id)
                 .onSuccess {
-                    statusMessage.value = "Saved reply deleted"
+                    if (deletedReply != null) {
+                        pendingUndoSavedReply.value = deletedReply
+                    } else {
+                        statusMessage.value = "Saved reply deleted"
+                    }
                 }
                 .onFailure {
                     statusMessage.value = "Could not delete reply"
                 }
         }
+    }
+
+    fun undoDeleteSavedReply() {
+        val reply = pendingUndoSavedReply.value ?: return
+        pendingUndoSavedReply.value = null
+        saveSavedReply(title = reply.title, body = reply.body)
+    }
+
+    fun clearPendingUndoSavedReply() {
+        pendingUndoSavedReply.value = null
     }
 
     fun clearStatusMessage() {

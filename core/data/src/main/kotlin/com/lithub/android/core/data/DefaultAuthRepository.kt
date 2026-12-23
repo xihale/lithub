@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -802,14 +803,37 @@ class DefaultAuthRepository private constructor(
         }
     }
 
+    override suspend fun reportPkceCallbackError(
+        error: String?,
+        errorDescription: String?,
+    ) {
+        val cleanDescription = errorDescription
+            ?.trim()
+            ?.replace('+', ' ')
+            ?.takeIf { it.isNotEmpty() }
+        val message = when {
+            error.equals("access_denied", ignoreCase = true) ->
+                "GitHub sign-in was canceled. Please try again."
+            error.equals("invalid_callback", ignoreCase = true) ->
+                "GitHub sign-in callback was incomplete. Please try signing in again."
+            cleanDescription != null -> cleanDescription
+            else -> "GitHub sign-in could not be completed. Please try again."
+        }
+        reportAuthError(message)
+    }
+
     override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> {
-        val session = preferences.getPendingPkceSession()
-            ?: return Result.failure(IllegalStateException("No pending OAuth session."))
         val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
+        val session = preferences.getPendingPkceSession()
+        if (session == null) {
+            val message = "GitHub sign-in session expired or could not be found. Please try signing in again."
+            reportAuthError(message, restoreStateOverride = previousSignedInState)
+            return Result.failure(IllegalStateException(message))
+        }
         val isExpired = (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
         if (isExpired) {
             preferences.setPendingPkceSession(null)
-            val message = "OAuth state verification failed. Please try signing in again."
+            val message = "GitHub sign-in session expired. Please try signing in again."
             reportAuthError(message, restoreStateOverride = previousSignedInState)
             return Result.failure(IllegalStateException(message))
         }
@@ -824,7 +848,9 @@ class DefaultAuthRepository private constructor(
         }
         preferences.setPendingPkceSession(null)
         pendingRestoreSignedInState = previousSignedInState
-        _authState.value = AuthState.SigningIn
+        if (previousSignedInState == null) {
+            _authState.value = AuthState.SigningIn
+        }
 
         val tokenResponse = runCatching {
             oauthApi.get().exchangePkceCode(

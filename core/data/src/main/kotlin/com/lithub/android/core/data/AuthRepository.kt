@@ -18,6 +18,10 @@ interface AuthRepository {
     fun cancelDeviceFlow()
     suspend fun buildPkceAuthUri(clientIdOverride: String? = null): String?
     suspend fun completePkceCallback(code: String, state: String): Result<AuthSession>
+    suspend fun reportPkceCallbackError(
+        error: String? = null,
+        errorDescription: String? = null,
+    ) {}
     suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession>
     suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> =
         Result.failure(UnsupportedOperationException("Enterprise PAT sign-in not supported"))

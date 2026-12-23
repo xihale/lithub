@@ -1684,4 +1684,125 @@ class DefaultAuthRepositoryTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun `completePkceCallback with no pending session transitions signed-out state to AuthState Error`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = null, initialUser = null)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API") },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            val result = repo.completePkceCallback(code = "stale-code", state = "stale-state")
+
+            assertTrue(result.isFailure)
+            val state = repo.authState.value
+            assertTrue("Expected AuthState.Error but got $state", state is AuthState.Error)
+            assertTrue((state as AuthState.Error).message.contains("expired", ignoreCase = true))
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `completePkceCallback with no pending session emits secondaryAuthError without overwriting SignedIn`() = runBlocking {
+        val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "ghp_active_token", initialUser = signedInUser)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val receivedMessages = mutableListOf<String>()
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            repo.restoreSession()
+            val collector = testScope.launch {
+                repo.secondaryAuthErrors.collect { receivedMessages += it }
+            }
+
+            val result = repo.completePkceCallback(code = "stale-code", state = "stale-state")
+            collector.cancel()
+
+            assertTrue(result.isFailure)
+            assertEquals(AuthState.SignedIn(signedInUser), repo.authState.value)
+            assertEquals(1, receivedMessages.size)
+            assertTrue(receivedMessages.first().contains("expired", ignoreCase = true))
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `reportPkceCallbackError reports denied and incomplete callbacks without overwriting SignedIn`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = null, initialUser = null)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val signedOutRepo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService { throw AssertionError("Should not call API") },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+
+            signedOutRepo.reportPkceCallbackError(error = "access_denied")
+            val deniedState = signedOutRepo.authState.value
+            assertTrue(deniedState is AuthState.Error)
+            assertTrue((deniedState as AuthState.Error).message.contains("canceled", ignoreCase = true))
+
+            signedOutRepo.reportPkceCallbackError(error = "invalid_callback")
+            val incompleteState = signedOutRepo.authState.value
+            assertTrue(incompleteState is AuthState.Error)
+            assertTrue((incompleteState as AuthState.Error).message.contains("incomplete", ignoreCase = true))
+
+            val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+            val signedInStore = FakeAuthSessionStore(initialToken = "ghp_active", initialUser = signedInUser)
+            val signedInRepo = DefaultAuthRepository(
+                oauthApi = fakeOAuthApi(),
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = signedInStore,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+            )
+            signedInRepo.restoreSession()
+            val messages = mutableListOf<String>()
+            val collector = testScope.launch {
+                signedInRepo.secondaryAuthErrors.collect { messages += it }
+            }
+
+            signedInRepo.reportPkceCallbackError(error = "access_denied")
+            collector.cancel()
+
+            assertEquals(AuthState.SignedIn(signedInUser), signedInRepo.authState.value)
+            assertEquals(1, messages.size)
+            assertTrue(messages.first().contains("canceled", ignoreCase = true))
+        } finally {
+            testScope.cancel()
+        }
+    }
 }
