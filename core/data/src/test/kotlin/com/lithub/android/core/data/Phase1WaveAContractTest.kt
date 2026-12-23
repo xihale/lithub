@@ -76,6 +76,22 @@ class Phase1WaveAContractTest {
         override suspend fun markUnread(id: String) {
             state.value = state.value.map { if (it.id == id) it.copy(isUnread = true) else it }
         }
+        override suspend fun markDoneIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isDone = true, isUnread = false) else it }
+        }
+        override suspend fun markReadIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = false) else it }
+        }
+        override suspend fun markUnreadIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = true) else it }
+        }
+        override suspend fun toggleSavedIds(ids: List<String>) {
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isSaved = !it.isSaved) else it }
+        }
         override suspend fun markAllRead() {
             state.value = state.value.map { it.copy(isUnread = false) }
         }

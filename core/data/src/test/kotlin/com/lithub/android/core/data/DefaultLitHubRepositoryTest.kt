@@ -35,6 +35,7 @@ import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
 import com.lithub.android.core.network.GitHubSearchIssuesResponseDto
 import com.lithub.android.core.network.GitHubSetLabelsRequestDto
+import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubUpdateCommentRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueAssigneesRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueMilestoneRequestDto
@@ -46,10 +47,13 @@ import com.lithub.android.core.network.GraphQlRequestDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -67,6 +71,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 class DefaultLitHubRepositoryTest {
 
@@ -110,6 +115,9 @@ class DefaultLitHubRepositoryTest {
 
     private class InMemoryNotificationDao : NotificationDao {
         val state = MutableStateFlow<List<NotificationEntity>>(emptyList())
+        var singleRowWriteCount: Int = 0
+        var batchWriteCount: Int = 0
+        val batchChunkSizes = mutableListOf<Int>()
 
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
@@ -121,19 +129,51 @@ class DefaultLitHubRepositoryTest {
         }
 
         override suspend fun markDone(id: String) {
+            singleRowWriteCount++
             state.value = state.value.map { if (it.id == id) it.copy(isDone = true, isUnread = false) else it }
         }
 
         override suspend fun toggleSaved(id: String) {
+            singleRowWriteCount++
             state.value = state.value.map { if (it.id == id) it.copy(isSaved = !it.isSaved) else it }
         }
 
         override suspend fun markRead(id: String) {
+            singleRowWriteCount++
             state.value = state.value.map { if (it.id == id) it.copy(isUnread = false) else it }
         }
 
         override suspend fun markUnread(id: String) {
+            singleRowWriteCount++
             state.value = state.value.map { if (it.id == id) it.copy(isUnread = true) else it }
+        }
+
+        override suspend fun markDoneIds(ids: List<String>) {
+            batchWriteCount++
+            batchChunkSizes += ids.size
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isDone = true, isUnread = false) else it }
+        }
+
+        override suspend fun markReadIds(ids: List<String>) {
+            batchWriteCount++
+            batchChunkSizes += ids.size
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = false) else it }
+        }
+
+        override suspend fun markUnreadIds(ids: List<String>) {
+            batchWriteCount++
+            batchChunkSizes += ids.size
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isUnread = true) else it }
+        }
+
+        override suspend fun toggleSavedIds(ids: List<String>) {
+            batchWriteCount++
+            batchChunkSizes += ids.size
+            val idSet = ids.toSet()
+            state.value = state.value.map { if (it.id in idSet) it.copy(isSaved = !it.isSaved) else it }
         }
 
         override suspend fun markAllRead() {
@@ -151,6 +191,7 @@ class DefaultLitHubRepositoryTest {
         var token: String? = "ghp_test_token",
         initialUser: GitHubUser? = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = ""),
     ) : UserPreferencesStore {
+        var accessTokenReads: Int = 0
         private val cachedUserState = MutableStateFlow(initialUser)
         private val clientIdState = MutableStateFlow<String?>(null)
         private val themeState = MutableStateFlow(ThemeMode.LIGHT)
@@ -166,7 +207,10 @@ class DefaultLitHubRepositoryTest {
         override suspend fun setThemeMode(mode: ThemeMode) { themeState.value = mode }
         override suspend fun setCodeTheme(theme: CodeTheme) { codeThemeState.value = theme }
         override suspend fun setDynamicColor(enabled: Boolean) { dynamicColorState.value = enabled }
-        override suspend fun getAccessToken(): String? = token
+        override suspend fun getAccessToken(): String? {
+            accessTokenReads++
+            return token
+        }
         override suspend fun setAccessToken(token: String?) { this.token = token }
         override suspend fun setOAuthClientId(clientId: String?) { clientIdState.value = clientId }
         override suspend fun setCachedUser(user: GitHubUser?) { cachedUserState.value = user }
@@ -1128,5 +1172,297 @@ class DefaultLitHubRepositoryTest {
         val ftpResult = repositoryWithLocation("ftp://example.com/artifact-123.zip")
             .resolveArtifactDownloadUrl("square", "okhttp", 123L)
         assertTrue(ftpResult.isFailure)
+    }
+
+    private fun sampleNotificationEntities(count: Int): List<NotificationEntity> =
+        (1..count).map { index ->
+            NotificationEntity(
+                id = "notif-$index",
+                repoFullName = "octocat/hello-world",
+                title = "Notification #$index",
+                subjectType = "Issue",
+                subjectNumber = index,
+                reason = "MENTION",
+                authorLogin = "octocat",
+                updatedAtRelative = "5m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+                groupSection = "TODAY",
+            )
+        }
+
+    private fun suspendingNotificationApi(
+        delayMs: Long = 30L,
+        onDone: suspend (String) -> Response<Unit> = { Response.success(Unit) },
+        onRead: suspend (String) -> Unit = { },
+        onUnsubscribe: suspend (String) -> Response<Unit> = { Response.success(Unit) },
+        onMute: suspend (String, GitHubThreadSubscriptionRequestDto) -> Response<Unit> = { _, _ -> Response.success(Unit) },
+    ): Pair<GitHubApiService, AtomicInteger> {
+        val inFlight = AtomicInteger(0)
+        val maxInFlight = AtomicInteger(0)
+
+        suspend fun <T> tracked(block: suspend () -> T): T {
+            val current = inFlight.incrementAndGet()
+            maxInFlight.accumulateAndGet(current, Math::max)
+            try {
+                if (delayMs > 0L) delay(delayMs)
+                return block()
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }
+
+        val delegate = fakeApi { methodName, _ ->
+            error("Unexpected API call: $methodName")
+        }
+        val api = object : GitHubApiService by delegate {
+            override suspend fun markNotificationThreadDone(threadId: String): Response<Unit> =
+                tracked { onDone(threadId) }
+
+            override suspend fun markNotificationThreadRead(threadId: String) {
+                tracked { onRead(threadId) }
+            }
+
+            override suspend fun unsubscribeNotificationThread(threadId: String): Response<Unit> =
+                tracked { onUnsubscribe(threadId) }
+
+            override suspend fun setNotificationThreadSubscription(
+                threadId: String,
+                request: GitHubThreadSubscriptionRequestDto,
+            ): Response<Unit> = tracked { onMute(threadId, request) }
+        }
+        return api to maxInFlight
+    }
+
+    @Test
+    fun `remote batch notification methods cap concurrency at 6 and execute one batch DAO write`() = runBlocking(Dispatchers.Default) {
+        val ids = (1..12).map { "notif-$it" }
+
+        suspend fun verifyRemoteBatch(
+            label: String,
+            action: suspend (DefaultLitHubRepository, List<String>) -> NotificationBatchResult,
+            verifyEntity: (NotificationEntity) -> Boolean,
+        ) {
+            val notificationDao = InMemoryNotificationDao().apply {
+                state.value = sampleNotificationEntities(12)
+            }
+            val preferences = FakeUserPreferencesStore()
+            val (api, maxInFlight) = suspendingNotificationApi(delayMs = 30L)
+            val repository = DefaultLitHubRepository(
+                repoDao = InMemoryRepoDao(),
+                notificationDao = notificationDao,
+                preferences = preferences,
+                apiService = api,
+            )
+
+            val emissions = AtomicInteger(0)
+            val collector = launch(Dispatchers.Unconfined) {
+                repository.observeNotifications().collect { emissions.incrementAndGet() }
+            }
+            val emissionsBefore = emissions.get()
+
+            val result = action(repository, ids)
+            collector.cancel()
+
+            assertEquals("$label succeededCount", 12, result.succeededCount)
+            assertEquals("$label failedCount", 0, result.failedCount)
+            assertNull("$label lastError", result.lastError)
+            assertTrue(
+                "$label expected concurrent execution (> 1) but maxInFlight was ${maxInFlight.get()}",
+                maxInFlight.get() > 1,
+            )
+            assertTrue(
+                "$label expected maxInFlight <= $MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS but was ${maxInFlight.get()}",
+                maxInFlight.get() <= MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS,
+            )
+            assertEquals("$label must not perform single-row DAO writes", 0, notificationDao.singleRowWriteCount)
+            assertEquals("$label must perform exactly 1 batch DAO write", 1, notificationDao.batchWriteCount)
+            assertEquals("$label must check access token once per batch", 1, preferences.accessTokenReads)
+            assertEquals("$label must emit 1 observeNotifications update", 1, emissions.get() - emissionsBefore)
+            assertTrue("$label persisted entities", notificationDao.state.value.all(verifyEntity))
+        }
+
+        verifyRemoteBatch(
+            label = "markNotificationsDoneRemote",
+            action = { repo, batchIds -> repo.markNotificationsDoneRemote(batchIds) },
+            verifyEntity = { it.isDone && !it.isUnread },
+        )
+        verifyRemoteBatch(
+            label = "markNotificationsReadResult",
+            action = { repo, batchIds -> repo.markNotificationsReadResult(batchIds) },
+            verifyEntity = { !it.isUnread },
+        )
+        verifyRemoteBatch(
+            label = "unsubscribeNotificationThreads",
+            action = { repo, batchIds -> repo.unsubscribeNotificationThreads(batchIds) },
+            verifyEntity = { it.isDone && !it.isUnread },
+        )
+        verifyRemoteBatch(
+            label = "muteNotificationThreads",
+            action = { repo, batchIds -> repo.muteNotificationThreads(batchIds) },
+            verifyEntity = { it.isDone && !it.isUnread },
+        )
+    }
+
+    @Test
+    fun `markNotificationsDoneRemote preserves HTTP 404 and 405 fallback to markRead`() = runBlocking(Dispatchers.Default) {
+        val fallbackIds = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val notificationDao = InMemoryNotificationDao().apply {
+            state.value = sampleNotificationEntities(3)
+        }
+        val (api, _) = suspendingNotificationApi(
+            delayMs = 5L,
+            onDone = { id ->
+                when (id) {
+                    "notif-1" -> Response.error(404, "not found".toResponseBody("text/plain".toMediaType()))
+                    "notif-2" -> Response.error(405, "method not allowed".toResponseBody("text/plain".toMediaType()))
+                    else -> Response.success(Unit)
+                }
+            },
+            onRead = { id -> fallbackIds += id },
+        )
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val result = repository.markNotificationsDoneRemote(listOf("notif-1", "notif-2", "notif-3"))
+
+        assertEquals(3, result.succeededCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf("notif-1", "notif-2"), fallbackIds.toSet())
+        assertEquals(0, notificationDao.singleRowWriteCount)
+        assertEquals(1, notificationDao.batchWriteCount)
+        assertTrue(notificationDao.state.value.all { it.isDone && !it.isUnread })
+    }
+
+    @Test
+    fun `markNotificationsDoneRemote with 2 of 5 failures persists 3 succeeded IDs and leaves 2 unchanged`() = runBlocking(Dispatchers.Default) {
+        val notificationDao = InMemoryNotificationDao().apply {
+            state.value = sampleNotificationEntities(5)
+        }
+        val (api, _) = suspendingNotificationApi(
+            delayMs = 10L,
+            onDone = { id ->
+                if (id == "notif-2" || id == "notif-4") {
+                    throw IOException("Network failure for $id")
+                }
+                Response.success(Unit)
+            },
+        )
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val result = repository.markNotificationsDoneRemote((1..5).map { "notif-$it" })
+
+        assertEquals(listOf("notif-1", "notif-3", "notif-5"), result.succeededIds)
+        assertEquals(2, result.failedCount)
+        assertNotNull(result.lastError)
+        assertEquals(0, notificationDao.singleRowWriteCount)
+        assertEquals(1, notificationDao.batchWriteCount)
+
+        val byId = notificationDao.state.value.associateBy { it.id }
+        assertTrue(byId["notif-1"]!!.isDone)
+        assertTrue(byId["notif-3"]!!.isDone)
+        assertTrue(byId["notif-5"]!!.isDone)
+        assertFalse(byId["notif-2"]!!.isDone)
+        assertTrue(byId["notif-2"]!!.isUnread)
+        assertFalse(byId["notif-4"]!!.isDone)
+        assertTrue(byId["notif-4"]!!.isUnread)
+    }
+
+    @Test
+    fun `local-only batch unread and toggleSaved execute one batch DAO write with zero network calls`() = runBlocking {
+        val notificationDao = InMemoryNotificationDao().apply {
+            state.value = sampleNotificationEntities(8).map { it.copy(isUnread = false, isSaved = false) }
+        }
+        val strictApi = fakeApi { methodName, _ ->
+            error("Local-only batch must not call network API: $methodName")
+        }
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = notificationDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = strictApi,
+        )
+        val ids = (1..8).map { "notif-$it" }
+
+        val emissions = AtomicInteger(0)
+        val collector = launch(Dispatchers.Unconfined) {
+            repository.observeNotifications().collect { emissions.incrementAndGet() }
+        }
+        val beforeUnread = emissions.get()
+
+        val unreadResult = repository.markNotificationsUnreadResult(ids)
+        assertEquals(8, unreadResult.succeededCount)
+        assertEquals(0, unreadResult.failedCount)
+        assertEquals(0, notificationDao.singleRowWriteCount)
+        assertEquals(1, notificationDao.batchWriteCount)
+        assertEquals(1, emissions.get() - beforeUnread)
+        assertTrue(notificationDao.state.value.all { it.isUnread })
+
+        val beforeToggle = emissions.get()
+        repository.toggleNotificationsSaved(ids)
+        collector.cancel()
+
+        assertEquals(0, notificationDao.singleRowWriteCount)
+        assertEquals(2, notificationDao.batchWriteCount)
+        assertEquals(1, emissions.get() - beforeToggle)
+        assertTrue(notificationDao.state.value.all { it.isSaved })
+    }
+
+    @Test
+    fun `NotificationDao batch methods chunk large ID lists into slices of 500`() = runBlocking {
+        val notificationDao = InMemoryNotificationDao()
+        val largeIds = (1..1200).map { "notif-$it" }
+
+        notificationDao.markDoneBatch(largeIds)
+
+        assertEquals(listOf(500, 500, 200), notificationDao.batchChunkSizes)
+    }
+
+    @Test
+    fun `benchmark batch remote fan-out reduces wall-clock latency by at least 3x vs sequential`() = runBlocking(Dispatchers.Default) {
+        val ids = (1..20).map { "notif-$it" }
+
+        val (seqApi, _) = suspendingNotificationApi(delayMs = 50L)
+        val seqRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) },
+            preferences = FakeUserPreferencesStore(),
+            apiService = seqApi,
+        )
+        val seqStartNs = System.nanoTime()
+        ids.forEach { id -> seqRepo.markNotificationDoneRemote(id) }
+        val sequentialMs = (System.nanoTime() - seqStartNs) / 1_000_000.0
+
+        val batchDao = InMemoryNotificationDao().apply { state.value = sampleNotificationEntities(20) }
+        val (batchApi, maxInFlight) = suspendingNotificationApi(delayMs = 50L)
+        val batchRepo = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = batchDao,
+            preferences = FakeUserPreferencesStore(),
+            apiService = batchApi,
+        )
+        val batchStartNs = System.nanoTime()
+        val result = batchRepo.markNotificationsDoneRemote(ids)
+        val batchMs = (System.nanoTime() - batchStartNs) / 1_000_000.0
+
+        assertEquals(20, result.succeededCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(0, batchDao.singleRowWriteCount)
+        assertEquals(1, batchDao.batchWriteCount)
+        assertTrue("Expected concurrent execution <= 6, got ${maxInFlight.get()}", maxInFlight.get() in 2..6)
+        assertTrue(
+            "Expected >= 3x speedup (sequential=${sequentialMs}ms, batch=${batchMs}ms)",
+            sequentialMs >= batchMs * 3.0,
+        )
     }
 }
