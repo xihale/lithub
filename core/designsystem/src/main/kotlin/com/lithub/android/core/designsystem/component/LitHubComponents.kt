@@ -600,6 +600,7 @@ fun LitHubZenDisclosureRow(
     countText: String? = null,
     showCountInZen: Boolean = false,
     pillContainer: Boolean = false,
+    subtitle: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val zenMode = LitHubTheme.zenMode
@@ -625,21 +626,38 @@ fun LitHubZenDisclosureRow(
             .clip(rowShape)
             .background(containerColor)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = if (subtitle.isNullOrBlank()) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier.weight(1f),
-        )
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = if (subtitle.isNullOrBlank()) 13.sp else 14.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = if (subtitle.isNullOrBlank()) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (shouldShowCount) {
             Text(
                 text = countText,

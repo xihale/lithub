@@ -351,45 +351,6 @@ fun SignInScreen(
                                     )
                                 }
 
-                                OutlinedButton(
-                                    onClick = { useEnterpriseServer = !useEnterpriseServer },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp),
-                                    shape = RoundedCornerShape(0.dp),
-                                    border = BorderStroke(
-                                        width = 0.5.dp,
-                                        color = if (useEnterpriseServer) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            LitHubTheme.extendedColors.cardBorder
-                                        },
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Business,
-                                        contentDescription = null,
-                                        tint = if (useEnterpriseServer) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.size(8.dp))
-                                    Text(
-                                        text = if (useEnterpriseServer) "Hide Enterprise Server" else "Enterprise Server",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        ),
-                                        color = if (useEnterpriseServer) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                }
-
                                 AnimatedVisibility(
                                     visible = useEnterpriseServer,
                                     enter = LitHubMotion.expandEnter(),
@@ -406,13 +367,29 @@ fun SignInScreen(
                                                 .padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            Text(
-                                                text = "GitHub Enterprise Server",
-                                                style = MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "GitHub Enterprise Server",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                TextButton(
+                                                    onClick = { useEnterpriseServer = false },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Cancel",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                             LitHubOutlinedTextField(
                                                 value = enterpriseHost,
                                                 onValueChange = { enterpriseHost = it },
@@ -862,7 +839,7 @@ private fun MoreSignInOptionsSheet(
             LitHubGroupedCard {
                 OptionRow(
                     icon = LitHubIcons.OpenInNew,
-                    title = "Browser OAuth (PKCE)",
+                    title = "Sign in with browser",
                     onClick = onBrowserPkce,
                 )
                 OptionRow(
@@ -872,7 +849,7 @@ private fun MoreSignInOptionsSheet(
                 )
                 OptionRow(
                     icon = LitHubIcons.Business,
-                    title = "Enterprise Server (GHES)",
+                    title = "GitHub Enterprise Server",
                     onClick = onEnterpriseServer,
                 )
             }
@@ -922,14 +899,24 @@ private fun ClientIdDialog(
             Text(text = "GitHub Client ID")
         },
         text = {
-            LitHubOutlinedTextField(
-                value = clientId,
-                onValueChange = { clientId = it },
-                label = { Text("Client ID") },
-                placeholder = { Text("Ov23li...") },
-                singleLine = true,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "A Client ID identifies a custom GitHub OAuth App. Find or create one in GitHub Settings → Developer settings → OAuth Apps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LitHubOutlinedTextField(
+                    value = clientId,
+                    onValueChange = { clientId = it },
+                    label = { Text("Client ID") },
+                    placeholder = { Text("Ov23li...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
