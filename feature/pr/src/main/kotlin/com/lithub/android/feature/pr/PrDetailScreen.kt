@@ -20,7 +20,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -1067,7 +1066,6 @@ internal fun isSupportedPrTimelineEvent(event: PrTimelineEvent): Boolean = when 
     else -> false
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PrHeaderBlock(
     pr: PullRequestDetail,

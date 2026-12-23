@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1344,7 +1343,6 @@ private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
     else -> LitHubIcons.LocalOffer
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
@@ -2840,7 +2838,6 @@ private fun UserResultCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IssueResultCard(
     issue: IssueSearchItem,
@@ -2923,7 +2920,6 @@ private fun IssueResultCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PrResultCard(
     pr: PrSearchItem,

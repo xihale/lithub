@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -2276,7 +2275,6 @@ private fun LitHubMarkdownTable(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownTableRowView(
     cells: List<ParsedTableCell>,
@@ -2841,7 +2839,6 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
     return images
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarkdownBlockImages(
     images: List<MarkdownBlockImageSpec>,

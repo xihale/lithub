@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -2336,7 +2335,7 @@ private enum class MuteEntryKind(val label: String, val placeholder: String) {
     USER("User / Bot", "e.g. qwen-code-review-bot"),
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FollowingFeedFilterSheetContent(
     preferences: FollowingFeedPreferences,
@@ -2567,7 +2566,6 @@ private fun FollowingFeedFilterSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MutedChipGroup(
     label: String,
