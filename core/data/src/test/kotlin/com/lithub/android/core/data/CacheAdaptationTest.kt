@@ -7,6 +7,7 @@ import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
+import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.TrackedItemsCacheEntry
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.CodeTheme
@@ -46,6 +47,8 @@ class CacheAdaptationTest {
     private class NoOpRepoDao : RepoDao {
         private val state = MutableStateFlow<List<RepoEntity>>(emptyList())
         override fun observeAll(): Flow<List<RepoEntity>> = state
+        override fun observeAllSummaries(): Flow<List<RepoSummaryProjection>> =
+            state.map { list -> list.map { it.toSummaryProjection() } }
         override fun observePinned(): Flow<List<RepoEntity>> = state.map { it.filter { r -> r.isPinned } }
         override fun observeByFullName(owner: String, name: String): Flow<RepoEntity?> = flowOf(null)
         override suspend fun getAllOnce(): List<RepoEntity> = state.value
@@ -62,9 +65,14 @@ class CacheAdaptationTest {
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}
+        override suspend fun unmarkDone(id: String) {}
         override suspend fun toggleSaved(id: String) {}
         override suspend fun markRead(id: String) {}
         override suspend fun markUnread(id: String) {}
+        override suspend fun markDoneIds(ids: List<String>) {}
+        override suspend fun markReadIds(ids: List<String>) {}
+        override suspend fun markUnreadIds(ids: List<String>) {}
+        override suspend fun toggleSavedIds(ids: List<String>) {}
         override suspend fun markAllRead() {}
         override suspend fun count(): Int = 0
         override suspend fun deleteAll() { state.value = emptyList() }

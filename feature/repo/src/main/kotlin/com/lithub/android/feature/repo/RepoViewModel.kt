@@ -76,6 +76,8 @@ enum class RepoActiveSubpage {
     PEOPLE,
     FORKS,
     SETTINGS,
+    DISCUSSIONS,
+    SECURITY,
 }
 
 enum class RepoForksSort(val apiValue: String, val label: String) {
@@ -88,6 +90,7 @@ enum class RepoForksSort(val apiValue: String, val label: String) {
 data class RepoActionsSheetState(
     val runs: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
     val selectedRun: WorkflowRunItem? = null,
@@ -114,7 +117,19 @@ data class RepoActionsSheetState(
     val isLoadingArtifacts: Boolean = false,
     val artifactsError: String? = null,
     val downloadingArtifactId: Long? = null,
-)
+    val workflowIdFilter: Long? = null,
+    val branchFilter: String? = null,
+    val statusFilter: String? = null,
+    val eventFilter: String? = null,
+    val actorFilter: String? = null,
+) {
+    val hasActiveFilters: Boolean
+        get() = workflowIdFilter != null ||
+            !branchFilter.isNullOrBlank() ||
+            !statusFilter.isNullOrBlank() ||
+            !eventFilter.isNullOrBlank() ||
+            !actorFilter.isNullOrBlank()
+}
 
 @Immutable
 data class RepoCodeBrowserState(
@@ -122,7 +137,11 @@ data class RepoCodeBrowserState(
     val entries: ImmutableList<RepoContentItem> = persistentListOf(),
     val selectedFile: CodeFile? = null,
     val selectedFileSize: Long = 0L,
+    val targetStartLine: Int? = null,
+    val targetEndLine: Int? = null,
+    val targetLineRequestId: Int = 0,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -159,6 +178,7 @@ data class RepoIssuesSheetState(
     val isLoadingLabels: Boolean = false,
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val isComposerOpen: Boolean = false,
     val isCreatingIssue: Boolean = false,
@@ -185,6 +205,7 @@ data class RepoPullRequestsSheetState(
     val pullRequests: ImmutableList<PullRequestDetail> = persistentListOf(),
     val commentCounts: ImmutableMap<Int, Int> = persistentMapOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val isComposerOpen: Boolean = false,
     val isCreatingPr: Boolean = false,
@@ -207,6 +228,7 @@ data class RepoCommitsSheetState(
     val loadedBranch: String? = null,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val selectedCommitSha: String? = null,
     val commitDetail: CommitDetail? = null,
@@ -215,12 +237,14 @@ data class RepoCommitsSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val returnSubpage: RepoActiveSubpage? = null,
 )
 
 @Immutable
 data class RepoReleasesSheetState(
     val releases: ImmutableList<ReleaseItem> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val highlightedTag: String? = null,
     val pendingReleaseId: Long? = null,
@@ -244,6 +268,7 @@ data class RepoPeopleSheetState(
     val stargazers: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingContributors: Boolean = false,
     val isLoadingStargazers: Boolean = false,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -252,6 +277,7 @@ data class RepoForksSheetState(
     val selectedSort: RepoForksSort = RepoForksSort.NEWEST,
     val forks: ImmutableList<RepoSummary> = persistentListOf(),
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val hasLoaded: Boolean = false,
     val page: Int = 1,
@@ -637,7 +663,12 @@ class RepoViewModel @Inject constructor(
                 if (ref != null) {
                     localOverrides.update { it.copy(activeBranch = ref) }
                 }
-                openCodeFile(path = destination.path, refOverride = ref)
+                openCodeFile(
+                    path = destination.path,
+                    refOverride = ref,
+                    startLine = destination.startLine,
+                    endLine = destination.endLine,
+                )
             }
             is RepoInitialDestination.CommitDetail -> {
                 openCommitsSheet()
@@ -665,6 +696,10 @@ class RepoViewModel @Inject constructor(
                     releaseId = destination.releaseId,
                 )
             }
+            RepoInitialDestination.Issues -> openIssuesSheet()
+            RepoInitialDestination.PullRequests -> openPullRequestsSheet()
+            RepoInitialDestination.Commits -> openCommitsSheet()
+            RepoInitialDestination.Discussions -> Unit
         }
     }
 
@@ -734,6 +769,34 @@ class RepoViewModel @Inject constructor(
     fun dismissSettingsPage() {
         sheetStates.update { current ->
             if (current.activeSubpage == RepoActiveSubpage.SETTINGS) {
+                current.copy(activeSubpage = RepoActiveSubpage.NONE)
+            } else {
+                current
+            }
+        }
+    }
+
+    fun openDiscussionsPage() {
+        sheetStates.update { it.copy(activeSubpage = RepoActiveSubpage.DISCUSSIONS) }
+    }
+
+    fun dismissDiscussionsPage() {
+        sheetStates.update { current ->
+            if (current.activeSubpage == RepoActiveSubpage.DISCUSSIONS) {
+                current.copy(activeSubpage = RepoActiveSubpage.NONE)
+            } else {
+                current
+            }
+        }
+    }
+
+    fun openSecurityPage() {
+        sheetStates.update { it.copy(activeSubpage = RepoActiveSubpage.SECURITY) }
+    }
+
+    fun dismissSecurityPage() {
+        sheetStates.update { current ->
+            if (current.activeSubpage == RepoActiveSubpage.SECURITY) {
                 current.copy(activeSubpage = RepoActiveSubpage.NONE)
             } else {
                 current
@@ -1330,6 +1393,15 @@ class RepoViewModel @Inject constructor(
             slotJobs.remove("readme")?.cancel()
             localOverrides.update { it.copy(isLoadingReadme = false) }
         }
+        val currentState = sheetStates.value
+        if (currentState.activeSubpage == RepoActiveSubpage.CODE) {
+            val activeFile = currentState.codeBrowser.selectedFile
+            if (activeFile != null) {
+                openCodeFile(path = activeFile.path, refOverride = trimmed)
+            } else {
+                loadDirectory(path = currentState.codeBrowser.currentPath, refOverride = trimmed)
+            }
+        }
     }
 
     fun createBranch(
@@ -1455,6 +1527,8 @@ class RepoViewModel @Inject constructor(
                 codeBrowser = it.codeBrowser.copy(
                     selectedFile = null,
                     selectedFileSize = 0L,
+                    targetStartLine = null,
+                    targetEndLine = null,
                     errorMessage = null,
                 ),
             )
@@ -1462,12 +1536,23 @@ class RepoViewModel @Inject constructor(
         loadDirectory(initialPath, refOverride = refOverride)
     }
 
-    fun openCodeFile(path: String, refOverride: String? = null) {
+    fun openCodeFile(
+        path: String,
+        refOverride: String? = null,
+        startLine: Int? = null,
+        endLine: Int? = null,
+    ) {
         val key = repoKey.value ?: return
         val cleanPath = path.trim().trim('/')
         if (cleanPath.isEmpty()) {
             openCodeBrowser(initialPath = "", refOverride = refOverride)
             return
+        }
+        val normalizedStart = startLine?.takeIf { it > 0 }
+        val normalizedEnd = if (normalizedStart != null) {
+            endLine?.takeIf { it > 0 }
+        } else {
+            null
         }
         val parentPath = cleanPath.substringBeforeLast('/', missingDelimiterValue = "")
         val branch = refOverride?.ifBlank { null }
@@ -1476,6 +1561,7 @@ class RepoViewModel @Inject constructor(
         val cacheKey = fileCacheKey(key, branch, cleanPath)
         val cachedFile = codeFileCache[cacheKey]
         val requestId = ++codeBrowserRequestId
+        val nextTargetRequestId = sheetStates.value.codeBrowser.targetLineRequestId + 1
         launchLatest("codeBrowser") {
             if (cachedFile != null) {
                 sheetStates.update {
@@ -1485,6 +1571,9 @@ class RepoViewModel @Inject constructor(
                             currentPath = parentPath,
                             selectedFile = cachedFile,
                             selectedFileSize = 0L,
+                            targetStartLine = normalizedStart,
+                            targetEndLine = normalizedEnd,
+                            targetLineRequestId = nextTargetRequestId,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1513,6 +1602,9 @@ class RepoViewModel @Inject constructor(
                                 currentPath = parentPath,
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = normalizedStart,
+                                targetEndLine = normalizedEnd,
+                                targetLineRequestId = nextTargetRequestId,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1531,6 +1623,9 @@ class RepoViewModel @Inject constructor(
                                 currentPath = parentPath,
                                 selectedFile = codeFile,
                                 selectedFileSize = 0L,
+                                targetStartLine = normalizedStart,
+                                targetEndLine = normalizedEnd,
+                                targetLineRequestId = nextTargetRequestId,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1585,6 +1680,8 @@ class RepoViewModel @Inject constructor(
                             entries = cachedEntries,
                             selectedFile = null,
                             selectedFileSize = 0L,
+                            targetStartLine = null,
+                            targetEndLine = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1613,6 +1710,8 @@ class RepoViewModel @Inject constructor(
                                 entries = persistentListOf(),
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1632,6 +1731,8 @@ class RepoViewModel @Inject constructor(
                                 entries = immutable,
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1674,6 +1775,8 @@ class RepoViewModel @Inject constructor(
                         codeBrowser = it.codeBrowser.copy(
                             selectedFile = cachedFile,
                             selectedFileSize = item.size,
+                            targetStartLine = null,
+                            targetEndLine = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1722,6 +1825,8 @@ class RepoViewModel @Inject constructor(
                             codeBrowser = it.codeBrowser.copy(
                                 selectedFile = codeFile,
                                 selectedFileSize = item.size,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1757,6 +1862,8 @@ class RepoViewModel @Inject constructor(
                     codeBrowser = it.codeBrowser.copy(
                         selectedFile = null,
                         selectedFileSize = 0L,
+                        targetStartLine = null,
+                        targetEndLine = null,
                         errorMessage = null,
                     ),
                 )
@@ -1787,6 +1894,136 @@ class RepoViewModel @Inject constructor(
             )
         } else {
             loadDirectory(browser.currentPath)
+        }
+    }
+
+    fun refreshCodeBrowser(
+        directFilePath: String? = null,
+        directRef: String? = null,
+    ) {
+        val key = repoKey.value ?: return
+        val browser = sheetStates.value.codeBrowser
+        val selectedFile = browser.selectedFile
+        val branch = directRef?.ifBlank { null }
+            ?: localOverrides.value.activeBranch?.ifBlank { null }
+            ?: uiState.value.activeBranch.ifBlank { null }
+        val requestId = ++codeBrowserRequestId
+
+        if (selectedFile != null) {
+            val expectedPath = browser.currentPath
+            val filePath = selectedFile.path
+            val cacheKey = fileCacheKey(key, branch, filePath)
+            launchLatest("codeBrowser") {
+                sheetStates.update {
+                    it.copy(
+                        codeBrowser = it.codeBrowser.copy(
+                            isRefreshing = true,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+                repository.getRepoFileContent(
+                    owner = key.owner,
+                    repo = key.name,
+                    path = filePath,
+                    ref = branch,
+                ).onSuccess { codeFile ->
+                    if (repoKey.value != key ||
+                        requestId != codeBrowserRequestId ||
+                        sheetStates.value.codeBrowser.currentPath != expectedPath
+                    ) {
+                        return@onSuccess
+                    }
+                    codeFileCache[cacheKey] = codeFile
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                selectedFile = codeFile,
+                                isLoading = false,
+                                isRefreshing = false,
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }.onFailure { error ->
+                    if (repoKey.value != key ||
+                        requestId != codeBrowserRequestId ||
+                        sheetStates.value.codeBrowser.currentPath != expectedPath
+                    ) {
+                        return@onFailure
+                    }
+                    sheetStates.update {
+                        it.copy(
+                            codeBrowser = it.codeBrowser.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                errorMessage = if (it.codeBrowser.selectedFile != null) {
+                                    it.codeBrowser.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (!directFilePath.isNullOrBlank()) {
+            openCodeFile(path = directFilePath, refOverride = directRef)
+            return
+        }
+
+        val cleanPath = browser.currentPath.trim().trim('/')
+        val cacheKey = directoryCacheKey(key, branch, cleanPath)
+        launchLatest("codeBrowser") {
+            sheetStates.update {
+                it.copy(
+                    codeBrowser = it.codeBrowser.copy(
+                        isRefreshing = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+            repository.getRepoDirectoryContents(
+                owner = key.owner,
+                repo = key.name,
+                path = cleanPath,
+                ref = branch,
+            ).onSuccess { items ->
+                if (repoKey.value != key || requestId != codeBrowserRequestId) return@onSuccess
+                val immutable = items.toImmutableList()
+                directoryCache[cacheKey] = immutable
+                sheetStates.update {
+                    it.copy(
+                        codeBrowser = it.codeBrowser.copy(
+                            currentPath = cleanPath,
+                            entries = immutable,
+                            selectedFile = null,
+                            selectedFileSize = 0L,
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                if (repoKey.value != key || requestId != codeBrowserRequestId) return@onFailure
+                sheetStates.update {
+                    it.copy(
+                        codeBrowser = it.codeBrowser.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = if (it.codeBrowser.entries.isNotEmpty()) {
+                                it.codeBrowser.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -1909,9 +2146,14 @@ class RepoViewModel @Inject constructor(
         loadIssues()
     }
 
+    fun refreshIssues() {
+        loadIssues(isRefresh = true)
+    }
+
     fun loadIssues(
         state: String = sheetStates.value.issuesSheet.filterState,
         debounceMs: Long = 0L,
+        isRefresh: Boolean = false,
     ) {
         val key = repoKey.value ?: return
         issuesLoadJob?.cancel()
@@ -1924,9 +2166,10 @@ class RepoViewModel @Inject constructor(
                 it.copy(
                     issuesSheet = it.issuesSheet.copy(
                         filterState = state,
-                        isLoading = true,
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.issuesSheet.errorMessage else null,
                     ),
                 )
             }
@@ -1958,6 +2201,7 @@ class RepoViewModel @Inject constructor(
                         issuesSheet = it.issuesSheet.copy(
                             issues = paged.items.toImmutableList(),
                             isLoading = false,
+                            isRefreshing = false,
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
@@ -1971,9 +2215,14 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         issuesSheet = it.issuesSheet.copy(
                             isLoading = false,
-                            hasMore = false,
+                            isRefreshing = false,
+                            hasMore = if (isRefresh) it.issuesSheet.hasMore else false,
                             isLoadingMore = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = if (isRefresh && it.issuesSheet.issues.isNotEmpty()) {
+                                it.issuesSheet.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
                         ),
                     )
                 }
@@ -2291,9 +2540,14 @@ class RepoViewModel @Inject constructor(
         loadPullRequests()
     }
 
+    fun refreshPullRequests() {
+        loadPullRequests(isRefresh = true)
+    }
+
     fun loadPullRequests(
         state: String = sheetStates.value.pullRequestsSheet.filterState,
         debounceMs: Long = 0L,
+        isRefresh: Boolean = false,
     ) {
         val key = repoKey.value ?: return
         pullRequestsLoadJob?.cancel()
@@ -2306,9 +2560,10 @@ class RepoViewModel @Inject constructor(
                 it.copy(
                     pullRequestsSheet = it.pullRequestsSheet.copy(
                         filterState = state,
-                        isLoading = true,
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.pullRequestsSheet.errorMessage else null,
                     ),
                 )
             }
@@ -2333,6 +2588,7 @@ class RepoViewModel @Inject constructor(
                                 pullRequests = mappedPrs.toImmutableList(),
                                 commentCounts = counts.toImmutableMap(),
                                 isLoading = false,
+                                isRefreshing = false,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
@@ -2346,9 +2602,14 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             pullRequestsSheet = it.pullRequestsSheet.copy(
                                 isLoading = false,
-                                hasMore = false,
+                                isRefreshing = false,
+                                hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
+                                    it.pullRequestsSheet.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -2367,6 +2628,7 @@ class RepoViewModel @Inject constructor(
                                 pullRequests = paged.items.toImmutableList(),
                                 commentCounts = persistentMapOf(),
                                 isLoading = false,
+                                isRefreshing = false,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
@@ -2380,9 +2642,14 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             pullRequestsSheet = it.pullRequestsSheet.copy(
                                 isLoading = false,
-                                hasMore = false,
+                                isRefreshing = false,
+                                hasMore = if (isRefresh) it.pullRequestsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = if (isRefresh && it.pullRequestsSheet.pullRequests.isNotEmpty()) {
+                                    it.pullRequestsSheet.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -2558,15 +2825,29 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadCommits(branch: String = uiState.value.activeBranch) {
+    fun refreshCommits() {
+        val current = sheetStates.value.commitsSheet
+        val selectedSha = current.selectedCommitSha
+        if (selectedSha != null) {
+            openCommitDetail(sha = selectedSha, isRefresh = true)
+        } else {
+            loadCommits(branch = current.loadedBranch ?: uiState.value.activeBranch, isRefresh = true)
+        }
+    }
+
+    fun loadCommits(
+        branch: String = uiState.value.activeBranch,
+        isRefresh: Boolean = false,
+    ) {
         val key = repoKey.value ?: return
         launchLatest("commits") {
             sheetStates.update {
                 it.copy(
                     commitsSheet = it.commitsSheet.copy(
-                        isLoading = true,
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.commitsSheet.errorMessage else null,
                     ),
                 )
             }
@@ -2583,6 +2864,7 @@ class RepoViewModel @Inject constructor(
                             loadedBranch = branch,
                             commits = paged.items.toImmutableList(),
                             isLoading = false,
+                            isRefreshing = false,
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
@@ -2596,9 +2878,14 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         commitsSheet = it.commitsSheet.copy(
                             isLoading = false,
-                            hasMore = false,
+                            isRefreshing = false,
+                            hasMore = if (isRefresh) it.commitsSheet.hasMore else false,
                             isLoadingMore = false,
-                            errorMessage = GitHubErrorFormatter.format(error),
+                            errorMessage = if (isRefresh && it.commitsSheet.commits.isNotEmpty()) {
+                                it.commitsSheet.errorMessage
+                            } else {
+                                GitHubErrorFormatter.format(error)
+                            },
                         ),
                     )
                 }
@@ -2644,16 +2931,28 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun openCommitDetail(sha: String) {
+    fun openCommitDetail(sha: String, isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("commitDetail") {
             sheetStates.update {
+                val previousSubpage = it.activeSubpage
+                val nextReturnSubpage = if (previousSubpage != RepoActiveSubpage.COMMITS) {
+                    previousSubpage
+                } else {
+                    it.commitsSheet.returnSubpage
+                }
                 it.copy(
+                    activeSubpage = RepoActiveSubpage.COMMITS,
                     commitsSheet = it.commitsSheet.copy(
                         selectedCommitSha = sha,
-                        commitDetail = null,
-                        isLoadingDetail = true,
-                        detailErrorMessage = null,
+                        commitDetail = if (isRefresh && it.commitsSheet.selectedCommitSha == sha) {
+                            it.commitsSheet.commitDetail
+                        } else {
+                            null
+                        },
+                        isLoadingDetail = !isRefresh,
+                        isRefreshing = isRefresh,
+                        detailErrorMessage = if (isRefresh) it.commitsSheet.detailErrorMessage else null,
                     ),
                 )
             }
@@ -2667,6 +2966,7 @@ class RepoViewModel @Inject constructor(
                             commitsSheet = it.commitsSheet.copy(
                                 commitDetail = detail,
                                 isLoadingDetail = false,
+                                isRefreshing = false,
                                 detailErrorMessage = null,
                             ),
                         )
@@ -2680,7 +2980,12 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             commitsSheet = it.commitsSheet.copy(
                                 isLoadingDetail = false,
-                                detailErrorMessage = GitHubErrorFormatter.format(error),
+                                isRefreshing = false,
+                                detailErrorMessage = if (isRefresh && it.commitsSheet.commitDetail != null) {
+                                    it.commitsSheet.detailErrorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -2690,12 +2995,15 @@ class RepoViewModel @Inject constructor(
 
     fun closeCommitDetail() {
         sheetStates.update {
+            val restoreSubpage = it.commitsSheet.returnSubpage
             it.copy(
+                activeSubpage = restoreSubpage ?: it.activeSubpage,
                 commitsSheet = it.commitsSheet.copy(
                     selectedCommitSha = null,
                     commitDetail = null,
                     isLoadingDetail = false,
                     detailErrorMessage = null,
+                    returnSubpage = null,
                 ),
             )
         }
@@ -2705,10 +3013,19 @@ class RepoViewModel @Inject constructor(
 
     fun openActionsSheet() {
         val current = sheetStates.value.actionsSheet
+        val cachedBranches = sheetStates.value.branchSheet.branches
+        val initialBranches = if (current.dispatchBranches.isNotEmpty()) {
+            current.dispatchBranches
+        } else {
+            cachedBranches
+        }
         sheetStates.update {
             it.copy(
                 activeSubpage = RepoActiveSubpage.ACTIONS,
-                actionsSheet = current.copy(errorMessage = null),
+                actionsSheet = current.copy(
+                    errorMessage = null,
+                    dispatchBranches = initialBranches,
+                ),
             )
         }
         if ((!current.hasLoaded || current.runs.isEmpty()) && !current.isLoading) {
@@ -2716,6 +3033,9 @@ class RepoViewModel @Inject constructor(
         }
         if (current.workflows.isEmpty() && !current.isLoadingWorkflows) {
             loadRepoWorkflows()
+        }
+        if (initialBranches.isEmpty() && !current.isLoadingDispatchBranches) {
+            loadDispatchBranches()
         }
     }
 
@@ -2958,16 +3278,83 @@ class RepoViewModel @Inject constructor(
         openWorkflowRun(run)
     }
 
-    fun openWorkflowJobLogs(job: WorkflowJobItem) {
+    fun refreshActions(selectedTab: Int = 0) {
+        val actions = sheetStates.value.actionsSheet
+        val selectedJob = actions.selectedJob
+        val selectedRun = actions.selectedRun
+        when {
+            selectedJob != null -> openWorkflowJobLogs(job = selectedJob, isRefresh = true)
+            selectedRun != null -> refreshWorkflowRunDetail(run = selectedRun)
+            selectedTab == 1 -> loadRepoWorkflows(isRefresh = true)
+            else -> loadWorkflowRuns(isRefresh = true)
+        }
+    }
+
+    private fun refreshWorkflowRunDetail(run: WorkflowRunItem) {
+        val key = repoKey.value ?: return
+        val runId = run.id.toLongOrNull() ?: return
+        launchLatest("workflowRun") {
+            sheetStates.update {
+                it.copy(
+                    actionsSheet = it.actionsSheet.copy(
+                        isRefreshing = true,
+                    ),
+                )
+            }
+            val (jobsResult, artifactsResult) = coroutineScope {
+                val jobsDeferred = async { repository.getWorkflowRunJobs(key.owner, key.name, runId) }
+                val artifactsDeferred = async { repository.getWorkflowRunArtifacts(key.owner, key.name, runId) }
+                jobsDeferred.await() to artifactsDeferred.await()
+            }
+            if (repoKey.value != key || sheetStates.value.actionsSheet.selectedRun?.id != run.id) {
+                return@launchLatest
+            }
+            sheetStates.update { current ->
+                var updated = current.actionsSheet.copy(isRefreshing = false)
+                jobsResult.onSuccess { jobs ->
+                    updated = updated.copy(
+                        jobs = jobs.distinctBy { job -> job.id }.toImmutableList(),
+                        isLoadingJobs = false,
+                        jobsError = null,
+                    )
+                }.onFailure { error ->
+                    updated = updated.copy(
+                        isLoadingJobs = false,
+                        jobsError = if (updated.jobs.isNotEmpty()) updated.jobsError else GitHubErrorFormatter.format(error),
+                    )
+                }
+                artifactsResult.onSuccess { artifacts ->
+                    updated = updated.copy(
+                        artifacts = artifacts.distinctBy { a -> a.id }.toImmutableList(),
+                        isLoadingArtifacts = false,
+                        artifactsError = null,
+                    )
+                }.onFailure { error ->
+                    updated = updated.copy(
+                        isLoadingArtifacts = false,
+                        artifactsError = if (updated.artifacts.isNotEmpty()) updated.artifactsError else GitHubErrorFormatter.format(error),
+                    )
+                }
+                current.copy(actionsSheet = updated)
+            }
+        }
+    }
+
+    fun openWorkflowJobLogs(job: WorkflowJobItem, isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("workflowJobLogs") {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
                         selectedJob = job,
-                        jobLogs = null,
-                        isLoadingLogs = true,
-                        logsError = null,
+                        jobLogs = if (isRefresh && it.actionsSheet.selectedJob?.id == job.id) {
+                            it.actionsSheet.jobLogs
+                        } else {
+                            null
+                        },
+                        isLoadingLogs = !isRefresh,
+                        isRefreshing = isRefresh,
+                        logsError = if (isRefresh) it.actionsSheet.logsError else null,
                     ),
                 )
             }
@@ -2981,6 +3368,7 @@ class RepoViewModel @Inject constructor(
                             actionsSheet = it.actionsSheet.copy(
                                 jobLogs = logs,
                                 isLoadingLogs = false,
+                                isRefreshing = false,
                                 logsError = null,
                             ),
                         )
@@ -2994,7 +3382,12 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
                                 isLoadingLogs = false,
-                                logsError = GitHubErrorFormatter.format(error),
+                                isRefreshing = false,
+                                logsError = if (isRefresh && !it.actionsSheet.jobLogs.isNullOrEmpty()) {
+                                    it.actionsSheet.logsError
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -3007,21 +3400,148 @@ class RepoViewModel @Inject constructor(
         openWorkflowJobLogs(job)
     }
 
-    fun loadWorkflowRuns() {
+    fun updateActionsWorkflowFilter(workflowId: Long?) {
+        val current = sheetStates.value.actionsSheet
+        if (current.workflowIdFilter == workflowId) return
+        applyActionsFilters(
+            workflowId = workflowId,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsBranchFilter(branch: String?) {
+        val normalized = branch?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.branchFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = normalized,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsStatusFilter(status: String?) {
+        val normalized = status?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.statusFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = normalized,
+            event = current.eventFilter,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsEventFilter(event: String?) {
+        val normalized = event?.trim()?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.eventFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = normalized,
+            actor = current.actorFilter,
+        )
+    }
+
+    fun updateActionsActorFilter(actor: String?) {
+        val normalized = actor?.trim()?.removePrefix("@")?.ifBlank { null }
+        val current = sheetStates.value.actionsSheet
+        if (current.actorFilter == normalized) return
+        applyActionsFilters(
+            workflowId = current.workflowIdFilter,
+            branch = current.branchFilter,
+            status = current.statusFilter,
+            event = current.eventFilter,
+            actor = normalized,
+        )
+    }
+
+    fun clearActionsFilters() {
+        val current = sheetStates.value.actionsSheet
+        if (!current.hasActiveFilters) return
+        applyActionsFilters(
+            workflowId = null,
+            branch = null,
+            status = null,
+            event = null,
+            actor = null,
+        )
+    }
+
+    private fun applyActionsFilters(
+        workflowId: Long?,
+        branch: String?,
+        status: String?,
+        event: String?,
+        actor: String?,
+    ) {
+        sheetStates.update {
+            it.copy(
+                actionsSheet = it.actionsSheet.copy(
+                    workflowIdFilter = workflowId,
+                    branchFilter = branch,
+                    statusFilter = status,
+                    eventFilter = event,
+                    actorFilter = actor,
+                    runs = persistentListOf(),
+                    page = 1,
+                    hasMore = false,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+        loadWorkflowRuns()
+    }
+
+    fun loadWorkflowRuns(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
+        val snapshot = sheetStates.value.actionsSheet
+        val filterWorkflowId = snapshot.workflowIdFilter
+        val filterBranch = snapshot.branchFilter
+        val filterStatus = snapshot.statusFilter
+        val filterEvent = snapshot.eventFilter
+        val filterActor = snapshot.actorFilter
         launchLatest("workflowRuns") {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
-                        isLoading = true,
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.actionsSheet.errorMessage else null,
                     ),
                 )
             }
-            repository.getRepoWorkflowRunsPaged(key.owner, key.name, page = 1)
+            repository.getRepoWorkflowRunsPaged(
+                owner = key.owner,
+                repo = key.name,
+                page = 1,
+                workflowId = filterWorkflowId,
+                branch = filterBranch,
+                status = filterStatus,
+                event = filterEvent,
+                actor = filterActor,
+            )
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onSuccess
+                    }
                     sheetStates.update {
                         val deduped = paged.items.distinctBy { run -> run.id }.toImmutableList()
                         val updatedSelectedRun = it.actionsSheet.selectedRun?.let { current ->
@@ -3032,6 +3552,7 @@ class RepoViewModel @Inject constructor(
                                 runs = deduped,
                                 selectedRun = updatedSelectedRun,
                                 isLoading = false,
+                                isRefreshing = false,
                                 hasLoaded = true,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
@@ -3043,13 +3564,27 @@ class RepoViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     if (repoKey.value != key) return@onFailure
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onFailure
+                    }
                     sheetStates.update {
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
                                 isLoading = false,
-                                hasMore = false,
+                                isRefreshing = false,
+                                hasMore = if (isRefresh) it.actionsSheet.hasMore else false,
                                 isLoadingMore = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = if (isRefresh && it.actionsSheet.runs.isNotEmpty()) {
+                                    it.actionsSheet.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -3062,13 +3597,36 @@ class RepoViewModel @Inject constructor(
         val current = sheetStates.value.actionsSheet
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val nextPage = current.page + 1
-        viewModelScope.launch {
+        val filterWorkflowId = current.workflowIdFilter
+        val filterBranch = current.branchFilter
+        val filterStatus = current.statusFilter
+        val filterEvent = current.eventFilter
+        val filterActor = current.actorFilter
+        launchLatest("workflowRunsMore") {
             sheetStates.update {
                 it.copy(actionsSheet = it.actionsSheet.copy(isLoadingMore = true))
             }
-            repository.getRepoWorkflowRunsPaged(key.owner, key.name, page = nextPage)
+            repository.getRepoWorkflowRunsPaged(
+                owner = key.owner,
+                repo = key.name,
+                page = nextPage,
+                workflowId = filterWorkflowId,
+                branch = filterBranch,
+                status = filterStatus,
+                event = filterEvent,
+                actor = filterActor,
+            )
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
+                    val latest = sheetStates.value.actionsSheet
+                    if (latest.workflowIdFilter != filterWorkflowId ||
+                        latest.branchFilter != filterBranch ||
+                        latest.statusFilter != filterStatus ||
+                        latest.eventFilter != filterEvent ||
+                        latest.actorFilter != filterActor
+                    ) {
+                        return@onSuccess
+                    }
                     sheetStates.update { sheet ->
                         val existingIds = sheet.actionsSheet.runs.mapTo(HashSet()) { it.id }
                         val appended = paged.items.filterNot { it.id in existingIds }
@@ -3196,14 +3754,15 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadRepoWorkflows() {
+    fun loadRepoWorkflows(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         viewModelScope.launch {
             sheetStates.update {
                 it.copy(
                     actionsSheet = it.actionsSheet.copy(
-                        isLoadingWorkflows = true,
-                        workflowsError = null,
+                        isLoadingWorkflows = !isRefresh,
+                        isRefreshing = isRefresh,
+                        workflowsError = if (isRefresh) it.actionsSheet.workflowsError else null,
                     ),
                 )
             }
@@ -3218,6 +3777,7 @@ class RepoViewModel @Inject constructor(
                             actionsSheet = it.actionsSheet.copy(
                                 workflows = activeFirst.toImmutableList(),
                                 isLoadingWorkflows = false,
+                                isRefreshing = false,
                                 workflowsError = null,
                             ),
                         )
@@ -3229,7 +3789,12 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             actionsSheet = it.actionsSheet.copy(
                                 isLoadingWorkflows = false,
-                                workflowsError = GitHubErrorFormatter.format(error),
+                                isRefreshing = false,
+                                workflowsError = if (isRefresh && it.actionsSheet.workflows.isNotEmpty()) {
+                                    it.actionsSheet.workflowsError
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -3597,16 +4162,21 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadReleases() {
+    fun refreshReleases() {
+        loadReleases(isRefresh = true)
+    }
+
+    fun loadReleases(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("releases") {
             sheetStates.update {
                 it.copy(
                     releasesSheet = it.releasesSheet.copy(
-                        isLoading = true,
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
                         loadMoreError = null,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.releasesSheet.errorMessage else null,
                     ),
                 )
             }
@@ -3619,6 +4189,7 @@ class RepoViewModel @Inject constructor(
                             releasesSheet = sheet.releasesSheet.copy(
                                 releases = ordered.toImmutableList(),
                                 isLoading = false,
+                                isRefreshing = false,
                                 page = paged.page,
                                 hasMore = paged.hasNextPage,
                                 isLoadingMore = false,
@@ -3634,10 +4205,15 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             releasesSheet = it.releasesSheet.copy(
                                 isLoading = false,
-                                hasMore = false,
+                                isRefreshing = false,
+                                hasMore = if (isRefresh) it.releasesSheet.hasMore else false,
                                 isLoadingMore = false,
                                 loadMoreError = null,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                errorMessage = if (isRefresh && it.releasesSheet.releases.isNotEmpty()) {
+                                    it.releasesSheet.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -3751,11 +4327,25 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadContributors() {
+    fun refreshPeople() {
+        if (sheetStates.value.peopleSheet.selectedTab == 0) {
+            loadContributors(isRefresh = true)
+        } else {
+            loadStargazers(isRefresh = true)
+        }
+    }
+
+    fun loadContributors(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("contributors") {
             sheetStates.update {
-                it.copy(peopleSheet = it.peopleSheet.copy(isLoadingContributors = true, errorMessage = null))
+                it.copy(
+                    peopleSheet = it.peopleSheet.copy(
+                        isLoadingContributors = !isRefresh,
+                        isRefreshing = isRefresh,
+                        errorMessage = if (isRefresh) it.peopleSheet.errorMessage else null,
+                    ),
+                )
             }
             val statsResult = repository.getRepoContributorStats(key.owner, key.name)
             if (repoKey.value != key) return@launchLatest
@@ -3774,6 +4364,7 @@ class RepoViewModel @Inject constructor(
                             contributorStats = stats.toImmutableList(),
                             contributors = mappedUsers.toImmutableList(),
                             isLoadingContributors = false,
+                            isRefreshing = false,
                             errorMessage = null,
                         ),
                     )
@@ -3787,6 +4378,7 @@ class RepoViewModel @Inject constructor(
                                 peopleSheet = it.peopleSheet.copy(
                                     contributors = users.toImmutableList(),
                                     isLoadingContributors = false,
+                                    isRefreshing = false,
                                     errorMessage = null,
                                 ),
                             )
@@ -3798,7 +4390,12 @@ class RepoViewModel @Inject constructor(
                             it.copy(
                                 peopleSheet = it.peopleSheet.copy(
                                     isLoadingContributors = false,
-                                    errorMessage = GitHubErrorFormatter.format(fallbackError),
+                                    isRefreshing = false,
+                                    errorMessage = if (isRefresh && it.peopleSheet.contributors.isNotEmpty()) {
+                                        it.peopleSheet.errorMessage
+                                    } else {
+                                        GitHubErrorFormatter.format(fallbackError)
+                                    },
                                 ),
                             )
                         }
@@ -3807,11 +4404,17 @@ class RepoViewModel @Inject constructor(
         }
     }
 
-    fun loadStargazers() {
+    fun loadStargazers(isRefresh: Boolean = false) {
         val key = repoKey.value ?: return
         launchLatest("stargazers") {
             sheetStates.update {
-                it.copy(peopleSheet = it.peopleSheet.copy(isLoadingStargazers = true, errorMessage = null))
+                it.copy(
+                    peopleSheet = it.peopleSheet.copy(
+                        isLoadingStargazers = !isRefresh,
+                        isRefreshing = isRefresh,
+                        errorMessage = if (isRefresh) it.peopleSheet.errorMessage else null,
+                    ),
+                )
             }
             repository.getRepoStargazers(key.owner, key.name)
                 .onSuccess { users ->
@@ -3821,6 +4424,7 @@ class RepoViewModel @Inject constructor(
                             peopleSheet = it.peopleSheet.copy(
                                 stargazers = users.toImmutableList(),
                                 isLoadingStargazers = false,
+                                isRefreshing = false,
                                 errorMessage = null,
                             ),
                         )
@@ -3832,7 +4436,12 @@ class RepoViewModel @Inject constructor(
                         it.copy(
                             peopleSheet = it.peopleSheet.copy(
                                 isLoadingStargazers = false,
-                                errorMessage = GitHubErrorFormatter.format(error),
+                                isRefreshing = false,
+                                errorMessage = if (isRefresh && it.peopleSheet.stargazers.isNotEmpty()) {
+                                    it.peopleSheet.errorMessage
+                                } else {
+                                    GitHubErrorFormatter.format(error)
+                                },
                             ),
                         )
                     }
@@ -3910,15 +4519,21 @@ class RepoViewModel @Inject constructor(
         fetchForks(sort = sort, keepExistingItems = false)
     }
 
+    fun refreshForks() {
+        val sort = sheetStates.value.forksSheet.selectedSort
+        fetchForks(sort = sort, keepExistingItems = true, isRefresh = true)
+    }
+
     fun loadForks(sort: RepoForksSort = sheetStates.value.forksSheet.selectedSort) {
         val current = sheetStates.value.forksSheet
         val keepExisting = current.selectedSort == sort && current.forks.isNotEmpty()
-        fetchForks(sort = sort, keepExistingItems = keepExisting)
+        fetchForks(sort = sort, keepExistingItems = keepExisting, isRefresh = false)
     }
 
     private fun fetchForks(
         sort: RepoForksSort,
         keepExistingItems: Boolean,
+        isRefresh: Boolean = false,
     ) {
         val key = repoKey.value ?: return
         val cacheKey = ForksCacheKey(
@@ -3931,9 +4546,10 @@ class RepoViewModel @Inject constructor(
                 it.copy(
                     forksSheet = it.forksSheet.copy(
                         selectedSort = sort,
-                        isLoading = !keepExistingItems,
+                        isLoading = !keepExistingItems && !isRefresh,
+                        isRefreshing = isRefresh,
                         isLoadingMore = false,
-                        errorMessage = null,
+                        errorMessage = if (isRefresh) it.forksSheet.errorMessage else null,
                     ),
                 )
             }
@@ -3958,6 +4574,7 @@ class RepoViewModel @Inject constructor(
                         forksSheet = it.forksSheet.copy(
                             forks = items,
                             isLoading = false,
+                            isRefreshing = false,
                             isLoadingMore = false,
                             hasLoaded = true,
                             page = paged.page,
@@ -3974,8 +4591,9 @@ class RepoViewModel @Inject constructor(
                     it.copy(
                         forksSheet = it.forksSheet.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             isLoadingMore = false,
-                            errorMessage = if (keepExistingItems) {
+                            errorMessage = if ((keepExistingItems || isRefresh) && it.forksSheet.forks.isNotEmpty()) {
                                 it.forksSheet.errorMessage
                             } else {
                                 GitHubErrorFormatter.format(error)

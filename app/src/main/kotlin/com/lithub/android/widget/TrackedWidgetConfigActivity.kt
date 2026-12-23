@@ -5,10 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
@@ -39,15 +35,12 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.security.AppLockManager
-import com.lithub.android.security.AppLockOverlay
+import com.lithub.android.security.AppLockState
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -65,73 +58,79 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setResult(Activity.RESULT_CANCELED)
+        setWidgetConfigContent(
+            userPreferencesDataStore = userPreferencesDataStore,
+            appLockManager = appLockManager,
+            expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
+        ) { appWidgetId, darkTheme ->
+            var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
+            var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
+            var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
+            var maintainedRepos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
+            var isLoadingMaintained by remember { mutableStateOf(false) }
+            var maintainedLoaded by remember { mutableStateOf(false) }
+            var isSaving by remember { mutableStateOf(false) }
 
-        val appWidgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID,
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        if (!isOwnedTrackedWidgetId(appWidgetId)) {
-            finish()
-            return
-        }
-
-        appLockManager.attachToProcessLifecycle()
-        observePrivacyScreenFlag()
-        enableEdgeToEdge()
-
-        setContent {
-            val themeMode by userPreferencesDataStore.themeMode
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val dynamicColor by userPreferencesDataStore.dynamicColor
-                .collectAsStateWithLifecycle(initialValue = false)
-            val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
-                .collectAsStateWithLifecycle(initialValue = false)
-            val themeContrast by userPreferencesDataStore.themeContrast
-                .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
-            val isAppLocked by appLockManager.isLocked.collectAsStateWithLifecycle()
-
-            val darkTheme = when (themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            LaunchedEffect(appWidgetId) {
+                selectedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
+                    ?: TrackedFilter.ASSIGNED
+                selectedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
+                    ?: TrackedItemKind.ALL
+                selectedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId).orEmpty()
             }
 
-            LitHubTheme(
-                darkTheme = darkTheme,
-                dynamicColor = dynamicColor,
-                pureBlackDarkMode = pureBlackDarkMode,
-                themeContrast = ThemeContrast.fromStorageValue(themeContrast),
-            ) {
-                if (isAppLocked) {
-                    AppLockOverlay(
-                        activity = this@TrackedWidgetConfigActivity,
-                        onUnlocked = { appLockManager.unlock() },
-                    )
-                } else {
-                    TrackedWidgetConfigUnlockedContent(
-                        appWidgetId = appWidgetId,
-                        repository = repository,
-                        userPreferencesDataStore = userPreferencesDataStore,
-                        darkTheme = darkTheme,
-                        onClose = { finish() },
-                        onSave = { filter, kind, watchedRepos ->
-                            saveAndFinish(appWidgetId, filter, kind, watchedRepos)
-                        },
-                    )
+            LaunchedEffect(selectedFilter) {
+                if (selectedFilter == TrackedFilter.MAINTAINED && !maintainedLoaded) {
+                    isLoadingMaintained = true
+                    val loaded = repository.fetchMaintainedRepos().getOrNull().orEmpty()
+                    maintainedRepos = loaded
+                    isLoadingMaintained = false
+                    maintainedLoaded = true
                 }
             }
-        }
-    }
 
-    private fun observePrivacyScreenFlag() {
-        lifecycleScope.launch {
-            userPreferencesDataStore.privacyScreenEnabled
-                .distinctUntilChanged()
-                .collect { enabled ->
-                    applyPrivacyScreenFlag(window, enabled)
-                }
+            TrackedWidgetConfigScreen(
+                selectedFilter = selectedFilter,
+                selectedKind = selectedKind,
+                selectedRepos = selectedRepos,
+                maintainedRepos = maintainedRepos,
+                isLoadingMaintained = isLoadingMaintained,
+                isSaving = isSaving,
+                initialPreviewDark = darkTheme,
+                onFilterSelected = { filter ->
+                    selectedFilter = filter
+                    if (filter == TrackedFilter.REVIEW_REQUESTED) {
+                        selectedKind = TrackedItemKind.PR
+                    }
+                },
+                onKindSelected = { selectedKind = it },
+                onClearSelectedRepos = { selectedRepos = emptyList() },
+                onToggleRepo = { repoFullName ->
+                    val exists = selectedRepos.any { it.equals(repoFullName, ignoreCase = true) }
+                    selectedRepos = if (exists) {
+                        selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
+                    } else {
+                        selectedRepos + repoFullName
+                    }
+                },
+                onClose = { finish() },
+                onSave = {
+                    if (!isSaving) {
+                        isSaving = true
+                        val kindToSave = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
+                            TrackedItemKind.PR
+                        } else {
+                            selectedKind
+                        }
+                        val reposToSave = if (selectedFilter == TrackedFilter.MAINTAINED) {
+                            selectedRepos.takeIf { it.isNotEmpty() }
+                        } else {
+                            null
+                        }
+                        saveAndFinish(appWidgetId, selectedFilter, kindToSave, reposToSave)
+                    }
+                },
+            )
         }
     }
 
@@ -148,13 +147,13 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
         kind: TrackedItemKind,
         watchedRepos: List<String>?,
     ) {
-        if (appLockManager.isLocked.value || !isOwnedTrackedWidgetId(appWidgetId)) {
+        if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedTrackedWidgetId(appWidgetId)) {
             setResult(Activity.RESULT_CANCELED)
             finish()
             return
         }
         lifecycleScope.launch {
-            if (appLockManager.isLocked.value || !isOwnedTrackedWidgetId(appWidgetId)) {
+            if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedTrackedWidgetId(appWidgetId)) {
                 setResult(Activity.RESULT_CANCELED)
                 finish()
                 return@launch
@@ -172,85 +171,6 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
             finish()
         }
     }
-}
-
-@Composable
-private fun TrackedWidgetConfigUnlockedContent(
-    appWidgetId: Int,
-    repository: LitHubRepository,
-    userPreferencesDataStore: UserPreferencesDataStore,
-    darkTheme: Boolean,
-    onClose: () -> Unit,
-    onSave: (TrackedFilter, TrackedItemKind, List<String>?) -> Unit,
-) {
-    var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
-    var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
-    var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
-    var maintainedRepos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
-    var isLoadingMaintained by remember { mutableStateOf(false) }
-    var maintainedLoaded by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-
-    LaunchedEffect(appWidgetId) {
-        selectedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
-            ?: TrackedFilter.ASSIGNED
-        selectedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
-            ?: TrackedItemKind.ALL
-        selectedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId).orEmpty()
-    }
-
-    LaunchedEffect(selectedFilter) {
-        if (selectedFilter == TrackedFilter.MAINTAINED && !maintainedLoaded) {
-            isLoadingMaintained = true
-            val loaded = repository.fetchMaintainedRepos().getOrNull().orEmpty()
-            maintainedRepos = loaded
-            isLoadingMaintained = false
-            maintainedLoaded = true
-        }
-    }
-
-    TrackedWidgetConfigScreen(
-        selectedFilter = selectedFilter,
-        selectedKind = selectedKind,
-        selectedRepos = selectedRepos,
-        maintainedRepos = maintainedRepos,
-        isLoadingMaintained = isLoadingMaintained,
-        isSaving = isSaving,
-        initialPreviewDark = darkTheme,
-        onFilterSelected = { filter ->
-            selectedFilter = filter
-            if (filter == TrackedFilter.REVIEW_REQUESTED) {
-                selectedKind = TrackedItemKind.PR
-            }
-        },
-        onKindSelected = { selectedKind = it },
-        onClearSelectedRepos = { selectedRepos = emptyList() },
-        onToggleRepo = { repoFullName ->
-            val exists = selectedRepos.any { it.equals(repoFullName, ignoreCase = true) }
-            selectedRepos = if (exists) {
-                selectedRepos.filterNot { it.equals(repoFullName, ignoreCase = true) }
-            } else {
-                selectedRepos + repoFullName
-            }
-        },
-        onClose = onClose,
-        onSave = {
-            if (!isSaving) {
-                isSaving = true
-                val kindToSave = if (selectedFilter == TrackedFilter.REVIEW_REQUESTED) {
-                    TrackedItemKind.PR
-                } else {
-                    selectedKind
-                }
-                val reposToSave = if (selectedFilter == TrackedFilter.MAINTAINED) {
-                    selectedRepos.takeIf { it.isNotEmpty() }
-                } else {
-                    null
-                }
-                onSave(selectedFilter, kindToSave, reposToSave)
-            }
-        },
-    )
 }
 
 @Composable

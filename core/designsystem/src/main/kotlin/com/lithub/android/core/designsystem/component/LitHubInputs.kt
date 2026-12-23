@@ -1,11 +1,21 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,10 +31,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +117,92 @@ fun LitHubFilterChip(
         border = chipBorder,
         interactionSource = interactionSource,
     )
+}
+
+/**
+ * Shared flat segmented control with `0.dp` corners (`LitHubControlShape`), `segmentedTrack`
+ * background, lifted `segmentedActive` active segment with hairline border, `48.dp` minimum
+ * touch targets, and semantic `segmentTick()` haptic feedback.
+ */
+@Composable
+fun LitHubSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
+    val haptics = rememberLitHubHaptics()
+    val borderWidth = if (contrast == ThemeContrast.HIGH) 1.dp else 0.5.dp
+    val activeShadowElevation = if (extended.isDark) 0.dp else 1.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(LitHubControlShape)
+            .background(extended.segmentedTrack)
+            .padding(3.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .then(
+                        if (selected && activeShadowElevation > 0.dp) {
+                            Modifier.shadow(
+                                elevation = activeShadowElevation,
+                                shape = LitHubControlShape,
+                                clip = false,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(LitHubControlShape)
+                    .then(
+                        if (selected) {
+                            Modifier
+                                .background(extended.segmentedActive)
+                                .border(borderWidth, extended.cardBorder, LitHubControlShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = {
+                            if (!selected) {
+                                if (hapticFeedbackEnabled) haptics.segmentTick()
+                                onSelect(index)
+                            }
+                        },
+                    )
+                    .padding(vertical = 8.dp, horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**

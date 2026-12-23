@@ -379,6 +379,7 @@ class WidgetConfigSecurityTest {
     @Suppress("UNCHECKED_CAST")
     private fun createSpyRepository(): LitHubRepository {
         val pinnedFlow: Flow<List<RepoSummary>> = MutableStateFlow(listOf(fakePrivateRepo))
+        val pinnedIdsFlow: Flow<List<String>> = MutableStateFlow(listOf(fakePrivateRepo.id))
         val allFlow: Flow<List<RepoSummary>> = MutableStateFlow(listOf(fakePrivateRepo))
         return Proxy.newProxyInstance(
             LitHubRepository::class.java.classLoader,
@@ -388,6 +389,11 @@ class WidgetConfigSecurityTest {
                 method.name == "observePinnedRepos" -> {
                     observePinnedCalls.incrementAndGet()
                     pinnedFlow
+                }
+
+                method.name == "observePinnedRepoIds" -> {
+                    observePinnedCalls.incrementAndGet()
+                    pinnedIdsFlow
                 }
 
                 method.name == "observeAllRepos" -> {

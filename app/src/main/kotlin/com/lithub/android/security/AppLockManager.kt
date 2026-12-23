@@ -19,6 +19,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Tri-state lock status so UI can block signed-in content on cold start until
+ * [AppLockManager] finishes loading the initial biometric lock preference.
+ */
+sealed interface AppLockState {
+    data object Loading : AppLockState
+    data object Locked : AppLockState
+    data object Unlocked : AppLockState
+}
+
+/**
  * Process-scoped biometric app lock state machine.
  *
  * Hoisted out of `MainActivity` so lock state survives Activity recreation/rotation
@@ -48,6 +58,9 @@ class AppLockManager private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lifecycleAttached = AtomicBoolean(false)
     private val prefsObserverStarted = AtomicBoolean(false)
+
+    private val _lockState = MutableStateFlow<AppLockState>(AppLockState.Loading)
+    val lockState: StateFlow<AppLockState> = _lockState.asStateFlow()
 
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
@@ -100,11 +113,13 @@ class AppLockManager private constructor(
         lockTimeoutSeconds = timeoutSeconds.coerceAtLeast(0)
 
         if (!enabled) {
-            _isLocked.value = false
+            updateLockState(AppLockState.Unlocked)
             lastBackgroundedElapsedMs = null
         } else if (isInitialLoad && !hasUnlockedThisSession) {
             // Cold start with biometric lock enabled: require unlock immediately.
-            _isLocked.value = true
+            updateLockState(AppLockState.Locked)
+        } else if (_lockState.value == AppLockState.Loading) {
+            updateLockState(AppLockState.Unlocked)
         }
     }
 
@@ -124,18 +139,24 @@ class AppLockManager private constructor(
         if (backgroundedAt != null) {
             val elapsedSeconds = (elapsedRealtimeProvider() - backgroundedAt).coerceAtLeast(0L) / 1000L
             if (elapsedSeconds >= lockTimeoutSeconds.toLong()) {
-                _isLocked.value = true
+                updateLockState(AppLockState.Locked)
             }
         } else if (hasLoadedInitialConfig && !hasUnlockedThisSession) {
-            _isLocked.value = true
+            updateLockState(AppLockState.Locked)
         }
     }
 
     @Synchronized
     fun unlock() {
+        if (!hasLoadedInitialConfig) return
         hasUnlockedThisSession = true
         lastBackgroundedElapsedMs = null
-        _isLocked.value = false
+        updateLockState(AppLockState.Unlocked)
+    }
+
+    private fun updateLockState(state: AppLockState) {
+        _lockState.value = state
+        _isLocked.value = state == AppLockState.Locked
     }
 
     private companion object {

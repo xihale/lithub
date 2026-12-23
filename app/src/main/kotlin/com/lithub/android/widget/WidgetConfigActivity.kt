@@ -5,15 +5,10 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import android.view.Window
-import android.view.WindowManager
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,14 +55,11 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.designsystem.theme.ThemeContrast
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.RepoSummary
-import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.security.AppLockManager
-import com.lithub.android.security.AppLockOverlay
+import com.lithub.android.security.AppLockState
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -85,76 +77,55 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setResult(Activity.RESULT_CANCELED)
-
-        val appWidgetId = intent?.extras?.getInt(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID,
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        if (!isOwnedSpotlightWidgetId(appWidgetId)) {
-            finish()
-            return
-        }
-
-        appLockManager.attachToProcessLifecycle()
-        observePrivacyScreenFlag()
-        enableEdgeToEdge()
-
-        setContent {
-            val themeMode by userPreferencesDataStore.themeMode
-                .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val dynamicColor by userPreferencesDataStore.dynamicColor
-                .collectAsStateWithLifecycle(initialValue = false)
-            val pureBlackDarkMode by userPreferencesDataStore.pureBlackDarkMode
-                .collectAsStateWithLifecycle(initialValue = false)
-            val themeContrast by userPreferencesDataStore.themeContrast
-                .collectAsStateWithLifecycle(initialValue = UserPreferencesDataStore.CONTRAST_STANDARD)
-            val isAppLocked by appLockManager.isLocked.collectAsStateWithLifecycle()
-
-            val darkTheme = when (themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        setWidgetConfigContent(
+            userPreferencesDataStore = userPreferencesDataStore,
+            appLockManager = appLockManager,
+            expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
+        ) { appWidgetId, darkTheme ->
+            val allRepos by repository.observeAllRepos()
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            val pinnedRepoIds by repository.observePinnedRepoIds()
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            val pinnedRepos = remember(allRepos, pinnedRepoIds) {
+                LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
             }
 
-            LitHubTheme(
-                darkTheme = darkTheme,
-                dynamicColor = dynamicColor,
-                pureBlackDarkMode = pureBlackDarkMode,
-                themeContrast = ThemeContrast.fromStorageValue(themeContrast),
-            ) {
-                if (isAppLocked) {
-                    AppLockOverlay(
-                        activity = this@WidgetConfigActivity,
-                        onUnlocked = { appLockManager.unlock() },
-                    )
-                } else {
-                    WidgetConfigUnlockedContent(
-                        appWidgetId = appWidgetId,
-                        repository = repository,
-                        userPreferencesDataStore = userPreferencesDataStore,
-                        darkTheme = darkTheme,
-                        onClose = { finish() },
-                        onSave = { repoToSave ->
-                            saveSelectionAndFinish(
-                                appWidgetId = appWidgetId,
-                                selectedRepoFullName = repoToSave,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
+            var selectedRepoFullName by remember { mutableStateOf<String?>(null) }
+            var isSaving by remember { mutableStateOf(false) }
 
-    private fun observePrivacyScreenFlag() {
-        lifecycleScope.launch {
-            userPreferencesDataStore.privacyScreenEnabled
-                .distinctUntilChanged()
-                .collect { enabled ->
-                    applyPrivacyScreenFlag(window, enabled)
-                }
+            LaunchedEffect(appWidgetId) {
+                selectedRepoFullName = runCatching {
+                    userPreferencesDataStore.getWidgetRepo(appWidgetId)
+                }.getOrNull()
+            }
+
+            val displayRepos = remember(pinnedRepos, allRepos) {
+                LitHubWidgetLogic.selectDisplayRepos(
+                    pinned = pinnedRepos,
+                    all = allRepos,
+                    limit = 50,
+                )
+            }
+
+            WidgetConfigScreen(
+                selectedRepoFullName = selectedRepoFullName,
+                pinnedRepos = pinnedRepos,
+                allRepos = allRepos,
+                displayRepos = displayRepos,
+                isSaving = isSaving,
+                initialPreviewDark = darkTheme,
+                onSelectRepo = { selectedRepoFullName = it },
+                onClose = { finish() },
+                onSave = { repoToSave ->
+                    if (!isSaving) {
+                        isSaving = true
+                        saveSelectionAndFinish(
+                            appWidgetId = appWidgetId,
+                            selectedRepoFullName = repoToSave,
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -169,13 +140,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         appWidgetId: Int,
         selectedRepoFullName: String?,
     ) {
-        if (appLockManager.isLocked.value || !isOwnedSpotlightWidgetId(appWidgetId)) {
+        if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
             setResult(Activity.RESULT_CANCELED)
             finish()
             return
         }
         lifecycleScope.launch {
-            if (appLockManager.isLocked.value || !isOwnedSpotlightWidgetId(appWidgetId)) {
+            if (appLockManager.lockState.value != AppLockState.Unlocked || !isOwnedSpotlightWidgetId(appWidgetId)) {
                 setResult(Activity.RESULT_CANCELED)
                 finish()
                 return@launch
@@ -191,81 +162,6 @@ class WidgetConfigActivity : AppCompatActivity() {
             setResult(Activity.RESULT_OK, resultValue)
             finish()
         }
-    }
-}
-
-@Composable
-private fun WidgetConfigUnlockedContent(
-    appWidgetId: Int,
-    repository: LitHubRepository,
-    userPreferencesDataStore: UserPreferencesDataStore,
-    darkTheme: Boolean,
-    onClose: () -> Unit,
-    onSave: (String?) -> Unit,
-) {
-    val pinnedRepos by repository.observePinnedRepos()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val allRepos by repository.observeAllRepos()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-
-    var selectedRepoFullName by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-
-    LaunchedEffect(appWidgetId) {
-        selectedRepoFullName = runCatching {
-            userPreferencesDataStore.getWidgetRepo(appWidgetId)
-        }.getOrNull()
-    }
-
-    val displayRepos = remember(pinnedRepos, allRepos) {
-        LitHubWidgetLogic.selectDisplayRepos(
-            pinned = pinnedRepos,
-            all = allRepos,
-            limit = 50,
-        )
-    }
-
-    WidgetConfigScreen(
-        selectedRepoFullName = selectedRepoFullName,
-        pinnedRepos = pinnedRepos,
-        allRepos = allRepos,
-        displayRepos = displayRepos,
-        isSaving = isSaving,
-        initialPreviewDark = darkTheme,
-        onSelectRepo = { selectedRepoFullName = it },
-        onClose = onClose,
-        onSave = { repoToSave ->
-            if (!isSaving) {
-                isSaving = true
-                onSave(repoToSave)
-            }
-        },
-    )
-}
-
-internal fun isOwnedAppWidgetId(
-    appWidgetManager: AppWidgetManager,
-    appWidgetId: Int,
-    expectedProvider: ComponentName,
-): Boolean {
-    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return false
-    val activeIds = runCatching {
-        appWidgetManager.getAppWidgetIds(expectedProvider)
-    }.getOrNull()
-    if (activeIds != null && appWidgetId in activeIds) {
-        return true
-    }
-    val provider = runCatching {
-        appWidgetManager.getAppWidgetInfo(appWidgetId)?.provider
-    }.getOrNull()
-    return provider == expectedProvider
-}
-
-internal fun applyPrivacyScreenFlag(window: Window, enabled: Boolean) {
-    if (enabled) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    } else {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 }
 
