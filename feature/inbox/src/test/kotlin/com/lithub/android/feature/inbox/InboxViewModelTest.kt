@@ -1059,6 +1059,46 @@ class InboxViewModelTest {
         }
     }
 
+    @Test
+    fun dismissNotificationPrompt_persistsDismissalState() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            assertFalse(vm.uiState.value.notificationPromptDismissed)
+
+            vm.dismissNotificationPrompt()
+
+            assertTrue(vm.uiState.value.notificationPromptDismissed)
+            assertNull(vm.uiState.value.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun dismissNotificationPrompt_onFailure_showsRetrySnackbar_andRetriesSuccessfully() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            harness.repo.failNextPromptDismissal = true
+
+            vm.dismissNotificationPrompt()
+
+            assertFalse(vm.uiState.value.notificationPromptDismissed)
+            assertEquals("Couldn't save notification preference", vm.uiState.value.snackbarMessage)
+            assertEquals("Retry", vm.uiState.value.snackbarActionLabel)
+
+            // Retry succeeds once transient DataStore failure resolves
+            vm.onSnackbarAction()
+
+            assertTrue(vm.uiState.value.notificationPromptDismissed)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertNull(vm.uiState.value.snackbarActionLabel)
+        } finally {
+            harness.close()
+        }
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 
@@ -1078,6 +1118,8 @@ class InboxViewModelTest {
         initialItems: List<NotificationItem>,
     ) : LitHubRepository by unimplementedRepo {
         private val itemsFlow = MutableStateFlow(initialItems)
+        private val promptDismissedFlow = MutableStateFlow(false)
+        var failNextPromptDismissal: Boolean = false
 
         val doneRemoteCalls = mutableListOf<String>()
         val unmarkDoneCalls = mutableListOf<String>()
@@ -1110,6 +1152,16 @@ class InboxViewModelTest {
         }
 
         override fun observeNotifications(): Flow<List<NotificationItem>> = itemsFlow
+
+        override fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = promptDismissedFlow
+
+        override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
+            if (failNextPromptDismissal) {
+                failNextPromptDismissal = false
+                throw IllegalStateException("Simulated DataStore write failure")
+            }
+            promptDismissedFlow.value = dismissed
+        }
 
         override suspend fun markNotificationDoneRemote(threadId: String): Result<Unit> {
             doneRemoteCalls += threadId

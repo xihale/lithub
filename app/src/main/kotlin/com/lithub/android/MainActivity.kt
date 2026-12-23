@@ -152,7 +152,6 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
-import com.lithub.android.onboarding.OnboardingSetupScreen
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
@@ -207,6 +206,7 @@ import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockOverlay
 import com.lithub.android.security.AppLockState
 import com.lithub.android.widget.LitHubWidgetUpdater
+import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -240,7 +240,6 @@ private data class RootThemeState(
     val openLinksInCustomTabs: Boolean = true,
     val defaultStartTab: String = UserPreferencesDataStore.START_TAB_TODAY,
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
-    val onboardingCompleted: Boolean = false,
     val isLoaded: Boolean = false,
 )
 
@@ -260,6 +259,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var userPreferencesDataStore: Lazy<UserPreferencesDataStore>
+
+    @Inject
+    lateinit var syncScheduler: Lazy<LitHubSyncScheduler>
 
     @Inject
     lateinit var appLockManager: AppLockManager
@@ -425,7 +427,6 @@ class MainActivity : AppCompatActivity() {
                         openLinksInCustomTabs = snap.openLinksInCustomTabs,
                         defaultStartTab = snap.defaultStartTab,
                         zenMode = snap.zenMode,
-                        onboardingCompleted = snap.onboardingCompleted,
                         isLoaded = true,
                     )
                 } ?: RootThemeState(themeMode = ThemeMode.SYSTEM)
@@ -445,7 +446,6 @@ class MainActivity : AppCompatActivity() {
                         openLinksInCustomTabs = snap.openLinksInCustomTabs,
                         defaultStartTab = snap.defaultStartTab,
                         zenMode = snap.zenMode,
-                        onboardingCompleted = snap.onboardingCompleted,
                         isLoaded = true,
                     )
                 }.distinctUntilChanged()
@@ -521,11 +521,11 @@ class MainActivity : AppCompatActivity() {
                             authRepository = authRepository,
                             repository = repository,
                             userPreferencesDataStore = userPreferencesDataStore,
+                            syncScheduler = syncScheduler,
                             pendingDeepLinkRoute = pendingDeepLinkRoute,
                             screenshotEvents = screenshotEvents,
                             openLinksInCustomTabs = themeState.openLinksInCustomTabs,
                             defaultStartTab = themeState.defaultStartTab,
-                            onboardingCompleted = themeState.onboardingCompleted,
                             hasLoadedPrefs = themeState.isLoaded,
                             hasLoadedLockConfig = appLockState !is AppLockState.Loading,
                             onConsumeDeepLink = { _pendingDeepLinkRoute.value = null },
@@ -664,11 +664,11 @@ private fun LitHubApp(
     authRepository: Lazy<AuthRepository>,
     repository: Lazy<LitHubRepository>,
     userPreferencesDataStore: Lazy<UserPreferencesDataStore>,
+    syncScheduler: Lazy<LitHubSyncScheduler>,
     pendingDeepLinkRoute: StateFlow<LitHubRoute?>,
     screenshotEvents: SharedFlow<Unit>,
     openLinksInCustomTabs: Boolean,
     defaultStartTab: String,
-    onboardingCompleted: Boolean,
     hasLoadedPrefs: Boolean,
     hasLoadedLockConfig: Boolean,
     onConsumeDeepLink: () -> Unit,
@@ -688,11 +688,31 @@ private fun LitHubApp(
     LaunchedEffect(authState) {
         val prev = previousAuthState
         previousAuthState = authState
-        // Only trigger Glance widget IPC on real post-startup auth transitions, never during cold start.
+        // Only trigger Glance widget IPC & sync scheduling on real post-startup auth transitions,
+        // never during cold start (cold-start sync is scheduled by LitHubApplication).
         if (prev != null && prev !is AuthState.Restoring && prev != authState) {
             if (authState is AuthState.SignedIn || authState is AuthState.SignedOut) {
                 withContext(Dispatchers.IO) {
                     LitHubWidgetUpdater.updateAll(appContext)
+                    runCatching {
+                        if (authState is AuthState.SignedIn) {
+                            val enabled = runCatching { resolvedPrefs.getBackgroundSyncEnabled() }
+                                .getOrDefault(true)
+                            val intervalMinutes = runCatching {
+                                resolvedPrefs.getBackgroundSyncIntervalMinutes()
+                            }.getOrDefault(LitHubSyncScheduler.DEFAULT_INTERVAL_MINUTES)
+                            if (enabled) {
+                                syncScheduler.get().schedulePeriodicSync(
+                                    intervalMinutes = intervalMinutes,
+                                    replaceExisting = false,
+                                )
+                            } else {
+                                syncScheduler.get().cancelPeriodicSync()
+                            }
+                        } else {
+                            syncScheduler.get().cancelPeriodicSync()
+                        }
+                    }
                 }
             }
         }
@@ -722,7 +742,6 @@ private fun LitHubApp(
         isAddingAccount -> "add-account"
         authState is AuthState.Restoring -> "restoring"
         authState !is AuthState.SignedIn -> "signed-out"
-        !onboardingCompleted -> "onboarding"
         else -> "signed-in"
     }
 
@@ -733,8 +752,8 @@ private fun LitHubApp(
         contentKey = { it },
         transitionSpec = {
             if (!reducedMotion &&
-                ((initialState == "signed-out" && targetState == "onboarding") ||
-                    (initialState == "onboarding" && targetState == "signed-in"))
+                initialState == "signed-out" &&
+                targetState == "signed-in"
             ) {
                 ContentTransform(
                     targetContentEnter = fadeIn(LitHubMotion.DefaultFloatEffectsSpec),
@@ -754,10 +773,6 @@ private fun LitHubApp(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background),
                 )
-            }
-
-            "onboarding" -> {
-                OnboardingSetupScreen()
             }
 
             "signed-in" -> {

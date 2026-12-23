@@ -38,6 +38,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +83,8 @@ data class ProfileUiState(
     val isSyncing: Boolean = false,
     val isReplayingPending: Boolean = false,
     val statusMessage: String? = null,
+    val statusActionLabel: String? = null,
+    val statusEventId: Long = 0L,
     val biometricLockEnabled: Boolean = false,
     val biometricLockTimeoutSeconds: Int = 60,
     val privacyScreenEnabled: Boolean = false,
@@ -120,6 +123,8 @@ private data class SyncStatusBundle(
     val isSyncing: Boolean,
     val isReplayingPending: Boolean,
     val statusMessage: String?,
+    val statusActionLabel: String?,
+    val statusEventId: Long,
     val cacheStorageStats: CacheStorageStats,
 )
 
@@ -370,6 +375,10 @@ class ProfileViewModel @Inject constructor(
     private val isSyncing = MutableStateFlow(false)
     private val isReplayingPending = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val statusActionLabel = MutableStateFlow<String?>(null)
+    private val statusEventIdFlow = MutableStateFlow(0L)
+    private val nextStatusEventId = AtomicLong(1L)
+    private var pendingStatusRetryAction: (() -> Unit)? = null
     private val cacheStorageStats = MutableStateFlow(CacheStorageStats())
     private val remoteLoader = ProfileRemoteSectionLoader(
         repository = repository,
@@ -492,16 +501,26 @@ class ProfileViewModel @Inject constructor(
         )
     }
 
+    private val statusFeedbackFlow = combine(
+        statusMessage,
+        statusActionLabel,
+        statusEventIdFlow,
+    ) { message, actionLabel, eventId ->
+        Triple(message, actionLabel, eventId)
+    }
+
     private val syncStatusFlow = combine(
         isSyncing,
         isReplayingPending,
-        statusMessage,
+        statusFeedbackFlow,
         cacheStorageStats,
-    ) { syncing, replaying, message, stats ->
+    ) { syncing, replaying, (message, actionLabel, eventId), stats ->
         SyncStatusBundle(
             isSyncing = syncing,
             isReplayingPending = replaying,
             statusMessage = message,
+            statusActionLabel = actionLabel,
+            statusEventId = eventId,
             cacheStorageStats = stats,
         )
     }
@@ -546,6 +565,8 @@ class ProfileViewModel @Inject constructor(
             isSyncing = syncStatus.isSyncing,
             isReplayingPending = syncStatus.isReplayingPending,
             statusMessage = syncStatus.statusMessage,
+            statusActionLabel = syncStatus.statusActionLabel,
+            statusEventId = syncStatus.statusEventId,
             biometricLockEnabled = prefs.biometricLockEnabled,
             biometricLockTimeoutSeconds = prefs.biometricLockTimeoutSeconds,
             privacyScreenEnabled = prefs.privacyScreenEnabled,
@@ -747,35 +768,77 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun clearStatusMessage() {
+        pendingStatusRetryAction = null
+        statusActionLabel.value = null
         statusMessage.value = null
+    }
+
+    fun onStatusSnackbarAction() {
+        val action = pendingStatusRetryAction
+        pendingStatusRetryAction = null
+        clearStatusMessage()
+        action?.invoke()
+    }
+
+    private fun emitRetryableError(message: String, retry: () -> Unit) {
+        pendingStatusRetryAction = retry
+        statusActionLabel.value = "Retry"
+        statusEventIdFlow.value = nextStatusEventId.getAndIncrement()
+        statusMessage.value = message
     }
 
     fun setBiometricLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            userPreferences.setBiometricLockEnabled(enabled)
+            runCatching {
+                userPreferences.setBiometricLockEnabled(enabled)
+            }.onFailure {
+                emitRetryableError("Couldn't update biometric app lock") {
+                    setBiometricLockEnabled(enabled)
+                }
+            }
         }
     }
 
     fun setBiometricLockTimeoutSeconds(seconds: Int) {
         viewModelScope.launch {
-            userPreferences.setBiometricLockTimeoutSeconds(seconds)
+            runCatching {
+                userPreferences.setBiometricLockTimeoutSeconds(seconds)
+            }.onFailure {
+                emitRetryableError("Couldn't save lock timeout") {
+                    setBiometricLockTimeoutSeconds(seconds)
+                }
+            }
         }
     }
 
     fun setPrivacyScreenEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            userPreferences.setPrivacyScreenEnabled(enabled)
+            runCatching {
+                userPreferences.setPrivacyScreenEnabled(enabled)
+            }.onFailure {
+                emitRetryableError("Couldn't update privacy screen") {
+                    setPrivacyScreenEnabled(enabled)
+                }
+            }
         }
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            userPreferences.setBackgroundSyncEnabled(enabled)
-            if (enabled) {
-                val interval = userPreferences.getBackgroundSyncIntervalMinutes()
-                syncScheduler.schedulePeriodicSync(intervalMinutes = interval, replaceExisting = true)
-            } else {
-                syncScheduler.cancelPeriodicSync()
+            runCatching {
+                userPreferences.setBackgroundSyncEnabled(enabled)
+                withContext(Dispatchers.IO) {
+                    if (enabled) {
+                        val interval = userPreferences.getBackgroundSyncIntervalMinutes()
+                        syncScheduler.schedulePeriodicSync(intervalMinutes = interval, replaceExisting = true)
+                    } else {
+                        syncScheduler.cancelPeriodicSync()
+                    }
+                }
+            }.onFailure {
+                emitRetryableError("Couldn't update background sync") {
+                    setBackgroundSyncEnabled(enabled)
+                }
             }
         }
     }
@@ -783,9 +846,17 @@ class ProfileViewModel @Inject constructor(
     fun setBackgroundSyncIntervalMinutes(minutes: Int) {
         viewModelScope.launch {
             val clamped = minutes.coerceAtLeast(15)
-            userPreferences.setBackgroundSyncIntervalMinutes(clamped)
-            if (userPreferences.getBackgroundSyncEnabled()) {
-                syncScheduler.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
+            runCatching {
+                userPreferences.setBackgroundSyncIntervalMinutes(clamped)
+                withContext(Dispatchers.IO) {
+                    if (userPreferences.getBackgroundSyncEnabled()) {
+                        syncScheduler.schedulePeriodicSync(intervalMinutes = clamped, replaceExisting = true)
+                    }
+                }
+            }.onFailure {
+                emitRetryableError("Couldn't update sync interval") {
+                    setBackgroundSyncIntervalMinutes(clamped)
+                }
             }
         }
     }

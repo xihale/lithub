@@ -213,6 +213,8 @@ class UserPreferencesDataStore internal constructor(
         val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
         val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val INBOX_NOTIFICATION_PROMPT_DISMISSED =
+            booleanPreferencesKey("inbox_notification_prompt_dismissed")
         const val WIDGET_TRACKED_CACHE_PREFIX = "widget_tracked_cache_"
         const val WIDGET_SPOTLIGHT_CACHE_PREFIX = "widget_spotlight_cache_"
         fun widgetRepoKey(widgetId: Int) = stringPreferencesKey("widget_repo_$widgetId")
@@ -807,6 +809,19 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    override val inboxNotificationPromptDismissed: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] ?: false
+    }.distinctUntilChanged()
+
+    override suspend fun getInboxNotificationPromptDismissed(): Boolean =
+        inboxNotificationPromptDismissed.first()
+
+    override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] = dismissed
         }
     }
 

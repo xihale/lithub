@@ -302,6 +302,13 @@ class DefaultLitHubRepository private constructor(
         preferences.setTrackedFilter(filter)
     }
 
+    override fun observeInboxNotificationPromptDismissed(): Flow<Boolean> =
+        preferences.inboxNotificationPromptDismissed
+
+    override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
+        preferences.setInboxNotificationPromptDismissed(dismissed)
+    }
+
     override fun observeTrackedKind(): Flow<TrackedItemKind> =
         preferences.observeTrackedKind()
 

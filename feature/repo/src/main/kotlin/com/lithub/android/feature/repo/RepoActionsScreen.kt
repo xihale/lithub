@@ -1967,9 +1967,8 @@ private fun WorkflowJobLogsViewer(
                         },
                         maxLines = 1,
                     )
-                    IconButton(
+                    LitHubIconButton(
                         onClick = { searchQuery = "" },
-                        modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Close,
@@ -1981,7 +1980,7 @@ private fun WorkflowJobLogsViewer(
                 }
             }
 
-            IconButton(
+            LitHubIconButton(
                 onClick = {
                     if (searchMatches.isNotEmpty()) {
                         val prev = (activeMatchIndex - 1 + searchMatches.size) % searchMatches.size
@@ -1991,7 +1990,6 @@ private fun WorkflowJobLogsViewer(
                     }
                 },
                 enabled = searchMatches.isNotEmpty(),
-                modifier = Modifier.size(34.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowUp,
@@ -1999,7 +1997,7 @@ private fun WorkflowJobLogsViewer(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            IconButton(
+            LitHubIconButton(
                 onClick = {
                     if (searchMatches.isNotEmpty()) {
                         val next = (activeMatchIndex + 1) % searchMatches.size
@@ -2009,7 +2007,6 @@ private fun WorkflowJobLogsViewer(
                     }
                 },
                 enabled = searchMatches.isNotEmpty(),
-                modifier = Modifier.size(34.dp),
             ) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowDown,
