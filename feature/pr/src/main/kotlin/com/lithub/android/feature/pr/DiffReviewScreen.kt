@@ -98,6 +98,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
@@ -197,6 +198,15 @@ fun DiffReviewScreen(
         onBack = viewModel::cancelRangeSelection,
     )
 
+    LitHubBackHandler(
+        enabled = uiState.hasUnsavedDraft && !uiState.isSubmittingDraft && !uiState.isSelectingRange && !explicitImmersiveActive,
+        onBack = {
+            if (viewModel.requestNavigateBack()) {
+                onBack()
+            }
+        },
+    )
+
     val baseRawImageUrl = remember(repoFullName) {
         repoFullName.takeIf { it.contains("/") }?.let {
             "https://raw.githubusercontent.com/$it/HEAD/"
@@ -243,7 +253,11 @@ fun DiffReviewScreen(
                     compactMode = compactHeader,
                     showImmersiveToggle = zenMode.isImmersiveReadingActive,
                     onEnterImmersive = { isExplicitImmersive = true },
-                    onBack = onBack,
+                    onBack = {
+                        if (viewModel.requestNavigateBack()) {
+                            onBack()
+                        }
+                    },
                     onToggleViewed = viewModel::toggleCurrentFileViewed,
                     onSelectDiffMode = viewModel::setDiffMode,
                     onToggleWrap = viewModel::toggleWrapLines,
@@ -619,6 +633,13 @@ fun DiffReviewScreen(
             onSummaryChange = viewModel::updateReviewSummaryDraft,
             onDismiss = viewModel::dismissReviewSheet,
             onSubmit = viewModel::submitReview,
+        )
+    }
+
+    if (uiState.showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = viewModel::cancelDiscardDialog,
+            onDiscard = { viewModel.confirmDiscardAction(onNavigateBack = onBack) },
         )
     }
 }

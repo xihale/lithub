@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +48,9 @@ data class IssueDetailUiState(
     val isEditSheetOpen: Boolean = false,
     val editTitleDraft: String = "",
     val editBodyDraft: String = "",
+    val editInitialTitle: String = "",
+    val editInitialBody: String = "",
+    val showEditIssueDiscardDialog: Boolean = false,
     val isSavingEdit: Boolean = false,
     val isUpdatingState: Boolean = false,
     val reactionCounts: ImmutableMap<String, Int> = persistentMapOf(),
@@ -67,6 +72,8 @@ data class IssueDetailUiState(
     // Comment edit & delete state
     val editingCommentId: Long? = null,
     val editCommentDraft: String = "",
+    val editCommentInitialDraft: String = "",
+    val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
@@ -80,13 +87,34 @@ data class IssueDetailUiState(
 ) {
     val isOpen: Boolean
         get() = !issue?.state.equals("CLOSED", ignoreCase = true)
+
+    val hasUnsavedIssueEdit: Boolean
+        get() = isEditSheetOpen &&
+            (editTitleDraft != editInitialTitle || editBodyDraft != editInitialBody)
+
+    val hasUnsavedCommentEdit: Boolean
+        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 }
 
 @HiltViewModel
-class IssueDetailViewModel @Inject constructor(
+class IssueDetailViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val customScope: CoroutineScope?,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        customScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val _uiState = MutableStateFlow(
         IssueDetailUiState(
@@ -100,7 +128,7 @@ class IssueDetailViewModel @Inject constructor(
     private var triageLoadJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        scope.launch {
             authRepository.authState.collect { auth ->
                 val login = (auth as? AuthState.SignedIn)?.user?.login
                 _uiState.update { it.copy(currentUserLogin = login) }
@@ -133,6 +161,9 @@ class IssueDetailViewModel @Inject constructor(
                     isEditSheetOpen = false,
                     editTitleDraft = "",
                     editBodyDraft = "",
+                    editInitialTitle = "",
+                    editInitialBody = "",
+                    showEditIssueDiscardDialog = false,
                     isSavingEdit = false,
                     isUpdatingState = false,
                     reactionCounts = persistentMapOf(),
@@ -149,6 +180,8 @@ class IssueDetailViewModel @Inject constructor(
                     triageSelectedMilestoneNumber = null,
                     editingCommentId = null,
                     editCommentDraft = "",
+                    editCommentInitialDraft = "",
+                    showEditCommentDiscardDialog = false,
                     isSavingCommentEdit = false,
                     deletingCommentId = null,
                     isDeletingComment = false,
@@ -168,7 +201,7 @@ class IssueDetailViewModel @Inject constructor(
         }
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
-        viewModelScope.launch {
+        scope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
             repository.observeManualTrackedItems().collect { tracked ->
                 _uiState.update { it.copy(isTracked = tracked.any { item -> item.stableKey == targetKey }) }
@@ -205,7 +238,7 @@ class IssueDetailViewModel @Inject constructor(
 
     private fun loadTimeline(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
+        timelineJob = scope.launch {
             _uiState.update { it.copy(isLoadingTimeline = true) }
             val result = if (isRefresh) {
                 repository.withForceRefresh { repository.getIssueTimeline(owner, repo, issueNumber) }
@@ -237,7 +270,7 @@ class IssueDetailViewModel @Inject constructor(
 
     private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        loadJob = scope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = !isRefresh && it.issue == null,
@@ -339,16 +372,35 @@ class IssueDetailViewModel @Inject constructor(
             it.copy(
                 editingCommentId = comment.databaseId,
                 editCommentDraft = comment.body,
+                editCommentInitialDraft = comment.body,
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
     }
 
+    fun requestDismissEditComment() {
+        val state = _uiState.value
+        if (state.editingCommentId == null || state.isSavingCommentEdit) return
+        if (state.hasUnsavedCommentEdit) {
+            _uiState.update { it.copy(showEditCommentDiscardDialog = true) }
+        } else {
+            dismissEditComment()
+        }
+    }
+
+    fun keepEditingComment() {
+        _uiState.update { it.copy(showEditCommentDiscardDialog = false) }
+    }
+
     fun dismissEditComment() {
+        if (_uiState.value.isSavingCommentEdit) return
         _uiState.update {
             it.copy(
                 editingCommentId = null,
                 editCommentDraft = "",
+                editCommentInitialDraft = "",
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
@@ -364,8 +416,8 @@ class IssueDetailViewModel @Inject constructor(
         val body = state.editCommentDraft.trim()
         if (body.isEmpty() || state.isSavingCommentEdit || state.owner.isBlank() || state.repo.isBlank()) return
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSavingCommentEdit = true) }
+        scope.launch {
+            _uiState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
             repository.updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
                     _uiState.update { current ->
@@ -387,6 +439,8 @@ class IssueDetailViewModel @Inject constructor(
                             issue = updatedIssue,
                             editingCommentId = null,
                             editCommentDraft = "",
+                            editCommentInitialDraft = "",
+                            showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbarMessage = "Comment updated",
                         )
@@ -873,12 +927,39 @@ class IssueDetailViewModel @Inject constructor(
                 isEditSheetOpen = true,
                 editTitleDraft = issue.title,
                 editBodyDraft = issue.body,
+                editInitialTitle = issue.title,
+                editInitialBody = issue.body,
+                showEditIssueDiscardDialog = false,
             )
         }
     }
 
+    fun requestDismissEditSheet() {
+        val state = _uiState.value
+        if (!state.isEditSheetOpen || state.isSavingEdit) return
+        if (state.hasUnsavedIssueEdit) {
+            _uiState.update { it.copy(showEditIssueDiscardDialog = true) }
+        } else {
+            dismissEditSheet()
+        }
+    }
+
+    fun keepEditingIssue() {
+        _uiState.update { it.copy(showEditIssueDiscardDialog = false) }
+    }
+
     fun dismissEditSheet() {
-        _uiState.update { it.copy(isEditSheetOpen = false) }
+        if (_uiState.value.isSavingEdit) return
+        _uiState.update {
+            it.copy(
+                isEditSheetOpen = false,
+                editTitleDraft = "",
+                editBodyDraft = "",
+                editInitialTitle = "",
+                editInitialBody = "",
+                showEditIssueDiscardDialog = false,
+            )
+        }
     }
 
     fun updateEditTitle(title: String) {
@@ -897,8 +978,8 @@ class IssueDetailViewModel @Inject constructor(
         val body = state.editBodyDraft
         if (title.isEmpty() || state.isSavingEdit || state.owner.isBlank()) return
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSavingEdit = true) }
+        scope.launch {
+            _uiState.update { it.copy(isSavingEdit = true, showEditIssueDiscardDialog = false) }
             repository.updateIssue(
                 owner = state.owner,
                 repo = state.repo,
@@ -916,6 +997,11 @@ class IssueDetailViewModel @Inject constructor(
                         issue = merged,
                         isSavingEdit = false,
                         isEditSheetOpen = false,
+                        editTitleDraft = "",
+                        editBodyDraft = "",
+                        editInitialTitle = "",
+                        editInitialBody = "",
+                        showEditIssueDiscardDialog = false,
                         snackbarMessage = "Updated issue #${current.issueNumber}",
                     )
                 }

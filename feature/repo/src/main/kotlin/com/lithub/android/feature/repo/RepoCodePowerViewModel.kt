@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,9 +50,24 @@ internal data class FileEditSheetState(
     val newBranchName: String = "",
     val prTitle: String = "",
     val prBody: String = "",
+    val initialPath: String = "",
+    val initialContent: String = "",
+    val initialCommitMessage: String = "",
+    val initialPrTitle: String = "",
+    val initialPrBody: String = "",
+    val showDiscardDialog: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
-)
+) {
+    val hasUnsavedChanges: Boolean
+        get() = isOpen && (
+            path != initialPath ||
+                content != initialContent ||
+                commitMessage != initialCommitMessage ||
+                prTitle != initialPrTitle ||
+                prBody != initialPrBody
+            )
+}
 
 @Immutable
 internal data class RepoCodePowerUiState(
@@ -93,9 +110,19 @@ internal data class RepoCodePowerUiState(
 )
 
 @HiltViewModel
-class RepoCodePowerViewModel @Inject constructor(
+class RepoCodePowerViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope?,
 ) : ViewModel() {
+
+    @Inject
+    constructor(repository: LitHubRepository) : this(
+        repository = repository,
+        customScope = null,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val _uiState = MutableStateFlow(RepoCodePowerUiState())
     internal val uiState: StateFlow<RepoCodePowerUiState> = _uiState.asStateFlow()
@@ -256,6 +283,12 @@ class RepoCodePowerViewModel @Inject constructor(
                     newBranchName = "patch-$suffix",
                     prTitle = "",
                     prBody = "",
+                    initialPath = prefix,
+                    initialContent = "",
+                    initialCommitMessage = "",
+                    initialPrTitle = "",
+                    initialPrBody = "",
+                    showDiscardDialog = false,
                     isSubmitting = false,
                     errorMessage = null,
                 ),
@@ -270,6 +303,7 @@ class RepoCodePowerViewModel @Inject constructor(
     ) {
         val fileName = path.substringAfterLast('/')
         val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+        val defaultMessage = "Update $fileName"
         _uiState.update {
             it.copy(
                 editSheet = FileEditSheetState(
@@ -278,11 +312,17 @@ class RepoCodePowerViewModel @Inject constructor(
                     path = path,
                     content = content,
                     originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
-                    commitMessage = "Update $fileName",
+                    commitMessage = defaultMessage,
                     commitTarget = FileCommitTarget.DIRECT,
                     newBranchName = "patch-$suffix",
-                    prTitle = "Update $fileName",
+                    prTitle = defaultMessage,
                     prBody = "",
+                    initialPath = path,
+                    initialContent = content,
+                    initialCommitMessage = defaultMessage,
+                    initialPrTitle = defaultMessage,
+                    initialPrBody = "",
+                    showDiscardDialog = false,
                     isSubmitting = false,
                     errorMessage = null,
                 ),
@@ -296,6 +336,7 @@ class RepoCodePowerViewModel @Inject constructor(
     ) {
         val fileName = path.substringAfterLast('/')
         val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
+        val defaultMessage = "Delete $fileName"
         _uiState.update {
             it.copy(
                 editSheet = FileEditSheetState(
@@ -304,11 +345,17 @@ class RepoCodePowerViewModel @Inject constructor(
                     path = path,
                     content = "",
                     originalSha = knownSha?.takeIf { sha -> sha.isNotBlank() },
-                    commitMessage = "Delete $fileName",
+                    commitMessage = defaultMessage,
                     commitTarget = FileCommitTarget.DIRECT,
                     newBranchName = "patch-$suffix",
-                    prTitle = "Delete $fileName",
+                    prTitle = defaultMessage,
                     prBody = "",
+                    initialPath = path,
+                    initialContent = "",
+                    initialCommitMessage = defaultMessage,
+                    initialPrTitle = defaultMessage,
+                    initialPrBody = "",
+                    showDiscardDialog = false,
                     isSubmitting = false,
                     errorMessage = null,
                 ),
@@ -316,9 +363,28 @@ class RepoCodePowerViewModel @Inject constructor(
         }
     }
 
-    internal fun dismissEditSheet() {
+    internal fun requestDismissEditSheet() {
+        val sheet = _uiState.value.editSheet
+        if (!sheet.isOpen || sheet.isSubmitting) return
+        if (sheet.hasUnsavedChanges) {
+            _uiState.update {
+                it.copy(editSheet = it.editSheet.copy(showDiscardDialog = true))
+            }
+        } else {
+            dismissEditSheet()
+        }
+    }
+
+    internal fun keepEditingEditSheet() {
         _uiState.update {
-            it.copy(editSheet = it.editSheet.copy(isOpen = false, errorMessage = null))
+            it.copy(editSheet = it.editSheet.copy(showDiscardDialog = false))
+        }
+    }
+
+    internal fun dismissEditSheet() {
+        if (_uiState.value.editSheet.isSubmitting) return
+        _uiState.update {
+            it.copy(editSheet = FileEditSheetState())
         }
     }
 
@@ -434,9 +500,15 @@ class RepoCodePowerViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update {
-                it.copy(editSheet = it.editSheet.copy(isSubmitting = true, errorMessage = null))
+                it.copy(
+                    editSheet = it.editSheet.copy(
+                        isSubmitting = true,
+                        showDiscardDialog = false,
+                        errorMessage = null,
+                    ),
+                )
             }
 
             // Resolve file SHA if editing or deleting an existing file
@@ -552,11 +624,7 @@ class RepoCodePowerViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     treeLoadedKey = if (!createPr) null else it.treeLoadedKey,
-                    editSheet = it.editSheet.copy(
-                        isOpen = false,
-                        isSubmitting = false,
-                        errorMessage = null,
-                    ),
+                    editSheet = FileEditSheetState(),
                     actionMessage = feedbackMessage,
                 )
             }

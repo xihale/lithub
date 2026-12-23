@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +20,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -82,7 +85,12 @@ data class DiffReviewUiState(
     val isLoading: Boolean = true,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
+    val hasUnsavedDraft: Boolean = false,
+    val showDiscardDialog: Boolean = false,
 ) {
+    val isSubmittingDraft: Boolean
+        get() = isSubmittingInlineComment || isSubmittingReply
+
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
 
@@ -120,9 +128,32 @@ private data class DiffKey(
 
 private data class DiffDraftState(
     val composerDraft: String = "",
+    val composerInitialDraft: String = "",
     val replyDraft: String = "",
     val reviewSummaryDraft: String = "",
-)
+) {
+    val hasDirtyComposerDraft: Boolean
+        get() = composerDraft.isNotBlank() &&
+            (composerInitialDraft.isBlank() || composerDraft.trim() != composerInitialDraft.trim())
+
+    val hasDirtyReplyDraft: Boolean
+        get() = replyDraft.isNotBlank()
+
+    val hasUnsavedDraft: Boolean
+        get() = hasDirtyComposerDraft || hasDirtyReplyDraft
+}
+
+internal sealed interface PendingDiffDiscardAction {
+    data class SelectFile(val index: Int) : PendingDiffDiscardAction
+    data object PreviousFile : PendingDiffDiscardAction
+    data object NextFile : PendingDiffDiscardAction
+    data class ClickDiffLine(val lineNumber: Int, val side: String) : PendingDiffDiscardAction
+    data class OpenLineComposer(val lineNumber: Int, val replyTo: String?) : PendingDiffDiscardAction
+    data class OpenThreadReply(val threadId: String) : PendingDiffDiscardAction
+    data object DismissLineComposer : PendingDiffDiscardAction
+    data object DismissThreadReply : PendingDiffDiscardAction
+    data object NavigateBack : PendingDiffDiscardAction
+}
 
 private data class DiffSnapshot(
     val files: List<DiffFile> = emptyList(),
@@ -168,13 +199,26 @@ private data class DiffLocalState(
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
     val isRangeFallback: Boolean = false,
+    val pendingDiscardAction: PendingDiffDiscardAction? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class DiffReviewViewModel @Inject constructor(
+class DiffReviewViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
+    private val customScope: CoroutineScope?,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    @Inject
+    constructor(repository: LitHubRepository) : this(
+        repository = repository,
+        customScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val diffKey = MutableStateFlow<DiffKey?>(null)
     private val localState = MutableStateFlow(DiffLocalState())
@@ -281,7 +325,7 @@ class DiffReviewViewModel @Inject constructor(
             local = local,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
 
     val uiState: StateFlow<DiffReviewUiState> = combine(
@@ -322,11 +366,13 @@ class DiffReviewViewModel @Inject constructor(
             isLoading = local.isLoading && mergedFiles.isEmpty(),
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
+            hasUnsavedDraft = drafts.hasUnsavedDraft,
+            showDiscardDialog = local.pendingDiscardAction != null,
         )
     }
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = DiffReviewUiState(),
         )
@@ -374,6 +420,7 @@ class DiffReviewViewModel @Inject constructor(
                     rangeAnchorLine = null,
                     activeReplyThreadId = null,
                     isSubmittingReply = false,
+                    pendingDiscardAction = null,
                 )
             }
             loadDiffMetadata(repoFullName, prNumber, normalizedBase, normalizedHead)
@@ -412,7 +459,7 @@ class DiffReviewViewModel @Inject constructor(
     ) {
         val expectedKey = DiffKey(repoFullName, prNumber, baseSha, headSha)
         filesMetadataJob?.cancel()
-        filesMetadataJob = viewModelScope.launch {
+        filesMetadataJob = scope.launch {
             if (expectedKey.isCommitRange) {
                 repository.getCommitRangeDiffFiles(repoFullName, baseSha!!, headSha!!)
                     .onSuccess { rangeFiles ->
@@ -445,7 +492,7 @@ class DiffReviewViewModel @Inject constructor(
             }
         }
         commitsMetadataJob?.cancel()
-        commitsMetadataJob = viewModelScope.launch {
+        commitsMetadataJob = scope.launch {
             repository.getPullRequestCommits(repoFullName, prNumber)
                 .onSuccess { commits ->
                     if (diffKey.value != expectedKey) return@launch
@@ -459,7 +506,7 @@ class DiffReviewViewModel @Inject constructor(
         val parts = repoFullName.split("/")
         threadsMetadataJob?.cancel()
         if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            threadsMetadataJob = viewModelScope.launch {
+            threadsMetadataJob = scope.launch {
                 repository.getPullRequestReviewThreads(parts[0], parts[1], prNumber)
                     .onSuccess { threads ->
                         if (diffKey.value != expectedKey) return@launch
@@ -537,8 +584,11 @@ class DiffReviewViewModel @Inject constructor(
             }
     }
 
-    fun selectFile(index: Int) {
-        draftState.update { it.copy(composerDraft = "", replyDraft = "") }
+    private fun isSubmittingDraft(): Boolean =
+        localState.value.isSubmittingInlineComment || localState.value.isSubmittingReply
+
+    private fun performSelectFile(index: Int) {
+        draftState.update { it.copy(composerDraft = "", composerInitialDraft = "", replyDraft = "") }
         localState.update {
             it.copy(
                 selectedFileIndex = index,
@@ -548,23 +598,100 @@ class DiffReviewViewModel @Inject constructor(
                 rangeAnchorLine = null,
                 activeReplyThreadId = null,
                 isFileTreeSheetOpen = false,
+                pendingDiscardAction = null,
             )
         }
     }
 
+    private fun performNextFile() {
+        val current = uiState.value
+        if (current.selectedFileIndex < current.files.lastIndex) {
+            performSelectFile(current.selectedFileIndex + 1)
+        } else if (current.hasMoreFiles && !current.isLoadingMoreFiles) {
+            loadMoreFiles(advanceToNextAfterLoad = true)
+        }
+    }
+
+    fun selectFile(index: Int) {
+        if (index == uiState.value.selectedFileIndex) {
+            localState.update { it.copy(isFileTreeSheetOpen = false) }
+            return
+        }
+        if (isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update {
+                it.copy(
+                    isFileTreeSheetOpen = false,
+                    pendingDiscardAction = PendingDiffDiscardAction.SelectFile(index),
+                )
+            }
+            return
+        }
+        performSelectFile(index)
+    }
+
     fun previousFile() {
         val current = uiState.value
-        if (current.canGoPrev) {
-            selectFile(current.selectedFileIndex - 1)
+        if (!current.canGoPrev || isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.PreviousFile) }
+            return
         }
+        performSelectFile(current.selectedFileIndex - 1)
     }
 
     fun nextFile() {
         val current = uiState.value
-        if (current.selectedFileIndex < current.files.lastIndex) {
-            selectFile(current.selectedFileIndex + 1)
-        } else if (current.hasMoreFiles && !current.isLoadingMoreFiles) {
-            loadMoreFiles(advanceToNextAfterLoad = true)
+        if (!current.canGoNext || isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.NextFile) }
+            return
+        }
+        performNextFile()
+    }
+
+    fun requestNavigateBack(): Boolean {
+        if (isSubmittingDraft()) return false
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.NavigateBack) }
+            return false
+        }
+        return true
+    }
+
+    fun cancelDiscardDialog() {
+        localState.update { it.copy(pendingDiscardAction = null) }
+    }
+
+    fun confirmDiscardAction(onNavigateBack: () -> Unit = {}) {
+        if (isSubmittingDraft()) return
+        val action = localState.value.pendingDiscardAction ?: return
+        localState.update { it.copy(pendingDiscardAction = null) }
+        when (action) {
+            is PendingDiffDiscardAction.SelectFile -> performSelectFile(action.index)
+            PendingDiffDiscardAction.PreviousFile -> {
+                val current = uiState.value
+                if (current.canGoPrev) {
+                    performSelectFile(current.selectedFileIndex - 1)
+                } else {
+                    performDismissLineComposer()
+                    performDismissThreadReply()
+                }
+            }
+            PendingDiffDiscardAction.NextFile -> {
+                draftState.update { it.copy(composerDraft = "", composerInitialDraft = "", replyDraft = "") }
+                performNextFile()
+            }
+            is PendingDiffDiscardAction.ClickDiffLine -> performDiffLineClick(action.lineNumber, action.side)
+            is PendingDiffDiscardAction.OpenLineComposer -> performOpenLineComposer(action.lineNumber, action.replyTo)
+            is PendingDiffDiscardAction.OpenThreadReply -> performOpenThreadReply(action.threadId)
+            PendingDiffDiscardAction.DismissLineComposer -> performDismissLineComposer()
+            PendingDiffDiscardAction.DismissThreadReply -> performDismissThreadReply()
+            PendingDiffDiscardAction.NavigateBack -> {
+                performDismissLineComposer()
+                performDismissThreadReply()
+                onNavigateBack()
+            }
         }
     }
 
@@ -575,7 +702,7 @@ class DiffReviewViewModel @Inject constructor(
         val nextPage = state.filesPage + 1
         val previousLastIndex = uiState.value.files.lastIndex
         localState.update { it.copy(isLoadingMoreFiles = true) }
-        viewModelScope.launch {
+        scope.launch {
             repository.getPullRequestFilesPaged(
                 repoFullName = key.repoFullName,
                 prNumber = key.prNumber,
@@ -589,7 +716,7 @@ class DiffReviewViewModel @Inject constructor(
                         current.selectedFileIndex
                     }
                     if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
-                        draftState.update { it.copy(composerDraft = "") }
+                        draftState.update { it.copy(composerDraft = "", composerInitialDraft = "", replyDraft = "") }
                     }
                     current.copy(
                         selectedFileIndex = nextSelectedIndex,
@@ -600,6 +727,16 @@ class DiffReviewViewModel @Inject constructor(
                             null
                         } else {
                             current.activeComposerLine
+                        },
+                        composerStartLine = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                            null
+                        } else {
+                            current.composerStartLine
+                        },
+                        activeReplyThreadId = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
+                            null
+                        } else {
+                            current.activeReplyThreadId
                         },
                     )
                 }
@@ -713,9 +850,72 @@ class DiffReviewViewModel @Inject constructor(
         }
     }
 
-    fun onDiffLineClicked(lineNumber: Int, side: String = "RIGHT") {
+    private fun performDiffLineClick(lineNumber: Int, side: String) {
+        draftState.update { it.copy(composerDraft = "", composerInitialDraft = "", replyDraft = "") }
         localState.update { state ->
-            if (state.isSelectingRange) {
+            state.copy(
+                activeComposerLine = lineNumber,
+                composerStartLine = null,
+                composerSide = side,
+                activeReplyThreadId = null,
+                pendingDiscardAction = null,
+            )
+        }
+    }
+
+    private fun performOpenLineComposer(lineNumber: Int, replyTo: String?) {
+        val draft = if (replyTo != null) "@$replyTo " else ""
+        draftState.update { it.copy(composerDraft = draft, composerInitialDraft = draft, replyDraft = "") }
+        localState.update { state ->
+            state.copy(
+                activeComposerLine = lineNumber,
+                composerStartLine = null,
+                composerSide = "RIGHT",
+                isSelectingRange = false,
+                rangeAnchorLine = null,
+                activeReplyThreadId = null,
+                pendingDiscardAction = null,
+            )
+        }
+    }
+
+    private fun performDismissLineComposer() {
+        draftState.update { it.copy(composerDraft = "", composerInitialDraft = "") }
+        localState.update {
+            it.copy(
+                activeComposerLine = null,
+                composerStartLine = null,
+                pendingDiscardAction = null,
+            )
+        }
+    }
+
+    private fun performOpenThreadReply(threadId: String) {
+        draftState.update { it.copy(composerDraft = "", composerInitialDraft = "", replyDraft = "") }
+        localState.update {
+            it.copy(
+                activeReplyThreadId = threadId,
+                activeComposerLine = null,
+                composerStartLine = null,
+                pendingDiscardAction = null,
+            )
+        }
+    }
+
+    private fun performDismissThreadReply() {
+        draftState.update { it.copy(replyDraft = "") }
+        localState.update {
+            it.copy(
+                activeReplyThreadId = null,
+                pendingDiscardAction = null,
+            )
+        }
+    }
+
+    fun onDiffLineClicked(lineNumber: Int, side: String = "RIGHT") {
+        val current = localState.value
+        if (current.isSelectingRange) {
+            localState.update { state ->
                 val anchor = state.rangeAnchorLine
                 if (anchor == null) {
                     state.copy(
@@ -734,41 +934,43 @@ class DiffReviewViewModel @Inject constructor(
                         activeReplyThreadId = null,
                     )
                 }
-            } else {
-                draftState.update { it.copy(composerDraft = "") }
-                state.copy(
-                    activeComposerLine = lineNumber,
-                    composerStartLine = null,
-                    composerSide = side,
-                    activeReplyThreadId = null,
-                )
             }
+            return
         }
+        if (current.activeComposerLine == lineNumber &&
+            current.composerSide == side &&
+            current.activeReplyThreadId == null
+        ) {
+            return
+        }
+        if (isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update {
+                it.copy(pendingDiscardAction = PendingDiffDiscardAction.ClickDiffLine(lineNumber, side))
+            }
+            return
+        }
+        performDiffLineClick(lineNumber, side)
     }
 
     fun openLineComposer(lineNumber: Int, replyTo: String? = null) {
-        val draft = if (replyTo != null) "@$replyTo " else ""
-        draftState.update { it.copy(composerDraft = draft) }
-        localState.update { state ->
-            state.copy(
-                activeComposerLine = lineNumber,
-                composerStartLine = null,
-                composerSide = "RIGHT",
-                isSelectingRange = false,
-                rangeAnchorLine = null,
-                activeReplyThreadId = null,
-            )
+        if (isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update {
+                it.copy(pendingDiscardAction = PendingDiffDiscardAction.OpenLineComposer(lineNumber, replyTo))
+            }
+            return
         }
+        performOpenLineComposer(lineNumber, replyTo)
     }
 
     fun dismissLineComposer() {
-        draftState.update { it.copy(composerDraft = "") }
-        localState.update {
-            it.copy(
-                activeComposerLine = null,
-                composerStartLine = null,
-            )
+        if (localState.value.isSubmittingInlineComment) return
+        if (draftState.value.hasDirtyComposerDraft) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.DismissLineComposer) }
+            return
         }
+        performDismissLineComposer()
     }
 
     fun updateComposerDraft(text: String) {
@@ -795,23 +997,24 @@ class DiffReviewViewModel @Inject constructor(
             }
             return
         }
-        draftState.update { it.copy(replyDraft = "") }
-        localState.update {
-            it.copy(
-                activeReplyThreadId = threadId,
-                activeComposerLine = null,
-                composerStartLine = null,
-            )
+        if (localState.value.activeReplyThreadId == threadId) return
+        if (isSubmittingDraft()) return
+        if (draftState.value.hasUnsavedDraft) {
+            localState.update {
+                it.copy(pendingDiscardAction = PendingDiffDiscardAction.OpenThreadReply(threadId))
+            }
+            return
         }
+        performOpenThreadReply(threadId)
     }
 
     fun dismissThreadReply() {
-        draftState.update { it.copy(replyDraft = "") }
-        localState.update {
-            it.copy(
-                activeReplyThreadId = null,
-            )
+        if (localState.value.isSubmittingReply) return
+        if (draftState.value.hasDirtyReplyDraft) {
+            localState.update { it.copy(pendingDiscardAction = PendingDiffDiscardAction.DismissThreadReply) }
+            return
         }
+        performDismissThreadReply()
     }
 
     fun updateReplyDraft(text: String) {
@@ -822,8 +1025,8 @@ class DiffReviewViewModel @Inject constructor(
         val body = draftState.value.replyDraft.trim()
         if (body.isEmpty() || localState.value.isSubmittingReply) return
 
-        viewModelScope.launch {
-            localState.update { it.copy(isSubmittingReply = true) }
+        scope.launch {
+            localState.update { it.copy(isSubmittingReply = true, pendingDiscardAction = null) }
             repository.replyToReviewThread(
                 threadId = threadId,
                 body = body,
@@ -851,6 +1054,7 @@ class DiffReviewViewModel @Inject constructor(
                         reviewThreads = updatedThreads,
                         activeReplyThreadId = null,
                         isSubmittingReply = false,
+                        pendingDiscardAction = null,
                         snackbarMessage = "Reply posted",
                     )
                 }
@@ -898,8 +1102,8 @@ class DiffReviewViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
-            localState.update { it.copy(isSubmittingInlineComment = true) }
+        scope.launch {
+            localState.update { it.copy(isSubmittingInlineComment = true, pendingDiscardAction = null) }
             repository.createPullRequestReviewThread(
                 owner = parts[0],
                 repo = parts[1],
@@ -918,12 +1122,13 @@ class DiffReviewViewModel @Inject constructor(
                         diffSide = createdThread.diffSide.ifBlank { side },
                     )
                     val filtered = state.reviewThreads.filterNot { it.threadId == normalizedThread.threadId }
-                    draftState.update { it.copy(composerDraft = "") }
+                    draftState.update { it.copy(composerDraft = "", composerInitialDraft = "") }
                     state.copy(
                         isSubmittingInlineComment = false,
                         reviewThreads = filtered + normalizedThread,
                         activeComposerLine = null,
                         composerStartLine = null,
+                        pendingDiscardAction = null,
                         snackbarMessage = "Comment posted on $lineLabel",
                     )
                 }

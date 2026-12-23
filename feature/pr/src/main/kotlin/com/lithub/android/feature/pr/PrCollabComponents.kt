@@ -80,6 +80,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -967,12 +968,17 @@ private fun EmptyPickerRow(message: String) {
 internal fun EditCommentBottomSheet(
     bodyDraft: String,
     isSaving: Boolean,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
     onBodyChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
 ) {
     LitHubPredictiveBackContainer(
-        enabled = true,
+        enabled = !isSaving,
+        interceptExit = hasUnsavedChanges,
         onBack = { if (!isSaving) onDismiss() },
     ) {
         Scaffold(
@@ -1049,6 +1055,13 @@ internal fun EditCommentBottomSheet(
                 )
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = onKeepEditing,
+            onDiscard = onConfirmDiscard,
+        )
     }
 }
 

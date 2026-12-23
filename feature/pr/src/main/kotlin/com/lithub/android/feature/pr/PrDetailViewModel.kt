@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +31,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -130,6 +133,8 @@ data class PrDetailUiState(
     // Comment edit & delete state
     val editingCommentId: Long? = null,
     val editCommentDraft: String = "",
+    val editCommentInitialDraft: String = "",
+    val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
@@ -152,6 +157,9 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
+
+    val hasUnsavedCommentEdit: Boolean
+        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 }
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
@@ -217,6 +225,8 @@ private data class PrLocalOverrides(
     val triageSelectedMilestoneNumber: Int? = null,
     val editingCommentId: Long? = null,
     val editCommentDraft: String = "",
+    val editCommentInitialDraft: String = "",
+    val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
@@ -228,10 +238,26 @@ private data class PrLocalOverrides(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class PrDetailViewModel @Inject constructor(
+class PrDetailViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val customScope: CoroutineScope?,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        customScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
@@ -356,6 +382,8 @@ class PrDetailViewModel @Inject constructor(
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             editingCommentId = local.editingCommentId,
             editCommentDraft = local.editCommentDraft,
+            editCommentInitialDraft = local.editCommentInitialDraft,
+            showEditCommentDiscardDialog = local.showEditCommentDiscardDialog,
             isSavingCommentEdit = local.isSavingCommentEdit,
             deletingCommentId = local.deletingCommentId,
             isDeletingComment = local.isDeletingComment,
@@ -365,10 +393,10 @@ class PrDetailViewModel @Inject constructor(
             errorMessage = local.errorMessage,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PrDetailUiState(),
         )
@@ -387,7 +415,7 @@ class PrDetailViewModel @Inject constructor(
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
-            detailJob = viewModelScope.launch {
+            detailJob = scope.launch {
                 val cachedFromRepository = repository.observePullRequest(repoFullName, prNumber).first()
                 if (prKey.value != next) return@launch
                 val seeded = cachedFromRepository ?: snapshot
@@ -464,7 +492,7 @@ class PrDetailViewModel @Inject constructor(
         val expectedKey = PrKey(repoFullName, prNumber)
 
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
+        timelineJob = scope.launch {
             localState.update { it.copy(isLoadingTimeline = true) }
             repository.getIssueTimeline(owner, repo, prNumber)
                 .onSuccess { events ->
@@ -479,7 +507,7 @@ class PrDetailViewModel @Inject constructor(
                 }
         }
         reviewsJob?.cancel()
-        reviewsJob = viewModelScope.launch {
+        reviewsJob = scope.launch {
             repository.getPullRequestReviews(owner, repo, prNumber)
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
@@ -804,16 +832,35 @@ class PrDetailViewModel @Inject constructor(
             it.copy(
                 editingCommentId = comment.databaseId,
                 editCommentDraft = comment.body,
+                editCommentInitialDraft = comment.body,
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
     }
 
+    fun requestDismissEditComment() {
+        val state = localState.value
+        if (state.editingCommentId == null || state.isSavingCommentEdit) return
+        if (state.editCommentDraft != state.editCommentInitialDraft) {
+            localState.update { it.copy(showEditCommentDiscardDialog = true) }
+        } else {
+            dismissEditComment()
+        }
+    }
+
+    fun keepEditingComment() {
+        localState.update { it.copy(showEditCommentDiscardDialog = false) }
+    }
+
     fun dismissEditComment() {
+        if (localState.value.isSavingCommentEdit) return
         localState.update {
             it.copy(
                 editingCommentId = null,
                 editCommentDraft = "",
+                editCommentInitialDraft = "",
+                showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
@@ -829,8 +876,8 @@ class PrDetailViewModel @Inject constructor(
         val body = localState.value.editCommentDraft.trim()
         if (body.isEmpty() || localState.value.isSavingCommentEdit) return
 
-        viewModelScope.launch {
-            localState.update { it.copy(isSavingCommentEdit = true) }
+        scope.launch {
+            localState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
                     localState.update { state ->
@@ -838,6 +885,8 @@ class PrDetailViewModel @Inject constructor(
                             editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
                             editingCommentId = null,
                             editCommentDraft = "",
+                            editCommentInitialDraft = "",
+                            showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbarMessage = "Comment updated",
                         )

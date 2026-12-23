@@ -663,7 +663,9 @@ internal fun CodeBrowserScreen(
                 }
             }
         },
-        onDismiss = powerViewModel::dismissEditSheet,
+        onDismiss = powerViewModel::requestDismissEditSheet,
+        onKeepEditing = powerViewModel::keepEditingEditSheet,
+        onConfirmDiscard = powerViewModel::dismissEditSheet,
     )
 
     // B4: Single-File Commit History Sheet

@@ -38,6 +38,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +55,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,6 +97,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
@@ -705,6 +709,57 @@ fun LitHubAlertDialog(
             }
         }
     }
+}
+
+/**
+ * Shared confirmation dialog shown when the user attempts to leave or switch away
+ * from an authoring surface with unsaved changes.
+ */
+@Composable
+fun LitHubUnsavedChangesDialog(
+    onKeepEditing: () -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "Discard unsaved changes?",
+    message: String = "Your changes haven't been saved yet. If you leave now, your draft will be lost.",
+    keepEditingLabel: String = "Keep editing",
+    discardLabel: String = "Discard",
+) {
+    LitHubAlertDialog(
+        onDismissRequest = onKeepEditing,
+        modifier = modifier,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onKeepEditing) {
+                Text(keepEditingLabel)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDiscard,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(discardLabel)
+            }
+        },
+    )
 }
 
 /**

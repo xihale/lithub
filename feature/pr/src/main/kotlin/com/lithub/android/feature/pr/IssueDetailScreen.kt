@@ -111,6 +111,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -722,9 +723,13 @@ fun IssueDetailScreen(
             titleDraft = uiState.editTitleDraft,
             bodyDraft = uiState.editBodyDraft,
             isSaving = uiState.isSavingEdit,
+            hasUnsavedChanges = uiState.hasUnsavedIssueEdit,
+            showDiscardDialog = uiState.showEditIssueDiscardDialog,
             onTitleChange = viewModel::updateEditTitle,
             onBodyChange = viewModel::updateEditBody,
-            onDismiss = viewModel::dismissEditSheet,
+            onDismiss = viewModel::requestDismissEditSheet,
+            onKeepEditing = viewModel::keepEditingIssue,
+            onConfirmDiscard = viewModel::dismissEditSheet,
             onSave = viewModel::saveIssueEdit,
         )
     }
@@ -754,8 +759,12 @@ fun IssueDetailScreen(
         EditCommentBottomSheet(
             bodyDraft = uiState.editCommentDraft,
             isSaving = uiState.isSavingCommentEdit,
+            hasUnsavedChanges = uiState.hasUnsavedCommentEdit,
+            showDiscardDialog = uiState.showEditCommentDiscardDialog,
             onBodyChange = viewModel::updateEditCommentDraft,
-            onDismiss = viewModel::dismissEditComment,
+            onDismiss = viewModel::requestDismissEditComment,
+            onKeepEditing = viewModel::keepEditingComment,
+            onConfirmDiscard = viewModel::dismissEditComment,
             onSave = viewModel::saveCommentEdit,
         )
     }
@@ -1599,13 +1608,18 @@ private fun EditIssueBottomSheet(
     titleDraft: String,
     bodyDraft: String,
     isSaving: Boolean,
+    hasUnsavedChanges: Boolean,
+    showDiscardDialog: Boolean,
     onTitleChange: (String) -> Unit,
     onBodyChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onKeepEditing: () -> Unit,
+    onConfirmDiscard: () -> Unit,
     onSave: () -> Unit,
 ) {
     LitHubPredictiveBackContainer(
-        enabled = true,
+        enabled = !isSaving,
+        interceptExit = hasUnsavedChanges,
         onBack = { if (!isSaving) onDismiss() },
     ) {
         Scaffold(
@@ -1690,6 +1704,13 @@ private fun EditIssueBottomSheet(
                 )
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        LitHubUnsavedChangesDialog(
+            onKeepEditing = onKeepEditing,
+            onDiscard = onConfirmDiscard,
+        )
     }
 }
 

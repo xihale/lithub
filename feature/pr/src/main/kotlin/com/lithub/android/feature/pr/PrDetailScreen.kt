@@ -901,8 +901,12 @@ fun PrDetailScreen(
         EditCommentBottomSheet(
             bodyDraft = uiState.editCommentDraft,
             isSaving = uiState.isSavingCommentEdit,
+            hasUnsavedChanges = uiState.hasUnsavedCommentEdit,
+            showDiscardDialog = uiState.showEditCommentDiscardDialog,
             onBodyChange = viewModel::updateEditCommentDraft,
-            onDismiss = viewModel::dismissEditComment,
+            onDismiss = viewModel::requestDismissEditComment,
+            onKeepEditing = viewModel::keepEditingComment,
+            onConfirmDiscard = viewModel::dismissEditComment,
             onSave = viewModel::saveCommentEdit,
         )
     }
