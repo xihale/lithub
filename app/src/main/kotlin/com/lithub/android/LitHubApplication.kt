@@ -100,6 +100,7 @@ class LitHubApplication : Application(), SingletonImageLoader.Factory, Configura
         // Use a dedicated connection pool & dispatcher so image traffic cannot starve API calls.
         okHttpClient.get().newBuilder()
             .cache(null)
+            .authenticator(okhttp3.Authenticator.NONE)
             .connectionPool(ConnectionPool(IMAGE_POOL_MAX_IDLE_CONNECTIONS, IMAGE_POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
             .dispatcher(
                 Dispatcher().apply {

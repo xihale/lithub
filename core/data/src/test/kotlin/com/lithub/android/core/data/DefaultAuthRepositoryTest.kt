@@ -16,15 +16,19 @@ import com.lithub.android.core.network.GitHubUserDto
 import com.lithub.android.core.network.OAuthTokenDto
 import com.lithub.android.core.network.UnauthorizedEventBus
 import dagger.Lazy
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -1117,6 +1121,270 @@ class DefaultAuthRepositoryTest {
             assertEquals(0, store.clearCount)
             assertEquals("ghu_old", store.token)
             assertTrue(repo.authState.value is AuthState.SignedIn)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `signOut and switchAccount complete immediately while OAuth refresh is in flight`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = "gho_expired_a", initialUser = null)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octo-b",
+                displayName = "Octo B",
+                avatarUrl = "https://example/b.png",
+                accessToken = "ghp_account_b",
+                authMethod = "enterprise_pat",
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            ),
+        )
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octo-a",
+                displayName = "Octo A",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_expired_a",
+                authMethod = "device",
+                refreshToken = "ghr_a",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+
+        val refreshEntered = CompletableDeferred<Unit>()
+        val releaseRefresh = CompletableDeferred<OAuthTokenDto>()
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                if (method.name == "refreshAccessToken") {
+                    refreshEntered.complete(Unit)
+                    runBlocking { releaseRefresh.await() }
+                } else {
+                    error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octo-a", name = "Octo A", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            repo.restoreSession()
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+
+            val refreshJob = async(Dispatchers.IO) {
+                repo.refreshOnUnauthorized("gho_expired_a")
+            }
+            withTimeout(1_000L) { refreshEntered.await() }
+
+            // switchAccount must not block on the suspended refreshAccessToken call
+            val switched = withTimeout(500L) {
+                repo.switchAccount("octo-b", host = "git.corp.example")
+            }
+            assertTrue(switched)
+            assertEquals("git.corp.example/octo-b", store.activeAccountKey.value)
+            assertEquals("ghp_account_b", store.token)
+
+            // signOut must also complete immediately while the old refresh is still suspended
+            withTimeout(500L) {
+                repo.signOut()
+            }
+            assertEquals(AuthState.SignedOut, repo.authState.value)
+            assertNull(store.token)
+
+            releaseRefresh.complete(
+                OAuthTokenDto(accessToken = "gho_stale_after_signout", refreshToken = "ghr_stale", expiresIn = 3600L),
+            )
+            refreshJob.await()
+
+            assertEquals(AuthState.SignedOut, repo.authState.value)
+            assertNull(store.token)
+        } finally {
+            if (!releaseRefresh.isCompleted) {
+                releaseRefresh.complete(OAuthTokenDto(error = "temporarily_unavailable"))
+            }
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `stale OAuth refresh completion after switchAccount does not overwrite or expire new session`() = runBlocking {
+        val store = FakeAuthSessionStore(initialToken = "gho_expired_a", initialUser = null)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octo-b",
+                displayName = "Octo B",
+                avatarUrl = "https://example/b.png",
+                accessToken = "ghp_account_b",
+                authMethod = "enterprise_pat",
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            ),
+        )
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octo-a",
+                displayName = "Octo A",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_expired_a",
+                authMethod = "device",
+                refreshToken = "ghr_a",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+
+        val clearLocalCount = AtomicInteger(0)
+        val refreshEntered = CompletableDeferred<Unit>()
+        val releaseRefresh = CompletableDeferred<OAuthTokenDto>()
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                if (method.name == "refreshAccessToken") {
+                    refreshEntered.complete(Unit)
+                    runBlocking { releaseRefresh.await() }
+                } else {
+                    error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octo-b", name = "Octo B", avatarUrl = "https://example/b.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), clearLocalCount),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            repo.restoreSession()
+            val refreshJob = async(Dispatchers.IO) {
+                repo.refreshOnUnauthorized("gho_expired_a")
+            }
+            withTimeout(1_000L) { refreshEntered.await() }
+
+            assertTrue(repo.switchAccount("octo-b", host = "git.corp.example"))
+            assertEquals("git.corp.example/octo-b", store.activeAccountKey.value)
+            assertEquals("ghp_account_b", store.token)
+            val clearsAfterSwitch = clearLocalCount.get()
+
+            // Release stale refresh with a permanent failure error; must NOT clear or expire Account B
+            releaseRefresh.complete(OAuthTokenDto(error = "bad_refresh_token", errorDescription = "Revoked"))
+            val outcome = refreshJob.await()
+
+            assertEquals(TokenRefreshResult.TransientFailure, outcome)
+            assertEquals("git.corp.example/octo-b", store.activeAccountKey.value)
+            assertEquals("ghp_account_b", store.token)
+            assertEquals(0, store.clearCount)
+            assertEquals(clearsAfterSwitch, clearLocalCount.get())
+            assertTrue(repo.authState.value is AuthState.SignedIn)
+        } finally {
+            if (!releaseRefresh.isCompleted) {
+                releaseRefresh.complete(OAuthTokenDto(error = "temporarily_unavailable"))
+            }
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun `20 parallel refreshOnUnauthorized calls coalesce to one OAuth call without mutex stall`() = runBlocking {
+        val cachedUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val store = FakeAuthSessionStore(initialToken = "gho_expired", initialUser = cachedUser)
+        store.addOrUpdateAccount(
+            StoredAccount(
+                login = "octocat",
+                displayName = "Octocat",
+                avatarUrl = "https://example/a.png",
+                accessToken = "gho_expired",
+                authMethod = "device",
+                refreshToken = "ghr_old",
+                accessTokenExpiresAtEpochMs = 1_000_000L,
+                oauthClientId = "Ov23liTest",
+            ),
+        )
+
+        val oauthRefreshCalls = AtomicInteger(0)
+        val refreshDelayMs = 200L
+        val oauthApi = Lazy<GitHubOAuthApi> {
+            Proxy.newProxyInstance(
+                GitHubOAuthApi::class.java.classLoader,
+                arrayOf(GitHubOAuthApi::class.java),
+            ) { _, method, _ ->
+                if (method.name == "refreshAccessToken") {
+                    oauthRefreshCalls.incrementAndGet()
+                    Thread.sleep(refreshDelayMs)
+                    OAuthTokenDto(
+                        accessToken = "gho_rotated",
+                        refreshToken = "ghr_rotated",
+                        expiresIn = 28_800L,
+                    )
+                } else {
+                    error("Unexpected OAuth call: ${method.name}")
+                }
+            } as GitHubOAuthApi
+        }
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo = DefaultAuthRepository(
+                oauthApi = oauthApi,
+                apiService = fakeApiService {
+                    GitHubUserDto(id = 1, login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+                },
+                preferences = store,
+                litHubRepository = fakeLitHubRepository(AtomicInteger(0), AtomicInteger(0)),
+                clientIdProvider = Optional.empty(),
+                unauthorizedEventBus = UnauthorizedEventBus(),
+                scope = testScope,
+                autoStart = false,
+                clock = { 10_000L },
+            )
+
+            repo.restoreSession()
+            val startNs = System.nanoTime()
+            val results = (1..20).map {
+                async(Dispatchers.IO) {
+                    repo.refreshOnUnauthorized("gho_expired")
+                }
+            }.awaitAll()
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertEquals("Expected 1 OAuth refresh call for 20 parallel 401s", 1, oauthRefreshCalls.get())
+            results.forEach { assertEquals(TokenRefreshResult.Refreshed, it) }
+            assertEquals("gho_rotated", store.token)
+            assertEquals("ghr_rotated", store.accounts.value.first().refreshToken)
+            assertTrue(
+                "Expected 20 coalesced refreshes to complete within a single round trip (< 1500 ms), took ${elapsedMs}ms",
+                elapsedMs < 1_500L,
+            )
         } finally {
             testScope.cancel()
         }
