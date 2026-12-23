@@ -122,6 +122,9 @@ data class RepoCodeBrowserState(
     val entries: ImmutableList<RepoContentItem> = persistentListOf(),
     val selectedFile: CodeFile? = null,
     val selectedFileSize: Long = 0L,
+    val targetStartLine: Int? = null,
+    val targetEndLine: Int? = null,
+    val targetLineRequestId: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -215,6 +218,7 @@ data class RepoCommitsSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val returnSubpage: RepoActiveSubpage? = null,
 )
 
 @Immutable
@@ -637,7 +641,12 @@ class RepoViewModel @Inject constructor(
                 if (ref != null) {
                     localOverrides.update { it.copy(activeBranch = ref) }
                 }
-                openCodeFile(path = destination.path, refOverride = ref)
+                openCodeFile(
+                    path = destination.path,
+                    refOverride = ref,
+                    startLine = destination.startLine,
+                    endLine = destination.endLine,
+                )
             }
             is RepoInitialDestination.CommitDetail -> {
                 openCommitsSheet()
@@ -1330,6 +1339,15 @@ class RepoViewModel @Inject constructor(
             slotJobs.remove("readme")?.cancel()
             localOverrides.update { it.copy(isLoadingReadme = false) }
         }
+        val currentState = sheetStates.value
+        if (currentState.activeSubpage == RepoActiveSubpage.CODE) {
+            val activeFile = currentState.codeBrowser.selectedFile
+            if (activeFile != null) {
+                openCodeFile(path = activeFile.path, refOverride = trimmed)
+            } else {
+                loadDirectory(path = currentState.codeBrowser.currentPath, refOverride = trimmed)
+            }
+        }
     }
 
     fun createBranch(
@@ -1455,6 +1473,8 @@ class RepoViewModel @Inject constructor(
                 codeBrowser = it.codeBrowser.copy(
                     selectedFile = null,
                     selectedFileSize = 0L,
+                    targetStartLine = null,
+                    targetEndLine = null,
                     errorMessage = null,
                 ),
             )
@@ -1462,12 +1482,23 @@ class RepoViewModel @Inject constructor(
         loadDirectory(initialPath, refOverride = refOverride)
     }
 
-    fun openCodeFile(path: String, refOverride: String? = null) {
+    fun openCodeFile(
+        path: String,
+        refOverride: String? = null,
+        startLine: Int? = null,
+        endLine: Int? = null,
+    ) {
         val key = repoKey.value ?: return
         val cleanPath = path.trim().trim('/')
         if (cleanPath.isEmpty()) {
             openCodeBrowser(initialPath = "", refOverride = refOverride)
             return
+        }
+        val normalizedStart = startLine?.takeIf { it > 0 }
+        val normalizedEnd = if (normalizedStart != null) {
+            endLine?.takeIf { it > 0 }
+        } else {
+            null
         }
         val parentPath = cleanPath.substringBeforeLast('/', missingDelimiterValue = "")
         val branch = refOverride?.ifBlank { null }
@@ -1476,6 +1507,7 @@ class RepoViewModel @Inject constructor(
         val cacheKey = fileCacheKey(key, branch, cleanPath)
         val cachedFile = codeFileCache[cacheKey]
         val requestId = ++codeBrowserRequestId
+        val nextTargetRequestId = sheetStates.value.codeBrowser.targetLineRequestId + 1
         launchLatest("codeBrowser") {
             if (cachedFile != null) {
                 sheetStates.update {
@@ -1485,6 +1517,9 @@ class RepoViewModel @Inject constructor(
                             currentPath = parentPath,
                             selectedFile = cachedFile,
                             selectedFileSize = 0L,
+                            targetStartLine = normalizedStart,
+                            targetEndLine = normalizedEnd,
+                            targetLineRequestId = nextTargetRequestId,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1513,6 +1548,9 @@ class RepoViewModel @Inject constructor(
                                 currentPath = parentPath,
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = normalizedStart,
+                                targetEndLine = normalizedEnd,
+                                targetLineRequestId = nextTargetRequestId,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1531,6 +1569,9 @@ class RepoViewModel @Inject constructor(
                                 currentPath = parentPath,
                                 selectedFile = codeFile,
                                 selectedFileSize = 0L,
+                                targetStartLine = normalizedStart,
+                                targetEndLine = normalizedEnd,
+                                targetLineRequestId = nextTargetRequestId,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1585,6 +1626,8 @@ class RepoViewModel @Inject constructor(
                             entries = cachedEntries,
                             selectedFile = null,
                             selectedFileSize = 0L,
+                            targetStartLine = null,
+                            targetEndLine = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1613,6 +1656,8 @@ class RepoViewModel @Inject constructor(
                                 entries = persistentListOf(),
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = true,
                                 errorMessage = null,
                             ),
@@ -1632,6 +1677,8 @@ class RepoViewModel @Inject constructor(
                                 entries = immutable,
                                 selectedFile = null,
                                 selectedFileSize = 0L,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1674,6 +1721,8 @@ class RepoViewModel @Inject constructor(
                         codeBrowser = it.codeBrowser.copy(
                             selectedFile = cachedFile,
                             selectedFileSize = item.size,
+                            targetStartLine = null,
+                            targetEndLine = null,
                             isLoading = false,
                             errorMessage = null,
                         ),
@@ -1722,6 +1771,8 @@ class RepoViewModel @Inject constructor(
                             codeBrowser = it.codeBrowser.copy(
                                 selectedFile = codeFile,
                                 selectedFileSize = item.size,
+                                targetStartLine = null,
+                                targetEndLine = null,
                                 isLoading = false,
                                 errorMessage = null,
                             ),
@@ -1757,6 +1808,8 @@ class RepoViewModel @Inject constructor(
                     codeBrowser = it.codeBrowser.copy(
                         selectedFile = null,
                         selectedFileSize = 0L,
+                        targetStartLine = null,
+                        targetEndLine = null,
                         errorMessage = null,
                     ),
                 )
@@ -2648,12 +2701,20 @@ class RepoViewModel @Inject constructor(
         val key = repoKey.value ?: return
         launchLatest("commitDetail") {
             sheetStates.update {
+                val previousSubpage = it.activeSubpage
+                val nextReturnSubpage = if (previousSubpage != RepoActiveSubpage.COMMITS) {
+                    previousSubpage
+                } else {
+                    it.commitsSheet.returnSubpage
+                }
                 it.copy(
+                    activeSubpage = RepoActiveSubpage.COMMITS,
                     commitsSheet = it.commitsSheet.copy(
                         selectedCommitSha = sha,
                         commitDetail = null,
                         isLoadingDetail = true,
                         detailErrorMessage = null,
+                        returnSubpage = nextReturnSubpage,
                     ),
                 )
             }
@@ -2690,12 +2751,15 @@ class RepoViewModel @Inject constructor(
 
     fun closeCommitDetail() {
         sheetStates.update {
+            val restoreSubpage = it.commitsSheet.returnSubpage
             it.copy(
+                activeSubpage = restoreSubpage ?: it.activeSubpage,
                 commitsSheet = it.commitsSheet.copy(
                     selectedCommitSha = null,
                     commitDetail = null,
                     isLoadingDetail = false,
                     detailErrorMessage = null,
+                    returnSubpage = null,
                 ),
             )
         }

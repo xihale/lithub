@@ -86,6 +86,8 @@ fun LitHubFreePanCodeSurface(
     lineBackgrounds: List<Color>? = null,
     selectedLineRange: IntRange? = null,
     onLineClick: ((Int) -> Unit)? = null,
+    scrollToLine: Int? = null,
+    scrollToLineKey: Any? = scrollToLine,
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
 ) {
     if (lines.isEmpty()) {
@@ -100,6 +102,8 @@ fun LitHubFreePanCodeSurface(
             lineBackgrounds = lineBackgrounds,
             selectedLineRange = selectedLineRange,
             onLineClick = onLineClick,
+            scrollToLine = scrollToLine,
+            scrollToLineKey = scrollToLineKey,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -110,6 +114,8 @@ fun LitHubFreePanCodeSurface(
             lineBackgrounds = lineBackgrounds,
             selectedLineRange = selectedLineRange,
             onLineClick = onLineClick,
+            scrollToLine = scrollToLine,
+            scrollToLineKey = scrollToLineKey,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -123,6 +129,8 @@ private fun WrappedCodeSurface(
     lineBackgrounds: List<Color>?,
     selectedLineRange: IntRange?,
     onLineClick: ((Int) -> Unit)?,
+    scrollToLine: Int?,
+    scrollToLineKey: Any?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -144,8 +152,14 @@ private fun WrappedCodeSurface(
         with(density) { digitsWidthPx.toDp() } + 18.dp
     }
 
-    LaunchedEffect(lines) {
-        listState.scrollToItem(0)
+    val targetIndex = scrollToLine?.let { (it - 1).coerceIn(0, lines.lastIndex) }
+    LaunchedEffect(lines, targetIndex, scrollToLineKey) {
+        val scrollIndex = if (targetIndex != null) {
+            (targetIndex - 2).coerceAtLeast(0)
+        } else {
+            0
+        }
+        listState.scrollToItem(scrollIndex)
     }
 
     OptionalSelectionContainer(
@@ -231,6 +245,8 @@ private fun FreePan2DCodeSurface(
     lineBackgrounds: List<Color>?,
     selectedLineRange: IntRange?,
     onLineClick: ((Int) -> Unit)?,
+    scrollToLine: Int?,
+    scrollToLineKey: Any?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -303,12 +319,18 @@ private fun FreePan2DCodeSurface(
         return if (raw.isFinite() && raw > 0f) raw else 0f
     }
 
-    LaunchedEffect(lines) {
+    val targetIndex = scrollToLine?.let { (it - 1).coerceIn(0, lines.lastIndex) }
+    LaunchedEffect(lines, targetIndex, scrollToLineKey) {
         flingJobs.cancelAll()
         scrollXState.floatValue = 0f
-        listState.scrollToItem(0)
+        val scrollIndex = if (targetIndex != null) {
+            (targetIndex - 2).coerceAtLeast(0)
+        } else {
+            0
+        }
+        listState.scrollToItem(scrollIndex)
         if (showLineNumbers) {
-            gutterListState.scrollToItem(0)
+            gutterListState.scrollToItem(scrollIndex)
         }
     }
 
