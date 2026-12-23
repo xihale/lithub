@@ -90,6 +90,9 @@ data class InboxUiState(
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
+    val snackbarActionLabel: String? = null,
+    val snackbarEventId: Long = 0L,
+    val notificationPromptDismissed: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = !isLoading && newNotifications.isEmpty() && earlierNotifications.isEmpty()
@@ -125,6 +128,8 @@ private data class InboxStatusState(
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
+    val snackbarActionLabel: String? = null,
+    val snackbarEventId: Long = 0L,
 )
 
 @HiltViewModel
@@ -153,6 +158,8 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private val statusState = MutableStateFlow(InboxStatusState())
 
     private var nextBatchId: Long = 1L
+    private var nextSnackbarEventId: Long = 1L
+    private var pendingSnackbarRetryAction: (() -> Unit)? = null
     private var pendingCommitJob: Job? = null
     private var pendingDeadlineMs: Long = 0L
     private var isScreenActive: Boolean = true
@@ -161,12 +168,15 @@ class InboxViewModel @VisibleForTesting internal constructor(
     private var latestItemsById: Map<String, NotificationItem> = emptyMap()
 
     val uiState: StateFlow<InboxUiState> = combine(
-        repository.observeNotifications(),
+        combine(
+            repository.observeNotifications(),
+            repository.observeInboxNotificationPromptDismissed(),
+        ) { items, promptDismissed -> items to promptDismissed },
         filterState,
         pendingState,
         selectionState,
         statusState,
-    ) { allItems, filters, pending, selection, status ->
+    ) { (allItems, promptDismissed), filters, pending, selection, status ->
         latestItemsById = allItems.associateBy { it.id }
 
         val visibleAll = allItems.filter { it.id !in pending.hiddenIds }
@@ -233,6 +243,9 @@ class InboxViewModel @VisibleForTesting internal constructor(
             isRefreshing = status.isRefreshing,
             errorMessage = status.errorMessage,
             snackbarMessage = status.snackbarMessage,
+            snackbarActionLabel = status.snackbarActionLabel,
+            snackbarEventId = status.snackbarEventId,
+            notificationPromptDismissed = promptDismissed,
         )
     }
         .flowOn(computeDispatcher)
@@ -652,13 +665,50 @@ class InboxViewModel @VisibleForTesting internal constructor(
         }
     }
 
+    fun dismissNotificationPrompt() {
+        scope.launch {
+            runCatching {
+                repository.setInboxNotificationPromptDismissed(true)
+            }.onFailure {
+                pendingSnackbarRetryAction = { dismissNotificationPrompt() }
+                statusState.update {
+                    it.copy(
+                        snackbarMessage = "Couldn't save notification preference",
+                        snackbarActionLabel = "Retry",
+                        snackbarEventId = nextSnackbarEventId++,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSnackbarAction() {
+        val action = pendingSnackbarRetryAction
+        pendingSnackbarRetryAction = null
+        clearSnackbar()
+        action?.invoke()
+    }
+
     private fun emitTransientSnackbar(message: String) {
         if (!isScreenActive) return
-        statusState.update { it.copy(snackbarMessage = message) }
+        pendingSnackbarRetryAction = null
+        statusState.update {
+            it.copy(
+                snackbarMessage = message,
+                snackbarActionLabel = null,
+                snackbarEventId = nextSnackbarEventId++,
+            )
+        }
     }
 
     fun clearSnackbar() {
-        statusState.update { it.copy(snackbarMessage = null) }
+        pendingSnackbarRetryAction = null
+        statusState.update {
+            it.copy(
+                snackbarMessage = null,
+                snackbarActionLabel = null,
+            )
+        }
     }
 
     override fun onCleared() {

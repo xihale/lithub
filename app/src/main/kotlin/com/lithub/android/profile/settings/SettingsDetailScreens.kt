@@ -1,6 +1,9 @@
 package com.lithub.android.profile.settings
 
+import android.Manifest
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -27,19 +30,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lithub.android.BuildConfig
+import com.lithub.android.onboarding.OnboardingPermissionHelper
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -605,11 +616,124 @@ fun SyncSettingsScreen(
 ) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var permissionStatus by remember(context) {
+        mutableStateOf(OnboardingPermissionHelper.queryStatus(context))
+    }
+    var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+        if (granted) {
+            haptics.confirm()
+            if (!permissionStatus.notificationsGranted) {
+                OnboardingPermissionHelper.openNotificationSettings(context)
+            }
+        } else {
+            haptics.reject()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val handleNotificationToggle: (Boolean) -> Unit = { checked ->
+        if (checked) {
+            haptics.toggleOn()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hasRuntime = OnboardingPermissionHelper.hasRuntimeNotificationPermission(context)
+                if (!hasRuntime) {
+                    val activity = OnboardingPermissionHelper.findActivity(context)
+                    val shouldShowRationale = activity != null &&
+                        ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        )
+                    if (hasRequestedNotificationOnce && !shouldShowRationale) {
+                        OnboardingPermissionHelper.openNotificationSettings(context)
+                    } else {
+                        hasRequestedNotificationOnce = true
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                } else if (!permissionStatus.notificationsGranted) {
+                    OnboardingPermissionHelper.openNotificationSettings(context)
+                }
+            } else if (!permissionStatus.notificationsGranted) {
+                OnboardingPermissionHelper.openNotificationSettings(context)
+            }
+        } else {
+            haptics.toggleOff()
+            if (permissionStatus.notificationsGranted) {
+                OnboardingPermissionHelper.openNotificationSettings(context)
+            }
+        }
+    }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.SYNC.title,
         onBack = onBack,
     ) {
+        item(key = "sync-notifications") {
+            SettingsGroupLabel(title = "Notifications")
+            SettingsGroupCard {
+                SettingsToggleRow(
+                    icon = if (permissionStatus.notificationsGranted) {
+                        LitHubIcons.NotificationsNone
+                    } else {
+                        LitHubIcons.NotificationsOff
+                    },
+                    title = "Notifications",
+                    subtitle = "Alerts for mentions, PR reviews, and downloads",
+                    checked = permissionStatus.notificationsGranted,
+                    onCheckedChange = handleNotificationToggle,
+                )
+                AnimatedVisibility(
+                    visible = permissionStatus.supportsPromotedNotifications &&
+                        permissionStatus.notificationsGranted,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    SettingsToggleRow(
+                        icon = LitHubIcons.Sync,
+                        title = "Live Updates",
+                        subtitle = "Ongoing status bar progress for syncs and downloads",
+                        checked = permissionStatus.promotedNotificationsGranted,
+                        onCheckedChange = { checked ->
+                            if (checked) haptics.toggleOn() else haptics.toggleOff()
+                            OnboardingPermissionHelper.openPromotedNotificationSettings(context)
+                        },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = permissionStatus.promotedNotificationsUnavailableOnRom &&
+                        permissionStatus.notificationsGranted,
+                    enter = LitHubMotion.expandEnter(),
+                    exit = LitHubMotion.collapseExit(),
+                ) {
+                    Text(
+                        text = "Live Updates are not supported on this system",
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+
         item(key = "sync-schedule") {
             SettingsGroupLabel(title = "Background Sync")
             SettingsGroupCard {
@@ -628,18 +752,37 @@ fun SyncSettingsScreen(
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
-                    val committedIndex = remember(state.backgroundSyncIntervalMinutes) {
-                        nearestSyncIntervalIndex(state.backgroundSyncIntervalMinutes)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val committedIndex = remember(state.backgroundSyncIntervalMinutes) {
+                            nearestSyncIntervalIndex(state.backgroundSyncIntervalMinutes)
+                        }
+                        SettingsMagneticDurationSliderRow(
+                            title = "Sync interval",
+                            stops = SYNC_INTERVAL_STOPS,
+                            committedIndex = committedIndex,
+                            onCommitIndex = { index ->
+                                callbacks.onSelectBackgroundSyncInterval(SYNC_INTERVAL_STOPS[index].minutes)
+                            },
+                            accessibilityLabel = "Background sync interval",
+                        )
+                        SettingsToggleRow(
+                            icon = LitHubIcons.Settings,
+                            title = "Unrestricted battery",
+                            subtitle = "Exempt LitHub from battery optimizations to keep scheduled sync reliable",
+                            checked = permissionStatus.ignoringBatteryOptimizations,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    haptics.toggleOn()
+                                    OnboardingPermissionHelper.requestIgnoreBatteryOptimizations(context)
+                                } else {
+                                    haptics.toggleOff()
+                                    if (permissionStatus.ignoringBatteryOptimizations) {
+                                        OnboardingPermissionHelper.openBatteryOptimizationSettings(context)
+                                    }
+                                }
+                            },
+                        )
                     }
-                    SettingsMagneticDurationSliderRow(
-                        title = "Sync interval",
-                        stops = SYNC_INTERVAL_STOPS,
-                        committedIndex = committedIndex,
-                        onCommitIndex = { index ->
-                            callbacks.onSelectBackgroundSyncInterval(SYNC_INTERVAL_STOPS[index].minutes)
-                        },
-                        accessibilityLabel = "Background sync interval",
-                    )
                 }
             }
         }
@@ -1085,6 +1228,24 @@ fun PrivacySettingsScreen(
     onBack: () -> Unit,
 ) {
     val haptics = rememberLitHubHaptics()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var supportsBiometricLock by remember(context) {
+        mutableStateOf(OnboardingPermissionHelper.canUseBiometricLock(context))
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.PRIVACY.title,
@@ -1096,8 +1257,13 @@ fun PrivacySettingsScreen(
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
                     title = "Biometric App Lock",
-                    subtitle = "Require fingerprint, face, or device PIN after leaving the app",
+                    subtitle = if (supportsBiometricLock) {
+                        "Require fingerprint, face, or device PIN after leaving the app"
+                    } else {
+                        "Set up a screen lock or biometric credential in system settings to enable"
+                    },
                     checked = state.biometricLockEnabled,
+                    enabled = supportsBiometricLock || state.biometricLockEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
                         callbacks.onToggleBiometricLock(checked)

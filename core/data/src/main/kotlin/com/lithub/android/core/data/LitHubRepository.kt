@@ -81,6 +81,8 @@ interface LitHubRepository {
     suspend fun toggleRepoPinned(owner: String, name: String): Boolean = false
     fun observeTrackedFilter(): Flow<TrackedFilter> = flowOf(TrackedFilter.ASSIGNED)
     suspend fun setTrackedFilter(filter: TrackedFilter) {}
+    fun observeInboxNotificationPromptDismissed(): Flow<Boolean> = flowOf(false)
+    suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
     fun observeTrackedKind(): Flow<TrackedItemKind> = flowOf(TrackedItemKind.ALL)
     suspend fun setTrackedKind(kind: TrackedItemKind) {}
     fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())

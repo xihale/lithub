@@ -1,8 +1,18 @@
 package com.lithub.android.feature.inbox
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -54,6 +64,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -76,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,6 +100,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -166,12 +180,62 @@ fun InboxScreen(
     if (uiState.pendingBatch != null) {
         displayedPendingBatch = uiState.pendingBatch
     }
+    var hasNotificationPermission by remember(context) {
+        mutableStateOf(areInboxNotificationsEnabled(context))
+    }
+    var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasNotificationPermission = areInboxNotificationsEnabled(context)
+        if (granted) {
+            if (hapticFeedbackEnabled) haptics.confirm()
+            if (!hasNotificationPermission) {
+                openInboxNotificationSettings(context)
+            }
+        } else {
+            if (hapticFeedbackEnabled) haptics.reject()
+        }
+    }
+
+    val onEnableNotifications: () -> Unit = {
+        if (hapticFeedbackEnabled) haptics.confirm()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hasRuntime = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasRuntime) {
+                val activity = context.findActivity()
+                val shouldShowRationale = activity != null &&
+                    ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    )
+                if (hasRequestedNotificationOnce && !shouldShowRationale) {
+                    openInboxNotificationSettings(context)
+                } else {
+                    hasRequestedNotificationOnce = true
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else if (!hasNotificationPermission) {
+                openInboxNotificationSettings(context)
+            }
+        } else if (!hasNotificationPermission) {
+            openInboxNotificationSettings(context)
+        }
+    }
 
     DisposableEffect(viewModel, context, lifecycleOwner) {
         viewModel.onScreenResumed()
+        hasNotificationPermission = areInboxNotificationsEnabled(context)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.onScreenResumed()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.onScreenResumed()
+                    hasNotificationPermission = areInboxNotificationsEnabled(context)
+                }
                 Lifecycle.Event.ON_STOP -> {
                     if (context.findActivity()?.isChangingConfigurations != true) {
                         viewModel.onScreenDisposed()
@@ -195,10 +259,17 @@ fun InboxScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage) {
+    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarActionLabel, uiState.snackbarEventId) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        val actionLabel = uiState.snackbarActionLabel
         try {
-            snackbarHostState.showSnackbar(message)
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+            )
+            if (result == SnackbarResult.ActionPerformed && actionLabel != null) {
+                viewModel.onSnackbarAction()
+            }
         } finally {
             viewModel.clearSnackbar()
         }
@@ -415,6 +486,26 @@ fun InboxScreen(
                         bottom = listBottomPadding,
                     ),
                 ) {
+
+                if (!hasNotificationPermission &&
+                    !uiState.notificationPromptDismissed &&
+                    !uiState.isSelectionMode
+                ) {
+                    item(key = "inbox-notification-prompt", contentType = "notification-prompt") {
+                        InboxNotificationPromptBanner(
+                            onEnable = onEnableNotifications,
+                            onDismiss = {
+                                if (hapticFeedbackEnabled) haptics.toggleOff()
+                                viewModel.dismissNotificationPrompt()
+                            },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
+                        )
+                    }
+                }
 
                 if (uiState.selectedFilter == InboxFilter.SAVED) {
                     item(key = "inbox-local-saved-notice", contentType = "notice") {
@@ -2046,3 +2137,121 @@ private val InboxBookmarkOutlineIcon: ImageVector by lazy {
         close()
     }.build()
 }
+
+@Composable
+private fun InboxNotificationPromptBanner(
+    onEnable: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = LitHubIcons.NotificationsNone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Turn on notifications",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Get alerts for mentions, PR reviews, and downloads",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = onEnable,
+                        shape = RectangleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Text(
+                            text = "Enable",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        shape = RectangleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "Not now",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        LitHubHairlineDivider(startIndent = 0.dp)
+    }
+}
+
+private fun areInboxNotificationsEnabled(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return false
+    }
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        ?: return false
+    return nm.areNotificationsEnabled()
+}
+
+private fun openInboxNotificationSettings(context: Context): Boolean {
+    val appNotificationIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    if (launchInboxSettingsIntent(context, appNotificationIntent)) return true
+    val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+    }
+    return launchInboxSettingsIntent(context, detailsIntent)
+}
+
+private fun launchInboxSettingsIntent(context: Context, intent: Intent): Boolean {
+    return try {
+        val targetIntent = if (context is Activity) {
+            intent
+        } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(targetIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
