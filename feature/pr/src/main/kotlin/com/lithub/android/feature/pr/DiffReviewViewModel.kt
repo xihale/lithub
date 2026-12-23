@@ -8,6 +8,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InlineReviewComment
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +21,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,7 @@ data class DiffReviewUiState(
     val snackbarMessage: String? = null,
     val errorMessage: String? = null,
     val isLoading: Boolean = true,
+    val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
 ) {
@@ -304,6 +307,21 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             val local = domain.local
             val mergedFiles = domain.mergedFiles
             val clampedIndex = if (mergedFiles.isEmpty()) 0 else local.selectedFileIndex.coerceIn(0, mergedFiles.lastIndex)
+            val isLoading = local.isLoading && mergedFiles.isEmpty()
+            val loadState: LoadState<ImmutableList<DiffFile>> = when {
+                isLoading -> LoadState.Loading
+                mergedFiles.isEmpty() && local.errorMessage != null -> LoadState.Error(local.errorMessage)
+                mergedFiles.isEmpty() -> LoadState.Empty
+                local.errorMessage != null -> LoadState.StaleContent(
+                    data = mergedFiles,
+                    errorMessage = local.errorMessage,
+                    isRefreshing = local.isLoading,
+                )
+                else -> LoadState.Content(
+                    data = mergedFiles,
+                    isRefreshing = local.isLoading,
+                )
+            }
             DiffReviewUiState(
                 repoFullName = domain.key?.repoFullName.orEmpty(),
                 prNumber = domain.key?.prNumber ?: 0,
@@ -329,8 +347,9 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 isReviewSheetOpen = local.isReviewSheetOpen,
                 selectedReviewOption = local.selectedReviewOption,
                 snackbarMessage = local.snackbarMessage,
-                errorMessage = if (mergedFiles.isEmpty()) local.errorMessage else null,
-                isLoading = local.isLoading && mergedFiles.isEmpty(),
+                errorMessage = local.errorMessage,
+                isLoading = isLoading,
+                loadState = loadState,
                 hasMoreFiles = local.hasMoreFiles,
                 isLoadingMoreFiles = local.isLoadingMoreFiles,
             )
@@ -367,11 +386,11 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 it.copy(
                     selectedFileIndex = 0,
                     isLoading = !hasCachedFiles,
+                    errorMessage = null,
                     loadedFilesKey = if (hasCachedFiles) next else null,
                     loadedFiles = seededFiles,
                     addedInlineComments = emptyMap(),
                     snackbarMessage = null,
-                    errorMessage = null,
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -536,6 +555,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 rememberDiffSnapshot(expectedKey)
             }
             .onFailure { error ->
+                if (error is CancellationException) throw error
                 if (diffKey.value != expectedKey) return@coroutineScope
                 val formattedError = GitHubErrorFormatter.format(error)
                 val fallbackFiles = repository.getDiffFiles(repoFullName, prNumber)
@@ -547,7 +567,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         loadedFilesKey = expectedKey,
                         loadedFiles = resolvedFiles,
                         isLoading = false,
-                        errorMessage = if (resolvedFiles.isEmpty()) formattedError else null,
+                        errorMessage = formattedError,
                         filesPage = 1,
                         hasMoreFiles = false,
                         isLoadingMoreFiles = false,

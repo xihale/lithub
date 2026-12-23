@@ -5,6 +5,9 @@ import com.lithub.android.core.data.NotificationBatchResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PagedResult
+
+import com.lithub.android.core.model.LoadState
+import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1012,6 +1015,50 @@ class InboxViewModelTest {
         }
     }
 
+    @Test
+    fun refreshFailure_withCachedNotifications_setsStaleContentAndEmitsNoDuplicateSnackbar() {
+        val harness = createHarness()
+        try {
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            val vm = harness.viewModel
+
+            vm.refresh()
+
+            val state = vm.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertEquals(
+                LoadState.StaleContent(
+                    data = Unit,
+                    errorMessage = "No internet connection.",
+                    isRefreshing = false,
+                ),
+                state.loadState,
+            )
+            assertNull(state.snackbarMessage)
+            assertEquals(listOf("1", "3", "2"), state.allVisibleIds())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun refreshFailure_withoutCachedNotifications_setsErrorLoadStateAndEmitsNoDuplicateSnackbar() {
+        val harness = createHarness(initialItems = emptyList())
+        try {
+            harness.repo.refreshResult = Result.failure(UnknownHostException("api.github.com"))
+            val vm = harness.viewModel
+
+            vm.refresh()
+
+            val state = vm.uiState.value
+            assertEquals("No internet connection.", state.errorMessage)
+            assertEquals(LoadState.Error("No internet connection."), state.loadState)
+            assertNull(state.snackbarMessage)
+        } finally {
+            harness.close()
+        }
+    }
+
     private fun InboxUiState.allVisibleIds(): List<String> =
         (newNotifications + earlierNotifications).map { it.id }
 
@@ -1210,6 +1257,10 @@ class InboxViewModelTest {
             loadMorePagesRequested += page
             return nextLoadMoreResult(page)
         }
+
+        var refreshResult: Result<Unit>
+            get() = nextRefreshResult
+            set(value) { nextRefreshResult = value }
     }
 
     companion object {

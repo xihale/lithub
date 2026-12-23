@@ -114,6 +114,7 @@ import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -137,6 +138,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import kotlinx.collections.immutable.ImmutableList
@@ -506,26 +508,25 @@ fun InboxScreen(
                     }
                 }
 
-                val inboxSectionState = resolveLoadableSectionState(
-                    isLoading = uiState.isLoading,
-                    isEmpty = uiState.visibleCount == 0,
-                    errorMessage = uiState.errorMessage,
-                )
+                val inboxSectionState = when (uiState.loadState) {
+                    is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                    is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                    LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                    is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                    is LoadState.Content -> LitHubLoadableSectionState.CONTENT
+                }
+                val inboxFullError = uiState.loadState as? LoadState.Error
 
-                if (inboxSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                if (uiState.errorMessage != null && inboxFullError == null) {
                     item(key = "inbox-error-banner", contentType = "banner") {
-                        LitHubSyncErrorBanner(
-                            title = "Could not sync inbox",
-                            message = uiState.errorMessage.orEmpty(),
-                            retryLabel = "Retry",
+                        LitHubInlineStatusPill(
+                            message = "Could not refresh inbox · ${uiState.errorMessage}",
                             onRetry = viewModel::refresh,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
                         )
                     }
                 }
@@ -545,12 +546,11 @@ fun InboxScreen(
                             )
                         }
                     }
-
                     LitHubLoadableSectionState.ERROR_EMPTY -> {
                         item(key = "inbox-error-state", contentType = "error") {
                             LitHubErrorState(
-                                title = "Could not sync inbox",
-                                message = uiState.errorMessage.orEmpty(),
+                                title = "Could not load inbox",
+                                message = inboxFullError?.message ?: uiState.errorMessage.orEmpty(),
                                 retryLabel = "Retry",
                                 onRetry = viewModel::refresh,
                                 modifier = Modifier

@@ -62,10 +62,26 @@ import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+
+import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
+import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubScreenHeader
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
+import com.lithub.android.core.designsystem.component.LitHubSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubShimmerBox
+import com.lithub.android.core.designsystem.component.LitHubShimmerGroup
+import com.lithub.android.core.designsystem.component.LitHubSnackbar
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.formatRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -74,6 +90,8 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
@@ -176,7 +194,7 @@ fun ProfileScreen(
                 val profileLogin = detail?.login?.takeIf { it.isNotBlank() } ?: signedInUser?.login.orEmpty()
                 val hasProfile = signedInUser != null || detail != null
                 val authErrorMessage = (uiState.authState as? AuthState.Error)?.message
-                val combinedProfileError = uiState.profileError ?: authErrorMessage
+                val combinedProfileError = (uiState.profileDetailLoadState as? LoadState.Error)?.message ?: authErrorMessage
 
                 LazyColumn(
                     state = listState,
@@ -184,7 +202,7 @@ fun ProfileScreen(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
                 ) {
                     when {
-                        !hasProfile && (uiState.authState is AuthState.Restoring || uiState.isLoadingProfile) -> {
+                        !hasProfile && (uiState.authState is AuthState.Restoring || uiState.profileDetailLoadState is LoadState.Loading) -> {
                             item(key = "hero-skeleton", contentType = "skeleton") {
                                 UserProfileHeroSkeleton()
                             }
@@ -279,17 +297,17 @@ fun ProfileScreen(
                                 uiState.recentRepos.isNotEmpty()
 
                             when {
-                                uiState.isLoadingProfile && detail == null && !hasBodyContent -> {
+                                uiState.profileDetailLoadState is LoadState.Loading && detail == null && !hasBodyContent -> {
                                     item(key = "profile-body-skeleton", contentType = "skeleton") {
                                         UserProfileListSkeleton(itemCount = 4)
                                     }
                                 }
 
-                                uiState.profileError != null && detail == null -> {
+                                uiState.profileDetailLoadState is LoadState.Error && detail == null -> {
                                     item(key = "profile-detail-error", contentType = "error") {
                                         LitHubErrorState(
                                             title = "Couldn't load profile",
-                                            message = uiState.profileError.orEmpty(),
+                                            message = (uiState.profileDetailLoadState as? LoadState.Error)?.message.orEmpty(),
                                             onRetry = viewModel::retryProfile,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                                         )
@@ -297,22 +315,18 @@ fun ProfileScreen(
                                 }
 
                                 else -> {
-                                    if (uiState.isLoadingActivity &&
-                                        uiState.contributionCalendar.isEmpty &&
-                                        uiState.recentEvents.isEmpty()
-                                    ) {
-                                        item(key = "activity-skeleton", contentType = "skeleton") {
-                                            Spacer(modifier = Modifier.height(18.dp))
-                                            LitHubSectionHeader(title = "Contributions")
-                                            UserProfileListSkeleton(itemCount = 3)
-                                        }
-                                    } else if (!uiState.contributionCalendar.isEmpty || uiState.recentEvents.isNotEmpty()) {
+                                    val calendarState = uiState.contributionCalendarLoadState
+                                    val eventsState = uiState.recentEventsLoadState
+                                    val showContributionsSection = calendarState !is LoadState.Empty || eventsState !is LoadState.Empty
+                                    if (showContributionsSection) {
                                         item(key = "activity-section", contentType = "activity") {
                                             Spacer(modifier = Modifier.height(18.dp))
                                             LitHubSectionHeader(title = "Contributions")
                                             ProfileActivityBand(
-                                                calendar = uiState.contributionCalendar,
-                                                recentEvents = uiState.recentEvents,
+                                                calendarState = calendarState,
+                                                recentEventsState = eventsState,
+                                                onRetryCalendar = viewModel::retryContributionCalendar,
+                                                onRetryEvents = viewModel::retryRecentEvents,
                                                 onOpenRepo = onOpenRepo,
                                             )
                                         }
@@ -381,7 +395,7 @@ fun ProfileScreen(
                                                     )
                                                 },
                                             )
-                                        } else if (!uiState.isLoadingProfile && !uiState.isLoadingActivity) {
+                                        } else if (uiState.pinnedReposLoadState !is LoadState.Loading && !uiState.isLoadingActivity) {
                                             LitHubEmptyState(
                                                 title = "No repositories yet",
                                                 subtitle = "Your recent and pinned repositories will appear here.",
@@ -521,34 +535,259 @@ private fun StarredReposRow(
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun ProfileHeroSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                LitHubShimmerBox(
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(18.dp),
+                        shape = RoundedCornerShape(0.dp),
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.30f)
+                            .height(12.dp),
+                        shape = RoundedCornerShape(0.dp),
+                    )
+                }
+            }
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(0.dp),
+            )
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(12.dp),
+                shape = RoundedCornerShape(0.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeatmapSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp),
+                shape = RoundedCornerShape(0.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileEventsSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    LitHubShimmerGroup {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(2) { index ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(if (index == 0) 0.72f else 0.58f)
+                            .height(13.dp),
+                        shape = RoundedCornerShape(0.dp),
+                    )
+                    LitHubShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.40f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(0.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileActivityBand(
-    calendar: ContributionCalendar,
-    recentEvents: List<GitHubEventItem>,
+    calendarState: LoadState<ContributionCalendar>,
+    recentEventsState: LoadState<List<GitHubEventItem>>,
+    onRetryCalendar: () -> Unit,
+    onRetryEvents: () -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
 ) {
     CleanSurfaceBand {
-        if (!calendar.isEmpty) {
-            LitHubContributionHeatmap(
-                calendar = calendar,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-
-        val previewEvents = remember(recentEvents) { recentEvents.take(3) }
-        if (previewEvents.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            previewEvents.forEachIndexed { index, event ->
-                if (index == 0 && !calendar.isEmpty) {
-                    LitHubHairlineDivider()
-                }
-                ProfileActivityRow(
-                    event = event,
-                    onRepoClick = onOpenRepo,
+        when (calendarState) {
+            LoadState.Loading -> ProfileHeatmapSkeleton()
+            is LoadState.Error -> {
+                LitHubSectionErrorRow(
+                    title = "Could not load contributions",
+                    message = calendarState.message,
+                    onRetry = onRetryCalendar,
                 )
-                if (index < previewEvents.lastIndex) {
-                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+            }
+            is LoadState.StaleContent -> {
+                LitHubInlineStatusPill(
+                    message = "Showing cached contributions · ${calendarState.errorMessage}",
+                    onRetry = onRetryCalendar,
+                )
+                LitHubContributionHeatmap(
+                    calendar = calendarState.data,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+            is LoadState.Content -> {
+                if (!calendarState.data.isEmpty) {
+                    LitHubContributionHeatmap(
+                        calendar = calendarState.data,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
                 }
             }
+            LoadState.Empty -> Unit
+        }
+
+        when (recentEventsState) {
+            LoadState.Loading -> ProfileEventsSkeleton()
+            is LoadState.Error -> {
+                LitHubSectionErrorRow(
+                    title = "Could not load recent activity",
+                    message = recentEventsState.message,
+                    onRetry = onRetryEvents,
+                )
+            }
+            is LoadState.StaleContent -> {
+                LitHubInlineStatusPill(
+                    message = "Showing cached activity · ${recentEventsState.errorMessage}",
+                    onRetry = onRetryEvents,
+                )
+                val previewEvents = remember(recentEventsState.data) { recentEventsState.data.take(3) }
+                if (previewEvents.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    previewEvents.forEach { event ->
+                        CompactActivityRow(
+                            event = event,
+                            onClick = {
+                                val parts = event.repoFullName.split("/")
+                                if (parts.size == 2) {
+                                    onOpenRepo(parts[0], parts[1])
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            is LoadState.Content -> {
+                val previewEvents = remember(recentEventsState.data) { recentEventsState.data.take(3) }
+                if (previewEvents.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    previewEvents.forEach { event ->
+                        CompactActivityRow(
+                            event = event,
+                            onClick = {
+                                val parts = event.repoFullName.split("/")
+                                if (parts.size == 2) {
+                                    onOpenRepo(parts[0], parts[1])
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            LoadState.Empty -> Unit
+        }
+    }
+}
+
+@Composable
+private fun CompactActivityRow(
+    event: GitHubEventItem,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val dotColor = when (event.type) {
+        "PushEvent" -> extended.emerald
+        "PullRequestEvent", "PullRequestReviewEvent" -> extended.purple
+        "WatchEvent" -> extended.amber
+        "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
+        else -> extended.textTertiary
+    }
+    val relativeTime = remember(event.createdAt) { formatRelativeTime(event.createdAt) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = event.summary.ifBlank { event.repoFullName },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (event.repoFullName.isNotBlank()) {
+                Text(
+                    text = event.repoFullName,
+                    style = LitHubMetaTextStyle,
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (relativeTime.isNotBlank()) {
+            Text(
+                text = relativeTime,
+                style = LitHubMetaTextStyle,
+                color = extended.textTertiary,
+                maxLines = 1,
+            )
         }
     }
 }

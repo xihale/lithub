@@ -79,6 +79,7 @@ import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -88,6 +89,7 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
+import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -113,6 +115,7 @@ import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.TrackedFilter
@@ -232,31 +235,25 @@ fun TodayScreen(
                     ),
                 ) {
 
-                val isTodayFeedEmpty = uiState.activePullRequests.isEmpty() &&
-                    displayRepos.isEmpty() &&
-                    uiState.followingEvents.isEmpty() &&
-                    uiState.recentActivity.isEmpty() &&
-                    uiState.trackedItems.isEmpty()
-                val todaySectionState = resolveLoadableSectionState(
-                    isLoading = uiState.isLoading,
-                    isEmpty = isTodayFeedEmpty,
-                    errorMessage = uiState.errorMessage,
-                )
+                val todaySectionState = when (uiState.feedLoadState) {
+                    is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                    is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                    LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                    is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                    is LoadState.Content -> LitHubLoadableSectionState.CONTENT
+                }
+                val feedErrorMessage = uiState.errorMessage
 
-                if (todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+                if (feedErrorMessage != null && todaySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
                     item(key = "today-error-banner", contentType = "banner") {
-                        LitHubSyncErrorBanner(
-                            title = "Sync failed",
-                            message = uiState.errorMessage.orEmpty(),
-                            retryLabel = "Retry",
+                        LitHubInlineStatusPill(
+                            message = "Could not refresh · $feedErrorMessage",
                             onRetry = viewModel::refresh,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                            ),
                         )
                     }
                 }
@@ -277,8 +274,8 @@ fun TodayScreen(
                     LitHubLoadableSectionState.ERROR_EMPTY -> {
                         item(key = "today-error-state", contentType = "error") {
                             LitHubErrorState(
-                                title = "Sync failed",
-                                message = uiState.errorMessage.orEmpty(),
+                                title = "Could not load Today",
+                                message = (uiState.feedLoadState as? LoadState.Error)?.message ?: uiState.errorMessage.orEmpty(),
                                 retryLabel = "Retry",
                                 onRetry = viewModel::refresh,
                                 modifier = Modifier
@@ -624,30 +621,8 @@ fun TodayScreen(
                         }
                     }
                 }
-                val trackedSectionState = resolveLoadableSectionState(
-                    isLoading = uiState.isLoadingTracked,
-                    isEmpty = uiState.trackedItems.isEmpty(),
-                    errorMessage = uiState.trackedErrorMessage,
-                )
-                if (trackedSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
-                    item(key = "tracked-error-banner", contentType = "banner") {
-                        LitHubSyncErrorBanner(
-                            title = "Couldn't refresh tracked items",
-                            message = uiState.trackedErrorMessage.orEmpty(),
-                            retryLabel = "Retry",
-                            onRetry = viewModel::retryTrackedItems,
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        )
-                    }
-                }
-                when (trackedSectionState) {
-                    LitHubLoadableSectionState.LOADING -> {
+                when (val trackedState = uiState.trackedLoadState) {
+                    LoadState.Loading -> {
                         item(key = "tracked-loading", contentType = "loading-row") {
                             Column(
                                 modifier = Modifier
@@ -677,15 +652,14 @@ fun TodayScreen(
                         }
                     }
 
-                    LitHubLoadableSectionState.ERROR_EMPTY -> {
-                        item(key = "tracked-error", contentType = "error") {
-                            LitHubErrorState(
-                                title = "Couldn't load tracked items",
-                                message = uiState.trackedErrorMessage.orEmpty(),
-                                retryLabel = "Retry",
+                    is LoadState.Error -> {
+                        item(key = "tracked-error", contentType = "error-section") {
+                            LitHubSectionErrorRow(
+                                title = "Could not load ${uiState.trackedFilter.label.lowercase()} items",
+                                message = trackedState.message,
                                 onRetry = viewModel::retryTrackedItems,
                                 modifier = Modifier
-                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 4.dp)
                                     .animateItem(
                                         fadeInSpec = null,
                                         placementSpec = LitHubMotion.ListItemPlacementSpec,
@@ -695,7 +669,7 @@ fun TodayScreen(
                         }
                     }
 
-                    LitHubLoadableSectionState.EMPTY -> {
+                    LoadState.Empty -> {
                         item(key = "tracked-empty", contentType = "empty-section") {
                             LitHubGroupedCard(
                                 modifier = Modifier.padding(top = 4.dp),
@@ -732,45 +706,61 @@ fun TodayScreen(
                         }
                     }
 
-                    LitHubLoadableSectionState.CONTENT,
-                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+                    is LoadState.Content,
+                    is LoadState.StaleContent,
                     -> {
-                    itemsIndexed(
-                        items = uiState.trackedItems,
-                        key = { _, item -> "tracked-${item.stableKey}" },
-                        contentType = { _, _ -> "tracked-row" },
-                    ) { index, item ->
-                        val onItemClick = remember(item, onOpenPr, onOpenIssue) {
-                            {
-                                if (item.isPullRequest) {
-                                    onOpenPr(item.repoFullName, item.number)
-                                } else {
-                                    onOpenIssue(item.owner, item.repo, item.number)
+                        if (trackedState is LoadState.StaleContent) {
+                            item(key = "tracked-stale-status", contentType = "status-pill") {
+                                LitHubInlineStatusPill(
+                                    message = "Showing cached items · ${trackedState.errorMessage}",
+                                    onRetry = viewModel::retryTrackedItems,
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                )
+                            }
+                        }
+                        val trackedRows = trackedState.dataOrNull.orEmpty()
+                        itemsIndexed(
+                            items = trackedRows,
+                            key = { _, item -> "tracked-${item.stableKey}" },
+                            contentType = { _, _ -> "tracked-row" },
+                        ) { index, item ->
+                            val onItemClick = remember(item, onOpenPr, onOpenIssue) {
+                                {
+                                    if (item.isPullRequest) {
+                                        onOpenPr(item.repoFullName, item.number)
+                                    } else {
+                                        onOpenIssue(item.owner, item.repo, item.number)
+                                    }
                                 }
                             }
-                        }
-                        val onTogglePin = remember(item, viewModel, haptics) {
-                            {
-                                if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
-                                viewModel.togglePinTrackedItem(item)
+                            val onTogglePin = remember(item, viewModel, haptics) {
+                                {
+                                    if (item.isPinnedManual) haptics.toggleOff() else haptics.toggleOn()
+                                    viewModel.togglePinTrackedItem(item)
+                                }
                             }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
-                        ) {
-                            TrackedItemRow(
-                                item = item,
-                                onClick = onItemClick,
-                                onTogglePin = onTogglePin,
-                            )
-                            if (index < uiState.trackedItems.lastIndex) {
-                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
+                            ) {
+                                TrackedItemRow(
+                                    item = item,
+                                    onClick = onItemClick,
+                                    onTogglePin = onTogglePin,
+                                )
+                                if (index < trackedRows.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
                             }
                         }
                     }

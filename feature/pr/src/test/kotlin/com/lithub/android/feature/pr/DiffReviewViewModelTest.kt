@@ -3,6 +3,7 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -16,9 +17,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class DiffReviewViewModelTest {
 
@@ -213,6 +218,105 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun pagedFilesFailure_andEmptyFallback_setsErrorLoadState_andRetryRecovers() {
+        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+            pagedResult = Result.failure(SocketTimeoutException("timeout"))
+            fallbackFiles = emptyList()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(
+            repository = repo,
+            customScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("xihale/lithub", 412)
+
+            val failed = vm.uiState.value
+            assertFalse(failed.isLoading)
+            assertEquals("Request timed out. Try again.", failed.errorMessage)
+            assertEquals(LoadState.Error("Request timed out. Try again."), failed.loadState)
+            assertTrue(failed.files.isEmpty())
+
+            val loadedFile = sampleFiles().first()
+            repo.pagedResult = Result.success(PagedResult(items = listOf(loadedFile), page = 1, hasNextPage = false))
+            vm.retry()
+
+            val recovered = vm.uiState.value
+            assertNull(recovered.errorMessage)
+            assertTrue(recovered.loadState is LoadState.Content)
+            assertEquals(listOf(loadedFile), recovered.files)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pagedFilesFailure_withCachedFallbackFiles_setsStaleContentAndPreservesFiles() {
+        val cachedFile = DiffFile(
+            path = "core/model/LoadState.kt",
+            fileName = "LoadState.kt",
+            status = "modified",
+            additions = 1,
+            deletions = 0,
+            hunks = emptyList(),
+        )
+        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+            pagedResult = Result.failure(UnknownHostException("api.github.com"))
+            fallbackFiles = listOf(cachedFile)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(
+            repository = repo,
+            customScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("xihale/lithub", 408)
+
+            val state = vm.uiState.value
+            assertFalse(state.isLoading)
+            assertEquals("No internet connection.", state.errorMessage)
+            assertTrue(state.loadState is LoadState.StaleContent)
+            val stale = state.loadState as LoadState.StaleContent
+            assertEquals(listOf(cachedFile), stale.data)
+            assertEquals("No internet connection.", stale.errorMessage)
+            assertEquals(listOf(cachedFile), state.files)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pagedFilesSuccess_withEmptyList_setsEmptyLoadState() {
+        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+            pagedResult = Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(
+            repository = repo,
+            customScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("xihale/lithub", 100)
+
+            val state = vm.uiState.value
+            assertFalse(state.isLoading)
+            assertNull(state.errorMessage)
+            assertEquals(LoadState.Empty, state.loadState)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -238,6 +342,10 @@ class DiffReviewViewModelTest {
         var lastInlineCommentBody: String? = null
         var lastReplyBody: String? = null
         var lastReviewBody: String? = null
+        var pagedResult: Result<PagedResult<DiffFile>> = Result.success(
+            PagedResult(items = files, page = 1, hasNextPage = false),
+        )
+        var fallbackFiles: List<DiffFile> = emptyList()
 
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = filesFlow
 
@@ -246,9 +354,9 @@ class DiffReviewViewModelTest {
             prNumber: Int,
             page: Int,
             perPage: Int,
-        ): Result<PagedResult<DiffFile>> = Result.success(
-            PagedResult(items = files, page = page, hasNextPage = false),
-        )
+        ): Result<PagedResult<DiffFile>> = pagedResult
+
+        override suspend fun getDiffFiles(repoFullName: String, prNumber: Int): List<DiffFile> = fallbackFiles
 
         override suspend fun getPullRequestCommits(
             repoFullName: String,
