@@ -665,6 +665,10 @@ class RepoViewModel @Inject constructor(
                     releaseId = destination.releaseId,
                 )
             }
+            RepoInitialDestination.Issues -> openIssuesSheet()
+            RepoInitialDestination.PullRequests -> openPullRequestsSheet()
+            RepoInitialDestination.Commits -> openCommitsSheet()
+            RepoInitialDestination.Discussions -> Unit
         }
     }
 

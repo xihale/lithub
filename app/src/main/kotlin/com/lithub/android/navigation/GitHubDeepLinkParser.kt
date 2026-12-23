@@ -88,6 +88,16 @@ object GitHubDeepLinkParser {
             return LitHubRoute.Search(query = query)
         }
 
+        // /orgs/{org}
+        if (firstLower == "orgs") {
+            val org = segments.getOrNull(1)?.takeIf { it.isNotBlank() }
+            return if (segments.size == 2 && org != null) {
+                UserProfileRoute(username = org)
+            } else {
+                null
+            }
+        }
+
         // Exclude reserved GitHub top-level paths
         if (firstLower in RESERVED_TOP_LEVEL_PATHS) {
             return null
@@ -111,19 +121,35 @@ object GitHubDeepLinkParser {
 
         return when (section) {
             "issues" -> {
-                val number = segments.getOrNull(3)?.toIntOrNull()
-                if (number != null && number > 0 && segments.size == 4) {
-                    IssueDetailRoute(owner = owner, repo = repo, number = number)
+                if (segments.size == 3) {
+                    LitHubRoute.RepoIssues(owner = owner, repo = repo)
                 } else {
-                    null
+                    val number = segments.getOrNull(3)?.toIntOrNull()
+                    if (number != null && number > 0 && segments.size == 4) {
+                        IssueDetailRoute(
+                            owner = owner,
+                            repo = repo,
+                            number = number,
+                            targetCommentId = parseCommentId(uri.fragment),
+                        )
+                    } else {
+                        null
+                    }
                 }
             }
 
             "pull", "pulls" -> {
+                if (section == "pulls" && segments.size == 3) {
+                    return LitHubRoute.RepoPullRequests(owner = owner, repo = repo)
+                }
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
                 when {
-                    segments.size == 4 -> LitHubRoute.PrDetail(repoFullName = repoFullName, number = number)
+                    segments.size == 4 -> LitHubRoute.PrDetail(
+                        repoFullName = repoFullName,
+                        number = number,
+                        targetCommentId = parseCommentId(uri.fragment),
+                    )
                     segments.size == 5 && (
                         segments[4].equals("files", ignoreCase = true) ||
                             segments[4].equals("changes", ignoreCase = true)
@@ -147,6 +173,22 @@ object GitHubDeepLinkParser {
                         }
                     }
                     else -> null
+                }
+            }
+
+            "commits" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoCommits(owner = owner, repo = repo)
+                } else {
+                    null
+                }
+            }
+
+            "discussions" -> {
+                if (segments.size == 3) {
+                    LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
+                } else {
+                    null
                 }
             }
 
@@ -205,6 +247,19 @@ object GitHubDeepLinkParser {
 
             else -> null
         }
+    }
+
+    private fun parseCommentId(rawFragment: String?): Long? {
+        val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val idPart = when {
+            fragment.startsWith("issuecomment-", ignoreCase = true) ->
+                fragment.substring("issuecomment-".length)
+            fragment.startsWith("discussion_r", ignoreCase = true) ->
+                fragment.substring("discussion_r".length)
+            else -> return null
+        }
+        if (idPart.isEmpty() || !idPart.all { it.isDigit() }) return null
+        return idPart.toLongOrNull()?.takeIf { it > 0L }
     }
 
     private fun parseCommitRange(segment: String): Pair<String, String>? {

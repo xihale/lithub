@@ -16,28 +16,48 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses issue detail`() {
+    fun `parses issue detail and comment anchors`() {
         assertEquals(
             IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42),
             GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42"),
         )
         assertEquals(
-            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42),
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = 999L),
             GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42/#issuecomment-999"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = 999L),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#issuecomment-999"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = 55L),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#discussion_r55"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = 123L),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#ISSUECOMMENT-123"),
         )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/not-a-number"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/0"))
     }
 
     @Test
-    fun `parses pull request detail and diff review`() {
+    fun `parses pull request detail, comment anchors, and diff review`() {
         assertEquals(
             LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234"),
         )
         assertEquals(
-            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234),
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 55L),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/#discussion_r55"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 999L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#issuecomment-999"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 456L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#DISCUSSION_R456"),
         )
         assertEquals(
             LitHubRoute.PrDetail(repoFullName = "D4vidDf/HyperBridge", number = 511),
@@ -80,6 +100,74 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/xihale/puremail/pull/37/changes/not-a-range"),
         )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc"))
+    }
+
+    @Test
+    fun `ignores malformed or non-numeric comment fragments and still opens parent issue or pr`() {
+        val malformedFragments = listOf(
+            "issuecomment-abc",
+            "issuecomment-",
+            "issuecomment-0",
+            "issuecomment--5",
+            "issuecomment-999999999999999999999999",
+            "discussion_rabc",
+            "discussion_r",
+            "discussion_r0",
+            "discussion_r-42",
+            "top",
+            "partial-timeline",
+        )
+        for (fragment in malformedFragments) {
+            assertEquals(
+                "Issue should ignore malformed fragment #$fragment",
+                IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = null),
+                GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#$fragment"),
+            )
+            assertEquals(
+                "PR should ignore malformed fragment #$fragment",
+                LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = null),
+                GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#$fragment"),
+            )
+        }
+    }
+
+    @Test
+    fun `parses repo issues, pulls, commits, and discussions list routes`() {
+        assertEquals(
+            LitHubRoute.RepoIssues(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/issues"),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/issues/?q=is%3Aopen"),
+        )
+        assertEquals(
+            LitHubRoute.RepoPullRequests(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/pulls"),
+        )
+        assertEquals(
+            LitHubRoute.RepoPullRequests(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("http://github.com/square/okhttp/pulls/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/pull"))
+        assertEquals(
+            LitHubRoute.RepoCommits(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits"),
+        )
+        assertEquals(
+            LitHubRoute.RepoCommits(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/commits/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/main"))
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/discussions/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/12"))
     }
 
     @Test
@@ -176,6 +264,17 @@ class GitHubDeepLinkParserTest {
             UserProfileRoute(username = "octocat"),
             GitHubDeepLinkParser.parse("https://github.com/octocat/?tab=repositories"),
         )
+        assertEquals(
+            UserProfileRoute(username = "google"),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google"),
+            GitHubDeepLinkParser.parse("https://www.github.com/orgs/google/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams"))
 
         val reservedPaths = listOf(
             "settings",
@@ -184,7 +283,6 @@ class GitHubDeepLinkParserTest {
             "signup",
             "marketplace",
             "sponsors",
-            "orgs",
             "topics",
             "trending",
             "features",
