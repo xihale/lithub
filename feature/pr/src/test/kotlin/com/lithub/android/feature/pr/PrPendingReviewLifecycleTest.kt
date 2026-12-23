@@ -1,0 +1,564 @@
+package com.lithub.android.feature.pr
+
+import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.DiffHunk
+import com.lithub.android.core.model.DiffLine
+import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.model.PrCheckSummary
+import com.lithub.android.core.model.PrReviewSummary
+import com.lithub.android.core.model.PrReviewThread
+import com.lithub.android.core.model.PrReviewThreadComment
+import com.lithub.android.core.model.PrState
+import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestReviewThread
+import com.lithub.android.core.model.TrackedItemKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.reflect.Proxy
+
+class PrPendingReviewLifecycleTest {
+
+    private class FakePrRepository(
+        private val files: List<DiffFile> = listOf(defaultSampleDiffFile()),
+        private val prDetail: PullRequestDetail = defaultSamplePrDetail(),
+        initialPending: PendingPullRequestReview? = null,
+        initialThreads: List<PullRequestReviewThread> = emptyList(),
+        initialReviews: List<PrReviewSummary> = emptyList(),
+    ) : LitHubRepository by unimplementedRepo {
+
+        val pendingFlow = MutableStateFlow(initialPending)
+        var serverPending: PendingPullRequestReview? = initialPending
+        var serverThreads: MutableList<PullRequestReviewThread> = initialThreads.toMutableList()
+        var serverReviews: List<PrReviewSummary> = initialReviews
+
+        var startPendingCalls = 0
+        val createdThreads = mutableListOf<Pair<String?, String>>() // pullRequestReviewId to body
+        val submittedPendingReviews = mutableListOf<Triple<String, String, String>>() // reviewId, event, body
+        val submittedStandaloneReviews = mutableListOf<Pair<String, String>>() // event, body
+        val deletedPendingReviews = mutableListOf<String>()
+
+        var submitPendingGate: CompletableDeferred<Result<Unit>>? = null
+        var submitPendingError: Throwable? = null
+        var deletePendingError: Throwable? = null
+
+        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> =
+            MutableStateFlow(files)
+
+        override suspend fun getPullRequestFilesPaged(
+            repoFullName: String,
+            prNumber: Int,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<DiffFile>> = Result.success(
+            PagedResult(items = files, page = 1, hasNextPage = false),
+        )
+
+        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int) =
+            Result.success(emptyList<com.lithub.android.core.model.CommitSummary>())
+
+        override suspend fun getPullRequestReviewThreads(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<PullRequestReviewThread>> = Result.success(serverThreads.toList())
+
+        override fun observePendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<PendingPullRequestReview?> = pendingFlow.asStateFlow()
+
+        override suspend fun getPendingPullRequestReview(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<PendingPullRequestReview?> {
+            pendingFlow.value = serverPending
+            return Result.success(serverPending)
+        }
+
+        override suspend fun startPendingPullRequestReview(
+            owner: String,
+            repo: String,
+            number: Int,
+            commitOid: String?,
+        ): Result<PendingPullRequestReview> {
+            startPendingCalls++
+            val existing = serverPending
+            if (existing != null) return Result.success(existing)
+            val created = PendingPullRequestReview(
+                reviewId = "PRR_started_$startPendingCalls",
+                databaseId = 100L + startPendingCalls,
+                body = "",
+                commentCount = 0,
+                authorLogin = "reviewer1",
+            )
+            serverPending = created
+            pendingFlow.value = created
+            return Result.success(created)
+        }
+
+        override suspend fun createPullRequestReviewThread(
+            owner: String,
+            repo: String,
+            number: Int,
+            path: String,
+            startLine: Int?,
+            line: Int,
+            side: String,
+            body: String,
+            pullRequestReviewId: String?,
+        ): Result<PrReviewThread> {
+            createdThreads += pullRequestReviewId to body
+            val isPending = !pullRequestReviewId.isNullOrBlank()
+            val idNum = createdThreads.size
+            val thread = PullRequestReviewThread(
+                threadId = "PRRT_$idNum",
+                isResolved = false,
+                commentDatabaseIds = listOf(1000L + idNum),
+                path = path,
+                line = line,
+                startLine = startLine,
+                diffSide = side,
+                isOutdated = false,
+                isPending = isPending,
+                comments = listOf(
+                    PrReviewThreadComment(
+                        id = "PRRC_$idNum",
+                        databaseId = 1000L + idNum,
+                        authorLogin = "reviewer1",
+                        body = body,
+                        createdAt = "Just now",
+                        isPending = isPending,
+                    ),
+                ),
+            )
+            serverThreads += thread
+            if (isPending && serverPending != null) {
+                serverPending = serverPending!!.copy(commentCount = serverPending!!.commentCount + 1)
+                pendingFlow.value = serverPending
+            }
+            return Result.success(thread)
+        }
+
+        override suspend fun submitPendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            pullRequestReviewId: String,
+            event: String,
+            body: String,
+        ): Result<Unit> {
+            submittedPendingReviews += Triple(pullRequestReviewId, event, body)
+            submitPendingGate?.let { return it.await() }
+            submitPendingError?.let { return Result.failure(it) }
+            serverPending = null
+            pendingFlow.value = null
+            serverThreads = serverThreads.map { thread ->
+                thread.copy(
+                    isPending = false,
+                    comments = thread.comments.map { it.copy(isPending = false) },
+                )
+            }.toMutableList()
+            return Result.success(Unit)
+        }
+
+        override suspend fun submitPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            event: String,
+            body: String,
+        ): Result<Unit> {
+            submittedStandaloneReviews += event to body
+            return Result.success(Unit)
+        }
+
+        override suspend fun deletePendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+            pullRequestReviewId: String,
+        ): Result<Unit> {
+            deletedPendingReviews += pullRequestReviewId
+            deletePendingError?.let { return Result.failure(it) }
+            serverPending = null
+            pendingFlow.value = null
+            serverThreads.removeAll { it.isPending }
+            return Result.success(Unit)
+        }
+
+        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
+            MutableStateFlow(prDetail)
+
+        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
+            prDetail
+
+        override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
+            Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
+
+        override suspend fun getPullRequestReviews(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<PrReviewSummary>> = Result.success(serverReviews)
+
+        override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = MutableStateFlow(emptyList())
+
+        companion object {
+            private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected call: ${method.name}")
+            } as LitHubRepository
+        }
+    }
+
+    private class FakeAuthRepository(login: String = "reviewer1") : AuthRepository {
+        override val authState: StateFlow<AuthState> = MutableStateFlow(
+            AuthState.SignedIn(
+                user = GitHubUser(
+                    login = login,
+                    name = login,
+                    avatarUrl = "",
+                    bio = "",
+                    publicRepos = 0,
+                    followers = 0,
+                ),
+            ),
+        )
+        override val configuredClientId: Flow<String> = MutableStateFlow("")
+        override suspend fun startDeviceFlow(clientIdOverride: String?) = Unit
+        override fun cancelDeviceFlow() = Unit
+        override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
+        override suspend fun completePkceCallback(code: String, state: String) = Unit
+        override suspend fun signInWithPersonalAccessToken(token: String) = Unit
+        override suspend fun saveCustomClientId(clientId: String) = Unit
+        override suspend fun signOut() = Unit
+    }
+
+    private fun sampleDiffFile(): DiffFile = defaultSampleDiffFile()
+    private fun samplePrDetail(): PullRequestDetail = defaultSamplePrDetail()
+
+    @Test
+    fun canSubmitPrReview_enforcesNonEmptySummaryOnlyWhenZeroPendingCommentsForCommentOrRequestChanges() {
+        assertTrue(canSubmitPrReview(DiffReviewSubmitOption.APPROVE, "", 0))
+        assertFalse(canSubmitPrReview(DiffReviewSubmitOption.COMMENT, "   ", 0))
+        assertFalse(canSubmitPrReview(DiffReviewSubmitOption.REQUEST_CHANGES, "", 0))
+        assertTrue(canSubmitPrReview(DiffReviewSubmitOption.COMMENT, "Looks good", 0))
+        assertTrue(canSubmitPrReview(DiffReviewSubmitOption.REQUEST_CHANGES, "Please fix", 0))
+        assertTrue(canSubmitPrReview(DiffReviewSubmitOption.COMMENT, "", 1))
+        assertTrue(canSubmitPrReview(DiffReviewSubmitOption.REQUEST_CHANGES, "", 2))
+    }
+
+    @Test
+    fun diffReview_batchingTwoInlineComments_createsOnePendingReviewAndAttachesBoth() {
+        val repo = FakePrRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+
+            vm.onDiffLineClicked(2, "RIGHT")
+            vm.updateComposerDraft("First comment")
+            vm.submitInlineComment(addToReview = true)
+
+            vm.onDiffLineClicked(3, "RIGHT")
+            vm.updateComposerDraft("Second comment")
+            vm.submitInlineComment(addToReview = true)
+
+            assertEquals(1, repo.startPendingCalls)
+            assertEquals(2, repo.createdThreads.size)
+            assertEquals("PRR_started_1", repo.createdThreads[0].first)
+            assertEquals("PRR_started_1", repo.createdThreads[1].first)
+            assertTrue(vm.uiState.value.hasPendingReview)
+            assertEquals(2, vm.uiState.value.pendingCommentCount)
+            assertTrue(vm.uiState.value.currentFileThreads.all { it.isPending })
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diffReview_standaloneInlineComment_postsWithoutStartingPendingReview() {
+        val repo = FakePrRepository()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+
+            vm.onDiffLineClicked(2, "RIGHT")
+            vm.updateComposerDraft("Quick standalone note")
+            vm.submitInlineComment(addToReview = false)
+
+            assertEquals(0, repo.startPendingCalls)
+            assertEquals(1, repo.createdThreads.size)
+            assertNull(repo.createdThreads[0].first)
+            assertFalse(vm.uiState.value.hasPendingReview)
+            assertEquals(0, vm.uiState.value.pendingCommentCount)
+            assertFalse(vm.uiState.value.currentFileThreads.single().isPending)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diffReview_submitPendingReview_preventsDuplicateInFlightCallsAndClearsPendingState() {
+        val gate = CompletableDeferred<Result<Unit>>()
+        val pending = PendingPullRequestReview(reviewId = "PRR_web", commentCount = 2, authorLogin = "reviewer1")
+        val repo = FakePrRepository(initialPending = pending).apply {
+            submitPendingGate = gate
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertTrue(vm.uiState.value.hasPendingReview)
+            assertEquals(2, vm.uiState.value.pendingCommentCount)
+
+            vm.openReviewSheet()
+            vm.setReviewOption(DiffReviewSubmitOption.REQUEST_CHANGES)
+            vm.updateReviewSummaryDraft("Please address inline notes")
+
+            // Dismissing the sheet must preserve the review summary draft
+            vm.dismissReviewSheet()
+            assertEquals("Please address inline notes", vm.uiState.value.reviewSummaryDraft)
+
+            vm.openReviewSheet()
+            vm.submitReview()
+            // Rapid duplicate taps while request is in flight must not trigger a second call
+            vm.submitReview()
+            vm.submitReview()
+
+            assertTrue(vm.uiState.value.isSubmittingReview)
+            assertEquals(1, repo.submittedPendingReviews.size)
+
+            gate.complete(Result.success(Unit))
+
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.isReviewSheetOpen)
+            assertFalse(vm.uiState.value.hasPendingReview)
+            assertEquals("", vm.uiState.value.reviewSummaryDraft)
+            assertEquals(
+                Triple("PRR_web", "REQUEST_CHANGES", "Please address inline notes"),
+                repo.submittedPendingReviews.single(),
+            )
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diffReview_externalDiscardOnWeb_refreshesStateAndPreservesSummaryDraft() {
+        val pending = PendingPullRequestReview(reviewId = "PRR_stale", commentCount = 1, authorLogin = "reviewer1")
+        val repo = FakePrRepository(initialPending = pending)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+            vm.openReviewSheet()
+            vm.setReviewOption(DiffReviewSubmitOption.COMMENT)
+            vm.updateReviewSummaryDraft("Important summary that must not be lost")
+
+            // Simulate pending review discarded on GitHub Web before mobile submits
+            repo.serverPending = null
+            repo.submitPendingError = IllegalStateException("Could not resolve to a node with the global id of 'PRR_stale'.")
+
+            vm.submitReview()
+
+            assertFalse(vm.uiState.value.isSubmittingReview)
+            assertFalse(vm.uiState.value.hasPendingReview)
+            assertEquals("Important summary that must not be lost", vm.uiState.value.reviewSummaryDraft)
+            assertTrue(
+                vm.uiState.value.snackbarMessage.orEmpty().contains("already submitted or discarded", ignoreCase = true),
+            )
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diffReview_discardPendingReview_deletesReviewRemovesPendingThreadsAndResetsCounter() {
+        val pendingThread = PullRequestReviewThread(
+            threadId = "PRRT_pending",
+            isResolved = false,
+            path = "src/App.kt",
+            line = 2,
+            isPending = true,
+            comments = listOf(PrReviewThreadComment(id = "c1", body = "Pending note", isPending = true)),
+        )
+        val submittedThread = PullRequestReviewThread(
+            threadId = "PRRT_submitted",
+            isResolved = false,
+            path = "src/App.kt",
+            line = 3,
+            isPending = false,
+            comments = listOf(PrReviewThreadComment(id = "c2", body = "Submitted note", isPending = false)),
+        )
+        val repo = FakePrRepository(
+            initialPending = PendingPullRequestReview(reviewId = "PRR_discard", commentCount = 1),
+            initialThreads = listOf(pendingThread, submittedThread),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertEquals(1, vm.uiState.value.pendingCommentCount)
+            assertEquals(2, vm.uiState.value.currentFileThreads.size)
+
+            vm.discardPendingReview()
+
+            assertEquals(listOf("PRR_discard"), repo.deletedPendingReviews)
+            assertFalse(vm.uiState.value.hasPendingReview)
+            assertEquals(0, vm.uiState.value.pendingCommentCount)
+            assertEquals(1, vm.uiState.value.currentFileThreads.size)
+            assertEquals("PRRT_submitted", vm.uiState.value.currentFileThreads.single().threadId)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetail_openReviewSheetNeverSubmitsPlaceholderText_andExcludesPendingFromReviewerSummaries() {
+        val pendingReview = PendingPullRequestReview(reviewId = "PRR_detail", commentCount = 3, authorLogin = "reviewer1")
+        val reviews = listOf(
+            PrReviewSummary(id = 1L, reviewerLogin = "reviewer1", state = "PENDING", body = ""),
+            PrReviewSummary(id = 2L, reviewerLogin = "alice", state = "APPROVED", body = "LGTM"),
+        )
+        val repo = FakePrRepository(initialPending = pendingReview, initialReviews = reviews)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PrDetailViewModel(repo, FakeAuthRepository(), scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+
+            // Pending review is surfaced separately while excluded from submitted reviewer summaries
+            assertNotNull(vm.uiState.value.pendingReview)
+            assertEquals(3, vm.uiState.value.pendingCommentCount)
+            assertEquals(listOf("alice"), vm.uiState.value.reviewerSummaries.map { it.reviewerLogin })
+
+            // Tapping Approve or Request Changes opens the unified sheet without firing API calls
+            vm.performReviewAction(PrReviewAction.APPROVE)
+            assertTrue(vm.uiState.value.isReviewSheetOpen)
+            assertEquals(DiffReviewSubmitOption.APPROVE, vm.uiState.value.selectedReviewOption)
+            assertTrue(repo.submittedStandaloneReviews.isEmpty())
+            assertTrue(repo.submittedPendingReviews.isEmpty())
+
+            vm.openReviewSheet(DiffReviewSubmitOption.COMMENT)
+            assertEquals(DiffReviewSubmitOption.COMMENT, vm.uiState.value.selectedReviewOption)
+
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
+            assertEquals(DiffReviewSubmitOption.REQUEST_CHANGES, vm.uiState.value.selectedReviewOption)
+            assertTrue(repo.submittedStandaloneReviews.isEmpty())
+            assertTrue(repo.submittedPendingReviews.isEmpty())
+
+            // Submitting submits the active pending review with exact user summary (no hardcoded placeholder)
+            vm.updateReviewSummaryDraft("")
+            vm.submitReview()
+            assertEquals(
+                Triple("PRR_detail", "REQUEST_CHANGES", ""),
+                repo.submittedPendingReviews.single(),
+            )
+            assertFalse(vm.uiState.value.hasPendingReview)
+            assertEquals(PrReviewAction.REQUEST_CHANGES, vm.uiState.value.reviewDecision)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prDetail_withoutPendingReview_requiresNonEmptySummaryForCommentAndRequestChanges() {
+        val repo = FakePrRepository(initialPending = null)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PrDetailViewModel(repo, FakeAuthRepository(), scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42)
+
+            vm.openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
+            vm.updateReviewSummaryDraft("   ")
+            vm.submitReview()
+            assertTrue(repo.submittedStandaloneReviews.isEmpty())
+
+            vm.setReviewOption(DiffReviewSubmitOption.COMMENT)
+            vm.submitReview()
+            assertTrue(repo.submittedStandaloneReviews.isEmpty())
+
+            vm.setReviewOption(DiffReviewSubmitOption.APPROVE)
+            vm.submitReview()
+            assertEquals(listOf("APPROVE" to ""), repo.submittedStandaloneReviews)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+}
+
+private fun defaultSampleDiffFile(): DiffFile = DiffFile(
+    path = "src/App.kt",
+    fileName = "App.kt",
+    status = "modified",
+    additions = 2,
+    deletions = 0,
+    isViewed = false,
+    hunks = listOf(
+        DiffHunk(
+            header = "@@ -1,2 +1,4 @@",
+            lines = listOf(
+                DiffLine(oldLineNumber = 1, newLineNumber = 1, type = DiffLineType.CONTEXT, content = "fun main() {"),
+                DiffLine(oldLineNumber = null, newLineNumber = 2, type = DiffLineType.ADD, content = "    println(\"hi\")"),
+                DiffLine(oldLineNumber = null, newLineNumber = 3, type = DiffLineType.ADD, content = "    println(\"bye\")"),
+            ),
+        ),
+    ),
+)
+
+private fun defaultSamplePrDetail(): PullRequestDetail = PullRequestDetail(
+    id = "pr-42",
+    repoFullName = "octocat/hello-world",
+    number = 42,
+    title = "Add feature",
+    body = "Description",
+    authorLogin = "author1",
+    state = PrState.OPEN,
+    sourceBranch = "feat",
+    targetBranch = "main",
+    createdAtRelative = "1h ago",
+    additions = 10,
+    deletions = 2,
+    changedFilesCount = 1,
+    checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+    comments = emptyList(),
+    viewerCanReview = true,
+    viewerCanMerge = true,
+    isViewerAuthor = false,
+)

@@ -34,6 +34,7 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -579,6 +580,41 @@ interface LitHubRepository {
     ): Result<PrReviewThreadComment> =
         Result.failure(UnsupportedOperationException("Reply to review thread not supported"))
 
+    fun observePendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+    ): Flow<PendingPullRequestReview?> = kotlinx.coroutines.flow.flowOf(null)
+
+    suspend fun getPendingPullRequestReview(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PendingPullRequestReview?> = Result.success(null)
+
+    suspend fun startPendingPullRequestReview(
+        owner: String,
+        repo: String,
+        number: Int,
+        commitOid: String? = null,
+    ): Result<PendingPullRequestReview> =
+        Result.failure(UnsupportedOperationException("Pending pull request review not supported"))
+
+    suspend fun submitPendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+        pullRequestReviewId: String,
+        event: String,
+        body: String,
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Submit pending review not supported"))
+
+    suspend fun deletePendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+        pullRequestReviewId: String,
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Delete pending review not supported"))
+
     suspend fun createPullRequestReviewThread(
         owner: String,
         repo: String,
@@ -588,6 +624,7 @@ interface LitHubRepository {
         line: Int,
         side: String = "RIGHT",
         body: String,
+        pullRequestReviewId: String? = null,
     ): Result<PrReviewThread> =
         Result.failure(UnsupportedOperationException("Create review thread not supported"))
 

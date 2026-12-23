@@ -63,6 +63,7 @@ import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckSummary
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -262,6 +263,7 @@ class DefaultLitHubRepository private constructor(
     private val offlinePendingActionDao: OfflinePendingActionDao? get() = offlinePendingActionDaoProvider?.invoke()
 
     private val pullRequestsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
+    private val pendingReviewsFlow = MutableStateFlow<Map<String, PendingPullRequestReview?>>(emptyMap())
     private val prDetailsCacheLock = Any()
     private val prDetailsCache = MutableStateFlow<Map<String, PullRequestDetail>>(emptyMap())
     private val prDetailsStoredAtMs = ConcurrentHashMap<String, Long>()
@@ -1869,6 +1871,7 @@ class DefaultLitHubRepository private constructor(
             }
         }
         pullRequestsFlow.value = emptyList()
+        pendingReviewsFlow.value = emptyMap()
         synchronized(prDetailsCacheLock) {
             prDetailsCache.value = emptyMap()
             prDetailsStoredAtMs.clear()
@@ -4276,6 +4279,152 @@ class DefaultLitHubRepository private constructor(
         Timber.w(error, "Failed to reply to review thread %s", threadId)
     }
 
+    override fun observePendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+    ): Flow<PendingPullRequestReview?> {
+        val key = prCacheKey(repoFullName, prNumber)
+        return pendingReviewsFlow.map { it[key] }.distinctUntilChanged()
+    }
+
+    override suspend fun getPendingPullRequestReview(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PendingPullRequestReview?> = runCatching {
+        val token = preferences.getAccessToken()
+        if (token.isNullOrBlank()) {
+            val key = prCacheKey("$owner/$repo", number)
+            pendingReviewsFlow.update { it + (key to null) }
+            return@runCatching null
+        }
+        val cachedLogin = preferences.cachedUserFlow.first()?.login
+        val response = executeGraphQlChecked(
+            query = GRAPHQL_FETCH_PENDING_PR_REVIEW,
+            variables = buildJsonObject {
+                put("owner", owner)
+                put("repo", repo)
+                put("number", number)
+            },
+        )
+        val pending = response.parsePendingPullRequestReview(viewerLogin = cachedLogin)
+        val key = prCacheKey("$owner/$repo", number)
+        pendingReviewsFlow.update { it + (key to pending) }
+        pending
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to fetch pending review for %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun startPendingPullRequestReview(
+        owner: String,
+        repo: String,
+        number: Int,
+        commitOid: String?,
+    ): Result<PendingPullRequestReview> = runCatching {
+        requireSignedIn("start a pull request review")
+        val existing = getPendingPullRequestReview(owner, repo, number).getOrNull()
+        if (existing != null) {
+            return@runCatching existing
+        }
+        val pullRequestId = resolvePullRequestNodeId(owner, repo, number)
+        val cleanCommitOid = commitOid?.trim()?.takeIf { it.isNotEmpty() }
+        val response = executeGraphQlChecked(
+            query = GRAPHQL_ADD_PR_REVIEW,
+            variables = buildJsonObject {
+                put("pullRequestId", pullRequestId)
+                if (cleanCommitOid != null) {
+                    put("commitOID", cleanCommitOid)
+                }
+            },
+        )
+        val reviewObj = response["data"]?.jsonObject
+            ?.get("addPullRequestReview")?.jsonObject
+            ?.get("pullRequestReview")?.jsonObject
+            ?: error("Missing pullRequestReview in addPullRequestReview response")
+        val created = reviewObj.parsePendingReviewNode()
+            ?: error("Invalid pullRequestReview payload in addPullRequestReview response")
+        val key = prCacheKey("$owner/$repo", number)
+        pendingReviewsFlow.update { it + (key to created) }
+        created
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to start pending review for %s/%s#%d", owner, repo, number)
+    }
+
+    override suspend fun submitPendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+        pullRequestReviewId: String,
+        event: String,
+        body: String,
+    ): Result<Unit> = runCatching {
+        requireSignedIn("submit pull request review")
+        val cleanReviewId = pullRequestReviewId.trim()
+        require(cleanReviewId.isNotEmpty()) { "Pending review ID is required" }
+        val cleanEvent = event.trim().uppercase()
+        require(cleanEvent in setOf("APPROVE", "COMMENT", "REQUEST_CHANGES")) {
+            "Unsupported review event: $event"
+        }
+        val cleanBody = body.trim()
+        executeGraphQlChecked(
+            query = GRAPHQL_SUBMIT_PR_REVIEW,
+            variables = buildJsonObject {
+                put("pullRequestReviewId", cleanReviewId)
+                put("event", cleanEvent)
+                if (cleanBody.isNotEmpty()) {
+                    put("body", cleanBody)
+                }
+            },
+        )
+        val key = prCacheKey(repoFullName, prNumber)
+        pendingReviewsFlow.update { it + (key to null) }
+
+        if (cleanBody.isNotEmpty()) {
+            val cachedUser = preferences.cachedUserFlow.first()
+            val cachedLogin = cachedUser?.login ?: "you"
+            val reviewComment = TimelineComment(
+                id = "review-${System.currentTimeMillis()}",
+                authorLogin = cachedLogin,
+                authorRole = when (cleanEvent) {
+                    "APPROVE" -> "Approved"
+                    "REQUEST_CHANGES" -> "Changes requested"
+                    else -> "Reviewed"
+                },
+                body = cleanBody,
+                createdAtRelative = "Just now",
+                authorAvatarUrl = cachedUser?.avatarUrl.orEmpty(),
+            )
+            updatePrDetailCached(key) { it.copy(comments = it.comments + reviewComment) }
+        }
+        Unit
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to submit pending review %s", pullRequestReviewId)
+    }
+
+    override suspend fun deletePendingPullRequestReview(
+        repoFullName: String,
+        prNumber: Int,
+        pullRequestReviewId: String,
+    ): Result<Unit> = runCatching {
+        requireSignedIn("discard pull request review")
+        val cleanReviewId = pullRequestReviewId.trim()
+        require(cleanReviewId.isNotEmpty()) { "Pending review ID is required" }
+        executeGraphQlChecked(
+            query = GRAPHQL_DELETE_PR_REVIEW,
+            variables = buildJsonObject {
+                put("pullRequestReviewId", cleanReviewId)
+            },
+        )
+        val key = prCacheKey(repoFullName, prNumber)
+        pendingReviewsFlow.update { it + (key to null) }
+        Unit
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Failed to delete pending review %s", pullRequestReviewId)
+    }
+
     override suspend fun createPullRequestReviewThread(
         owner: String,
         repo: String,
@@ -4285,21 +4434,32 @@ class DefaultLitHubRepository private constructor(
         line: Int,
         side: String,
         body: String,
+        pullRequestReviewId: String?,
     ): Result<PrReviewThread> = runCatching {
         requireSignedIn("create review thread")
         val cleanPath = path.trim()
         val cleanBody = body.trim()
         val cleanSide = side.trim().uppercase().takeIf { it == "LEFT" || it == "RIGHT" } ?: "RIGHT"
+        val cleanReviewId = pullRequestReviewId?.trim()?.takeIf { it.isNotEmpty() }
         require(cleanPath.isNotEmpty()) { "File path is required" }
         require(line > 0) { "Line number must be positive" }
         require(cleanBody.isNotEmpty()) { "Comment body cannot be empty" }
 
-        val pullRequestId = resolvePullRequestNodeId(owner, repo, number)
+        val pullRequestId = if (cleanReviewId == null) {
+            resolvePullRequestNodeId(owner, repo, number)
+        } else {
+            null
+        }
         val effectiveStartLine = startLine?.takeIf { it in 1 until line }
         val response = executeGraphQlChecked(
             query = GRAPHQL_ADD_PR_REVIEW_THREAD,
             variables = buildJsonObject {
-                put("pullRequestId", pullRequestId)
+                if (pullRequestId != null) {
+                    put("pullRequestId", pullRequestId)
+                }
+                if (cleanReviewId != null) {
+                    put("pullRequestReviewId", cleanReviewId)
+                }
                 put("path", cleanPath)
                 put("line", line)
                 put("side", cleanSide)
@@ -4314,8 +4474,33 @@ class DefaultLitHubRepository private constructor(
             ?.get("addPullRequestReviewThread")?.jsonObject
             ?.get("thread")?.jsonObject
             ?: error("Missing thread in addPullRequestReviewThread response")
-        threadObj.parseReviewThreadNode()
+        val parsed = threadObj.parseReviewThreadNode()
             ?: error("Invalid thread payload in addPullRequestReviewThread response")
+        if (cleanReviewId != null) {
+            val key = prCacheKey("$owner/$repo", number)
+            pendingReviewsFlow.update { currentMap ->
+                val existing = currentMap[key]
+                val updated = if (existing != null && existing.reviewId == cleanReviewId) {
+                    existing.copy(commentCount = existing.commentCount + 1)
+                } else {
+                    PendingPullRequestReview(
+                        reviewId = cleanReviewId,
+                        commentCount = 1,
+                    )
+                }
+                currentMap + (key to updated)
+            }
+            if (!parsed.isPending) {
+                parsed.copy(
+                    isPending = true,
+                    comments = parsed.comments.map { it.copy(isPending = true) },
+                )
+            } else {
+                parsed
+            }
+        } else {
+            parsed
+        }
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to create review thread on %s/%s#%d", owner, repo, number)
@@ -5665,6 +5850,71 @@ mutation(${'$'}pullRequestId: ID!) {
 }
 """
 
+private const val GRAPHQL_FETCH_PENDING_PR_REVIEW = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    pullRequest(number: ${'$'}number) {
+      reviews(first: 20, states: [PENDING]) {
+        nodes {
+          id
+          databaseId
+          body
+          state
+          viewerDidAuthor
+          author {
+            login
+          }
+          comments {
+            totalCount
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_ADD_PR_REVIEW = """
+mutation(${'$'}pullRequestId: ID!, ${'$'}commitOID: GitObjectID) {
+  addPullRequestReview(input: { pullRequestId: ${'$'}pullRequestId, commitOID: ${'$'}commitOID }) {
+    pullRequestReview {
+      id
+      databaseId
+      body
+      state
+      author {
+        login
+      }
+      comments {
+        totalCount
+      }
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_SUBMIT_PR_REVIEW = """
+mutation(${'$'}pullRequestReviewId: ID!, ${'$'}event: PullRequestReviewEvent!, ${'$'}body: String) {
+  submitPullRequestReview(input: { pullRequestReviewId: ${'$'}pullRequestReviewId, event: ${'$'}event, body: ${'$'}body }) {
+    pullRequestReview {
+      id
+      state
+      body
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_DELETE_PR_REVIEW = """
+mutation(${'$'}pullRequestReviewId: ID!) {
+  deletePullRequestReview(input: { pullRequestReviewId: ${'$'}pullRequestReviewId }) {
+    pullRequestReview {
+      id
+    }
+  }
+}
+"""
+
 private const val GRAPHQL_FETCH_PR_REVIEW_THREADS = """
 query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
   repository(owner: ${'$'}owner, name: ${'$'}repo) {
@@ -5686,6 +5936,11 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
               databaseId
               body
               createdAt
+              state
+              pullRequestReview {
+                id
+                state
+              }
               author {
                 login
                 avatarUrl
@@ -5707,6 +5962,11 @@ mutation(${'$'}threadId: ID!, ${'$'}body: String!) {
       databaseId
       body
       createdAt
+      state
+      pullRequestReview {
+        id
+        state
+      }
       author {
         login
         avatarUrl
@@ -5717,8 +5977,8 @@ mutation(${'$'}threadId: ID!, ${'$'}body: String!) {
 """
 
 private const val GRAPHQL_ADD_PR_REVIEW_THREAD = """
-mutation(${'$'}pullRequestId: ID!, ${'$'}path: String!, ${'$'}line: Int!, ${'$'}side: DiffSide!, ${'$'}startLine: Int, ${'$'}startSide: DiffSide, ${'$'}body: String!) {
-  addPullRequestReviewThread(input: { pullRequestId: ${'$'}pullRequestId, path: ${'$'}path, line: ${'$'}line, side: ${'$'}side, startLine: ${'$'}startLine, startSide: ${'$'}startSide, body: ${'$'}body }) {
+mutation(${'$'}pullRequestId: ID, ${'$'}pullRequestReviewId: ID, ${'$'}path: String!, ${'$'}line: Int!, ${'$'}side: DiffSide!, ${'$'}startLine: Int, ${'$'}startSide: DiffSide, ${'$'}body: String!) {
+  addPullRequestReviewThread(input: { pullRequestId: ${'$'}pullRequestId, pullRequestReviewId: ${'$'}pullRequestReviewId, path: ${'$'}path, line: ${'$'}line, side: ${'$'}side, startLine: ${'$'}startLine, startSide: ${'$'}startSide, body: ${'$'}body }) {
     thread {
       id
       isResolved
@@ -5735,6 +5995,11 @@ mutation(${'$'}pullRequestId: ID!, ${'$'}path: String!, ${'$'}line: Int!, ${'$'}
           databaseId
           body
           createdAt
+          state
+          pullRequestReview {
+            id
+            state
+          }
           author {
             login
             avatarUrl

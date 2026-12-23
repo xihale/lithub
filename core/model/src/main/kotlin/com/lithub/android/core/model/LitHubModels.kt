@@ -181,6 +181,7 @@ data class PrReviewThreadComment(
     val authorAvatarUrl: String = "",
     val body: String = "",
     val createdAt: String = "",
+    val isPending: Boolean = false,
 )
 
 @Serializable
@@ -193,10 +194,20 @@ data class PullRequestReviewThread(
     val startLine: Int? = null,
     val diffSide: String = "RIGHT",
     val isOutdated: Boolean = false,
+    val isPending: Boolean = false,
     val comments: List<PrReviewThreadComment> = emptyList(),
 )
 
 typealias PrReviewThread = PullRequestReviewThread
+
+@Serializable
+data class PendingPullRequestReview(
+    val reviewId: String,
+    val databaseId: Long = 0L,
+    val body: String = "",
+    val commentCount: Int = 0,
+    val authorLogin: String = "",
+)
 
 @Serializable
 data class PrTimelineEvent(

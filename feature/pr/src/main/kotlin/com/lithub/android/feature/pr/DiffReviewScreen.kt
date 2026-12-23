@@ -23,6 +23,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -464,6 +466,7 @@ fun DiffReviewScreen(
                                     composerStartLine = uiState.composerStartLine,
                                     composerSide = uiState.composerSide,
                                     composerDraft = uiState.composerDraft,
+                                    hasPendingReview = uiState.hasPendingReview,
                                     isSubmittingInlineComment = uiState.isSubmittingInlineComment,
                                     rangeAnchorLine = uiState.rangeAnchorLine,
                                     rangeAnchorSide = uiState.rangeAnchorSide,
@@ -483,7 +486,8 @@ fun DiffReviewScreen(
                                     onInsertSuggestion = viewModel::insertSuggestion,
                                     onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
                                     onDismissComposer = viewModel::dismissLineComposer,
-                                    onSubmitInlineComment = viewModel::submitInlineComment,
+                                    onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
+                                    onSubmitSingleComment = { viewModel.submitInlineComment(addToReview = false) },
                                     onUserClick = onUserClick,
                                     onOpenUrl = onOpenUrl,
                                 )
@@ -581,6 +585,8 @@ fun DiffReviewScreen(
             DiffReviewFloatingDock(
                 canGoPrev = uiState.canGoPrev,
                 canGoNext = uiState.canGoNext,
+                hasPendingReview = uiState.hasPendingReview,
+                pendingCommentCount = uiState.pendingCommentCount,
                 onPrevClick = viewModel::previousFile,
                 onFilesClick = viewModel::openFileTreeSheet,
                 onNextClick = viewModel::nextFile,
@@ -610,15 +616,19 @@ fun DiffReviewScreen(
     }
 
     if (uiState.isReviewSheetOpen) {
-        SubmitReviewBottomSheet(
-            viewedCount = uiState.viewedCount,
-            totalFiles = uiState.totalFiles,
+        UnifiedReviewComposerBottomSheet(
             selectedOption = uiState.selectedReviewOption,
             summaryDraft = uiState.reviewSummaryDraft,
+            pendingReview = uiState.pendingReview,
+            pendingCommentCount = uiState.pendingCommentCount,
+            isSubmitting = uiState.isSubmittingReview,
+            isDiscarding = uiState.isDiscardingReview,
+            viewedProgressText = "${uiState.viewedCount}/${uiState.totalFiles} viewed",
             onSelectOption = viewModel::setReviewOption,
             onSummaryChange = viewModel::updateReviewSummaryDraft,
             onDismiss = viewModel::dismissReviewSheet,
             onSubmit = viewModel::submitReview,
+            onDiscardPendingReview = viewModel::discardPendingReview,
         )
     }
 }
@@ -1015,6 +1025,7 @@ private fun DiffHunkCard(
     composerStartLine: Int?,
     composerSide: String,
     composerDraft: String,
+    hasPendingReview: Boolean,
     isSubmittingInlineComment: Boolean,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
@@ -1034,7 +1045,8 @@ private fun DiffHunkCard(
     onInsertSuggestion: (List<String>) -> Unit,
     onStartRangeSelection: () -> Unit,
     onDismissComposer: () -> Unit,
-    onSubmitInlineComment: () -> Unit,
+    onSubmitToReview: () -> Unit,
+    onSubmitSingleComment: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -1295,12 +1307,14 @@ private fun DiffHunkCard(
                         endLine = segment.endLine,
                         draft = composerDraft,
                         selectedDiffLines = selectedDiffLines,
+                        hasPendingReview = hasPendingReview,
                         isSubmitting = isSubmittingInlineComment,
                         onDraftChange = onComposerDraftChange,
                         onInsertSuggestion = { onInsertSuggestion(selectedDiffLines) },
                         onStartRangeSelection = onStartRangeSelection,
                         onCancel = onDismissComposer,
-                        onSubmit = onSubmitInlineComment,
+                        onSubmitToReview = onSubmitToReview,
+                        onSubmitSingleComment = onSubmitSingleComment,
                     )
                 }
             }
@@ -1704,6 +1718,12 @@ private fun ReviewThreadCard(
                         textStyle = LitHubMonoMetaTextStyle,
                     )
                 }
+                if (thread.isPending) {
+                    FlatStatusTag(
+                        label = "Pending",
+                        tone = LitHubStatusTone.WARNING,
+                    )
+                }
                 if (thread.isOutdated) {
                     FlatStatusTag(
                         label = "Outdated",
@@ -1819,29 +1839,31 @@ private fun ReviewThreadCard(
                     },
                 )
             }
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-                    .clickable(
-                        enabled = !isResolving,
-                        role = Role.Button,
-                        onClick = onToggleResolve,
-                    ),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = when {
-                        isResolving -> "Updating…"
-                        thread.isResolved -> "Unresolve"
-                        else -> "Resolve"
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (canMutateThread && !isResolving) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        extended.textTertiary
-                    },
-                )
+            if (!thread.isPending) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                        .clickable(
+                            enabled = !isResolving,
+                            role = Role.Button,
+                            onClick = onToggleResolve,
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = when {
+                            isResolving -> "Updating…"
+                            thread.isResolved -> "Unresolve"
+                            else -> "Resolve"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (canMutateThread && !isResolving) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            extended.textTertiary
+                        },
+                    )
+                }
             }
         }
     }
@@ -1911,18 +1933,21 @@ private fun ReviewThreadCommentRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InlineCommentComposerCard(
     startLine: Int?,
     endLine: Int,
     draft: String,
     selectedDiffLines: List<String>,
+    hasPendingReview: Boolean,
     isSubmitting: Boolean,
     onDraftChange: (String) -> Unit,
     onInsertSuggestion: () -> Unit,
     onStartRangeSelection: () -> Unit,
     onCancel: () -> Unit,
-    onSubmit: () -> Unit,
+    onSubmitToReview: () -> Unit,
+    onSubmitSingleComment: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val isMultiLine = startLine != null && startLine != endLine
@@ -2042,10 +2067,10 @@ private fun InlineCommentComposerCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(
                     onClick = onCancel,
@@ -2053,9 +2078,16 @@ private fun InlineCommentComposerCard(
                 ) {
                     Text("Cancel")
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                if (!hasPendingReview) {
+                    TextButton(
+                        onClick = onSubmitSingleComment,
+                        enabled = draft.isNotBlank() && !isSubmitting,
+                    ) {
+                        Text("Add single comment")
+                    }
+                }
                 Button(
-                    onClick = onSubmit,
+                    onClick = onSubmitToReview,
                     enabled = draft.isNotBlank() && !isSubmitting,
                     shape = LitHubControlShape,
                     colors = ButtonDefaults.buttonColors(
@@ -2073,7 +2105,7 @@ private fun InlineCommentComposerCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("Add comment")
+                    Text(if (hasPendingReview) "Add to review" else "Start a review")
                 }
             }
         }
@@ -2084,6 +2116,8 @@ private fun InlineCommentComposerCard(
 private fun DiffReviewFloatingDock(
     canGoPrev: Boolean,
     canGoNext: Boolean,
+    hasPendingReview: Boolean,
+    pendingCommentCount: Int,
     onPrevClick: () -> Unit,
     onFilesClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -2190,6 +2224,9 @@ private fun DiffReviewFloatingDock(
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
+                    if (hasPendingReview) {
+                        PendingReviewCountBadge(count = pendingCommentCount)
+                    }
                 }
             }
         }
@@ -2413,208 +2450,6 @@ private fun FileTreeBottomSheet(
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SubmitReviewBottomSheet(
-    viewedCount: Int,
-    totalFiles: Int,
-    selectedOption: DiffReviewSubmitOption,
-    summaryDraft: String,
-    onSelectOption: (DiffReviewSubmitOption) -> Unit,
-    onSummaryChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSubmit: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val submitContainerColor by animateColorAsState(
-        targetValue = when (selectedOption) {
-            DiffReviewSubmitOption.APPROVE -> extended.emerald
-            DiffReviewSubmitOption.REQUEST_CHANGES -> extended.amber
-            DiffReviewSubmitOption.COMMENT -> MaterialTheme.colorScheme.primary
-        },
-        animationSpec = colorSpec,
-        label = "submitReviewContainerColor",
-    )
-
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Header: title + quiet viewed count
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Submit review",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "$viewedCount/$totalFiles viewed",
-                    style = LitHubMetaTextStyle.tabularNumbers(),
-                    color = extended.textTertiary,
-                )
-            }
-
-            // Roomy borderless tonal summary input
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 104.dp)
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (summaryDraft.isEmpty()) {
-                    Text(
-                        text = "Write a summary comment for the author…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                    )
-                }
-                BasicTextField(
-                    value = summaryDraft,
-                    onValueChange = onSummaryChange,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 80.dp),
-                )
-            }
-
-            // Clean vertical decision options (no cramped 3-column pill box)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DiffReviewSubmitOption.entries.forEach { option ->
-                    val selected = option == selectedOption
-                    val (icon, tint, subtitle) = when (option) {
-                        DiffReviewSubmitOption.COMMENT -> Triple(
-                            LitHubIcons.ChatBubbleOutline,
-                            MaterialTheme.colorScheme.primary,
-                            "General feedback without explicit approval",
-                        )
-                        DiffReviewSubmitOption.APPROVE -> Triple(
-                            LitHubIcons.CheckCircle,
-                            extended.emerald,
-                            "Approve merging these changes",
-                        )
-                        DiffReviewSubmitOption.REQUEST_CHANGES -> Triple(
-                            LitHubIcons.ErrorOutline,
-                            extended.amber,
-                            "Feedback that must be addressed before merging",
-                        )
-                    }
-                    val rowBg by animateColorAsState(
-                        targetValue = if (selected) tint.copy(alpha = 0.12f) else Color.Transparent,
-                        animationSpec = colorSpec,
-                        label = "reviewOptionRowBg_${option.name}",
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .background(rowBg)
-                            .clickable(role = Role.RadioButton) { onSelectOption(option) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (selected) tint else extended.textTertiary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = if (selected) {
-                                LitHubIcons.CheckCircle
-                            } else {
-                                LitHubIcons.RadioButtonUnchecked
-                            },
-                            contentDescription = null,
-                            tint = if (selected) tint else extended.textTertiary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            // Action row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = "Cancel",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onSubmit,
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = submitContainerColor,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text(
-                        text = when (selectedOption) {
-                            DiffReviewSubmitOption.APPROVE -> "Approve"
-                            DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
-                            DiffReviewSubmitOption.COMMENT -> "Submit comment"
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    )
                 }
             }
         }

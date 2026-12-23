@@ -1164,6 +1164,7 @@ internal fun JsonObject.parseReviewThreadNode(): PullRequestReviewThread? {
     val commentIds = commentNodes.mapNotNull { commentEl ->
         runCatching { commentEl.jsonObject["databaseId"]?.jsonPrimitive?.longOrNull }.getOrNull()
     }
+    val isPending = comments.any { it.isPending }
     return PullRequestReviewThread(
         threadId = threadId,
         isResolved = isResolved,
@@ -1173,6 +1174,7 @@ internal fun JsonObject.parseReviewThreadNode(): PullRequestReviewThread? {
         startLine = startLine,
         diffSide = diffSide,
         isOutdated = isOutdated,
+        isPending = isPending,
         comments = comments,
     )
 }
@@ -1188,6 +1190,12 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
     val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val createdAt = formatRelativeIsoTime(rawCreatedAt).ifBlank { rawCreatedAt }
+    val commentState = this["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val reviewState = runCatching {
+        this["pullRequestReview"]?.jsonObject?.get("state")?.jsonPrimitive?.contentOrNull
+    }.getOrNull().orEmpty()
+    val isPending = commentState.equals("PENDING", ignoreCase = true) ||
+        reviewState.equals("PENDING", ignoreCase = true)
     return PrReviewThreadComment(
         id = id,
         databaseId = databaseId,
@@ -1195,6 +1203,57 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
         authorAvatarUrl = authorAvatarUrl,
         body = body,
         createdAt = createdAt,
+        isPending = isPending,
+    )
+}
+
+internal fun JsonObject.parsePendingPullRequestReview(viewerLogin: String? = null): com.lithub.android.core.model.PendingPullRequestReview? {
+    val nodes = runCatching {
+        this["data"]?.jsonObject
+            ?.get("repository")?.jsonObject
+            ?.get("pullRequest")?.jsonObject
+            ?.get("reviews")?.jsonObject
+            ?.get("nodes")?.jsonArray
+    }.getOrNull() ?: return null
+
+    val normalizedViewer = viewerLogin?.trim()?.takeIf { it.isNotEmpty() }
+    for (element in nodes) {
+        val node = runCatching { element.jsonObject }.getOrNull() ?: continue
+        val state = node["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (state.isNotEmpty() && !state.equals("PENDING", ignoreCase = true)) continue
+        val viewerDidAuthor = node["viewerDidAuthor"]?.jsonPrimitive?.booleanOrNull
+        val authorLogin = runCatching {
+            node["author"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull
+        }.getOrNull().orEmpty()
+        val isOwnedByViewer = when {
+            viewerDidAuthor != null -> viewerDidAuthor
+            normalizedViewer != null -> authorLogin.equals(normalizedViewer, ignoreCase = true)
+            else -> true
+        }
+        if (!isOwnedByViewer) continue
+        val parsed = node.parsePendingReviewNode()
+        if (parsed != null) return parsed
+    }
+    return null
+}
+
+internal fun JsonObject.parsePendingReviewNode(): com.lithub.android.core.model.PendingPullRequestReview? {
+    val reviewId = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: return null
+    val databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull ?: 0L
+    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val commentCount = runCatching {
+        this["comments"]?.jsonObject?.get("totalCount")?.jsonPrimitive?.intOrNull
+    }.getOrNull() ?: 0
+    val authorLogin = runCatching {
+        this["author"]?.jsonObject?.get("login")?.jsonPrimitive?.contentOrNull
+    }.getOrNull().orEmpty()
+    return com.lithub.android.core.model.PendingPullRequestReview(
+        reviewId = reviewId,
+        databaseId = databaseId,
+        body = body,
+        commentCount = commentCount.coerceAtLeast(0),
+        authorLogin = authorLogin,
     )
 }
 

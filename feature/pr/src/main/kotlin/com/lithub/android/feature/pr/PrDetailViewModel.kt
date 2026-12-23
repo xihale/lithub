@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,7 @@ import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrState
@@ -30,6 +32,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -39,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -84,6 +89,12 @@ data class PrDetailUiState(
     // A4: Timeline & Reviewers summary
     val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
     val reviewerSummaries: ImmutableList<PrReviewSummary> = persistentListOf(),
+    val pendingReview: PendingPullRequestReview? = null,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val isSubmittingReview: Boolean = false,
+    val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
     // A6: Check run drilldown
     val selectedCheckRun: PrCheckRunItem? = null,
@@ -152,6 +163,12 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
+
+    val hasPendingReview: Boolean
+        get() = pendingReview != null
+
+    val pendingCommentCount: Int
+        get() = pendingReview?.commentCount ?: 0
 }
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
@@ -174,6 +191,12 @@ private data class PrLocalOverrides(
     val checksExpanded: Boolean = false,
     val timelineEvents: List<PrTimelineEvent> = emptyList(),
     val reviews: List<PrReviewSummary> = emptyList(),
+    val pendingReview: PendingPullRequestReview? = null,
+    val isReviewSheetOpen: Boolean = false,
+    val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
+    val reviewSummaryDraft: String = "",
+    val isSubmittingReview: Boolean = false,
+    val isDiscardingReview: Boolean = false,
     val isLoadingTimeline: Boolean = false,
     val selectedCheckRun: PrCheckRunItem? = null,
     val checkAnnotations: List<CheckRunAnnotation> = emptyList(),
@@ -228,16 +251,34 @@ private data class PrLocalOverrides(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class PrDetailViewModel @Inject constructor(
+class PrDetailViewModel @VisibleForTesting internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
+    private val customScope: CoroutineScope?,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        repository: LitHubRepository,
+        authRepository: AuthRepository,
+    ) : this(
+        repository = repository,
+        authRepository = authRepository,
+        customScope = null,
+        computeDispatcher = Dispatchers.Default,
+    )
+
+    private val scope: CoroutineScope
+        get() = customScope ?: viewModelScope
 
     private val prKey = MutableStateFlow<PrKey?>(null)
     private val localState = MutableStateFlow(PrLocalOverrides())
     private var detailJob: Job? = null
     private var timelineJob: Job? = null
     private var reviewsJob: Job? = null
+    private var pendingReviewJob: Job? = null
+    private var pendingReviewObserveJob: Job? = null
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
@@ -314,6 +355,12 @@ class PrDetailViewModel @Inject constructor(
             checkRuns = mergedPr?.checks?.toCheckRuns().orEmpty().toImmutableList(),
             timelineEvents = filteredTimeline.toImmutableList(),
             reviewerSummaries = deduplicatedReviewers.toImmutableList(),
+            pendingReview = local.pendingReview,
+            isReviewSheetOpen = local.isReviewSheetOpen,
+            selectedReviewOption = local.selectedReviewOption,
+            reviewSummaryDraft = local.reviewSummaryDraft,
+            isSubmittingReview = local.isSubmittingReview,
+            isDiscardingReview = local.isDiscardingReview,
             isLoadingTimeline = local.isLoadingTimeline,
             selectedCheckRun = local.selectedCheckRun,
             checkAnnotations = local.checkAnnotations.toImmutableList(),
@@ -365,10 +412,10 @@ class PrDetailViewModel @Inject constructor(
             errorMessage = local.errorMessage,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .distinctUntilChanged()
         .stateIn(
-            scope = viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PrDetailUiState(),
         )
@@ -379,6 +426,8 @@ class PrDetailViewModel @Inject constructor(
             detailJob?.cancel()
             timelineJob?.cancel()
             reviewsJob?.cancel()
+            pendingReviewJob?.cancel()
+            pendingReviewObserveJob?.cancel()
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
@@ -387,7 +436,15 @@ class PrDetailViewModel @Inject constructor(
             localState.update {
                 PrLocalOverrides(loadedPr = snapshot, isLoading = false)
             }
-            detailJob = viewModelScope.launch {
+            pendingReviewObserveJob = scope.launch {
+                repository.observePendingPullRequestReview(repoFullName, prNumber)
+                    .drop(1)
+                    .collect { observedPending ->
+                        if (prKey.value != next) return@collect
+                        localState.update { it.copy(pendingReview = observedPending) }
+                    }
+            }
+            detailJob = scope.launch {
                 val cachedFromRepository = repository.observePullRequest(repoFullName, prNumber).first()
                 if (prKey.value != next) return@launch
                 val seeded = cachedFromRepository ?: snapshot
@@ -427,7 +484,7 @@ class PrDetailViewModel @Inject constructor(
         val key = prKey.value ?: return
         if (localState.value.isRefreshing) return
         detailJob?.cancel()
-        detailJob = viewModelScope.launch {
+        detailJob = scope.launch {
             localState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val loaded = repository.withForceRefresh {
                 repository.getPullRequestDetail(key.repoFullName, key.prNumber)
@@ -464,7 +521,7 @@ class PrDetailViewModel @Inject constructor(
         val expectedKey = PrKey(repoFullName, prNumber)
 
         timelineJob?.cancel()
-        timelineJob = viewModelScope.launch {
+        timelineJob = scope.launch {
             localState.update { it.copy(isLoadingTimeline = true) }
             repository.getIssueTimeline(owner, repo, prNumber)
                 .onSuccess { events ->
@@ -479,11 +536,34 @@ class PrDetailViewModel @Inject constructor(
                 }
         }
         reviewsJob?.cancel()
-        reviewsJob = viewModelScope.launch {
+        reviewsJob = scope.launch {
             repository.getPullRequestReviews(owner, repo, prNumber)
                 .onSuccess { reviews ->
                     if (prKey.value == expectedKey) {
                         localState.update { it.copy(reviews = reviews) }
+                    }
+                }
+        }
+        pendingReviewJob?.cancel()
+        pendingReviewJob = scope.launch {
+            repository.getPendingPullRequestReview(owner, repo, prNumber)
+                .onSuccess { pending ->
+                    if (prKey.value == expectedKey) {
+                        localState.update { state ->
+                            val nextDraft = if (
+                                pending != null &&
+                                pending.body.isNotBlank() &&
+                                state.reviewSummaryDraft.isBlank()
+                            ) {
+                                pending.body
+                            } else {
+                                state.reviewSummaryDraft
+                            }
+                            state.copy(
+                                pendingReview = pending,
+                                reviewSummaryDraft = nextDraft,
+                            )
+                        }
                     }
                 }
         }
@@ -509,7 +589,7 @@ class PrDetailViewModel @Inject constructor(
         val targetId = item.checkRunId
         checkAnnotationsJob?.cancel()
         checkLogsJob?.cancel()
-        checkAnnotationsJob = viewModelScope.launch {
+        checkAnnotationsJob = scope.launch {
             repository.getCheckRunAnnotations(owner, repo, targetId)
                 .onSuccess { annotations ->
                     if (localState.value.selectedCheckRun?.checkRunId == targetId) {
@@ -535,7 +615,7 @@ class PrDetailViewModel @Inject constructor(
         }
 
         if (shouldFetchLogs) {
-            checkLogsJob = viewModelScope.launch {
+            checkLogsJob = scope.launch {
                 repository.getWorkflowJobLogs(owner, repo, targetId)
                     .onSuccess { rawLogs ->
                         if (localState.value.selectedCheckRun?.checkRunId == targetId) {
@@ -614,7 +694,7 @@ class PrDetailViewModel @Inject constructor(
         if (!state.canTriage || localState.value.isUpdatingLock) return
         val (owner, repo) = repoOwnerAndName() ?: return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingLock = true) }
             repository.lockIssue(owner, repo, pr.number, lockReason = reason)
                 .onSuccess {
@@ -644,7 +724,7 @@ class PrDetailViewModel @Inject constructor(
         val owner = key.repoFullName.substringBefore("/", "")
         val repo = key.repoFullName.substringAfter("/", "")
         if (owner.isBlank() || repo.isBlank() || key.prNumber <= 0) return
-        viewModelScope.launch {
+        scope.launch {
             val nowTracked = repository.toggleManualTrackedItem(
                 TrackedItemKey(
                     owner = owner,
@@ -668,7 +748,7 @@ class PrDetailViewModel @Inject constructor(
         if (!state.canTriage || localState.value.isUpdatingLock) return
         val (owner, repo) = repoOwnerAndName() ?: return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingLock = true) }
             repository.unlockIssue(owner, repo, pr.number)
                 .onSuccess {
@@ -715,7 +795,7 @@ class PrDetailViewModel @Inject constructor(
             )
         }
 
-        viewModelScope.launch {
+        scope.launch {
             repository.addIssueReaction(
                 owner = owner,
                 repo = repo,
@@ -762,7 +842,7 @@ class PrDetailViewModel @Inject constructor(
             )
         }
 
-        viewModelScope.launch {
+        scope.launch {
             repository.toggleIssueCommentReaction(owner, repo, comment.databaseId, apiContent)
                 .onFailure { error ->
                     localState.update { state ->
@@ -829,7 +909,7 @@ class PrDetailViewModel @Inject constructor(
         val body = localState.value.editCommentDraft.trim()
         if (body.isEmpty() || localState.value.isSavingCommentEdit) return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isSavingCommentEdit = true) }
             repository.updateIssueComment(owner, repo, commentId, body)
                 .onSuccess { updated ->
@@ -879,7 +959,7 @@ class PrDetailViewModel @Inject constructor(
         val commentId = localState.value.deletingCommentId ?: return
         if (localState.value.isDeletingComment) return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isDeletingComment = true) }
             repository.deleteIssueComment(owner, repo, commentId)
                 .onSuccess {
@@ -910,7 +990,7 @@ class PrDetailViewModel @Inject constructor(
         val wasDraft = state.effectiveIsDraft
         val key = prKey.value ?: return
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingDraft = true) }
             val result = if (wasDraft) {
                 repository.markPullRequestReadyForReview(pr.nodeId)
@@ -989,7 +1069,7 @@ class PrDetailViewModel @Inject constructor(
         val expectedKey = prKey.value ?: return
 
         triageLoadJob?.cancel()
-        triageLoadJob = viewModelScope.launch {
+        triageLoadJob = scope.launch {
             localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
             when (kind) {
                 TriagePickerKind.LABELS -> {
@@ -1085,7 +1165,7 @@ class PrDetailViewModel @Inject constructor(
                 val previous = pr.labels
                 val next = localState.value.triageSelectedLabels.toList()
                 localState.update { it.copy(labelsOverride = next, isSavingTriage = true) }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueLabels(owner, repo, number, next)
                         .onSuccess { updated ->
                             localState.update {
@@ -1113,7 +1193,7 @@ class PrDetailViewModel @Inject constructor(
                 val previous = pr.assignees
                 val next = localState.value.triageSelectedUsers.toList()
                 localState.update { it.copy(assigneesOverride = next, isSavingTriage = true) }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueAssignees(owner, repo, number, next)
                         .onSuccess { updated ->
                             localState.update {
@@ -1149,7 +1229,7 @@ class PrDetailViewModel @Inject constructor(
                         isSavingTriage = true,
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     repository.setIssueMilestone(owner, repo, number, nextNumber)
                         .onSuccess { updated ->
                             localState.update {
@@ -1188,7 +1268,7 @@ class PrDetailViewModel @Inject constructor(
                         isSavingTriage = true,
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     val addResult = if (toAdd.isNotEmpty()) {
                         repository.requestPullRequestReviewers(owner, repo, number, toAdd)
                     } else {
@@ -1264,7 +1344,7 @@ class PrDetailViewModel @Inject constructor(
         if (body.isEmpty() || localState.value.isPostingComment) return
 
         localState.update { it.copy(isPostingComment = true) }
-        viewModelScope.launch {
+        scope.launch {
             repository.postPullRequestComment(repoName, number, body)
                 .onSuccess {
                     localState.update {
@@ -1313,7 +1393,7 @@ class PrDetailViewModel @Inject constructor(
         val number = pr.number
         val method = localState.value.selectedMergeMethod
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isMerging = true) }
             repository.mergePullRequest(
                 repoFullName = repoName,
@@ -1354,7 +1434,7 @@ class PrDetailViewModel @Inject constructor(
         val nextApiState = if (currentState == PrState.CLOSED) "open" else "closed"
         val nextPrState = if (nextApiState == "open") PrState.OPEN else PrState.CLOSED
 
-        viewModelScope.launch {
+        scope.launch {
             localState.update { it.copy(isUpdatingState = true) }
             repository.updatePullRequest(
                 repoFullName = repoName,
@@ -1395,7 +1475,7 @@ class PrDetailViewModel @Inject constructor(
                 commitsError = null,
             )
         }
-        viewModelScope.launch {
+        scope.launch {
             repository.getPullRequestCommits(repoName, number)
                 .onSuccess { loaded ->
                     localState.update {
@@ -1421,62 +1501,184 @@ class PrDetailViewModel @Inject constructor(
         localState.update { it.copy(isCommitsSheetOpen = false) }
     }
 
-    fun performReviewAction(action: PrReviewAction) {
-        val key = prKey.value ?: return
+    fun openReviewSheet(initialOption: DiffReviewSubmitOption? = null) {
         val state = uiState.value
         val pr = state.pr
+        val canReview = state.effectivePrState == PrState.OPEN &&
+            (pr?.viewerCanReview == true || state.pendingReview != null)
+        if (!canReview) return
+        localState.update {
+            it.copy(
+                isReviewSheetOpen = true,
+                selectedReviewOption = initialOption ?: it.selectedReviewOption,
+            )
+        }
+    }
+
+    fun dismissReviewSheet() {
+        localState.update { it.copy(isReviewSheetOpen = false) }
+    }
+
+    fun setReviewOption(option: DiffReviewSubmitOption) {
+        localState.update { it.copy(selectedReviewOption = option) }
+    }
+
+    fun updateReviewSummaryDraft(text: String) {
+        localState.update { it.copy(reviewSummaryDraft = text) }
+    }
+
+    fun performReviewAction(action: PrReviewAction) {
+        when (action) {
+            PrReviewAction.SQUASH_AND_MERGE -> openMergeSheet()
+            PrReviewAction.APPROVE -> openReviewSheet(DiffReviewSubmitOption.APPROVE)
+            PrReviewAction.REQUEST_CHANGES -> openReviewSheet(DiffReviewSubmitOption.REQUEST_CHANGES)
+        }
+    }
+
+    fun submitReview() {
+        val key = prKey.value ?: return
+        val currentLocal = localState.value
+        if (currentLocal.isSubmittingReview || currentLocal.isDiscardingReview) return
+
+        val state = uiState.value
+        val pr = state.pr
+        val canReview = state.effectivePrState == PrState.OPEN &&
+            (pr?.viewerCanReview == true || currentLocal.pendingReview != null)
+        if (!canReview) return
+
+        val option = currentLocal.selectedReviewOption
+        val summary = currentLocal.reviewSummaryDraft.trim()
+        val activePending = currentLocal.pendingReview
+        val effectivePendingCount = activePending?.commentCount ?: 0
+        if (!canSubmitPrReview(option, summary, effectivePendingCount)) {
+            localState.update {
+                it.copy(
+                    snackbarMessage = reviewSummaryValidationMessage(option, summary, effectivePendingCount)
+                        ?: "Add a summary comment to submit this review.",
+                )
+            }
+            return
+        }
+
         val repoName = pr?.repoFullName ?: key.repoFullName
         val number = pr?.number ?: key.prNumber
+        val event = when (option) {
+            DiffReviewSubmitOption.APPROVE -> "APPROVE"
+            DiffReviewSubmitOption.COMMENT -> "COMMENT"
+            DiffReviewSubmitOption.REQUEST_CHANGES -> "REQUEST_CHANGES"
+        }
 
-        when (action) {
-            PrReviewAction.SQUASH_AND_MERGE -> {
-                openMergeSheet()
-                return
+        localState.update { it.copy(isSubmittingReview = true) }
+        scope.launch {
+            val result = if (activePending != null) {
+                repository.submitPendingPullRequestReview(
+                    repoFullName = repoName,
+                    prNumber = number,
+                    pullRequestReviewId = activePending.reviewId,
+                    event = event,
+                    body = summary,
+                )
+            } else {
+                repository.submitPullRequestReview(
+                    repoFullName = repoName,
+                    prNumber = number,
+                    event = event,
+                    body = summary,
+                )
             }
-            PrReviewAction.APPROVE -> {
-                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
-                    repository.submitPullRequestReview(
-                        repoFullName = repoName,
-                        prNumber = number,
-                        event = "APPROVE",
-                        body = "Approved changes — LGTM!",
-                    ).onSuccess {
-                        localState.update {
-                            it.copy(
-                                reviewDecision = PrReviewAction.APPROVE,
-                                snackbarMessage = "Approved PR #$number",
-                            )
-                        }
-                        loadTimelineAndReviews(repoName, number)
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
+            result.onSuccess {
+                localState.update { local ->
+                    val nextDecision = when (option) {
+                        DiffReviewSubmitOption.APPROVE -> PrReviewAction.APPROVE
+                        DiffReviewSubmitOption.REQUEST_CHANGES -> PrReviewAction.REQUEST_CHANGES
+                        DiffReviewSubmitOption.COMMENT -> local.reviewDecision
+                    }
+                    local.copy(
+                        isSubmittingReview = false,
+                        isReviewSheetOpen = false,
+                        reviewSummaryDraft = "",
+                        pendingReview = null,
+                        reviewDecision = nextDecision,
+                        snackbarMessage = "Review submitted (${option.label})",
+                    )
+                }
+                loadTimelineAndReviews(repoName, number)
+            }.onFailure { error ->
+                if (activePending != null) {
+                    val parts = repoName.split("/")
+                    if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                        val refreshed = repository.getPendingPullRequestReview(parts[0], parts[1], number)
+                        if (refreshed.isSuccess && refreshed.getOrNull() == null) {
+                            localState.update {
+                                it.copy(
+                                    isSubmittingReview = false,
+                                    pendingReview = null,
+                                    snackbarMessage = "Your pending review was already submitted or discarded on GitHub. Your summary draft was kept so you can submit a new review.",
+                                )
+                            }
+                            loadTimelineAndReviews(repoName, number)
+                            return@onFailure
                         }
                     }
                 }
+                localState.update {
+                    it.copy(
+                        isSubmittingReview = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
+                }
             }
-            PrReviewAction.REQUEST_CHANGES -> {
-                if (pr?.viewerCanReview != true || state.effectivePrState != PrState.OPEN) return
-                viewModelScope.launch {
-                    repository.submitPullRequestReview(
-                        repoFullName = repoName,
-                        prNumber = number,
-                        event = "REQUEST_CHANGES",
-                        body = "Requested changes.",
-                    ).onSuccess {
+        }
+    }
+
+    fun discardPendingReview() {
+        val key = prKey.value ?: return
+        val currentLocal = localState.value
+        val activePending = currentLocal.pendingReview ?: return
+        if (currentLocal.isSubmittingReview || currentLocal.isDiscardingReview) return
+
+        val pr = uiState.value.pr
+        val repoName = pr?.repoFullName ?: key.repoFullName
+        val number = pr?.number ?: key.prNumber
+
+        localState.update { it.copy(isDiscardingReview = true) }
+        scope.launch {
+            repository.deletePendingPullRequestReview(
+                repoFullName = repoName,
+                prNumber = number,
+                pullRequestReviewId = activePending.reviewId,
+            ).onSuccess {
+                localState.update {
+                    it.copy(
+                        isDiscardingReview = false,
+                        isReviewSheetOpen = false,
+                        pendingReview = null,
+                        snackbarMessage = "Pending review discarded",
+                    )
+                }
+                loadTimelineAndReviews(repoName, number)
+            }.onFailure { error ->
+                val parts = repoName.split("/")
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                    val refreshed = repository.getPendingPullRequestReview(parts[0], parts[1], number)
+                    if (refreshed.isSuccess && refreshed.getOrNull() == null) {
                         localState.update {
                             it.copy(
-                                reviewDecision = PrReviewAction.REQUEST_CHANGES,
-                                snackbarMessage = "Requested changes on #$number",
+                                isDiscardingReview = false,
+                                isReviewSheetOpen = false,
+                                pendingReview = null,
+                                snackbarMessage = "Your pending review was already submitted or discarded on GitHub.",
                             )
                         }
                         loadTimelineAndReviews(repoName, number)
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(snackbarMessage = GitHubErrorFormatter.format(error))
-                        }
+                        return@onFailure
                     }
+                }
+                localState.update {
+                    it.copy(
+                        isDiscardingReview = false,
+                        snackbarMessage = GitHubErrorFormatter.format(error),
+                    )
                 }
             }
         }
