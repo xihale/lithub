@@ -3,7 +3,6 @@ package com.lithub.android.profile.settings
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -191,14 +190,12 @@ internal fun queryTotalActiveWidgets(context: Context): Int =
     queryActiveWidgetCounts(context).values.sum()
 
 private fun isPinAppWidgetSupported(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     return runCatching {
         AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
     }.getOrDefault(false)
 }
 
 private fun requestPinLitHubWidget(context: Context, receiverClass: Class<*>): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     return runCatching {
         val manager = AppWidgetManager.getInstance(context.applicationContext)
         if (!manager.isRequestPinAppWidgetSupported) {
