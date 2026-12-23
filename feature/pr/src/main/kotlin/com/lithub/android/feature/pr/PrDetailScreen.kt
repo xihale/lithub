@@ -3,7 +3,6 @@ package com.lithub.android.feature.pr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -138,10 +137,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
@@ -397,117 +393,51 @@ fun PrDetailScreen(
                     val prBodyDetailsState = rememberMarkdownDetailsState(loadedPr.body)
 
                     val collapseLowSignal = zenMode.isMinimalistUiActive
-                    val commentsById = remember(loadedPr.comments) {
-                        loadedPr.comments.associateBy { it.id }
+                    val timelinePartition = remember(uiState.timelineEvents, loadedPr.comments, collapseLowSignal) {
+                        partitionDetailTimeline(
+                            timelineEvents = uiState.timelineEvents,
+                            comments = loadedPr.comments,
+                            collapseLowSignal = collapseLowSignal,
+                            dedupeClosedAfterMerged = true,
+                        )
                     }
-                    val commentsByDbId = remember(loadedPr.comments) {
-                        loadedPr.comments
-                            .filter { it.databaseId > 0L }
-                            .associateBy { it.databaseId.toString() }
-                    }
-                    val displayEvents = remember(uiState.timelineEvents) {
-                        var seenMerged = false
-                        uiState.timelineEvents
-                            .filter(::isSupportedPrTimelineEvent)
-                            .filter { event ->
-                                val type = event.eventType.lowercase()
-                                if (type == "merged") {
-                                    seenMerged = true
-                                    true
-                                } else if (type == "closed" && seenMerged) {
-                                    false
-                                } else {
-                                    true
-                                }
-                            }
-                    }
-                    val primaryEvents = remember(displayEvents, collapseLowSignal) {
-                        if (collapseLowSignal) {
-                            displayEvents.filterNot(::isLowSignalPrTimelineEvent)
-                        } else {
-                            displayEvents
-                        }
-                    }
-                    val lowSignalEvents = remember(displayEvents, collapseLowSignal) {
-                        if (collapseLowSignal) {
-                            displayEvents.filter(::isLowSignalPrTimelineEvent)
-                        } else {
-                            emptyList()
-                        }
-                    }
-                    val commentedEventIds = remember(displayEvents) {
-                        displayEvents
-                            .filter { it.eventType.equals("commented", ignoreCase = true) }
-                            .mapTo(HashSet()) { it.id }
-                    }
-                    val unmatchedComments = remember(loadedPr.comments, commentedEventIds) {
-                        loadedPr.comments.filter { comment ->
-                            val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
-                            comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
-                        }
-                    }
+                    val commentsById = timelinePartition.commentsById
+                    val commentsByDbId = timelinePartition.commentsByDbId
+                    val displayEvents = timelinePartition.displayEvents
+                    val primaryEvents = timelinePartition.primaryEvents
+                    val lowSignalEvents = timelinePartition.lowSignalEvents
+                    val unmatchedComments = timelinePartition.unmatchedComments
 
                     LitHubPullToRefreshBox(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = viewModel::refresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val lowSignalTrailingCount = if (lowSignalEvents.isNotEmpty()) {
-                            1 + if (timelineEventsExpanded) lowSignalEvents.size else 0
-                        } else {
-                            0
-                        }
+                        val useTimelineBranch = uiState.timelineEvents.isNotEmpty()
                         val targetOffsetFromEnd = remember(
                             targetCommentId,
-                            uiState.timelineEvents,
-                            primaryEvents,
-                            unmatchedComments,
+                            timelinePartition,
                             loadedPr.comments,
-                            lowSignalTrailingCount,
+                            useTimelineBranch,
+                            timelineEventsExpanded,
                         ) {
-                            if (targetCommentId == null || targetCommentId <= 0L) {
-                                null
-                            } else if (uiState.timelineEvents.isNotEmpty()) {
-                                val primaryIdx = primaryEvents.indexOfFirst { event ->
-                                    if (!event.eventType.equals("commented", ignoreCase = true)) {
-                                        false
-                                    } else {
-                                        val matched = commentsById[event.id] ?: commentsByDbId[event.id]
-                                        val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
-                                        dbId == targetCommentId ||
-                                            event.id == targetCommentId.toString() ||
-                                            matched?.id == targetCommentId.toString()
-                                    }
-                                }
-                                if (primaryIdx >= 0) {
-                                    (primaryEvents.size - primaryIdx) + lowSignalTrailingCount + unmatchedComments.size
-                                } else {
-                                    val unmatchedIdx = unmatchedComments.indexOfFirst {
-                                        it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-                                    }
-                                    if (unmatchedIdx >= 0) unmatchedComments.size - unmatchedIdx else null
-                                }
-                            } else {
-                                val commentIdx = loadedPr.comments.indexOfFirst {
-                                    it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-                                }
-                                if (commentIdx >= 0) loadedPr.comments.size - commentIdx else null
-                            }
+                            calculateTargetCommentOffsetFromEnd(
+                                targetCommentId = targetCommentId,
+                                partition = timelinePartition,
+                                comments = loadedPr.comments,
+                                useTimelineBranch = useTimelineBranch,
+                                timelineEventsExpanded = timelineEventsExpanded,
+                            )
                         }
-                        LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
-                            val target = targetCommentId ?: return@LaunchedEffect
-                            val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
-                            if (hasScrolledToTargetComment) return@LaunchedEffect
-                            val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
-                            val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
-                            hasScrolledToTargetComment = true
-                            listState.animateScrollToItem(targetIndex)
-                            highlightedCommentId = target
-                            delay(2400L)
-                            if (highlightedCommentId == target) {
-                                highlightedCommentId = null
-                            }
-                        }
+                        DetailCommentDeepLinkEffect(
+                            targetCommentId = targetCommentId,
+                            targetOffsetFromEnd = targetOffsetFromEnd,
+                            hasScrolledToTargetComment = hasScrolledToTargetComment,
+                            listState = listState,
+                            onMarkScrolled = { hasScrolledToTargetComment = true },
+                            onHighlightedCommentChange = { highlightedCommentId = it },
+                            getHighlightedCommentId = { highlightedCommentId },
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -655,25 +585,29 @@ fun PrDetailScreen(
                                         } else {
                                             MaterialTheme.colorScheme.background
                                         }
-                                        TimelineCommentCard(
+                                        DetailCommentCard(
                                             comment = effectiveComment,
-                                            prAuthor = loadedPr.authorLogin,
+                                            threadAuthor = loadedPr.authorLogin,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            stateKeyPrefix = "pr-comment",
+                                            highlightLabel = "prCommentHighlight",
                                             surfaceColor = slabColor,
                                             isHighlighted = highlightedCommentId != null &&
                                                 (effectiveComment.databaseId == highlightedCommentId ||
                                                     effectiveComment.id == highlightedCommentId.toString()),
+                                            showPendingSyncBadge = true,
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            onReplyClick = { viewModel.openCommentSheet(replyTo = effectiveComment.authorLogin) },
+                                            onQuoteReplyClick = { viewModel.quoteReply(effectiveComment.body) },
+                                            onEditClick = { viewModel.openEditComment(effectiveComment) },
+                                            onDeleteClick = { viewModel.requestDeleteComment(effectiveComment) },
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(effectiveComment, apiContent)
                                             },
-                                            onReply = { viewModel.openCommentSheet(replyTo = effectiveComment.authorLogin) },
-                                            onQuoteReply = { viewModel.quoteReply(effectiveComment.body) },
-                                            onEdit = { viewModel.openEditComment(effectiveComment) },
-                                            onDelete = { viewModel.requestDeleteComment(effectiveComment) },
-                                            onUserClick = onUserClick,
-                                            onOpenUrl = onOpenUrl,
+                                            codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
                                         )
                                     } else {
                                         PrTimelineEventRow(
@@ -729,25 +663,29 @@ fun PrDetailScreen(
                                         } else {
                                             MaterialTheme.colorScheme.background
                                         }
-                                        TimelineCommentCard(
+                                        DetailCommentCard(
                                             comment = comment,
-                                            prAuthor = loadedPr.authorLogin,
+                                            threadAuthor = loadedPr.authorLogin,
                                             canEditOrDelete = canEditOrDelete,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            stateKeyPrefix = "pr-comment",
+                                            highlightLabel = "prCommentHighlight",
                                             surfaceColor = slabColor,
                                             isHighlighted = highlightedCommentId != null &&
                                                 (comment.databaseId == highlightedCommentId ||
                                                     comment.id == highlightedCommentId.toString()),
+                                            showPendingSyncBadge = true,
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                            onReplyClick = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                                            onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
+                                            onEditClick = { viewModel.openEditComment(comment) },
+                                            onDeleteClick = { viewModel.requestDeleteComment(comment) },
                                             onToggleReaction = { apiContent ->
                                                 viewModel.toggleCommentReaction(comment, apiContent)
                                             },
-                                            onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
-                                            onQuoteReply = { viewModel.quoteReply(comment.body) },
-                                            onEdit = { viewModel.openEditComment(comment) },
-                                            onDelete = { viewModel.requestDeleteComment(comment) },
-                                            onUserClick = onUserClick,
-                                            onOpenUrl = onOpenUrl,
+                                            codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
                                         )
                                     }
                                 }
@@ -764,25 +702,29 @@ fun PrDetailScreen(
                                     } else {
                                         MaterialTheme.colorScheme.background
                                     }
-                                    TimelineCommentCard(
+                                    DetailCommentCard(
                                         comment = comment,
-                                        prAuthor = loadedPr.authorLogin,
+                                        threadAuthor = loadedPr.authorLogin,
                                         canEditOrDelete = canEditOrDelete,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        stateKeyPrefix = "pr-comment",
+                                        highlightLabel = "prCommentHighlight",
                                         surfaceColor = slabColor,
                                         isHighlighted = highlightedCommentId != null &&
                                             (comment.databaseId == highlightedCommentId ||
                                                 comment.id == highlightedCommentId.toString()),
+                                        showPendingSyncBadge = true,
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                        onReplyClick = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
+                                        onQuoteReplyClick = { viewModel.quoteReply(comment.body) },
+                                        onEditClick = { viewModel.openEditComment(comment) },
+                                        onDeleteClick = { viewModel.requestDeleteComment(comment) },
                                         onToggleReaction = { apiContent ->
                                             viewModel.toggleCommentReaction(comment, apiContent)
                                         },
-                                        onReply = { viewModel.openCommentSheet(replyTo = comment.authorLogin) },
-                                        onQuoteReply = { viewModel.quoteReply(comment.body) },
-                                        onEdit = { viewModel.openEditComment(comment) },
-                                        onDelete = { viewModel.requestDeleteComment(comment) },
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
+                                        codeSnippetContent = { code -> HighlightedCodeSnippetBlock(code = code) },
                                     )
                                 }
                             }
@@ -1543,167 +1485,6 @@ private fun CheckRunRow(
                 tint = extended.textTertiary,
                 modifier = Modifier.size(14.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun TimelineCommentCard(
-    comment: TimelineComment,
-    prAuthor: String,
-    canEditOrDelete: Boolean,
-    baseRawImageUrl: String?,
-    baseWebUrl: String?,
-    surfaceColor: Color = Color.Unspecified,
-    isHighlighted: Boolean = false,
-    onToggleReaction: (String) -> Unit,
-    onReply: () -> Unit,
-    onQuoteReply: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onUserClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val relativeTime = remember(comment.createdAtRelative) {
-        formatRelativeTime(comment.createdAtRelative)
-    }
-    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
-        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
-    }
-    val isPrAuthor = remember(comment.authorLogin, prAuthor) {
-        prAuthor.isNotBlank() && comment.authorLogin.equals(prAuthor, ignoreCase = true)
-    }
-    val roleLabel = remember(comment.authorRole, isPrAuthor) {
-        comment.authorRole.ifBlank { if (isPrAuthor) "Author" else "" }
-    }
-    val isHighlightedRole = remember(roleLabel) {
-        roleLabel.equals("Author", ignoreCase = true) ||
-            roleLabel.equals("Owner", ignoreCase = true) ||
-            roleLabel.equals("Maintainer", ignoreCase = true)
-    }
-    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
-        surfaceColor
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val targetSurface by animateColorAsState(
-        targetValue = if (isHighlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            resolvedSurface
-        },
-        animationSpec = tween(durationMillis = 360),
-        label = "prCommentHighlight",
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(targetSurface),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = commentAvatarUrl,
-                    fallbackName = comment.authorLogin,
-                    size = 24.dp,
-                    onClick = { onUserClick(comment.authorLogin) },
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = comment.authorLogin,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable { onUserClick(comment.authorLogin) },
-                    )
-                    if (comment.isPendingSync) {
-                        FlatStatusTag(
-                            label = "Queued",
-                            tone = LitHubStatusTone.NEUTRAL,
-                        )
-                    }
-                    if (roleLabel.isNotBlank()) {
-                        Text(
-                            text = roleLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isHighlightedRole) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.textTertiary
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                    if (relativeTime.isNotBlank()) {
-                        Text(
-                            text = "· $relativeTime",
-                            style = LitHubMetaTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-                CommentOverflowMenu(
-                    canEditOrDelete = canEditOrDelete,
-                    onQuoteReply = onQuoteReply,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            CollapsibleLitHubMarkdown(
-                markdown = comment.body,
-                stateKey = "pr-comment-${comment.id}",
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                contentHorizontalPadding = 16.dp,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-
-            if (!comment.codeSnippet.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HighlightedCodeSnippetBlock(code = comment.codeSnippet!!)
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(onClick = onReply),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Reply",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extended.textTertiary,
-                )
-            }
         }
     }
 }
