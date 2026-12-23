@@ -118,6 +118,8 @@ object GitHubErrorFormatter {
         else -> DEFAULT_MESSAGE
     }
 
+    fun httpStatusCode(error: Throwable): Int? = extractHttpInfo(error)?.code
+
     private fun extractHttpInfo(error: Throwable): HttpErrorInfo? {
         var current: Throwable? = error
         var depth = 0

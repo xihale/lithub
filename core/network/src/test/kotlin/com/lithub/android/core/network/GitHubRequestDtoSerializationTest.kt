@@ -226,4 +226,50 @@ class GitHubRequestDtoSerializationTest {
         assertFalse(obj.containsKey("default_branch"))
         assertFalse(obj.containsKey("archived"))
     }
+
+    @Test
+    fun `merge pull request encodes commit_title and commit_message when provided and omits when null`() {
+        val withFieldsRaw = json.encodeToString(
+            GitHubMergePullRequestRequestDto(
+                mergeMethod = "squash",
+                commitTitle = "feat: add merge fields (#42)",
+                commitMessage = "Includes policy filtering and branch cleanup.",
+            ),
+        )
+        val withFieldsObj = json.decodeFromString<JsonObject>(withFieldsRaw)
+        assertEquals("squash", withFieldsObj.getValue("merge_method").jsonPrimitive.content)
+        assertEquals("feat: add merge fields (#42)", withFieldsObj.getValue("commit_title").jsonPrimitive.content)
+        assertEquals(
+            "Includes policy filtering and branch cleanup.",
+            withFieldsObj.getValue("commit_message").jsonPrimitive.content,
+        )
+
+        val withoutFieldsRaw = json.encodeToString(
+            GitHubMergePullRequestRequestDto(
+                mergeMethod = "rebase",
+                commitTitle = null,
+                commitMessage = null,
+            ),
+        )
+        val withoutFieldsObj = json.decodeFromString<JsonObject>(withoutFieldsRaw)
+        assertEquals("rebase", withoutFieldsObj.getValue("merge_method").jsonPrimitive.content)
+        assertFalse(withoutFieldsObj.containsKey("commit_title"))
+        assertFalse(withoutFieldsObj.containsKey("commit_message"))
+    }
+
+    @Test
+    fun `pull request branch deserializes optional head repo full_name`() {
+        val withRepo = json.decodeFromString<GitHubPullRequestBranchDto>(
+            """{"ref":"feat/merge","sha":"abc123","repo":{"full_name":"xihale/lithub","private":false}}""",
+        )
+        assertEquals("feat/merge", withRepo.ref)
+        assertEquals("abc123", withRepo.sha)
+        assertEquals("xihale/lithub", withRepo.repo?.fullName)
+
+        val withoutRepo = json.decodeFromString<GitHubPullRequestBranchDto>(
+            """{"ref":"feat/deleted-fork","sha":"def456","repo":null}""",
+        )
+        assertEquals("feat/deleted-fork", withoutRepo.ref)
+        assertEquals(null, withoutRepo.repo)
+    }
 }

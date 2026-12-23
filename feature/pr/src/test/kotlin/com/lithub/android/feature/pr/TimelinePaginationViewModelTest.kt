@@ -429,7 +429,7 @@ private class FakeTimelineRepository : LitHubRepository {
     override suspend fun submitPullRequestReview(repoFullName: String, prNumber: Int, event: String, body: String): Result<Unit> =
         Result.success(Unit)
 
-    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String): Result<Unit> =
+    override suspend fun mergePullRequest(repoFullName: String, prNumber: Int, mergeMethod: String, commitTitle: String?, commitMessage: String?): Result<Unit> =
         Result.success(Unit)
 
     override suspend fun updatePullRequest(

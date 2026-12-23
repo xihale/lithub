@@ -17,6 +17,7 @@ import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
@@ -114,8 +115,17 @@ data class PrDetailUiState(
     val commentCursorToStartId: Int = 0,
     val replyToAuthor: String? = null,
     val isMergeSheetOpen: Boolean = false,
+    val allowedMergeMethods: ImmutableList<PrMergeMethod> = PrMergeMethod.entries.toImmutableList(),
+    val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
+    val mergeCommitTitle: String = "",
+    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
+    val deleteBranchOnMerge: Boolean = false,
+    val isLoadingRepoSettings: Boolean = false,
+    val isDeleteBranchDialogOpen: Boolean = false,
+    val isDeletingHeadBranch: Boolean = false,
+    val isHeadBranchDeleted: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingCommits: Boolean = false,
@@ -158,6 +168,48 @@ data class PrDetailUiState(
 
     val effectiveIsDraft: Boolean
         get() = effectivePrState == PrState.DRAFT || (pr?.isDraft == true && effectivePrState != PrState.OPEN)
+
+    val canDeleteHeadBranch: Boolean
+        get() = canDeletePullRequestHeadBranch(
+            pr = pr,
+            effectiveState = effectivePrState,
+            deleteBranchOnMerge = deleteBranchOnMerge,
+            isLoadingRepoSettings = isLoadingRepoSettings,
+            isHeadBranchDeleted = isHeadBranchDeleted,
+        )
+}
+
+internal fun allowedMergeMethodsFor(settings: RepoSettings?): List<PrMergeMethod> {
+    if (settings == null) return PrMergeMethod.entries
+    val allowed = buildList {
+        if (settings.allowMergeCommit) add(PrMergeMethod.MERGE)
+        if (settings.allowSquashMerge) add(PrMergeMethod.SQUASH)
+        if (settings.allowRebaseMerge) add(PrMergeMethod.REBASE)
+    }
+    return allowed.ifEmpty { PrMergeMethod.entries }
+}
+
+internal fun defaultMergeCommitTitle(pr: PullRequestDetail): String {
+    val cleanTitle = pr.title.trim()
+    return if (cleanTitle.isNotEmpty()) "$cleanTitle (#${pr.number})" else "Merge pull request #${pr.number}"
+}
+
+internal fun canDeletePullRequestHeadBranch(
+    pr: PullRequestDetail?,
+    effectiveState: PrState,
+    deleteBranchOnMerge: Boolean,
+    isLoadingRepoSettings: Boolean,
+    isHeadBranchDeleted: Boolean,
+): Boolean {
+    val loaded = pr ?: return false
+    if (effectiveState != PrState.MERGED) return false
+    if (isHeadBranchDeleted || isLoadingRepoSettings || deleteBranchOnMerge) return false
+    if (!loaded.viewerCanMerge && !loaded.viewerCanWrite) return false
+    val headRepo = loaded.headRepoFullName?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    if (!headRepo.equals(loaded.repoFullName.trim(), ignoreCase = true)) return false
+    val source = loaded.sourceBranch.trim()
+    val target = loaded.targetBranch.trim()
+    return source.isNotEmpty() && !source.equals(target, ignoreCase = true)
 }
 
 private data class PrKey(val repoFullName: String, val prNumber: Int)
@@ -207,8 +259,17 @@ private data class PrLocalOverrides(
     val commentCursorToStartId: Int = 0,
     val replyToAuthor: String? = null,
     val isMergeSheetOpen: Boolean = false,
+    val allowedMergeMethods: List<PrMergeMethod> = PrMergeMethod.entries,
+    val isLoadingMergeSettings: Boolean = false,
     val selectedMergeMethod: PrMergeMethod = PrMergeMethod.SQUASH,
+    val mergeCommitTitle: String = "",
+    val mergeCommitMessage: String = "",
     val isMerging: Boolean = false,
+    val deleteBranchOnMerge: Boolean = false,
+    val isLoadingRepoSettings: Boolean = false,
+    val isDeleteBranchDialogOpen: Boolean = false,
+    val isDeletingHeadBranch: Boolean = false,
+    val isHeadBranchDeleted: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: List<CommitSummary> = emptyList(),
     val isLoadingCommits: Boolean = false,
@@ -268,6 +329,7 @@ class PrDetailViewModel internal constructor(
     private var triageLoadJob: Job? = null
     private var checkAnnotationsJob: Job? = null
     private var checkLogsJob: Job? = null
+    private var repoSettingsJob: Job? = null
     private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
     private val observedPr = prKey
@@ -367,8 +429,17 @@ class PrDetailViewModel internal constructor(
             commentCursorToStartId = local.commentCursorToStartId,
             replyToAuthor = local.replyToAuthor,
             isMergeSheetOpen = local.isMergeSheetOpen,
+            allowedMergeMethods = local.allowedMergeMethods.toImmutableList(),
+            isLoadingMergeSettings = local.isLoadingMergeSettings,
             selectedMergeMethod = local.selectedMergeMethod,
+            mergeCommitTitle = local.mergeCommitTitle,
+            mergeCommitMessage = local.mergeCommitMessage,
             isMerging = local.isMerging,
+            deleteBranchOnMerge = local.deleteBranchOnMerge,
+            isLoadingRepoSettings = local.isLoadingRepoSettings,
+            isDeleteBranchDialogOpen = local.isDeleteBranchDialogOpen,
+            isDeletingHeadBranch = local.isDeletingHeadBranch,
+            isHeadBranchDeleted = local.isHeadBranchDeleted,
             isCommitsSheetOpen = local.isCommitsSheetOpen,
             commits = local.commits.toImmutableList(),
             isLoadingCommits = local.isLoadingCommits,
@@ -415,6 +486,7 @@ class PrDetailViewModel internal constructor(
             triageLoadJob?.cancel()
             checkAnnotationsJob?.cancel()
             checkLogsJob?.cancel()
+            repoSettingsJob?.cancel()
             val snapshot = prSnapshots[next]
             prKey.value = next
             localState.update {
@@ -453,6 +525,7 @@ class PrDetailViewModel internal constructor(
                 }
             }
             loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
+            loadRepoSettings(repoFullName)
         }
     }
 
@@ -487,6 +560,7 @@ class PrDetailViewModel internal constructor(
             }
         }
         loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
+        loadRepoSettings(key.repoFullName)
     }
 
     fun loadNextTimelinePage() {
@@ -1473,10 +1547,80 @@ class PrDetailViewModel internal constructor(
         }
     }
 
+    private fun loadRepoSettings(repoFullName: String, forMergeSheet: Boolean = false) {
+        val parts = repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            localState.update {
+                it.copy(
+                    allowedMergeMethods = PrMergeMethod.entries,
+                    isLoadingRepoSettings = false,
+                    isLoadingMergeSettings = false,
+                )
+            }
+            return
+        }
+        val owner = parts[0]
+        val repo = parts[1]
+        val expectedKey = prKey.value
+        repoSettingsJob?.cancel()
+        repoSettingsJob = scope.launch {
+            localState.update {
+                it.copy(
+                    isLoadingRepoSettings = true,
+                    isLoadingMergeSettings = forMergeSheet || it.isLoadingMergeSettings,
+                )
+            }
+            repository.getRepoSettings(owner, repo)
+                .onSuccess { settings ->
+                    if (prKey.value != expectedKey) return@onSuccess
+                    val allowed = allowedMergeMethodsFor(settings)
+                    localState.update { current ->
+                        val nextSelected = if (current.selectedMergeMethod in allowed) {
+                            current.selectedMergeMethod
+                        } else {
+                            allowed.first()
+                        }
+                        current.copy(
+                            allowedMergeMethods = allowed,
+                            selectedMergeMethod = nextSelected,
+                            deleteBranchOnMerge = settings.deleteBranchOnMerge,
+                            isLoadingRepoSettings = false,
+                            isLoadingMergeSettings = false,
+                        )
+                    }
+                }
+                .onFailure {
+                    if (prKey.value != expectedKey) return@onFailure
+                    localState.update { current ->
+                        current.copy(
+                            allowedMergeMethods = PrMergeMethod.entries,
+                            isLoadingRepoSettings = false,
+                            isLoadingMergeSettings = false,
+                        )
+                    }
+                }
+        }
+    }
+
     fun openMergeSheet() {
         val state = uiState.value
-        if (state.pr?.viewerCanMerge != true || state.effectivePrState != PrState.OPEN) return
-        localState.update { it.copy(isMergeSheetOpen = true) }
+        val pr = state.pr ?: return
+        if (!pr.viewerCanMerge || state.effectivePrState != PrState.OPEN) return
+        localState.update { current ->
+            val allowed = current.allowedMergeMethods.ifEmpty { PrMergeMethod.entries }
+            val nextSelected = if (current.selectedMergeMethod in allowed) {
+                current.selectedMergeMethod
+            } else {
+                allowed.first()
+            }
+            current.copy(
+                isMergeSheetOpen = true,
+                selectedMergeMethod = nextSelected,
+                mergeCommitTitle = defaultMergeCommitTitle(pr),
+                mergeCommitMessage = "",
+            )
+        }
+        loadRepoSettings(pr.repoFullName, forMergeSheet = true)
     }
 
     fun dismissMergeSheet() {
@@ -1484,7 +1628,16 @@ class PrDetailViewModel internal constructor(
     }
 
     fun selectMergeMethod(method: PrMergeMethod) {
+        if (method !in localState.value.allowedMergeMethods) return
         localState.update { it.copy(selectedMergeMethod = method) }
+    }
+
+    fun updateMergeCommitTitle(title: String) {
+        localState.update { it.copy(mergeCommitTitle = title) }
+    }
+
+    fun updateMergeCommitMessage(message: String) {
+        localState.update { it.copy(mergeCommitMessage = message) }
     }
 
     fun confirmMerge() {
@@ -1496,6 +1649,16 @@ class PrDetailViewModel internal constructor(
         val repoName = pr.repoFullName
         val number = pr.number
         val method = localState.value.selectedMergeMethod
+        val commitTitle = if (method == PrMergeMethod.REBASE) {
+            null
+        } else {
+            localState.value.mergeCommitTitle.trim().takeIf { it.isNotEmpty() }
+        }
+        val commitMessage = if (method == PrMergeMethod.REBASE) {
+            null
+        } else {
+            localState.value.mergeCommitMessage.trim().takeIf { it.isNotEmpty() }
+        }
 
         scope.launch {
             localState.update { it.copy(isMerging = true) }
@@ -1503,6 +1666,8 @@ class PrDetailViewModel internal constructor(
                 repoFullName = repoName,
                 prNumber = number,
                 mergeMethod = method.apiValue,
+                commitTitle = commitTitle,
+                commitMessage = commitMessage,
             ).onSuccess {
                 localState.update {
                     it.copy(
@@ -1520,6 +1685,68 @@ class PrDetailViewModel internal constructor(
                         isMerging = false,
                         snackbarMessage = GitHubErrorFormatter.format(error),
                     )
+                }
+            }
+        }
+    }
+
+    fun requestDeleteHeadBranch() {
+        if (localState.value.isDeletingHeadBranch) return
+        if (!uiState.value.canDeleteHeadBranch) return
+        localState.update { it.copy(isDeleteBranchDialogOpen = true) }
+    }
+
+    fun dismissDeleteHeadBranch() {
+        if (localState.value.isDeletingHeadBranch) return
+        localState.update { it.copy(isDeleteBranchDialogOpen = false) }
+    }
+
+    fun confirmDeleteHeadBranch() {
+        if (localState.value.isDeletingHeadBranch) return
+        val state = uiState.value
+        val pr = state.pr ?: return
+        if (!state.canDeleteHeadBranch) return
+        val parts = pr.repoFullName.split("/")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+        val owner = parts[0]
+        val repo = parts[1]
+        val branchName = pr.sourceBranch.trim()
+        if (branchName.isEmpty() || branchName.equals(pr.targetBranch.trim(), ignoreCase = true)) return
+
+        scope.launch {
+            localState.update { it.copy(isDeletingHeadBranch = true) }
+            repository.deleteBranch(
+                owner = owner,
+                repo = repo,
+                branchName = branchName,
+            ).onSuccess {
+                localState.update {
+                    it.copy(
+                        isDeletingHeadBranch = false,
+                        isDeleteBranchDialogOpen = false,
+                        isHeadBranchDeleted = true,
+                        snackbarMessage = "Deleted branch $branchName",
+                    )
+                }
+            }.onFailure { error ->
+                val statusCode = GitHubErrorFormatter.httpStatusCode(error)
+                if (statusCode == 404 || statusCode == 422) {
+                    localState.update {
+                        it.copy(
+                            isDeletingHeadBranch = false,
+                            isDeleteBranchDialogOpen = false,
+                            isHeadBranchDeleted = true,
+                            snackbarMessage = "Branch $branchName was already deleted",
+                        )
+                    }
+                } else {
+                    localState.update {
+                        it.copy(
+                            isDeletingHeadBranch = false,
+                            isDeleteBranchDialogOpen = false,
+                            snackbarMessage = GitHubErrorFormatter.format(error),
+                        )
+                    }
                 }
             }
         }

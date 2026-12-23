@@ -14,6 +14,8 @@ import com.lithub.android.core.network.GitHubIssueDto
 import com.lithub.android.core.network.GitHubLabelDto
 import com.lithub.android.core.network.GitHubMilestoneDto
 import com.lithub.android.core.network.GitHubOwnerDto
+import com.lithub.android.core.network.GitHubPullRequestBranchDto
+import com.lithub.android.core.network.GitHubPullRequestBranchRepoDto
 import com.lithub.android.core.network.GitHubPullRequestDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReleaseAssetDto
@@ -288,6 +290,67 @@ class GitHubMappersTest {
         assertTrue(requestedReviewerView.viewerCanReview)
         assertTrue(requestedReviewerView.isReviewRequested)
         assertFalse(requestedReviewerView.isViewerAuthor)
+    }
+
+    @Test
+    fun `maps headRepoFullName and viewerCanWrite on merged PR details`() {
+        val checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PENDING)
+        val mergedSameRepoPr = GitHubPullRequestDto(
+            id = 201,
+            number = 43,
+            title = "Merge feature",
+            state = "closed",
+            merged = true,
+            user = GitHubOwnerDto(login = "alice"),
+            head = GitHubPullRequestBranchDto(
+                ref = "feat/cleanup",
+                sha = "sha1",
+                repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
+            ),
+            base = GitHubPullRequestBranchDto(
+                ref = "main",
+                sha = "sha0",
+                repo = GitHubPullRequestBranchRepoDto(fullName = "org/repo"),
+            ),
+        )
+
+        val mergedMaintainerView = mergedSameRepoPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(push = true, pull = true),
+            viewerLogin = "bob",
+        )
+        assertEquals("org/repo", mergedMaintainerView.headRepoFullName)
+        assertFalse(mergedMaintainerView.viewerCanMerge)
+        assertTrue(mergedMaintainerView.viewerCanWrite)
+
+        val mergedForkPr = mergedSameRepoPr.copy(
+            head = GitHubPullRequestBranchDto(
+                ref = "feat/external",
+                sha = "sha2",
+                repo = GitHubPullRequestBranchRepoDto(fullName = "external/repo"),
+            ),
+        )
+        val forkView = mergedForkPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+            repoPermissions = RepoPermissionsDto(pull = true),
+            viewerLogin = "charlie",
+        )
+        assertEquals("external/repo", forkView.headRepoFullName)
+        assertFalse(forkView.viewerCanWrite)
+
+        val deletedForkPr = mergedSameRepoPr.copy(
+            head = GitHubPullRequestBranchDto(ref = "feat/gone", sha = "sha3", repo = null),
+        )
+        val deletedForkView = deletedForkPr.toPullRequestDetail(
+            repoFullName = "org/repo",
+            comments = emptyList(),
+            checks = checks,
+        )
+        assertEquals(null, deletedForkView.headRepoFullName)
     }
 
     @Test

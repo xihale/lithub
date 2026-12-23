@@ -132,9 +132,15 @@ data class GitHubNotificationDto(
 )
 
 @Serializable
+data class GitHubPullRequestBranchRepoDto(
+    @SerialName("full_name") val fullName: String = "",
+)
+
+@Serializable
 data class GitHubPullRequestBranchDto(
     val ref: String = "",
     val sha: String = "",
+    val repo: GitHubPullRequestBranchRepoDto? = null,
 )
 
 @Serializable
@@ -368,6 +374,7 @@ data class GitHubPullRequestReviewDto(
 data class GitHubMergePullRequestRequestDto(
     @SerialName("merge_method") val mergeMethod: String,
     @SerialName("commit_title") val commitTitle: String? = null,
+    @SerialName("commit_message") val commitMessage: String? = null,
 )
 
 @Serializable

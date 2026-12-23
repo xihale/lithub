@@ -112,6 +112,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -611,9 +612,13 @@ fun PrDetailScreen(
                                     effectiveState = uiState.effectivePrState,
                                     reviewDecision = uiState.reviewDecision,
                                     canTriage = uiState.canTriage,
+                                    canDeleteHeadBranch = uiState.canDeleteHeadBranch,
+                                    isDeletingHeadBranch = uiState.isDeletingHeadBranch,
+                                    isHeadBranchDeleted = uiState.isHeadBranchDeleted,
                                     onUserClick = onUserClick,
                                     onOpenCommits = viewModel::openCommitsSheet,
                                     onEditTriage = viewModel::openTriagePicker,
+                                    onRequestDeleteBranch = viewModel::requestDeleteHeadBranch,
                                 )
                             }
 
@@ -972,12 +977,31 @@ fun PrDetailScreen(
     if (uiState.isMergeSheetOpen) {
         PrMergeBottomSheet(
             prNumber = effectiveNumber,
+            allowedMethods = uiState.allowedMergeMethods,
             selectedMethod = uiState.selectedMergeMethod,
+            commitTitle = uiState.mergeCommitTitle,
+            commitMessage = uiState.mergeCommitMessage,
+            isLoadingSettings = uiState.isLoadingMergeSettings,
             isMerging = uiState.isMerging,
             onSelectMethod = viewModel::selectMergeMethod,
+            onCommitTitleChange = viewModel::updateMergeCommitTitle,
+            onCommitMessageChange = viewModel::updateMergeCommitMessage,
             onDismiss = viewModel::dismissMergeSheet,
             onConfirmMerge = viewModel::confirmMerge,
         )
+    }
+
+    if (uiState.isDeleteBranchDialogOpen) {
+        val branchToDelete = pr?.sourceBranch?.trim().orEmpty()
+        if (branchToDelete.isNotEmpty()) {
+            DeleteHeadBranchConfirmDialog(
+                branchName = branchToDelete,
+                repoFullName = pr?.repoFullName ?: effectiveRepo,
+                isDeleting = uiState.isDeletingHeadBranch,
+                onDismiss = viewModel::dismissDeleteHeadBranch,
+                onConfirm = viewModel::confirmDeleteHeadBranch,
+            )
+        }
     }
 
     if (uiState.isCommitsSheetOpen) {
@@ -1084,9 +1108,13 @@ private fun PrHeaderBlock(
     effectiveState: PrState,
     reviewDecision: PrReviewAction?,
     canTriage: Boolean,
+    canDeleteHeadBranch: Boolean,
+    isDeletingHeadBranch: Boolean,
+    isHeadBranchDeleted: Boolean,
     onUserClick: (String) -> Unit,
     onOpenCommits: () -> Unit,
     onEditTriage: (TriagePickerKind) -> Unit,
+    onRequestDeleteBranch: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val (statusLabel, statusTone, dotColor) = when (effectiveState) {
@@ -1244,19 +1272,86 @@ private fun PrHeaderBlock(
                 }
             }
 
-            if (effectiveState == PrState.MERGED && (!pr.mergedBy.isNullOrBlank() || !pr.mergedAt.isNullOrBlank())) {
+            val hasMergedMetadata = !pr.mergedBy.isNullOrBlank() || !pr.mergedAt.isNullOrBlank()
+            if (effectiveState == PrState.MERGED && (hasMergedMetadata || canDeleteHeadBranch || isHeadBranchDeleted)) {
                 val mergedSummary = buildString {
                     append("Merged")
                     if (!pr.mergedBy.isNullOrBlank()) append(" by ${pr.mergedBy}")
                     if (!pr.mergedAt.isNullOrBlank()) append(" ${pr.mergedAt}")
                 }
-                Text(
-                    text = mergedSummary,
-                    style = LitHubMetaTextStyle,
-                    color = extended.purple,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = mergedSummary,
+                        style = LitHubMetaTextStyle,
+                        color = extended.purple,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isHeadBranchDeleted) {
+                        Surface(
+                            shape = LitHubControlShape,
+                            color = extended.surfaceInset,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.CheckCircleOutline,
+                                    contentDescription = null,
+                                    tint = extended.textTertiary,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Branch deleted",
+                                    style = LitHubMetaTextStyle,
+                                    color = extended.textTertiary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else if (canDeleteHeadBranch) {
+                        Surface(
+                            onClick = onRequestDeleteBranch,
+                            enabled = !isDeletingHeadBranch,
+                            shape = LitHubControlShape,
+                            color = extended.coralContainer.copy(alpha = if (isDeletingHeadBranch) 0.35f else 0.7f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (isDeletingHeadBranch) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 1.75.dp,
+                                        color = extended.coral,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = LitHubIcons.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = extended.coral,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Text(
+                                    text = if (isDeletingHeadBranch) "Deleting branch…" else "Delete branch",
+                                    style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                                    color = extended.coral,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (effectiveState == PrState.OPEN && pr.autoMergeEnabled) {
                 Text(
                     text = "Auto-merge enabled",
@@ -1687,13 +1782,21 @@ private class BottomAnchoredMenuPositionProvider(
 @Composable
 private fun PrMergeBottomSheet(
     prNumber: Int,
+    allowedMethods: List<PrMergeMethod>,
     selectedMethod: PrMergeMethod,
+    commitTitle: String,
+    commitMessage: String,
+    isLoadingSettings: Boolean,
     isMerging: Boolean,
     onSelectMethod: (PrMergeMethod) -> Unit,
+    onCommitTitleChange: (String) -> Unit,
+    onCommitMessageChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirmMerge: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val visibleMethods = allowedMethods.ifEmpty { PrMergeMethod.entries }
+    val showCommitFields = selectedMethod != PrMergeMethod.REBASE
 
     LitHubAlertDialog(
         onDismissRequest = { if (!isMerging) onDismiss() },
@@ -1709,38 +1812,84 @@ private fun PrMergeBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PrMergeMethod.entries.forEach { method ->
-                    val selected = method == selectedMethod
+                if (isLoadingSettings) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent)
-                            .clickable(enabled = !isMerging) { onSelectMethod(method) }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = if (selected) LitHubIcons.CheckCircle else LitHubIcons.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (selected) extended.purple else extended.textTertiary,
-                            modifier = Modifier.size(20.dp),
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.75.dp,
+                            color = extended.purple,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = method.label,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                        Text(
+                            text = "Checking repository merge rules…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    visibleMethods.forEach { method ->
+                        val selected = method == selectedMethod
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent)
+                                .clickable(enabled = !isMerging) { onSelectMethod(method) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (selected) LitHubIcons.CheckCircle else LitHubIcons.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (selected) extended.purple else extended.textTertiary,
+                                modifier = Modifier.size(20.dp),
                             )
-                            Text(
-                                text = method.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = method.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = method.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
+                }
+                if (showCommitFields) {
+                    LitHubOutlinedTextField(
+                        value = commitTitle,
+                        onValueChange = onCommitTitleChange,
+                        enabled = !isMerging,
+                        singleLine = true,
+                        label = { Text("Commit title") },
+                        placeholder = { Text("Default GitHub commit title") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LitHubOutlinedTextField(
+                        value = commitMessage,
+                        onValueChange = onCommitMessageChange,
+                        enabled = !isMerging,
+                        minLines = 3,
+                        maxLines = 6,
+                        label = { Text("Commit message") },
+                        placeholder = { Text("Add an optional extended description…") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         },
@@ -1768,6 +1917,59 @@ private fun PrMergeBottomSheet(
                 } else {
                     Text(selectedMethod.label)
                 }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteHeadBranchConfirmDialog(
+    branchName: String,
+    repoFullName: String,
+    isDeleting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    LitHubAlertDialog(
+        onDismissRequest = { if (!isDeleting) onDismiss() },
+        title = {
+            Text(
+                text = "Delete branch?",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Text(
+                text = "Delete \"$branchName\" from $repoFullName? This removes the branch from GitHub.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isDeleting,
+                shape = LitHubControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                if (isDeleting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onError,
+                    )
+                } else {
+                    Text("Delete")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isDeleting) {
+                Text("Cancel")
             }
         },
     )

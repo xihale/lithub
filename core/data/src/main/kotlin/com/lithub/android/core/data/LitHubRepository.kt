@@ -191,6 +191,8 @@ interface LitHubRepository {
         repoFullName: String,
         prNumber: Int,
         mergeMethod: String = "squash",
+        commitTitle: String? = null,
+        commitMessage: String? = null,
     ): Result<Unit>
     suspend fun createIssue(
         owner: String,
