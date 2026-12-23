@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import com.lithub.android.BuildConfig
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubConfirmationDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.profile.signOutConfirmationContent
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -203,7 +206,7 @@ fun ZenModeSettingsScreen(
 }
 
 @Composable
-fun AppearanceSettingsScreen(
+fun AppearanceAndReadingSettingsScreen(
     state: SettingsDisplayState,
     callbacks: SettingsCallbacks,
     onBack: () -> Unit,
@@ -212,7 +215,7 @@ fun AppearanceSettingsScreen(
     val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.APPEARANCE.title,
+        title = SettingsCategory.APPEARANCE_READING.title,
         onBack = onBack,
     ) {
         item(key = "appearance-theme") {
@@ -243,11 +246,10 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-
                 val pureBlackSubtitle = if (state.themeMode == ThemeMode.LIGHT) {
-                    "Uses true #000000 OLED surfaces when dark mode is active"
+                    "Uses true black surfaces when dark mode is active"
                 } else {
-                    "True #000000 black background with stepped dark OLED surfaces"
+                    "True black background with stepped dark surfaces"
                 }
                 SettingsToggleRow(
                     icon = LitHubIcons.WbSunny,
@@ -283,6 +285,131 @@ fun AppearanceSettingsScreen(
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
                         callbacks.onToggleHideStatusBar(checked)
                     },
+                )
+            }
+        }
+
+        item(key = "reading-code-theme") {
+            SettingsGroupLabel(title = "Code & Reading")
+            SettingsGroupCard {
+                SettingsCodePreviewCard(
+                    codeTheme = state.codeTheme,
+                    codeFontSizeSp = state.codeFontSizeSp,
+                    wordWrap = state.codeWordWrapDefault,
+                )
+                CodeTheme.entries.forEach { theme ->
+                    CodeThemeRow(
+                        theme = theme,
+                        selected = state.codeTheme == theme,
+                        isDark = extended.isDark,
+                        onClick = {
+                            haptics.segmentTick()
+                            callbacks.onSelectCodeTheme(theme)
+                        },
+                    )
+                }
+
+                val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Code,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Code text size",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = SettingsFormatters.codeFontSizeLabel(clampedFontSize),
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Slider(
+                        value = clampedFontSize.toFloat(),
+                        onValueChange = { value ->
+                            val rounded = value.toInt().coerceIn(11, 18)
+                            if (rounded != clampedFontSize) {
+                                haptics.segmentTick()
+                                callbacks.onChangeCodeFontSizeSp(rounded)
+                            }
+                        },
+                        valueRange = 11f..18f,
+                        steps = 6,
+                    )
+                }
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.WrapText,
+                    title = "Default code word wrap",
+                    subtitle = "Wrap long lines by default in code viewer and diffs",
+                    checked = state.codeWordWrapDefault,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleCodeWordWrapDefault(checked)
+                    },
+                )
+            }
+        }
+
+        item(key = "reading-diagram-adaptation") {
+            SettingsGroupLabel(title = "Dark-Mode Diagrams")
+            SettingsGroupCard {
+                val normalizedSvgMode = state.svgDarkModeAdaptation.uppercase().let {
+                    when (it) {
+                        UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
+                        UserPreferencesDataStore.SVG_ADAPTATION_OFF,
+                        -> it
+                        else -> UserPreferencesDataStore.SVG_ADAPTATION_AUTO
+                    }
+                }
+                SettingsChoiceRow(
+                    title = "Auto (Recommended)",
+                    subtitle = "Adapts bright README diagrams and dark lines for dark mode while keeping colorful badges intact",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_AUTO)
+                    },
+                )
+                SettingsChoiceRow(
+                    title = "Smart Invert",
+                    subtitle = "Inverts bright diagrams while preserving original accent colors in dark mode",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT)
+                    },
+                )
+                SettingsChoiceRow(
+                    title = "Off",
+                    subtitle = "Show all README and Markdown diagrams exactly as authored",
+                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_OFF,
+                    onClick = {
+                        haptics.segmentTick()
+                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_OFF)
+                    },
+                )
+                SettingsSvgAdaptationPreviewCard(
+                    svgModeKey = normalizedSvgMode,
                 )
             }
         }
@@ -330,7 +457,6 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -375,6 +501,17 @@ fun AppearanceSettingsScreen(
                         },
                     )
                 }
+
+                SettingsToggleRow(
+                    icon = LitHubIcons.OpenInNew,
+                    title = "Open links in in-app browser",
+                    subtitle = "Open web links inside an in-app browser tab instead of leaving LitHub",
+                    checked = state.openLinksInCustomTabs,
+                    onCheckedChange = { checked ->
+                        if (checked) haptics.toggleOn() else haptics.toggleOff()
+                        callbacks.onToggleOpenLinksInCustomTabs(checked)
+                    },
+                )
             }
         }
 
@@ -413,7 +550,6 @@ fun AppearanceSettingsScreen(
                     )
                 }
 
-
                 SettingsToggleRow(
                     icon = LitHubIcons.CheckCircleOutline,
                     title = "Haptic feedback",
@@ -424,7 +560,6 @@ fun AppearanceSettingsScreen(
                         callbacks.onToggleHapticFeedback(checked)
                     },
                 )
-
 
                 SettingsToggleRow(
                     icon = LitHubIcons.Pause,
@@ -442,174 +577,48 @@ fun AppearanceSettingsScreen(
 }
 
 @Composable
-fun ReadingSettingsScreen(
+fun SyncAndStorageSettingsScreen(
     state: SettingsDisplayState,
     callbacks: SettingsCallbacks,
     onBack: () -> Unit,
 ) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
+    var showClearDialog by remember { mutableStateOf(false) }
+    var cacheDetailsExpanded by rememberSaveable { mutableStateOf(false) }
 
-    SettingsSubScreenScaffold(
-        title = SettingsCategory.READING.title,
-        onBack = onBack,
-    ) {
-        item(key = "reading-svg-adaptation") {
-            SettingsGroupLabel(title = "SVG Dark-Mode Adaptation")
-            SettingsGroupCard {
-                val normalizedSvgMode = state.svgDarkModeAdaptation.uppercase().let {
-                    when (it) {
-                        UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
-                        UserPreferencesDataStore.SVG_ADAPTATION_OFF,
-                        -> it
-                        else -> UserPreferencesDataStore.SVG_ADAPTATION_AUTO
-                    }
-                }
-                SettingsChoiceRow(
-                    title = "Auto (Recommended)",
-                    subtitle = "Rewrites forced-light README diagrams & dark strokes for dark mode while preserving colorful badges",
-                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_AUTO,
+    if (showClearDialog) {
+        LitHubAlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear local cache?") },
+            text = {
+                Text(
+                    "This removes saved web responses, images, and offline repository snapshots " +
+                        "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
+                        "Your signed-in accounts and preferences will be kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(
                     onClick = {
+                        showClearDialog = false
                         haptics.segmentTick()
-                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_AUTO)
+                        callbacks.onClearCache()
                     },
-                )
-                SettingsChoiceRow(
-                    title = "Smart Invert",
-                    subtitle = "Applies hue-preserving luminance inversion for complex light-only SVGs in dark mode",
-                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
-                    onClick = {
-                        haptics.segmentTick()
-                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT)
-                    },
-                )
-                SettingsChoiceRow(
-                    title = "Off",
-                    subtitle = "Render all README and Markdown SVGs exactly as authored",
-                    selected = normalizedSvgMode == UserPreferencesDataStore.SVG_ADAPTATION_OFF,
-                    onClick = {
-                        haptics.segmentTick()
-                        callbacks.onSelectSvgDarkModeAdaptation(UserPreferencesDataStore.SVG_ADAPTATION_OFF)
-                    },
-                )
-                SettingsSvgAdaptationPreviewCard(
-                    svgModeKey = normalizedSvgMode,
-                )
-            }
-        }
-
-        item(key = "reading-code-theme") {
-            SettingsGroupLabel(title = "Code & Syntax Highlighting")
-            SettingsGroupCard {
-                SettingsCodePreviewCard(
-                    codeTheme = state.codeTheme,
-                    codeFontSizeSp = state.codeFontSizeSp,
-                    wordWrap = state.codeWordWrapDefault,
-                )
-                CodeTheme.entries.forEach { theme ->
-                    CodeThemeRow(
-                        theme = theme,
-                        selected = state.codeTheme == theme,
-                        isDark = extended.isDark,
-                        onClick = {
-                            haptics.segmentTick()
-                            callbacks.onSelectCodeTheme(theme)
-                        },
-                    )
-                }
-
-
-                val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Code,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "Code font size",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            text = "${clampedFontSize}sp",
-                            style = LitHubMetaTextStyle.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Slider(
-                        value = clampedFontSize.toFloat(),
-                        onValueChange = { value ->
-                            val rounded = value.toInt().coerceIn(11, 18)
-                            if (rounded != clampedFontSize) {
-                                haptics.segmentTick()
-                                callbacks.onChangeCodeFontSizeSp(rounded)
-                            }
-                        },
-                        valueRange = 11f..18f,
-                        steps = 6,
-                    )
+                    Text("Clear", color = extended.coral)
                 }
-
-
-                SettingsToggleRow(
-                    icon = LitHubIcons.WrapText,
-                    title = "Default code word wrap",
-                    subtitle = "Wrap long lines by default in code viewer and diffs",
-                    checked = state.codeWordWrapDefault,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn() else haptics.toggleOff()
-                        callbacks.onToggleCodeWordWrapDefault(checked)
-                    },
-                )
-            }
-        }
-
-        item(key = "reading-links") {
-            SettingsGroupLabel(title = "External Links")
-            SettingsGroupCard {
-                SettingsToggleRow(
-                    icon = LitHubIcons.OpenInNew,
-                    title = "Open links in Custom Tabs",
-                    subtitle = "Open web links inside an in-app browser tab instead of leaving LitHub",
-                    checked = state.openLinksInCustomTabs,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn() else haptics.toggleOff()
-                        callbacks.onToggleOpenLinksInCustomTabs(checked)
-                    },
-                )
-            }
-        }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
-}
-
-@Composable
-fun SyncSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
-    val haptics = rememberLitHubHaptics()
-    val extended = LitHubTheme.extendedColors
 
     SettingsSubScreenScaffold(
-        title = SettingsCategory.SYNC.title,
+        title = SettingsCategory.SYNC_STORAGE.title,
         onBack = onBack,
     ) {
         item(key = "sync-schedule") {
@@ -671,7 +680,6 @@ fun SyncSettingsScreen(
                     },
                 )
 
-
                 val pendingSubtitle = when {
                     state.isReplayingPending -> "Replaying queued offline actions…"
                     state.pendingActionsCount == 0 -> "No pending offline actions"
@@ -721,6 +729,72 @@ fun SyncSettingsScreen(
                 )
             }
         }
+
+        item(key = "storage-summary") {
+            SettingsGroupLabel(title = "Storage")
+            SettingsGroupCard {
+                SettingsInfoRow(
+                    icon = LitHubIcons.FolderOpen,
+                    title = "Saved on device",
+                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
+                    subtitle = "${state.cachedRepoCount} cached repos · ${state.cachedPrCount} cached PRs",
+                )
+                SettingsActionRow(
+                    icon = LitHubIcons.DeleteOutline,
+                    iconTint = extended.coral,
+                    title = "Clear local cache",
+                    titleColor = extended.coral,
+                    subtitle = "Free space without signing out",
+                    onClick = { showClearDialog = true },
+                )
+            }
+        }
+
+        item(key = "storage-details-disclosure") {
+            Spacer(modifier = Modifier.height(12.dp))
+            LitHubZenDisclosureRow(
+                label = "Cache details",
+                expanded = cacheDetailsExpanded,
+                onToggle = {
+                    haptics.segmentTick()
+                    cacheDetailsExpanded = !cacheDetailsExpanded
+                },
+                pillContainer = true,
+            )
+            AnimatedVisibility(
+                visible = cacheDetailsExpanded,
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
+            ) {
+                SettingsGroupCard {
+                    SettingsInfoRow(
+                        icon = LitHubIcons.Description,
+                        title = "Image cache",
+                        value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.imageCacheBytes),
+                    )
+                    SettingsInfoRow(
+                        icon = LitHubIcons.Download,
+                        title = "HTTP cache",
+                        value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.httpCacheBytes),
+                    )
+                    SettingsInfoRow(
+                        icon = LitHubIcons.DataObject,
+                        title = "Active memory cache",
+                        value = "${state.cacheStorageStats.memoryEntryCount} items",
+                    )
+                    SettingsActionRow(
+                        icon = LitHubIcons.Sync,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Refresh storage stats",
+                        subtitle = "Recalculate current disk and memory usage",
+                        onClick = {
+                            haptics.segmentTick()
+                            callbacks.onRefreshCacheStats()
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -739,173 +813,29 @@ fun NetworkSettingsScreen(
     val coreHosts = remember(snapshot.hosts) {
         snapshot.hosts.filter { it.group == DnsNodeGroup.GITHUB_CORE }
     }
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
 
     val refreshTimeLabel = remember(snapshot.lastRefreshedAtMs) {
         formatRelativeRefreshTime(snapshot.lastRefreshedAtMs)
     }
 
     val refreshSubtitle = when {
-        snapshot.isRefreshing -> "Querying DoH and probing node latency…"
+        snapshot.isRefreshing -> "Checking encrypted DNS and testing server speed…"
         state.dnsOnlyMode -> "$refreshTimeLabel · Encrypted DNS only (speed tests skipped)"
-        else -> "$refreshTimeLabel · Resolve DNS and optimize GitHub & Fastly nodes"
+        else -> "$refreshTimeLabel · Refresh addresses and test fastest GitHub servers"
     }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.NETWORK.title,
         onBack = onBack,
     ) {
-        item(key = "network-node-updates") {
-            SettingsGroupLabel(title = "Node Updates")
-            SettingsGroupCard {
-                SettingsActionRow(
-                    icon = LitHubIcons.Sync,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (snapshot.isRefreshing) "Optimizing nodes…" else "Re-resolve & optimize",
-                    subtitle = refreshSubtitle,
-                    enabled = state.dohEnabled && !snapshot.isRefreshing,
-                    onClick = {
-                        haptics.confirm()
-                        callbacks.onRefreshDnsNodes()
-                    },
-                    trailing = if (snapshot.isRefreshing) {
-                        {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 1.8.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-                SettingsToggleRow(
-                    icon = LitHubIcons.Language,
-                    title = "DNS-only mode",
-                    subtitle = "Skip speed tests and resolve all domains via encrypted DNS",
-                    checked = state.dnsOnlyMode,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn() else haptics.toggleOff()
-                        callbacks.onToggleDnsOnlyMode(checked)
-                    },
-                )
-                SettingsToggleRow(
-                    icon = LitHubIcons.Schedule,
-                    title = "Auto refresh nodes",
-                    subtitle = "Periodically re-resolve and probe preferred IPs in the background",
-                    checked = state.dnsAutoRefreshEnabled,
-                    onCheckedChange = { checked ->
-                        if (checked) haptics.toggleOn() else haptics.toggleOff()
-                        callbacks.onToggleDnsAutoRefresh(checked)
-                    },
-                )
-                AnimatedVisibility(
-                    visible = state.dnsAutoRefreshEnabled,
-                    enter = LitHubMotion.expandEnter(),
-                    exit = LitHubMotion.collapseExit(),
-                ) {
-                    val committedIndex = remember(state.dnsAutoRefreshIntervalMinutes) {
-                        nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
-                    }
-                    SettingsMagneticDurationSliderRow(
-                        title = "Refresh interval",
-                        stops = DNS_REFRESH_INTERVAL_STOPS,
-                        committedIndex = committedIndex,
-                        onCommitIndex = { index ->
-                            callbacks.onSelectDnsAutoRefreshInterval(DNS_REFRESH_INTERVAL_STOPS[index].minutes)
-                        },
-                        accessibilityLabel = "DNS node auto refresh interval",
-                    )
-                }
-            }
-        }
-
-        if (fastlyHosts.isNotEmpty()) {
-            item(key = "network-fastly-header") {
-                val summary = buildNodeSummary(snapshot.fastlyBestIp, snapshot.fastlyBestRttMs)
-                DnsSectionHeader(title = "Fastly CDN Nodes", summary = summary)
-            }
-            items(
-                count = fastlyHosts.size,
-                key = { index -> "fastly-${fastlyHosts[index].host}" },
-            ) { index ->
-                val hostSnap = fastlyHosts[index]
-                DnsNodeCard(
-                    hostSnapshot = hostSnap,
-                    onClick = {
-                        if (hostSnap.ips.isNotEmpty()) {
-                            haptics.segmentTick()
-                            callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
-                        }
-                    },
-                )
-                if (index < fastlyHosts.lastIndex) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        if (coreHosts.isNotEmpty()) {
-            item(key = "network-core-header") {
-                val summary = buildNodeSummary(snapshot.coreBestIp, snapshot.coreBestRttMs)
-                DnsSectionHeader(title = "GitHub Core Nodes", summary = summary)
-            }
-            items(
-                count = coreHosts.size,
-                key = { index -> "core-${coreHosts[index].host}" },
-            ) { index ->
-                val hostSnap = coreHosts[index]
-                DnsNodeCard(
-                    hostSnapshot = hostSnap,
-                    onClick = {
-                        if (hostSnap.ips.isNotEmpty()) {
-                            haptics.segmentTick()
-                            callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
-                        }
-                    },
-                )
-                if (index < coreHosts.lastIndex) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        if (fastlyHosts.isEmpty() && coreHosts.isEmpty()) {
-            item(key = "network-empty-nodes") {
-                DnsSectionHeader(title = "Resolved Nodes", summary = null)
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = LitHubCardShape,
-                    color = LitHubTheme.extendedColors.cardSurface,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "No node list yet",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Tap “Re-resolve & optimize” above to fetch DoH records and benchmark GitHub & Fastly nodes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
         item(key = "network-acceleration") {
-            SettingsGroupLabel(title = "Network Acceleration")
+            SettingsGroupLabel(title = "Connection Protection")
             SettingsGroupCard {
                 SettingsToggleRow(
                     icon = LitHubIcons.Language,
-                    title = "DNS over HTTPS (DoH)",
-                    subtitle = "Resolve GitHub domains via AliDNS & DNSPod DoH to bypass DNS timeouts",
+                    title = "Encrypted DNS",
+                    subtitle = "Use encrypted name lookup to help bypass slow or blocked GitHub connections",
                     checked = state.dohEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -914,8 +844,8 @@ fun NetworkSettingsScreen(
                 )
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
-                    title = "SNI Optimization",
-                    subtitle = "Omit TLS SNI for GitHub & Fastly domains while keeping strict certificate checks",
+                    title = "Connection privacy",
+                    subtitle = "Hide server names during connection setup while keeping full certificate checks",
                     checked = state.sniDisguiseEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
@@ -926,13 +856,13 @@ fun NetworkSettingsScreen(
         }
 
         item(key = "network-endpoint") {
-            SettingsGroupLabel(title = "Active GitHub Endpoint")
+            SettingsGroupLabel(title = "Active GitHub Server")
             SettingsGroupCard {
                 SettingsInfoRow(
                     icon = LitHubIcons.Business,
                     title = "GitHub host",
                     value = state.activeHost.ifBlank { "github.com" },
-                    subtitle = "Switch enterprise endpoints via Account Switcher",
+                    subtitle = "Switch enterprise servers via Account Switcher",
                 )
                 SettingsInfoRow(
                     icon = LitHubIcons.DataObject,
@@ -942,13 +872,174 @@ fun NetworkSettingsScreen(
             }
         }
 
-        item(key = "network-footer-note") {
-            Text(
-                text = "When using a proxy or VPN, set GitHub domains or this app to direct access for accurate IP optimization. Tap any domain card to copy its IP list.",
-                style = MaterialTheme.typography.bodySmall,
-                color = extended.textTertiary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+        item(key = "network-diagnostics-disclosure") {
+            Spacer(modifier = Modifier.height(12.dp))
+            LitHubZenDisclosureRow(
+                label = "Connection diagnostics",
+                subtitle = "Server latency, node optimization, and refresh schedule",
+                expanded = diagnosticsExpanded,
+                onToggle = {
+                    haptics.segmentTick()
+                    diagnosticsExpanded = !diagnosticsExpanded
+                },
+                pillContainer = true,
             )
+        }
+
+        if (diagnosticsExpanded) {
+            item(key = "network-node-updates") {
+                SettingsGroupLabel(title = "Node Updates")
+                SettingsGroupCard {
+                    SettingsActionRow(
+                        icon = LitHubIcons.Sync,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        title = if (snapshot.isRefreshing) "Optimizing nodes…" else "Re-resolve & optimize",
+                        subtitle = refreshSubtitle,
+                        enabled = state.dohEnabled && !snapshot.isRefreshing,
+                        onClick = {
+                            haptics.confirm()
+                            callbacks.onRefreshDnsNodes()
+                        },
+                        trailing = if (snapshot.isRefreshing) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    SettingsToggleRow(
+                        icon = LitHubIcons.Language,
+                        title = "Encrypted DNS only",
+                        subtitle = "Skip speed tests and resolve all domains via encrypted DNS",
+                        checked = state.dnsOnlyMode,
+                        onCheckedChange = { checked ->
+                            if (checked) haptics.toggleOn() else haptics.toggleOff()
+                            callbacks.onToggleDnsOnlyMode(checked)
+                        },
+                    )
+                    SettingsToggleRow(
+                        icon = LitHubIcons.Schedule,
+                        title = "Auto refresh nodes",
+                        subtitle = "Periodically re-resolve and probe preferred IPs in the background",
+                        checked = state.dnsAutoRefreshEnabled,
+                        onCheckedChange = { checked ->
+                            if (checked) haptics.toggleOn() else haptics.toggleOff()
+                            callbacks.onToggleDnsAutoRefresh(checked)
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = state.dnsAutoRefreshEnabled,
+                        enter = LitHubMotion.expandEnter(),
+                        exit = LitHubMotion.collapseExit(),
+                    ) {
+                        val committedIndex = remember(state.dnsAutoRefreshIntervalMinutes) {
+                            nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
+                        }
+                        SettingsMagneticDurationSliderRow(
+                            title = "Refresh interval",
+                            stops = DNS_REFRESH_INTERVAL_STOPS,
+                            committedIndex = committedIndex,
+                            onCommitIndex = { index ->
+                                callbacks.onSelectDnsAutoRefreshInterval(DNS_REFRESH_INTERVAL_STOPS[index].minutes)
+                            },
+                            accessibilityLabel = "Node auto refresh interval",
+                        )
+                    }
+                }
+            }
+
+            if (fastlyHosts.isNotEmpty()) {
+                item(key = "network-fastly-header") {
+                    val summary = buildNodeSummary(snapshot.fastlyBestIp, snapshot.fastlyBestRttMs)
+                    DnsSectionHeader(title = "Fastly CDN Nodes", summary = summary)
+                }
+                items(
+                    count = fastlyHosts.size,
+                    key = { index -> "fastly-${fastlyHosts[index].host}" },
+                ) { index ->
+                    val hostSnap = fastlyHosts[index]
+                    DnsNodeCard(
+                        hostSnapshot = hostSnap,
+                        onClick = {
+                            if (hostSnap.ips.isNotEmpty()) {
+                                haptics.segmentTick()
+                                callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
+                            }
+                        },
+                    )
+                    if (index < fastlyHosts.lastIndex) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            if (coreHosts.isNotEmpty()) {
+                item(key = "network-core-header") {
+                    val summary = buildNodeSummary(snapshot.coreBestIp, snapshot.coreBestRttMs)
+                    DnsSectionHeader(title = "GitHub Core Nodes", summary = summary)
+                }
+                items(
+                    count = coreHosts.size,
+                    key = { index -> "core-${coreHosts[index].host}" },
+                ) { index ->
+                    val hostSnap = coreHosts[index]
+                    DnsNodeCard(
+                        hostSnapshot = hostSnap,
+                        onClick = {
+                            if (hostSnap.ips.isNotEmpty()) {
+                                haptics.segmentTick()
+                                callbacks.onCopyDnsNodeIps(hostSnap.host, hostSnap.ips.joinToString(", "))
+                            }
+                        },
+                    )
+                    if (index < coreHosts.lastIndex) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            if (fastlyHosts.isEmpty() && coreHosts.isEmpty()) {
+                item(key = "network-empty-nodes") {
+                    DnsSectionHeader(title = "Resolved Nodes", summary = null)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = LitHubCardShape,
+                        color = LitHubTheme.extendedColors.cardSurface,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "No node list yet",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and test GitHub & Fastly nodes.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "network-footer-note") {
+                Text(
+                    text = "When using a proxy or VPN, set GitHub domains or this app to direct access for accurate IP optimization. Tap any domain card to copy its IP list.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                )
+            }
         }
     }
 }
@@ -1132,95 +1223,11 @@ fun PrivacySettingsScreen(
                 SettingsToggleRow(
                     icon = LitHubIcons.VisibilityOff,
                     title = "Privacy screen",
-                    subtitle = "Hide app content in recents and block screenshots (FLAG_SECURE)",
+                    subtitle = "Hide app content in recent apps and block screenshots",
                     checked = state.privacyScreenEnabled,
                     onCheckedChange = { checked ->
                         if (checked) haptics.toggleOn() else haptics.toggleOff()
                         callbacks.onTogglePrivacyScreen(checked)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun StorageSettingsScreen(
-    state: SettingsDisplayState,
-    callbacks: SettingsCallbacks,
-    onBack: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val haptics = rememberLitHubHaptics()
-    var showClearDialog by remember { mutableStateOf(false) }
-
-    if (showClearDialog) {
-        LitHubConfirmationDialog(
-            title = "Clear local cache?",
-            message = "This removes cached HTTP responses, images, and offline repository snapshots " +
-                "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
-                "Your signed-in accounts and preferences will be kept.",
-            confirmLabel = "Clear",
-            isDestructive = true,
-            onConfirm = {
-                showClearDialog = false
-                haptics.segmentTick()
-                callbacks.onClearCache()
-            },
-            onDismiss = { showClearDialog = false },
-        )
-    }
-
-    SettingsSubScreenScaffold(
-        title = SettingsCategory.STORAGE.title,
-        onBack = onBack,
-    ) {
-        item(key = "storage-breakdown") {
-            SettingsGroupLabel(title = "Cache Breakdown")
-            SettingsGroupCard {
-                SettingsInfoRow(
-                    icon = LitHubIcons.FolderOpen,
-                    title = "Total disk cache",
-                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
-                )
-                SettingsInfoRow(
-                    icon = LitHubIcons.Description,
-                    title = "Image cache",
-                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.imageCacheBytes),
-                )
-                SettingsInfoRow(
-                    icon = LitHubIcons.Download,
-                    title = "HTTP cache",
-                    value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.httpCacheBytes),
-                )
-                SettingsInfoRow(
-                    icon = LitHubIcons.DataObject,
-                    title = "In-memory entries",
-                    value = "${state.cacheStorageStats.memoryEntryCount}",
-                    subtitle = "${state.cachedRepoCount} cached repos · ${state.cachedPrCount} cached PRs",
-                )
-            }
-        }
-
-        item(key = "storage-actions") {
-            SettingsGroupLabel(title = "Maintenance")
-            SettingsGroupCard {
-                SettingsActionRow(
-                    icon = LitHubIcons.DeleteOutline,
-                    iconTint = extended.coral,
-                    title = "Clear local cache",
-                    titleColor = extended.coral,
-                    subtitle = "Free disk space without signing out",
-                    onClick = { showClearDialog = true },
-                )
-                SettingsActionRow(
-                    icon = LitHubIcons.Sync,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "Refresh storage stats",
-                    subtitle = "Recalculate current disk and memory usage",
-                    onClick = {
-                        haptics.segmentTick()
-                        callbacks.onRefreshCacheStats()
                     },
                 )
             }
@@ -1338,6 +1345,8 @@ fun AboutSettingsScreen(
     onBack: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
 
     SettingsSubScreenScaffold(
         title = SettingsCategory.ABOUT.title,
@@ -1352,18 +1361,8 @@ fun AboutSettingsScreen(
                     value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
                 SettingsInfoRow(
-                    icon = LitHubIcons.BugReport,
-                    title = "Build type",
-                    value = BuildConfig.BUILD_TYPE,
-                )
-                SettingsInfoRow(
-                    icon = LitHubIcons.Code,
-                    title = "Android runtime",
-                    value = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-                )
-                SettingsInfoRow(
                     icon = LitHubIcons.Business,
-                    title = "Active endpoint",
+                    title = "Active server",
                     value = state.activeHost.ifBlank { "github.com" },
                 )
             }
@@ -1387,6 +1386,37 @@ fun AboutSettingsScreen(
                         )
                     },
                 )
+            }
+        }
+
+        item(key = "about-diagnostics-disclosure") {
+            Spacer(modifier = Modifier.height(12.dp))
+            LitHubZenDisclosureRow(
+                label = "App diagnostics",
+                expanded = diagnosticsExpanded,
+                onToggle = {
+                    haptics.segmentTick()
+                    diagnosticsExpanded = !diagnosticsExpanded
+                },
+                pillContainer = true,
+            )
+            AnimatedVisibility(
+                visible = diagnosticsExpanded,
+                enter = LitHubMotion.expandEnter(),
+                exit = LitHubMotion.collapseExit(),
+            ) {
+                SettingsGroupCard {
+                    SettingsInfoRow(
+                        icon = LitHubIcons.BugReport,
+                        title = "Build variant",
+                        value = BuildConfig.BUILD_TYPE,
+                    )
+                    SettingsInfoRow(
+                        icon = LitHubIcons.Code,
+                        title = "Android runtime",
+                        value = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                    )
+                }
             }
         }
     }

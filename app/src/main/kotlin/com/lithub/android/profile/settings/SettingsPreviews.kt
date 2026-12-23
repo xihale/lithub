@@ -172,7 +172,7 @@ fun SettingsSvgAdaptationPreviewCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "Live SVG preview",
+                    text = "Live diagram preview",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -182,7 +182,7 @@ fun SettingsSvgAdaptationPreviewCard(
                     } else if (previewDark) {
                         "Mode: ${SettingsFormatters.svgAdaptationLabel(svgModeKey)} on dark surface"
                     } else {
-                        "Light surface · SVGs render as authored"
+                        "Light surface · Diagrams show as authored"
                     },
                     style = LitHubMetaTextStyle,
                     color = extended.textTertiary,
@@ -238,7 +238,7 @@ fun SettingsSvgAdaptationPreviewCard(
             ) {
                 SvgPreviewTile(
                     id = "diagram",
-                    label = "Forced-Light Diagram",
+                    label = "Bright Diagram",
                     svgBytes = SettingsSvgPreviewSamples.forcedLightDiagramSvg,
                     previewDark = previewDark,
                     mode = mode,
@@ -412,8 +412,8 @@ fun SettingsCodePreviewCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${codeTheme.label} · ${clampedFontSize}sp · ${if (wordWrap) "Wrap" else "Scroll"}",
-                        style = LitHubMetaTextStyle.tabularNumbers(),
+                        text = "${codeTheme.label} · ${SettingsFormatters.codeFontSizeLabel(clampedFontSize)} · ${if (wordWrap) "Wrap" else "Scroll"}",
+                        style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                         maxLines = 1,
                     )
